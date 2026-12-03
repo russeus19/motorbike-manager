@@ -828,13 +828,13 @@ function TeamOrdersBar({ riders, board, plans, laps, orders, onOrder, team, name
   else if (team?.battle?.size) status = tx("Con libertad, si van pegados aumenta algo el riesgo de caída entre ellos");
   return (
     <div className="px-3 py-2" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-      <div className="flex items-center gap-1.5 flex-wrap">
-        <span className="text-[11px] uppercase tracking-wide mr-1" style={{ color: COLORS.muted }}>{tx("Órdenes de equipo")}</span>
+      <div className="text-[11px] uppercase tracking-wide mb-1.5" style={{ color: COLORS.muted }}>{tx("Órdenes de equipo")}</div>
+      <div className="grid grid-cols-3 gap-1">
         {["free", "hold", "swap"].map((k) => {
           const active = (pending ? upcoming.mode : current) === k;
           return (
             <button key={k} onClick={() => onOrder(k)}
-              className="text-[11px] font-bold px-2 py-1 rounded"
+              className="text-[10px] sm:text-[11px] leading-tight font-bold px-1 py-1.5 rounded min-w-0"
               style={{ background: active ? `${accent}26` : COLORS.panel2, border: `1px solid ${active ? accent : COLORS.rule}`, color: active ? COLORS.text : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>
               {ORDER_LABEL[k]()}
             </button>
