@@ -113,7 +113,9 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     runningBudget = Math.max(0, runningBudget + prize + support + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost);
   }
 
-  let afterAI = { ...teamForSponsors, budget: runningBudget };
+  // Presupuesto de referencia de cada equipo de la IA (con el que empezó):
+  // intenta mantenerlo e invierte en la moto solo lo que gane por encima
+  let afterAI = { ...teamForSponsors, budget: runningBudget, ...(ctx.isPlayer ? {} : { budgetTarget: team.budgetTarget ?? team.budget ?? runningBudget }) };
 
   // Priority order (highest first): 1) make sure the team can actually
   // race — substitute a sidelined rider, keep the warehouse stocked —

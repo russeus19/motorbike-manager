@@ -152,7 +152,10 @@ const SBK_CALENDAR_ROUNDS = 12;
  * esto lo gastaba todo y se quedaba sin margen para fichar. */
 export function aiSpendingReserve(team, scale, categoryKey = null) {
   const salaries = (team.riders || []).reduce((sum, r) => sum + (r.salary || 0), 0);
-  return Math.round(teamRunningCost(scale, team.tier, categoryKey) * 6 + salaries * 0.35);
+  const minimum = teamRunningCost(scale, team.tier, categoryKey) * 6 + salaries * 0.35;
+  // Como un equipo real: mantiene su presupuesto de partida y solo
+  // invierte lo que gana por encima de él
+  return Math.round(Math.max(minimum, (team.budgetTarget || 0) * 0.95));
 }
 
 export function seasonRoundCount(categoryKey) {
