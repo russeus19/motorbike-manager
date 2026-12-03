@@ -3,6 +3,7 @@ import { COLORS } from "../data/colors.js";
 import { BIKE_LABELS } from "../data/bikeAreas.js";
 import { WAREHOUSE_LABELS } from "../data/warehouseParts.js";
 import { AREA_TO_WAREHOUSE_PART } from "../utils/bikeDevelopment.js";
+import { tx, txj } from "../i18n/index.js";
 
 /** One area's before → after comparison, reused for both the gain side
  * and the downside side so they look identical except for the color and
@@ -50,11 +51,11 @@ export function BikePackageModal({ pkg, playerTeam, accent, onClose, onAccept, o
           <div className="flex items-center gap-2.5">
             <PackageCheck size={26} style={{ color: accent }} />
             <div>
-              <h3 className="text-xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif" }}>Nuevo paquete de {BIKE_LABELS[pkg.area]}</h3>
-              <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>Resultado del desarrollo: {pkg.tier}</div>
+              <h3 className="text-xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif" }}>{txj("Nuevo paquete de {0}", BIKE_LABELS[pkg.area])}</h3>
+              <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("Resultado del desarrollo: {0}", tx(pkg.tier))}</div>
             </div>
           </div>
-          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 rounded-full flex-shrink-0" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
+          <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
         </div>
 
         <div className="p-5 pt-4" style={{ overflowY: "auto" }}>
@@ -62,23 +63,19 @@ export function BikePackageModal({ pkg, playerTeam, accent, onClose, onAccept, o
           {hasDownside ? (
             <BeforeAfterRow label={BIKE_LABELS[pkg.downsideArea]} before={downsideAreaBefore} after={downsideAreaAfter} positive={false} accent={accent} />
           ) : (
-            <div className="rounded-md p-2.5 mb-2 text-xs" style={{ background: "rgba(63,145,66,0.12)", border: "1px solid #3F9142", color: "#3F9142" }}>
-              Paquete limpio: no ha traído ninguna contrapartida a otras áreas.
-            </div>
+            <div className="rounded-md p-2.5 mb-2 text-xs" style={{ background: "rgba(63,145,66,0.12)", border: "1px solid #3F9142", color: "#3F9142" }}>{tx("Paquete limpio: no ha traído ninguna contrapartida a otras áreas.")}</div>
           )}
 
           <div className="text-xs mt-3 mb-4" style={{ color: COLORS.muted }}>
             {readyToInstall
-              ? `Hay piezas de ${WAREHOUSE_LABELS[part]} suficientes en el almacén para instalarlo en las dos motos ahora mismo.`
-              : `Necesitarás fabricar piezas de ${WAREHOUSE_LABELS[part]} para las dos motos — al aceptar, se pondrán en fabricación y se instalará automáticamente en cuanto estén listas.`}
+              ? tx("Hay piezas de {0} suficientes en el almacén para instalarlo en las dos motos ahora mismo.", WAREHOUSE_LABELS[part])
+              : tx("Necesitarás fabricar piezas de {0} para las dos motos — al aceptar, se pondrán en fabricación y se instalará automáticamente en cuanto estén listas.", WAREHOUSE_LABELS[part])}
           </div>
 
           <div className="flex gap-2">
-            <button onClick={onDiscard} className="flex-1 py-2.5 rounded-md text-sm font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
-              Descartar
-            </button>
+            <button onClick={onDiscard} className="flex-1 py-2.5 rounded-md text-sm font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx("Descartar")}</button>
             <button onClick={onAccept} className="flex-1 py-2.5 rounded-md text-sm font-bold text-white" style={{ background: accent }}>
-              {readyToInstall ? "Instalar" : "Aceptar y fabricar"}
+              {readyToInstall ? tx("Instalar") : tx("Aceptar y fabricar")}
             </button>
           </div>
         </div>

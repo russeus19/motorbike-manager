@@ -10,6 +10,7 @@ import { teamDisplayName } from "../utils/teamNaming.js";
 import { COLORS } from "../data/colors.js";
 import { findInTeamRoster } from "../utils/raceSimulation.js";
 import { findSeasonAwards } from "../utils/teamExpectations.js";
+import { tx, txj, ordinal } from "../i18n/index.js";
 
 export function SeasonEndScreen({ riderStandings, teamStandings, playerTeam, rivalTeams, otherCategories, category, goToMarket, seasonNumber, openProfile, findRiderInCategory, onOpenTeamProfile, onOpenManufacturerProfile, isCareer }) {
   const allTeamNames = { player: teamDisplayName(playerTeam), ...Object.fromEntries(rivalTeams.map((t) => [t.id, teamDisplayName(t)])) };
@@ -65,18 +66,15 @@ export function SeasonEndScreen({ riderStandings, teamStandings, playerTeam, riv
     <div className="max-w-3xl mx-auto px-6 py-10">
       <div className="text-center mb-8">
         <Crown size={32} style={{ color: accentGold }} className="mx-auto mb-3" />
-        <div className="text-xs uppercase tracking-[0.2em] mb-3" style={{ color: COLORS.muted }}>{CATEGORY_DATA[awardsTab].label} · Fin de temporada {seasonNumber}</div>
+        <div className="text-xs uppercase tracking-[0.2em] mb-3" style={{ color: COLORS.muted }}>{txj("{0} · Fin de temporada {1}", CATEGORY_DATA[awardsTab].label, seasonNumber)}</div>
         {championFull && (
           <div className="flex flex-col items-center gap-1.5 mb-3">
             <RiderPhoto rider={championFull} size={96} className="rounded-xl" />
             <RiderNumber rider={championFull} size={48} className="-mt-1" categoryKey={awardsTab} />
           </div>
         )}
-        <h2 className="text-3xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif" }}>{champion?.name} es campeón de {CATEGORY_DATA[awardsTab].label}</h2>
-        <p className="text-sm mt-1" style={{ color: COLORS.muted }}>
-          {champTeam?.name} se lleva el título de constructores.
-          {awardsTab === category && ` Tu equipo, ${teamDisplayName(playerTeam)}, terminó ${myPosition}º.`}
-        </p>
+        <h2 className="text-3xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif" }}>{txj("{0} es campeón de {1}", champion?.name, CATEGORY_DATA[awardsTab].label)}</h2>
+        <p className="text-sm mt-1" style={{ color: COLORS.muted }}>{txj("{0} se lleva el título de constructores.{1}", champTeam?.name, awardsTab === category && tx(" Tu equipo, {0}, terminó {1}.", teamDisplayName(playerTeam), ordinal(myPosition)))}</p>
       </div>
 
       <div className="mb-6">
@@ -98,67 +96,67 @@ export function SeasonEndScreen({ riderStandings, teamStandings, playerTeam, riv
       </div>
 
       <div className="grid sm:grid-cols-2 gap-4 mb-6 mt-6">
-        <Panel title="Piloto revelación" icon={TrendingUp} accent="#3F9142">
+        <Panel title={tx("Piloto revelación")} icon={TrendingUp} accent="#3F9142">
           {riderRevelacion ? (
             <button onClick={() => openAwardRider(riderRevelacion)} className="w-full text-left hover:opacity-80">
               <div className="flex items-center gap-3">
                 <RiderPhoto rider={riderRevelacion.rider} size={44} className="rounded-lg" />
                 <div className="min-w-0">
                   <div className="text-sm font-semibold truncate">{riderRevelacion.rider.name}</div>
-                  <div className="text-xs" style={{ color: COLORS.muted }}>{riderRevelacion.teamName} · terminó {riderRevelacion.finalPos}º</div>
+                  <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} · terminó {1}", tx(riderRevelacion.teamName), ordinal(riderRevelacion.finalPos))}</div>
                 </div>
               </div>
             </button>
-          ) : <p className="text-sm" style={{ color: COLORS.muted }}>Nadie ha superado claramente su expectativa esta temporada.</p>}
+          ) : <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Nadie ha superado claramente su expectativa esta temporada.")}</p>}
         </Panel>
 
-        <Panel title="Piloto decepción" icon={TrendingDown} accent={COLORS.danger}>
+        <Panel title={tx("Piloto decepción")} icon={TrendingDown} accent={COLORS.danger}>
           {riderDecepcion ? (
             <button onClick={() => openAwardRider(riderDecepcion)} className="w-full text-left hover:opacity-80">
               <div className="flex items-center gap-3">
                 <RiderPhoto rider={riderDecepcion.rider} size={44} className="rounded-lg" />
                 <div className="min-w-0">
                   <div className="text-sm font-semibold truncate">{riderDecepcion.rider.name}</div>
-                  <div className="text-xs" style={{ color: COLORS.muted }}>{riderDecepcion.teamName} · terminó {riderDecepcion.finalPos}º</div>
+                  <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} · terminó {1}", tx(riderDecepcion.teamName), ordinal(riderDecepcion.finalPos))}</div>
                 </div>
               </div>
             </button>
-          ) : <p className="text-sm" style={{ color: COLORS.muted }}>Nadie se ha quedado claramente por debajo de lo esperado.</p>}
+          ) : <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Nadie se ha quedado claramente por debajo de lo esperado.")}</p>}
         </Panel>
 
-        <Panel title="Escudería revelación" icon={TrendingUp} accent="#3F9142">
+        <Panel title={tx("Escudería revelación")} icon={TrendingUp} accent="#3F9142">
           {teamRevelacion ? (
             <button onClick={() => openAwardTeam(teamRevelacion)} className="w-full text-left hover:opacity-80">
               <div className="flex items-center gap-3">
                 <TeamLogo team={teamRevelacion.team} size={40} />
                 <div className="min-w-0">
                   <div className="text-sm font-semibold truncate">{teamDisplayName(teamRevelacion.team)}</div>
-                  <div className="text-xs" style={{ color: COLORS.muted }}>terminó {teamRevelacion.finalPos}º (esperaban {teamRevelacion.team.expectation.label})</div>
+                  <div className="text-xs" style={{ color: COLORS.muted }}>{txj("terminó {0} (esperaban {1})", ordinal(teamRevelacion.finalPos), teamRevelacion.team.expectation.label)}</div>
                 </div>
               </div>
             </button>
-          ) : <p className="text-sm" style={{ color: COLORS.muted }}>Ninguna escudería ha superado claramente su expectativa.</p>}
+          ) : <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Ninguna escudería ha superado claramente su expectativa.")}</p>}
         </Panel>
 
-        <Panel title="Escudería decepción" icon={TrendingDown} accent={COLORS.danger}>
+        <Panel title={tx("Escudería decepción")} icon={TrendingDown} accent={COLORS.danger}>
           {teamDecepcion ? (
             <button onClick={() => openAwardTeam(teamDecepcion)} className="w-full text-left hover:opacity-80">
               <div className="flex items-center gap-3">
                 <TeamLogo team={teamDecepcion.team} size={40} />
                 <div className="min-w-0">
                   <div className="text-sm font-semibold truncate">{teamDisplayName(teamDecepcion.team)}</div>
-                  <div className="text-xs" style={{ color: COLORS.muted }}>terminó {teamDecepcion.finalPos}º (esperaban {teamDecepcion.team.expectation.label})</div>
+                  <div className="text-xs" style={{ color: COLORS.muted }}>{txj("terminó {0} (esperaban {1})", ordinal(teamDecepcion.finalPos), teamDecepcion.team.expectation.label)}</div>
                 </div>
               </div>
             </button>
-          ) : <p className="text-sm" style={{ color: COLORS.muted }}>Ninguna escudería se ha quedado claramente por debajo.</p>}
+          ) : <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Ninguna escudería se ha quedado claramente por debajo.")}</p>}
         </Panel>
       </div>
 
       <button onClick={goToMarket}
         className="w-full py-3 rounded-md font-semibold flex items-center justify-center gap-2"
         style={{ background: accentGold, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
-        <ArrowLeftRight size={18} /> {isCareer ? "Ver ofertas de fichaje" : "Cerrar la temporada"}
+        <ArrowLeftRight size={18} /> {isCareer ? tx("Ver ofertas de fichaje") : tx("Cerrar la temporada")}
       </button>
     </div>
   );

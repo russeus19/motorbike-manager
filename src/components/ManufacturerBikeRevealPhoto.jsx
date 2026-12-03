@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Bike } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { manufacturerInfo } from "../data/manufacturers.js";
+import { tx } from "../i18n/index.js";
 
 const REVEAL_BASE = "/assets/manufacturer-bike-reveal";
 
@@ -45,7 +46,7 @@ export function ManufacturerBikeRevealPhoto({ manufacturer, accent = COLORS.gold
   return (
     <img
       src={src}
-      alt={`Moto ${manufacturer} — temporada nueva`}
+      alt={tx("Moto {0} — temporada nueva", manufacturer)}
       loading="lazy"
       decoding="async"
       className={className}

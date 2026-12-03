@@ -1,13 +1,14 @@
 import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
+import { tx } from "../i18n/index.js";
 
 // The two "ladders" the game's six categories fall into. Adding a
 // seventh category later means adding it to whichever ladder it
 // belongs to here — everywhere that renders <CategoryTabSelector>
 // picks it up automatically, no per-screen changes needed.
 export const CATEGORY_LADDERS = {
-  motogp: { label: "MotoGP", categories: ["motogp", "moto2", "moto3"] },
-  worldsbk: { label: "WorldSBK", categories: ["superbikes", "supersport", "sportbike", "worldwcr"] },
+  motogp: { label: tx("MotoGP"), categories: ["motogp", "moto2", "moto3"] },
+  worldsbk: { label: tx("WorldSBK"), categories: ["superbikes", "supersport", "sportbike", "worldwcr"] },
 };
 
 function ladderOf(categoryKey) {

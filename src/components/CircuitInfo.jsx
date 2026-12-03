@@ -11,6 +11,7 @@ import { SUPERBIKES_RACE_MAIN_ROUNDS } from "../data/superbikesCalendar.js";
 import { WCR_RACE_SBK_ROUNDS, WCR_RACE_MAIN_ROUNDS } from "../data/wcrCalendar.js";
 import { COLORS } from "../data/colors.js";
 import { findGpHistoryEntry } from "../utils/raceHistory.js";
+import { tx, txj } from "../i18n/index.js";
 
 const SHORT_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 function formatShortDate(date) {
@@ -29,23 +30,23 @@ export function CircuitDetailContent({ circuitProfile, accent }) {
       <p className="text-sm mb-2">{c.blurb}</p>
       <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{c.style}</p>
       <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs mb-3" style={{ color: COLORS.muted }}>
-        <div>Año: <span style={{ color: COLORS.text }}>{c.built}</span></div>
-        <div>Longitud: <span style={{ color: COLORS.text }}>{c.lengthKm} km</span></div>
-        <div>Curvas izq/der: <span style={{ color: COLORS.text }}>{c.cornersLeft} / {c.cornersRight}</span></div>
-        <div>Recta principal: <span style={{ color: COLORS.text }}>{c.mainStraightM} m</span></div>
-        <div>Sentido: <span style={{ color: COLORS.text }}>{c.direction}</span></div>
-        <div>Clima: <span style={{ color: COLORS.text }}>☀️ {c.dryPct}% · 🌧️ {c.wetPct}%</span></div>
+        <div>{tx("Año:")} <span style={{ color: COLORS.text }}>{c.built}</span></div>
+        <div>{tx("Longitud:")} <span style={{ color: COLORS.text }}>{c.lengthKm} km</span></div>
+        <div>{tx("Curvas izq/der:")} <span style={{ color: COLORS.text }}>{c.cornersLeft} / {c.cornersRight}</span></div>
+        <div>{tx("Recta principal:")} <span style={{ color: COLORS.text }}>{c.mainStraightM} m</span></div>
+        <div>{tx("Sentido:")} <span style={{ color: COLORS.text }}>{c.direction}</span></div>
+        <div>{tx("Clima:")} <span style={{ color: COLORS.text }}>☀️ {c.dryPct}% · 🌧️ {c.wetPct}%</span></div>
       </div>
       <div className="flex flex-wrap gap-1 mb-3">
         {c.tags.map((tag) => (
-          <span key={tag} className="text-xs px-2 py-0.5 rounded-full" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tag}</span>
+          <span key={tag} className="text-xs px-2 py-0.5 rounded-full" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx(tag)}</span>
         ))}
       </div>
-      <div className="text-xs uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>Exigencia técnica</div>
+      <div className="text-xs uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>{tx("Exigencia técnica")}</div>
       {BIKE_AREA_KEYS.map((k) => (
         <StatBar key={k} label={BIKE_LABELS[k]} value={c.tech[k]} accent={accent} />
       ))}
-      <div className="text-xs uppercase tracking-wider mb-1 mt-2" style={{ color: COLORS.muted }}>Exigencia al piloto</div>
+      <div className="text-xs uppercase tracking-wider mb-1 mt-2" style={{ color: COLORS.muted }}>{tx("Exigencia al piloto")}</div>
       {ATTRS.map((a) => (
         <StatBar key={a.key} label={a.label} value={c.riderWeight[a.key]} accent={accent} />
       ))}
@@ -58,11 +59,11 @@ export function CircuitInfoPanel({ circuitProfile, accent, round, seasonNumber, 
   const c = circuitProfile;
   const dateLabel = round != null && seasonNumber != null ? formatShortDate(dateForRound(round, seasonNumber)) : null;
   const daysLabel = daysUntilNextRace != null
-    ? (daysUntilNextRace <= 0 ? "Esta semana" : daysUntilNextRace === 1 ? "Mañana" : `Quedan ${daysUntilNextRace} días`)
+    ? (daysUntilNextRace <= 0 ? tx("Esta semana") : daysUntilNextRace === 1 ? tx("Mañana") : tx("Quedan {0} días", daysUntilNextRace))
     : null;
   return (
     <Panel
-      title="Circuito"
+      title={tx("Circuito")}
       icon={MapPin}
       accent={accent}
       onHeaderClick={() => setExpanded((v) => !v)}
@@ -79,7 +80,7 @@ export function CircuitInfoPanel({ circuitProfile, accent, round, seasonNumber, 
       )}
       {!expanded && (
         <div className="flex items-center justify-between text-xs" style={{ color: COLORS.muted }}>
-          <span>{c.lengthKm} km · {c.cornersLeft + c.cornersRight} curvas · {c.direction}</span>
+          <span>{txj("{0} km · {1} curvas · {2}", c.lengthKm, c.cornersLeft + c.cornersRight, c.direction)}</span>
           <span>☀️ {c.dryPct}% · 🌧️ {c.wetPct}%</span>
         </div>
       )}
@@ -90,8 +91,8 @@ export function CircuitInfoPanel({ circuitProfile, accent, round, seasonNumber, 
 
 
 
-const WEEKDAY_LABELS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
-const MONTH_NAMES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const WEEKDAY_LABELS = [tx("Lunes"), tx("Martes"), tx("Miércoles"), tx("Jueves"), tx("Viernes"), tx("Sábado"), tx("Domingo")];
+const MONTH_NAMES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"].map((m) => tx(m));
 
 /** Which of the 22 shared master-calendar weeks (0-21) a given category
  * actually races on. MotoGP/Moto2/Moto3 share the full 22-round
@@ -115,10 +116,10 @@ function raceMasterRoundsForCategory(category) {
  * for whenever that mechanic exists, rather than pretending it's real
  * today. */
 function sessionLabelsForCategory(category) {
-  if (category === "motogp") return { saturday: "Clasificación · Sprint", sunday: "Carrera" };
-  if (category === "moto2" || category === "moto3") return { saturday: "Clasificación", sunday: "Carrera" };
-  if (category === "superbikes") return { saturday: "Superpole · Carrera 1", sunday: "Superpole Race · Carrera 2" };
-  return { saturday: "Superpole · Carrera 1", sunday: "Carrera 2" }; // supersport/sportbike/worldwcr
+  if (category === "motogp") return { saturday: tx("Clasificación · Sprint"), sunday: tx("Carrera") };
+  if (category === "moto2" || category === "moto3") return { saturday: tx("Clasificación"), sunday: tx("Carrera") };
+  if (category === "superbikes") return { saturday: tx("Superpole · Carrera 1"), sunday: tx("Superpole Race · Carrera 2") };
+  return { saturday: tx("Superpole · Carrera 1"), sunday: tx("Carrera 2") }; // supersport/sportbike/worldwcr
 }
 
 function sameDay(a, b) {
@@ -135,7 +136,7 @@ function playerResultLine(entry, category, playerTeam) {
   const mine = rows.filter((r) => playerTeam?.riders?.some((pr) => pr.id === r.riderId));
   if (!mine.length) return null;
   const best = mine.reduce((a, b) => ((a.crashed ? 999 : a.position) <= (b.crashed ? 999 : b.position) ? a : b));
-  return best.crashed ? "DNF" : `P${best.position} · ${best.points} pts`;
+  return best.crashed ? tx("DNF") : tx("P{0} · {1} pts", best.position, best.points);
 }
 
 function DayCell({ date, inMonth, isToday, raceInfo, accent, onOpenRace }) {
@@ -148,12 +149,12 @@ function DayCell({ date, inMonth, isToday, raceInfo, accent, onOpenRace }) {
           <div className="text-[10px] font-bold leading-tight" style={{ color: accent }}>{raceInfo.label}</div>
           <div className="text-[10px] leading-tight truncate" style={{ color: COLORS.muted }}>{raceInfo.circuitShort}</div>
           {raceInfo.result && <div className="text-[10px] font-mono font-semibold mt-0.5" style={{ color: COLORS.text }}>{raceInfo.result}</div>}
-          {raceInfo.played && !raceInfo.result && <div className="text-[10px] mt-0.5" style={{ color: COLORS.muted }}>Disputada</div>}
+          {raceInfo.played && !raceInfo.result && <div className="text-[10px] mt-0.5" style={{ color: COLORS.muted }}>{tx("Disputada")}</div>}
         </button>
       )}
       {raceInfo?.kind === "training" && (
         <div className="rounded px-1.5 py-1 border-dashed" style={{ border: `1px dashed ${COLORS.rule}` }}>
-          <div className="text-[10px] leading-tight" style={{ color: COLORS.muted }}>Entrenamiento</div>
+          <div className="text-[10px] leading-tight" style={{ color: COLORS.muted }}>{tx("Entrenamiento")}</div>
         </div>
       )}
     </div>
@@ -262,7 +263,7 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
   // cards — every one of the 22 weeks that IS a race week for the
   // current category maps back to one of circuitsList's entries.
   const circuitsShort = {};
-  circuitsList.forEach((c, i) => { circuitsShort[masterRoundFor(i)] = c.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim(); });
+  circuitsList.forEach((c, i) => { circuitsShort[masterRoundFor(i)] = tx(c.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim()); });
 
   const today = dateForRound(round, seasonNumber);
   const [viewDate, setViewDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
@@ -285,12 +286,12 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
   }, [seasonNumber]);
 
   return (
-    <Panel title="Calendario" icon={MapPin} accent={accent} onHeaderClick={() => setExpanded((v) => !v)}
+    <Panel title={tx("Calendario")} icon={MapPin} accent={accent} onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}>
       {expanded && (
         <div>
           <div className="flex items-center gap-1.5 mb-3">
-            {[["general", "General"], ["entrenamiento", "Entrenamiento"], ["carreras", "Carreras"]].map(([key, label]) => (
+            {[["general", tx("General")], ["entrenamiento", tx("Entrenamiento")], ["carreras", tx("Carreras")]].map(([key, label]) => (
               <button key={key} onClick={() => setTab(key)}
                 className="px-3 py-1.5 rounded-md text-xs font-semibold"
                 style={{ background: tab === key ? accent : COLORS.panel2, color: tab === key ? "#12151A" : COLORS.muted, border: `1px solid ${tab === key ? accent : COLORS.rule}` }}>
@@ -303,7 +304,7 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
             <>
               <div className="flex items-center justify-between mb-3">
                 <span className="text-sm font-bold capitalize" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
-                  {MONTH_NAMES[viewDate.getMonth()]} de {viewDate.getFullYear()}
+                  {txj("{0} de {1}", MONTH_NAMES[viewDate.getMonth()], viewDate.getFullYear())}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1))}
@@ -311,9 +312,7 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
                     <ChevronLeft size={14} style={{ color: COLORS.text }} />
                   </button>
                   <button onClick={() => setViewDate(new Date(today.getFullYear(), today.getMonth(), 1))}
-                    className="px-2.5 py-1 rounded-full text-xs font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-                    Hoy
-                  </button>
+                    className="px-2.5 py-1 rounded-full text-xs font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{tx("Hoy")}</button>
                   <button onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1))}
                     className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
                     <ChevronRight size={14} style={{ color: COLORS.text }} />
@@ -326,8 +325,8 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
 
           {tab === "entrenamiento" && (
             <div className="text-center py-8">
-              <p className="text-sm font-semibold mb-1" style={{ color: COLORS.text }}>Próximamente</p>
-              <p className="text-xs" style={{ color: COLORS.muted }}>El entrenamiento todavía no está implementado en el juego.</p>
+              <p className="text-sm font-semibold mb-1" style={{ color: COLORS.text }}>{tx("Próximamente")}</p>
+              <p className="text-xs" style={{ color: COLORS.muted }}>{tx("El entrenamiento todavía no está implementado en el juego.")}</p>
             </div>
           )}
 
@@ -336,7 +335,7 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
               {circuitsList.map((c, i) => {
                 const prof = profilesList[i];
                 const masterRound = masterRoundFor(i);
-                const status = masterRound < round ? "Disputada" : masterRound === round ? "Próxima" : "Pendiente";
+                const status = masterRound < round ? tx("Disputada") : masterRound === round ? tx("Próxima") : tx("Pendiente");
                 const statusColor = masterRound === round ? accent : COLORS.muted;
                 return (
                   <button key={i} onClick={() => { setSelectedRound(i); setSelectedSession("main"); }}
@@ -345,7 +344,7 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="w-6 text-right font-mono text-xs flex-shrink-0" style={{ color: COLORS.muted }}>{i + 1}</span>
                       <CountryFlag nat={prof.flag} width={18} className="flex-shrink-0" />
-                      <span className="truncate">{c.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim()}</span>
+                      <span className="truncate">{tx(c.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim())}</span>
                     </span>
                     <span className="flex items-center gap-2 flex-shrink-0 ml-2">
                       <span className="text-xs font-mono" style={{ color: COLORS.muted }}>{formatShortDate(dateForRound(masterRound, seasonNumber))}</span>
@@ -392,12 +391,12 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
  * have a given session at all if it never runs one (Moto2/Moto3 have
  * no sprint, Supersport/Sportbike/WorldWCR have no superpole race). */
 function availableSessions(entry, tabCategory) {
-  const mainLabel = ["superbikes", "supersport", "sportbike", "worldwcr"].includes(tabCategory) ? "Carrera 2" : "Carrera";
+  const mainLabel = ["superbikes", "supersport", "sportbike", "worldwcr"].includes(tabCategory) ? tx("Carrera 2") : tx("Carrera");
   const sessions = [];
-  if (entry?.qualifying?.[tabCategory]?.length) sessions.push({ key: "qualifying", label: "Clasificación" });
-  if (tabCategory === "motogp" && entry?.sprint?.[tabCategory]?.length) sessions.push({ key: "sprint", label: "Sprint" });
-  if (["superbikes", "supersport", "sportbike", "worldwcr"].includes(tabCategory) && entry?.race1?.[tabCategory]?.length) sessions.push({ key: "race1", label: "Carrera 1" });
-  if (tabCategory === "superbikes" && entry?.superpole?.[tabCategory]?.length) sessions.push({ key: "superpole", label: "Superpole Race" });
+  if (entry?.qualifying?.[tabCategory]?.length) sessions.push({ key: "qualifying", label: tx("Clasificación") });
+  if (tabCategory === "motogp" && entry?.sprint?.[tabCategory]?.length) sessions.push({ key: "sprint", label: tx("Sprint") });
+  if (["superbikes", "supersport", "sportbike", "worldwcr"].includes(tabCategory) && entry?.race1?.[tabCategory]?.length) sessions.push({ key: "race1", label: tx("Carrera 1") });
+  if (tabCategory === "superbikes" && entry?.superpole?.[tabCategory]?.length) sessions.push({ key: "superpole", label: tx("Superpole Race") });
   sessions.push({ key: "main", label: mainLabel });
   return sessions;
 }
@@ -405,7 +404,7 @@ function availableSessions(entry, tabCategory) {
 function GpResultModal({ round, circuitName, isPlayed, entry, category, accent, initialSession, onClose }) {
   const [tab, setTab] = useState(category);
   const [session, setSession] = useState(initialSession && initialSession !== "main" ? initialSession : "main");
-  const gpTitle = circuitName.split("—")[0].trim();
+  const gpTitle = tx(circuitName.split("—")[0].trim());
   const sessions = entry ? availableSessions(entry, tab) : [];
   const rows = session === "main" ? entry?.results?.[tab] : entry?.[session]?.[tab];
 
@@ -415,17 +414,17 @@ function GpResultModal({ round, circuitName, isPlayed, entry, category, accent, 
         <div className="flex items-start justify-between p-5 pb-4 flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
           <div className="min-w-0">
             <h3 className="text-xl font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif" }}>{gpTitle}</h3>
-            <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>Ronda {round + 1}{entry?.isWet ? " · Carrera en mojado" : ""}</div>
+            <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("Ronda {0}{1}", round + 1, entry?.isWet ? tx(" · Carrera en mojado") : "")}</div>
           </div>
-          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 rounded-full flex-shrink-0" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
+          <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
         </div>
 
         <div className="p-5 pt-4" style={{ overflowY: "auto" }}>
           {!isPlayed && (
-            <p className="text-sm" style={{ color: COLORS.muted }}>Este Gran Premio todavía no se ha disputado.</p>
+            <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Este Gran Premio todavía no se ha disputado.")}</p>
           )}
           {isPlayed && !entry && (
-            <p className="text-sm" style={{ color: COLORS.muted }}>No se guardaron datos de este Gran Premio.</p>
+            <p className="text-sm" style={{ color: COLORS.muted }}>{tx("No se guardaron datos de este Gran Premio.")}</p>
           )}
           {isPlayed && entry && (
             <>
@@ -446,12 +445,12 @@ function GpResultModal({ round, circuitName, isPlayed, entry, category, accent, 
                   <div key={r.riderId} className="flex items-center px-1 py-1.5 text-sm" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
                     <span className="w-6 text-right font-mono text-xs flex-shrink-0" style={{ color: r.position <= 3 ? COLORS.gold : COLORS.muted }}>{r.crashed ? "-" : r.position}</span>
                     <span className="flex-1 ml-2 min-w-0 truncate">{r.name}</span>
-                    <span className="text-xs truncate ml-2" style={{ color: COLORS.muted, maxWidth: 140 }}>{r.teamName}</span>
-                    <span className="w-14 text-right font-mono ml-2 flex-shrink-0" style={{ color: r.crashed ? COLORS.danger : accent }}>{r.crashed ? "DNF" : (r.points != null ? `${r.points} pts` : "")}</span>
+                    <span className="text-xs truncate ml-2" style={{ color: COLORS.muted, maxWidth: 140 }}>{tx(r.teamName)}</span>
+                    <span className="w-14 text-right font-mono ml-2 flex-shrink-0" style={{ color: r.crashed ? COLORS.danger : accent }}>{r.crashed ? tx("DNF") : (r.points != null ? `${r.points} pts` : "")}</span>
                   </div>
                 ))}
                 {(!rows || rows.length === 0) && (
-                  <p className="text-sm" style={{ color: COLORS.muted }}>Sin datos para esta sesión.</p>
+                  <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Sin datos para esta sesión.")}</p>
                 )}
               </div>
             </>

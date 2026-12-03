@@ -1,3 +1,4 @@
+import { tx } from "../i18n/index.js";
 /**
  * A "bridge" random walk: starts at 0, ends at 0, but wanders freely in
  * between — the standard technique for generating a believable path
@@ -98,7 +99,7 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
             // the player's own rider(s) — otherwise the ticker would
             // drown in midfield noise every single lap.
             if (newPos <= 5 || overtakerIsPlayer || passedIsPlayer) {
-              events.push(`Vuelta ${lap}: ${r.name} adelanta a ${other.name} por la ${newPos}ª posición.`);
+              events.push(tx("Vuelta {0}: {1} adelanta a {2} por la {3}ª posición.", lap, r.name, other.name, newPos));
             }
             break;
           }
@@ -106,7 +107,7 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
       });
     }
     crashedRiders.forEach((r) => {
-      if (r.laps === lap) events.push(`Vuelta ${lap}: caída de ${r.name} — abandona la carrera.`);
+      if (r.laps === lap) events.push(tx("Vuelta {0}: caída de {1} — abandona la carrera.", lap, r.name));
     });
 
     const nextPos = {};

@@ -11,6 +11,7 @@ import { bikeAvg } from "../utils/bikeDevelopment.js";
 import { bikeForSeat, bikeTierForSeat, teamHasSplitBikeTiers, MOTOGP_BIKE_TIER_LABELS } from "../data/motogpBikeTiers.js";
 import { overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
+import { tx, txj } from "../i18n/index.js";
 
 /**
  * Manufacturer profile — same shell as TeamProfileModal/RiderProfileModal
@@ -43,11 +44,11 @@ export function ManufacturerProfileModal({ target, onClose, onOpenTeamProfile, o
               </div>
             </div>
           </div>
-          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 rounded-full flex-shrink-0 transition-transform active:scale-90" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
+          <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0 transition-transform active:scale-90" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
         </div>
 
         <div className="p-5 pt-4" style={{ overflowY: "auto" }}>
-          <div className="text-xs uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>{teams.length} equipo{teams.length === 1 ? "" : "s"} con {manufacturer}</div>
+          <div className="text-xs uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>{txj("{0} equipo{1} con {2}", teams.length, teams.length === 1 ? "" : "s", manufacturer)}</div>
           <div className="space-y-3">
             {teams.map((team) => {
               const isSplit = teamHasSplitBikeTiers(team, categoryKey, motogpSeatTiers);
@@ -67,7 +68,7 @@ export function ManufacturerProfileModal({ target, onClose, onOpenTeamProfile, o
                   <button onClick={() => onOpenTeamProfile(team, categoryKey)} className="w-full flex items-center gap-2.5 mb-2 text-left">
                     <TeamLogo team={team} size={32} className="rounded flex-shrink-0" />
                     <span className="flex-1 min-w-0 text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{teamDisplayName(team)}</span>
-                    {avg != null && <span className="text-xs font-mono flex-shrink-0" style={{ color: teamAccent }}>Moto: {avg}</span>}
+                    {avg != null && <span className="text-xs font-mono flex-shrink-0" style={{ color: teamAccent }}>{txj("Moto: {0}", avg)}</span>}
                     <ChevronRight size={16} style={{ color: COLORS.muted }} className="flex-shrink-0" />
                   </button>
                   <div className="grid grid-cols-2 gap-2">

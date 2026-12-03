@@ -16,6 +16,7 @@
  */
 
 import { BIKE_LABELS } from "../data/bikeAreas.js";
+import { tx } from "../i18n/index.js";
 
 // Any negotiation in one of these states is still genuinely "in play" —
 // used both to suppress the contract-expiring alert (a renewal or an
@@ -35,7 +36,7 @@ export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLa
       id: `dev-package-${pkg.id}`,
       priority: 1,
       iconKey: "package",
-      text: `📦 Nuevo paquete de ${BIKE_LABELS[pkg.area]} listo — toca para revisarlo.`,
+      text: tx("📦 Nuevo paquete de {0} listo — toca para revisarlo.", BIKE_LABELS[pkg.area]),
       target: "package",
       packageId: pkg.id,
     });
@@ -48,7 +49,7 @@ export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLa
       id: "warehouse-low-stock",
       priority: 3,
       iconKey: "warning",
-      text: `⚠ Stock bajo de ${lowStockLabel}. Toca para ir al Almacén.`,
+      text: tx("⚠ Stock bajo de {0}. Toca para ir al Almacén.", lowStockLabel),
       target: "warehouse",
     });
   }
@@ -65,7 +66,7 @@ export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLa
       id: `contract-expiring-${r.id}`,
       priority: 1,
       iconKey: "warning",
-      text: `⚠️ El contrato de ${r.name} finaliza al término de esta temporada. Decide si quieres renovarle o dejarle marchar.`,
+      text: tx("⚠️ El contrato de {0} finaliza al término de esta temporada. Decide si quieres renovarle o dejarle marchar.", r.name),
       target: "roster",
     });
   });
@@ -98,7 +99,7 @@ export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLa
       id: `incoming-offer-${n.id}`,
       priority: 2,
       iconKey: "mail",
-      text: `📨 ${n.toTeamName} ha presentado una oferta por ${n.riderName}.`,
+      text: tx("📨 {0} ha presentado una oferta por {1}.", n.toTeamName, n.riderName),
       target: "offers",
     });
   } else if (totalIncomingOffers >= 2) {
@@ -108,7 +109,7 @@ export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLa
         id: "incoming-offers-grouped-single",
         priority: 2,
         iconKey: "mail",
-        text: `📨 Hay varias ofertas por ${offers[0].riderName}.`,
+        text: tx("📨 Hay varias ofertas por {0}.", offers[0].riderName),
         target: "offers",
       });
     } else {
@@ -116,7 +117,7 @@ export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLa
         id: "incoming-offers-grouped-both",
         priority: 2,
         iconKey: "mail",
-        text: "📨 Hay varias ofertas por tus dos pilotos.",
+        text: tx("📨 Hay varias ofertas por tus dos pilotos."),
         target: "offers",
       });
     }

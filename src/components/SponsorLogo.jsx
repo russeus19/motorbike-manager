@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { COLORS } from "../data/colors.js";
 import { sponsorId } from "../utils/sponsorAssets.js";
+import { tx } from "../i18n/index.js";
 
 const SPONSOR_BASE = "/assets/sponsors";
 
@@ -43,7 +44,7 @@ export function SponsorLogo({ name, height = 36, className = "", alt }) {
   return (
     <img
       src={src}
-      alt={alt || `Logo de ${name}`}
+      alt={alt || tx("Logo de {0}", name)}
       loading="lazy"
       decoding="async"
       className={className}

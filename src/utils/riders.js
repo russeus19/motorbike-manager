@@ -1,6 +1,7 @@
 import { ATTRS } from "../data/attributes.js";
 import { PERSONALITIES } from "../data/personalities.js";
 import { clamp, pick, randInt, weightedPick } from "./random.js";
+import { tx } from "../i18n/index.js";
 
 export function overallRating(r) {
   const sum = ATTRS.reduce((s, a) => s + r[a.key], 0);
@@ -558,7 +559,7 @@ export function badgeEmoji(badge) {
 
 export function lastTeamName(rider) {
   const h = rider.history || [];
-  if (!h.length) return "Debutante";
+  if (!h.length) return tx("Debutante");
   return h[h.length - 1].teamName;
 }
 

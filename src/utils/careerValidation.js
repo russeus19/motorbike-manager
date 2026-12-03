@@ -4,6 +4,7 @@ import { WAREHOUSE_PARTS } from "../data/warehouseParts.js";
 import { ensureRD } from "./bikeDevelopment.js";
 import { makeRookie } from "./riderGeneration.js";
 import { initWarehouse } from "./warehouseEngine.js";
+import { tx } from "../i18n/index.js";
 
 /**
  * Whole-game integrity check, run once at the very end of a season
@@ -29,15 +30,15 @@ export function validateGlobalRiderIntegrity({ playerTeam, rivalTeams, otherCate
 
   function claim(rider, location) {
     if (seenAt.has(rider.id)) {
-      issues.push(`Piloto duplicado detectado: ${rider.name} (${rider.id}) ya estaba en ${seenAt.get(rider.id)}, también encontrado en ${location} — se ha eliminado la copia duplicada.`);
+      issues.push(tx("Piloto duplicado detectado: {0} ({1}) ya estaba en {2}, también encontrado en {3} — se ha eliminado la copia duplicada.", rider.name, rider.id, seenAt.get(rider.id), location));
       return false;
     }
     seenAt.set(rider.id, location);
     return true;
   }
 
-  const cleanedPlayerTeam = { ...playerTeam, riders: playerTeam.riders.filter((r) => claim(r, "tu equipo")) };
-  const cleanedRivalTeams = rivalTeams.map((t) => ({ ...t, riders: t.riders.filter((r) => claim(r, `equipo rival ${t.name}`)) }));
+  const cleanedPlayerTeam = { ...playerTeam, riders: playerTeam.riders.filter((r) => claim(r, tx("tu equipo"))) };
+  const cleanedRivalTeams = rivalTeams.map((t) => ({ ...t, riders: t.riders.filter((r) => claim(r, tx("equipo rival {0}", t.name))) }));
   const cleanedOtherCategories = {};
   Object.entries(otherCategories || {}).forEach(([key, catState]) => {
     cleanedOtherCategories[key] = {
@@ -45,7 +46,7 @@ export function validateGlobalRiderIntegrity({ playerTeam, rivalTeams, otherCate
       teams: catState.teams.map((t) => ({ ...t, riders: t.riders.filter((r) => claim(r, `${key}/${t.name}`)) })),
     };
   });
-  const cleanedFreeAgents = (freeAgents || []).filter((r) => claim(r, "agentes libres"));
+  const cleanedFreeAgents = (freeAgents || []).filter((r) => claim(r, tx("agentes libres")));
 
   return {
     playerTeam: cleanedPlayerTeam,
@@ -75,7 +76,7 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
   const issues = [];
 
   if (!Number.isFinite(repaired.budget) || repaired.budget < 0) {
-    issues.push(`presupuesto inválido (${repaired.budget}) corregido a 0`);
+    issues.push(tx("presupuesto inválido ({0}) corregido a 0", repaired.budget));
     repaired.budget = 0;
   }
 
@@ -83,7 +84,7 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
   const seenIds = new Set();
   riders = riders.filter((r) => {
     if (!r || !r.id || seenIds.has(r.id)) {
-      issues.push("piloto duplicado o inválido eliminado");
+      issues.push(tx("piloto duplicado o inválido eliminado"));
       return false;
     }
     seenIds.add(r.id);
@@ -107,15 +108,15 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
     // (which CAN see the whole grid) fills the seat properly with
     // someone who actually exists.
     if (categoryKey && !ROOKIE_ELIGIBLE_CATEGORIES.includes(categoryKey)) {
-      issues.push("plaza vacía sin cubrir (categoría sin generación de debutantes) — se resolverá en la próxima transición de temporada");
+      issues.push(tx("plaza vacía sin cubrir (categoría sin generación de debutantes) — se resolverá en la próxima transición de temporada"));
       break;
     }
     riders.push(makeRookie(scale ?? 1, categoryKey, categoryKey === "worldwcr" ? "F" : "M"));
-    issues.push("plaza vacía cubierta con un piloto de emergencia");
+    issues.push(tx("plaza vacía cubierta con un piloto de emergencia"));
   }
   if (riders.length > 2) {
     riders = riders.slice(0, 2);
-    issues.push("exceso de pilotos recortado a 2");
+    issues.push(tx("exceso de pilotos recortado a 2"));
   }
   riders = riders.map((r) => (
     (!Number.isFinite(r.contractYears) || r.contractYears < 0) ? { ...r, contractYears: 1 } : r
@@ -126,7 +127,7 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
   WAREHOUSE_PARTS.forEach((part) => {
     const p = warehouse[part];
     if (!p || !Number.isFinite(p.stock) || p.stock < 0 || !Array.isArray(p.orders)) {
-      issues.push(`inventario de ${part} inválido, restablecido`);
+      issues.push(tx("inventario de {0} inválido, restablecido", part));
       warehouse[part] = { stock: 2, orders: [] };
     }
   });
@@ -142,9 +143,9 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
   const validTechBase = BIKE_AREA_KEYS.every((k) => Number.isFinite(team.techBase?.[k]));
   const validFactory = team.factory && Number.isFinite(team.factory.level);
   const validStaff = team.staff && Number.isFinite(team.staff.level);
-  if (!validTechBase) issues.push("base tecnológica inválida o ausente, reconstruida a partir de la moto actual");
-  if (!validFactory) issues.push("nivel de Fábrica inválido o ausente, restablecido");
-  if (!validStaff) issues.push("nivel de Staff inválido o ausente, restablecido");
+  if (!validTechBase) issues.push(tx("base tecnológica inválida o ausente, reconstruida a partir de la moto actual"));
+  if (!validFactory) issues.push(tx("nivel de Fábrica inválido o ausente, restablecido"));
+  if (!validStaff) issues.push(tx("nivel de Staff inválido o ausente, restablecido"));
   repaired.techBase = techBase;
   repaired.factory = factory;
   repaired.staff = staff;

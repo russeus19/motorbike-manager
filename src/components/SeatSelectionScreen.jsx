@@ -4,6 +4,7 @@ import { COLORS } from "../data/colors.js";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { MOTOGP_BIKE_TIER_LABELS } from "../data/motogpBikeTiers.js";
+import { tx, txj } from "../i18n/index.js";
 
 /**
  * Shown only to a player who controls a manufacturer's own factory
@@ -53,15 +54,13 @@ export function SeatSelectionScreen({ manufacturer, candidates, accent, onConfir
             <Bike size={20} style={{ color: accent }} />
           </div>
           <div className="min-w-0">
-            <div className="text-lg font-bold leading-tight" style={{ color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>Reparto de motos cliente-top</div>
-            <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{manufacturer} — elige {slots} piloto{slots === 1 ? "" : "s"} de {candidates.length} para la próxima temporada</div>
+            <div className="text-lg font-bold leading-tight" style={{ color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>{tx("Reparto de motos cliente-top")}</div>
+            <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} — elige {1} piloto{2} de {3} para la próxima temporada", manufacturer, slots, slots === 1 ? "" : "s", candidates.length)}</div>
           </div>
         </div>
 
         <div className="overflow-y-auto px-5 py-4 space-y-2">
-          <p className="text-xs mb-1" style={{ color: COLORS.muted }}>
-            Ya vienen preseleccionados según rendimiento, expectativa cumplida y prestigio de esta temporada — puedes dejarlo así o cambiarlo tú mismo.
-          </p>
+          <p className="text-xs mb-1" style={{ color: COLORS.muted }}>{tx("Ya vienen preseleccionados según rendimiento, expectativa cumplida y prestigio de esta temporada — puedes dejarlo así o cambiarlo tú mismo.")}</p>
           {candidates.map((c) => {
             const key = seatKey(c);
             const isSelected = selected.has(key);
@@ -76,7 +75,7 @@ export function SeatSelectionScreen({ manufacturer, candidates, accent, onConfir
                     {r?.nat && <CountryFlag nat={r.nat} width={14} />}
                     <span className="text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{r?.name || "—"}</span>
                   </div>
-                  <div className="text-xs truncate" style={{ color: COLORS.muted }}>{c.teamName} · actualmente {MOTOGP_BIKE_TIER_LABELS[c.tier]}</div>
+                  <div className="text-xs truncate" style={{ color: COLORS.muted }}>{txj("{0} · actualmente {1}", c.teamName, MOTOGP_BIKE_TIER_LABELS[c.tier])}</div>
                 </div>
                 <div className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: isSelected ? accent : COLORS.panel2, border: `1px solid ${isSelected ? accent : COLORS.rule}` }}>
                   {isSelected && <Check size={14} style={{ color: "#12151A" }} />}
@@ -89,7 +88,7 @@ export function SeatSelectionScreen({ manufacturer, candidates, accent, onConfir
         <div className="p-4 flex-shrink-0" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
           <button disabled={selected.size !== slots} onClick={() => onConfirm(selected)}
             className="w-full py-3 rounded-lg font-bold disabled:opacity-40" style={{ background: accent, color: "#12151A" }}>
-            {selected.size === slots ? "Confirmar reparto" : `Elige ${slots - selected.size} más`}
+            {selected.size === slots ? tx("Confirmar reparto") : tx("Elige {0} más", slots - selected.size)}
           </button>
         </div>
       </div>

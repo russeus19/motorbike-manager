@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronRight, FastForward, Flag } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
+import { tx, txj } from "../i18n/index.js";
 
 const TICK_MS = 550;
 
@@ -43,11 +44,10 @@ export function LiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
   return (
     <div className="max-w-3xl mx-auto px-6 py-10">
       <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>
-        {kind === "sprint" ? "Sprint en directo" : kind === "worldsbk-race1" ? "Race 1 en directo" : kind === "worldsbk-superpole" ? "Superpole Race en directo" : "Carrera en directo"}
+        {kind === "sprint" ? tx("Sprint en directo") : kind === "worldsbk-race1" ? tx("Race 1 en directo") : kind === "worldsbk-superpole" ? tx("Superpole Race en directo") : tx("Carrera en directo")}
       </div>
       <h2 className="text-2xl font-bold mb-4 flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-        <Flag size={22} style={{ color: accent }} /> Vuelta {lap} de {laps}
-      </h2>
+        <Flag size={22} style={{ color: accent }} /> {txj("Vuelta {0} de {1}", lap, laps)}</h2>
 
       {/* Misma fila/posición/estilo de botón principal que QualifyingScreen
           y ResultScreen: siempre anclado a la derecha (ml-auto), para que
@@ -74,12 +74,12 @@ export function LiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
         <button onClick={finished ? onFinish : () => setLap(laps)}
           className="w-full sm:w-auto py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 flex-shrink-0 sm:ml-auto"
           style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
-          {finished ? "Ver resultado" : "Saltar al resultado"} {finished ? <ChevronRight size={18} /> : <FastForward size={18} />}
+          {finished ? tx("Ver resultado") : tx("Saltar al resultado")} {finished ? <ChevronRight size={18} /> : <FastForward size={18} />}
         </button>
       </div>
 
       <div ref={tickerRef} className="rounded-lg p-3 mb-4 text-xs space-y-1.5" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, maxHeight: 160, overflowY: "auto" }}>
-        {ticker.length === 0 && <p style={{ color: COLORS.muted }}>La carrera está a punto de arrancar...</p>}
+        {ticker.length === 0 && <p style={{ color: COLORS.muted }}>{tx("La carrera está a punto de arrancar...")}</p>}
         {ticker.map((line, i) => (
           <p key={i} style={{ color: COLORS.text }}>{line}</p>
         ))}
@@ -95,7 +95,7 @@ export function LiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
               <TeamNumberBadge color={r.teamColor} number={r.number} riderId={r.photoId ?? r.id} size={30} />
               <span className="truncate flex-1">{r.name}</span>
               <span className="font-mono text-xs flex-shrink-0" style={{ color: COLORS.muted }}>
-                {gapAhead == null ? "Líder" : `+${gapAhead.toFixed(3)}`}
+                {gapAhead == null ? tx("Líder") : `+${gapAhead.toFixed(3)}`}
               </span>
             </div>
           );

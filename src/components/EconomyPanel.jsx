@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Panel } from "./UIPrimitives.jsx";
 import { COLORS } from "../data/colors.js";
+import { tx, txj } from "../i18n/index.js";
 
 const SEASON_ROUNDS = 22;
 
@@ -136,7 +137,7 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
 
   return (
     <Panel
-      title="Economía"
+      title={tx("Economía")}
       icon={Wallet}
       accent={accent}
       onHeaderClick={() => setExpanded((v) => !v)}
@@ -150,11 +151,11 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
       {expanded && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
           {/* Resumen */}
-          <Card title="Resumen" className="md:row-span-2">
+          <Card title={tx("Resumen")} className="md:row-span-2">
             <div className="text-2xl font-bold mb-0.5" style={{ fontFamily: "Rajdhani, sans-serif", color: budget < 0 ? COLORS.danger : COLORS.text }}>
               {money(budget)}
             </div>
-            <div className="text-[10px] uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>Balance actual</div>
+            <div className="text-[10px] uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>{tx("Balance actual")}</div>
             {trend.length > 1 && <Sparkline values={trend} color={trend[trend.length - 1] >= trend[0] ? COLORS.success : COLORS.danger} />}
             {recentLog.length > 0 && (
               <div className="mt-3 space-y-0.5 max-h-64 overflow-y-auto pr-1">
@@ -162,7 +163,7 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
                   <div key={i} className="flex items-center justify-between text-xs py-0.5">
                     <span className="truncate pr-2" style={{ color: COLORS.text }}>
                       {entry.label}
-                      <span style={{ color: COLORS.muted }}> · T{entry.seasonNumber ?? "?"} R{(entry.round ?? 0) + 1}</span>
+                      <span style={{ color: COLORS.muted }}> · {tx("T")}{entry.seasonNumber ?? "?"} {tx("R")}{(entry.round ?? 0) + 1}</span>
                     </span>
                     <span className="font-mono flex-shrink-0" style={{ color: entry.amount >= 0 ? COLORS.success : COLORS.danger }}>
                       {entry.amount >= 0 ? "+" : ""}{money(entry.amount)}
@@ -174,41 +175,41 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
           </Card>
 
           {/* Ingresos */}
-          <Card title="Ingresos (temporada)">
+          <Card title={tx("Ingresos (temporada)")}>
             <div className="text-xl font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.success }}>
               +{money(totalIncome)}
             </div>
-            <StatRow label="Premios de carrera" value={seasonEconomyTotals?.prize || 0} />
-            <StatRow label="Patrocinios" value={seasonEconomyTotals?.sponsors || 0} />
+            <StatRow label={tx("Premios de carrera")} value={seasonEconomyTotals?.prize || 0} />
+            <StatRow label={tx("Patrocinios")} value={seasonEconomyTotals?.sponsors || 0} />
           </Card>
 
           {/* Gasto por área */}
-          <Card title="Gasto por área (temporada)" className="md:row-span-2">
+          <Card title={tx("Gasto por área (temporada)")} className="md:row-span-2">
             <div className="space-y-3">
               <div>
                 <div className="flex items-center justify-between text-xs mb-1">
-                  <span style={{ color: COLORS.text }}>Fichajes</span>
+                  <span style={{ color: COLORS.text }}>{tx("Fichajes")}</span>
                   <span className="font-mono" style={{ color: COLORS.danger }}>{money(-oneOffTotals.fichajes)}</span>
                 </div>
                 <Sparkline values={cumulative(oneOffSeries.fichajes)} color={COLORS.danger} />
               </div>
               <div>
                 <div className="flex items-center justify-between text-xs mb-1">
-                  <span style={{ color: COLORS.text }}>Desarrollo</span>
+                  <span style={{ color: COLORS.text }}>{tx("Desarrollo")}</span>
                   <span className="font-mono" style={{ color: COLORS.danger }}>{money(-oneOffTotals.desarrollo)}</span>
                 </div>
                 <Sparkline values={cumulative(oneOffSeries.desarrollo)} color={COLORS.danger} />
               </div>
               <div>
                 <div className="flex items-center justify-between text-xs mb-1">
-                  <span style={{ color: COLORS.text }}>Investigación</span>
+                  <span style={{ color: COLORS.text }}>{tx("Investigación")}</span>
                   <span className="font-mono" style={{ color: COLORS.danger }}>{money(-oneOffTotals.investigacion)}</span>
                 </div>
                 <Sparkline values={cumulative(oneOffSeries.investigacion)} color={COLORS.danger} />
               </div>
               <div>
                 <div className="flex items-center justify-between text-xs mb-1">
-                  <span style={{ color: COLORS.text }}>Ojeo</span>
+                  <span style={{ color: COLORS.text }}>{tx("Ojeo")}</span>
                   <span className="font-mono" style={{ color: COLORS.danger }}>{money(-oneOffTotals.ojeo)}</span>
                 </div>
                 <Sparkline values={cumulative(oneOffSeries.ojeo)} color={COLORS.danger} />
@@ -217,39 +218,39 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
           </Card>
 
           {/* Gastos */}
-          <Card title="Gastos (temporada)">
+          <Card title={tx("Gastos (temporada)")}>
             <div className="text-xl font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.danger }}>
               {money(-(totalRecurringExpense + totalOneOffExpense))}
             </div>
-            <StatRow label="Coste de estructura" value={-(seasonEconomyTotals?.runningCost || 0)} />
-            <StatRow label="Salarios de pilotos" value={-(seasonEconomyTotals?.salaries || 0)} />
-            <StatRow label="Gastos puntuales" value={-totalOneOffExpense} />
+            <StatRow label={tx("Coste de estructura")} value={-(seasonEconomyTotals?.runningCost || 0)} />
+            <StatRow label={tx("Salarios de pilotos")} value={-(seasonEconomyTotals?.salaries || 0)} />
+            <StatRow label={tx("Gastos puntuales")} value={-totalOneOffExpense} />
           </Card>
 
           {/* Sueldos */}
-          <Card title="Sueldos" className="md:row-span-2">
+          <Card title={tx("Sueldos")} className="md:row-span-2">
             <div className="text-xl font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
-              {money(totalSalary)}<span className="text-xs font-normal" style={{ color: COLORS.muted }}> /año</span>
+              {money(totalSalary)}<span className="text-xs font-normal" style={{ color: COLORS.muted }}> {tx("/año")}</span>
             </div>
             <div className="space-y-1.5">
               {roster.map((r) => (
-                <StatRow key={r.id} label={`Titular · ${r.name}`} value={-(r.salary || 0)} muted />
+                <StatRow key={r.id} label={tx("Titular · {0}", r.name)} value={-(r.salary || 0)} muted />
               ))}
               {substitutes.map((r) => (
-                <StatRow key={r.id} label={`Sustituta · ${r.name}`} value={-(r.salary || 0)} muted />
+                <StatRow key={r.id} label={tx("Sustituta · {0}", r.name)} value={-(r.salary || 0)} muted />
               ))}
               {roster.length === 0 && substitutes.length === 0 && (
-                <p className="text-xs" style={{ color: COLORS.muted }}>Sin pilotos contratados todavía.</p>
+                <p className="text-xs" style={{ color: COLORS.muted }}>{tx("Sin pilotos contratados todavía.")}</p>
               )}
             </div>
           </Card>
 
           {/* Patrocinadores */}
-          <Card title="Patrocinadores" className="md:row-span-2">
+          <Card title={tx("Patrocinadores")} className="md:row-span-2">
             <div className="text-xl font-bold mb-1" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
               {money(sponsorGpTotal)}<span className="text-xs font-normal" style={{ color: COLORS.muted }}> /GP</span>
             </div>
-            <div className="text-[10px] uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>Ingreso fijo combinado</div>
+            <div className="text-[10px] uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>{tx("Ingreso fijo combinado")}</div>
             {sponsorGpTotal > 0 && (
               <div className="h-2.5 rounded-full overflow-hidden flex mb-3" style={{ background: COLORS.panel }}>
                 {mainIncome > 0 && <div style={{ width: `${(mainIncome / sponsorGpTotal) * 100}%`, background: COLORS.gold }} />}
@@ -258,18 +259,18 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
             )}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs py-1" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-                <span className="flex items-center gap-1.5" style={{ color: COLORS.text }}><span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: COLORS.gold }} />Principal{sponsors.main ? ` · ${sponsors.main.name}` : ""}</span>
+                <span className="flex items-center gap-1.5" style={{ color: COLORS.text }}><span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: COLORS.gold }} />{txj("Principal{0}", sponsors.main ? ` · ${sponsors.main.name}` : "")}</span>
                 <span className="font-mono" style={{ color: COLORS.muted }}>{sponsors.main ? money(mainIncome) : "—"}</span>
               </div>
               <div className="flex items-center justify-between text-xs py-1">
-                <span className="flex items-center gap-1.5" style={{ color: COLORS.text }}><span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: COLORS.ice }} />Secundario{sponsors.secondary ? ` · ${sponsors.secondary.name}` : ""}</span>
+                <span className="flex items-center gap-1.5" style={{ color: COLORS.text }}><span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: COLORS.ice }} />{txj("Secundario{0}", sponsors.secondary ? ` · ${sponsors.secondary.name}` : "")}</span>
                 <span className="font-mono" style={{ color: COLORS.muted }}>{sponsors.secondary ? money(secondaryIncome) : "—"}</span>
               </div>
             </div>
           </Card>
 
           {/* Previsión */}
-          <Card title="Previsión de cierre de temporada">
+          <Card title={tx("Previsión de cierre de temporada")}>
             <div className="flex items-center gap-1.5 mb-1">
               {projectedEndOfSeason >= (budget || 0) ? <TrendingUp size={14} style={{ color: COLORS.success }} /> : <TrendingDown size={14} style={{ color: COLORS.danger }} />}
               <span className="text-lg font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: projectedEndOfSeason >= 0 ? COLORS.text : COLORS.danger }}>
@@ -278,8 +279,8 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
             </div>
             <p className="text-xs" style={{ color: COLORS.muted }}>
               {round > 0
-                ? `A ritmo de ${money(netPerGp)} por GP, quedando ${roundsLeft} por disputar.`
-                : "Se estimará en cuanto se dispute el primer Gran Premio."}
+                ? tx("A ritmo de {0} por GP, quedando {1} por disputar.", money(netPerGp), roundsLeft)
+                : tx("Se estimará en cuanto se dispute el primer Gran Premio.")}
             </p>
           </Card>
         </div>

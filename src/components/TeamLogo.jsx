@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { teamDisplayName } from "../utils/teamNaming.js";
+import { tx } from "../i18n/index.js";
 
 const LOGO_BASE = "/assets/teams";
 const DEFAULT_LOGO = `${LOGO_BASE}/default.png`;
@@ -42,7 +43,7 @@ export function TeamLogo({ team, logoId, size = 48, sizeClassName, className = "
   return (
     <img
       src={src}
-      alt={alt || (team?.name ? `Logo de ${teamDisplayName(team)}` : "Logo del equipo")}
+      alt={alt || (team?.name ? tx("Logo de {0}", teamDisplayName(team)) : tx("Logo del equipo"))}
       {...(sizeClassName ? {} : { width: size, height: size })}
       loading="lazy"
       decoding="async"

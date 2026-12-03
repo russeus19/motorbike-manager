@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { tx } from "../i18n/index.js";
 
 const NUMBER_BASE = "/assets/numbers";
 
@@ -23,7 +24,7 @@ export function TeamNumberBadge({ color, number, riderId, size = 48 }) {
       {riderId && !broken ? (
         <img
           src={`${NUMBER_BASE}/${riderId}.png`}
-          alt={`Dorsal ${number}`}
+          alt={tx("Dorsal {0}", number)}
           width={size}
           height={height}
           loading="lazy"

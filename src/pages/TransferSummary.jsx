@@ -4,6 +4,7 @@ import { CategoryTabSelector } from "../components/CategoryTabSelector.jsx";
 import { COLORS } from "../data/colors.js";
 import { MARKET_LOG_ORDER, MARKET_LOG_TITLES } from "../data/marketLogMeta.js";
 import { RiderPhoto } from "../components/RiderPhoto.jsx";
+import { tx } from "../i18n/index.js";
 
 const MARKET_LOG_LUCIDE = { ascenso: ArrowUp, descenso: ArrowDown, fichaje: PenLine, renovacion: RefreshCw, salida: DoorOpen, retiro: Flag };
 
@@ -17,15 +18,15 @@ export function MarketSummaryScreen({ summary, onContinue, onOpenRiderProfileByI
     <div className="max-w-3xl mx-auto px-6 py-10">
       <div className="flex items-center gap-2 mb-1">
         <ArrowLeftRight size={20} style={{ color: COLORS.gold }} />
-        <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>Resumen del mercado</span>
+        <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Resumen del mercado")}</span>
       </div>
-      <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: "Rajdhani, sans-serif" }}>Así queda la parrilla</h2>
+      <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Así queda la parrilla")}</h2>
 
       <CategoryTabSelector value={tab} onChange={setTab} accent={COLORS.gold}
         renderExtra={(ck) => `(${totalForTab(summary[ck] || {})})`} />
 
       {isEmpty && (
-        <p className="text-sm mb-6" style={{ color: COLORS.muted }}>No hubo movimientos de mercado reseñables en esta categoría.</p>
+        <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("No hubo movimientos de mercado reseñables en esta categoría.")}</p>
       )}
 
       <div className="space-y-4 mb-6">
@@ -67,8 +68,7 @@ export function MarketSummaryScreen({ summary, onContinue, onOpenRiderProfileByI
 
       <button onClick={onContinue}
         className="w-full py-3 rounded-md font-semibold flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
-        style={{ background: COLORS.gold, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
-        Empezar la nueva temporada <ChevronRight size={18} />
+        style={{ background: COLORS.gold, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>{tx("Empezar la nueva temporada")} <ChevronRight size={18} />
       </button>
     </div>
   );

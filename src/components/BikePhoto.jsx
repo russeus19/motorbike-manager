@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Bike } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { bikePhotoIdFor } from "../data/bikePhotoIds.js";
+import { tx } from "../i18n/index.js";
 
 const BIKE_BASE = "/assets/bikes";
 
@@ -84,7 +85,7 @@ export function BikePhoto({ team, logoId, categoryKey, accent = COLORS.gold, siz
   return (
     <img
       src={src}
-      alt={alt || (team?.name ? `Moto de ${team.name}` : "Moto del equipo")}
+      alt={alt || (team?.name ? tx("Moto de {0}", team.name) : tx("Moto del equipo"))}
       loading={loading}
       decoding="async"
       className={`${sizeClassName || ""} ${className}`}

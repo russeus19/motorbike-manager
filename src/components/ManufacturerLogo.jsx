@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Factory } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { manufacturerInfo } from "../data/manufacturers.js";
+import { tx } from "../i18n/index.js";
 
 const MANUFACTURER_BASE = "/assets/manufacturers";
 
@@ -46,7 +47,7 @@ export function ManufacturerLogo({ name, accent = COLORS.gold, size = 56, classN
   return (
     <img
       src={src}
-      alt={`Logo de ${name}`}
+      alt={tx("Logo de {0}", name)}
       loading="lazy"
       decoding="async"
       className={className}

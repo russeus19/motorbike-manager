@@ -4,6 +4,7 @@ import { BIKE_LABELS } from "../data/bikeAreas.js";
 import { CategoryTabSelector } from "../components/CategoryTabSelector.jsx";
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
+import { tx, txj, tGp } from "../i18n/index.js";
 
 export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRound, category, sprintMode = false, sessionLabel = null }) {
   const { circuitName, isWet, results, arrivals, classificationByCategory } = lastResult;
@@ -17,12 +18,12 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
   // WorldSBK — WorldSSP goes straight from Race 1 to Race 2, so its
   // "what comes next" text has to branch on category, not just session.
   const hasSuperpoleRace = category === "superbikes";
-  const sessionTitle = sessionLabel === "race1" ? "Race 1" : sessionLabel === "superpole" ? "Superpole Race" : sprintMode ? "Sprint" : "Resultado";
-  const sessionWord = sessionLabel === "race1" ? "la Race 1" : sessionLabel === "superpole" ? "la Superpole Race" : sprintMode ? "el Sprint" : "la carrera";
-  const defaultContinueLabel = sessionLabel === "race1" ? (hasSuperpoleRace ? "Continuar a la Superpole Race" : "Continuar a la Race 2")
-    : sessionLabel === "superpole" ? "Continuar a la Race 2"
-    : sprintMode ? "Continuar a la carrera"
-    : (isLastRound ? "Ver resultado final de temporada" : "Continuar");
+  const sessionTitle = sessionLabel === "race1" ? tx("Race 1") : sessionLabel === "superpole" ? tx("Superpole Race") : sprintMode ? tx("Sprint") : tx("Resultado");
+  const sessionWord = sessionLabel === "race1" ? tx("la Race 1") : sessionLabel === "superpole" ? tx("la Superpole Race") : sprintMode ? tx("el Sprint") : tx("la carrera");
+  const defaultContinueLabel = sessionLabel === "race1" ? (hasSuperpoleRace ? tx("Continuar a la Superpole Race") : tx("Continuar a la Race 2"))
+    : sessionLabel === "superpole" ? tx("Continuar a la Race 2")
+    : sprintMode ? tx("Continuar a la carrera")
+    : (isLastRound ? tx("Ver resultado final de temporada") : tx("Continuar"));
 
   // This screen used to inherit whatever scroll position the previous
   // screen was left at, so it could open showing the bottom of the
@@ -42,27 +43,27 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
     <div className="max-w-3xl mx-auto px-6 py-10">
       <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>{sessionTitle}</div>
       <h2 className="text-2xl font-bold mb-1 flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-        <Flag size={22} style={{ color: accent }} /> {circuitName}
+        <Flag size={22} style={{ color: accent }} /> {tGp(circuitName)}
       </h2>
       <div className="text-xs mb-4 flex items-center gap-3" style={{ color: isWet ? COLORS.ice : COLORS.muted }}>
-        <span>{isWet ? "🌧️" : "☀️"} {sessionTitle} en {isWet ? "mojado" : "seco"}</span>
-        {lapsForTab && <span style={{ color: COLORS.muted }}>· {lapsForTab} vueltas</span>}
+        <span>{isWet ? "🌧️" : "☀️"} {txj(isWet ? "{0} en mojado" : "{0} en seco", sessionTitle)}</span>
+        {lapsForTab && <span style={{ color: COLORS.muted }}>{txj("· {0} vueltas", lapsForTab)}</span>}
       </div>
 
       {arrivals && arrivals.length > 0 && (
         <div className="mb-4 space-y-2">
           {arrivals.map((a, i) => {
             if (a.pending) return null;
-            const kindLabel = a.kind === "research" ? "Investigación" : "Desarrollo";
+            const kindLabel = a.kind === "research" ? tx("Investigación") : tx("Desarrollo");
             const ok = a.success;
             return (
               <div key={i} className="rounded-md px-3 py-2 text-sm flex items-center gap-2"
                 style={{ background: ok ? "rgba(227,164,39,0.12)" : "rgba(214,69,69,0.12)", border: `1px solid ${ok ? COLORS.gold : COLORS.danger}` }}>
                 {ok ? <PackageCheck size={16} style={{ color: COLORS.gold }} /> : <AlertTriangle size={16} style={{ color: COLORS.danger }} />}
                 {ok ? (
-                  <span>{kindLabel} de <strong>{BIKE_LABELS[a.area]}</strong> completado con éxito: +{a.gain}</span>
+                  <span>{txj("{0} de {1} completado con éxito: +{2}", kindLabel, <strong>{BIKE_LABELS[a.area]}</strong>, a.gain)}</span>
                 ) : (
-                  <span>{kindLabel} de <strong>{BIKE_LABELS[a.area]}</strong> ha fracasado parcialmente: solo +{a.gain}</span>
+                  <span>{txj("{0} de {1} ha fracasado parcialmente: solo +{2}", kindLabel, <strong>{BIKE_LABELS[a.area]}</strong>, a.gain)}</span>
                 )}
               </div>
             );
@@ -90,9 +91,7 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
               style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}` }}>
               <AlertTriangle size={16} style={{ color: COLORS.danger }} />
               <span>
-                <strong>{r.name}</strong> ({r.teamName}) se cae en {sessionWord} — {r.injuryResult.name.toLowerCase()} (lesión {r.injuryResult.severityLabel}).
-                {(sprintMode || sessionLabel === "race1" || sessionLabel === "superpole") ? ` No podrá disputar ${sessionLabel === "race1" ? (hasSuperpoleRace ? "la Superpole Race" : "la Race 2") : sessionLabel === "superpole" ? "la Race 2" : "la carrera"}.` : ""}
-              </span>
+                <strong>{r.name}</strong> {txj("({0}) se cae en {1} — {2} (lesión {3}).{4}", r.teamName, sessionWord, r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel, (sprintMode || sessionLabel === "race1" || sessionLabel === "superpole") ? tx(" No podrá disputar {0}.", sessionLabel === "race1" ? (hasSuperpoleRace ? tx("la Superpole Race") : tx("la Race 2")) : sessionLabel === "superpole" ? tx("la Race 2") : tx("la carrera")) : "")}</span>
             </div>
           ))}
         </div>
@@ -111,11 +110,11 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
                   {r.crashed && <AlertTriangle size={13} style={{ color: COLORS.danger }} className="flex-shrink-0" />}
                   {r.isFastestLap && <Zap size={13} style={{ color: COLORS.gold }} className="flex-shrink-0" />}
                 </div>
-                <div className="text-xs truncate" style={{ color: COLORS.muted }}>{r.teamName}</div>
+                <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
               </div>
             </div>
             <div className="text-right flex-shrink-0">
-              <div className="font-mono" style={{ color: r.points > 0 ? accent : COLORS.muted }}>{r.crashed ? "DNF" : `+${r.points}`}</div>
+              <div className="font-mono" style={{ color: r.points > 0 ? accent : COLORS.muted }}>{r.crashed ? tx("DNF") : `+${r.points}`}</div>
               <div className="font-mono text-xs" style={{ color: COLORS.muted }}>{r.timeDisplay}</div>
             </div>
           </div>

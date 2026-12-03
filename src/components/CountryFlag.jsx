@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { countryIdFromEmoji } from "../data/countryFlags.js";
+import { tx } from "../i18n/index.js";
 
 const FLAG_BASE = "/assets/country";
 const DEFAULT_FLAG = `${FLAG_BASE}/default.png`;
@@ -37,7 +38,7 @@ export function CountryFlag({ nat, countryId, width = 20, className = "", alt })
   return (
     <img
       src={src}
-      alt={alt || (resolvedId ? `Bandera de ${resolvedId.replace(/_/g, " ")}` : "Bandera")}
+      alt={alt || (resolvedId ? tx("Bandera de {0}", resolvedId.replace(/_/g, " ")) : tx("Bandera"))}
       width={width}
       height={height}
       loading="lazy"

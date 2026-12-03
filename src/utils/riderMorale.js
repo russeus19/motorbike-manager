@@ -1,6 +1,7 @@
 import { clamp } from "./random.js";
 import { computeSalary } from "./riders.js";
 import { RIDER_EXPECTATION_TIERS } from "./teamExpectations.js";
+import { tx } from "../i18n/index.js";
 
 /**
  * Rider morale — a temporary emotional state, recalculated after every
@@ -45,11 +46,11 @@ import { RIDER_EXPECTATION_TIERS } from "./teamExpectations.js";
    never to individual attributes, and never permanently. Percentages
    unchanged from the original design. */
 export const MORALE_TIERS = [
-  { key: "muy_alta", label: "Muy alta", color: "#5FA8D3", modifier: 1.06 },
-  { key: "alta", label: "Alta", color: "#3F9142", modifier: 1.03 },
-  { key: "normal", label: "Normal", color: "#6B7280", modifier: 1.0 },
-  { key: "baja", label: "Baja", color: "#E08E45", modifier: 0.97 },
-  { key: "muy_baja", label: "Muy baja", color: "#D64545", modifier: 0.94 },
+  { key: "muy_alta", label: tx("Muy alta"), color: "#5FA8D3", modifier: 1.06 },
+  { key: "alta", label: tx("Alta"), color: "#3F9142", modifier: 1.03 },
+  { key: "normal", label: tx("Normal"), color: "#6B7280", modifier: 1.0 },
+  { key: "baja", label: tx("Baja"), color: "#E08E45", modifier: 0.97 },
+  { key: "muy_baja", label: tx("Muy baja"), color: "#D64545", modifier: 0.94 },
 ];
 
 export function moraleTierInfo(tierKey) {

@@ -2,6 +2,7 @@ import { bikeAvg, ensureRD } from "./bikeDevelopment.js";
 import { clamp } from "./random.js";
 import { overallRating } from "./riders.js";
 import { teamDisplayName } from "./teamNaming.js";
+import { tx, ordinal } from "../i18n/index.js";
 
 /**
  * Expectations engine — the shared foundation used by season evaluation,
@@ -106,7 +107,7 @@ export function assignSeasonExpectations(teams, includeResearch) {
   const expectationByTeamId = {};
   ranked.forEach((entry, i) => {
     const rank = i + 1;
-    expectationByTeamId[entry.team.id] = { min: rank, max: rank, label: `${rank}º`, score: Math.round(entry.score) };
+    expectationByTeamId[entry.team.id] = { min: rank, max: rank, label: ordinal(rank), score: Math.round(entry.score) };
   });
 
   const riderEntries = [];

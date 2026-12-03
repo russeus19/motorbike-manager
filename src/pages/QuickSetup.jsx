@@ -5,6 +5,7 @@ import { CategoryTabSelector } from "../components/CategoryTabSelector.jsx";
 import { COLORS } from "../data/colors.js";
 import { randomManagerNamePlaceholder } from "../data/managerNameExamples.js";
 import { assignSeasonExpectations } from "../utils/teamExpectations.js";
+import { tx } from "../i18n/index.js";
 
 // "Independiente" es, con diferencia, el nivel más largo de los cuatro
 // (Fábrica, Puntero, Satélite, Independiente) — en la franja estrecha de
@@ -42,32 +43,32 @@ export function SetupScreen({ managerName, setManagerName, category, pickCategor
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 overflow-x-hidden">
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
-      <button onClick={goHome} className="text-xs mb-4" style={{ color: COLORS.muted }}>← Volver al menú</button>
+      <button onClick={goHome} className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("← Volver al menú")}</button>
       <div className="mb-8">
         <div className="flex items-center gap-2 mb-1">
           <Flag size={20} style={{ color: COLORS.gold }} />
-          <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>Motorbike Manager · Temporada 2026</span>
+          <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Motorbike Manager · Temporada 2026")}</span>
         </div>
-        <h1 className="text-4xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif" }}>Dirige al equipo real que prefieras</h1>
-        <p className="text-sm mt-2" style={{ color: COLORS.muted }}>Elige la categoría y la escudería oficial de 2026. Desarrolla la moto, ficha o despide a tus pilotos, asciende al talento joven y compite en cada gran premio por ganar el campeonato.</p>
+        <h1 className="text-4xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Dirige al equipo real que prefieras")}</h1>
+        <p className="text-sm mt-2" style={{ color: COLORS.muted }}>{tx("Elige la categoría y la escudería oficial de 2026. Desarrolla la moto, ficha o despide a tus pilotos, asciende al talento joven y compite en cada gran premio por ganar el campeonato.")}</p>
       </div>
 
       <div className="space-y-5 mb-6 max-w-xl">
         <div>
-          <label className="text-xs uppercase tracking-wider block mb-1.5" style={{ color: COLORS.muted }}>Tu nombre de mánager</label>
+          <label className="text-xs uppercase tracking-wider block mb-1.5" style={{ color: COLORS.muted }}>{tx("Tu nombre de mánager")}</label>
           <input value={managerName} onChange={(e) => setManagerName(e.target.value)} placeholder={namePlaceholder}
             className="w-full rounded-md px-3 py-2 outline-none border" style={{ background: COLORS.panel, borderColor: COLORS.rule, color: COLORS.text }} />
         </div>
       </div>
 
       <div className="mb-6">
-        <label className="text-xs uppercase tracking-wider block mb-2" style={{ color: COLORS.muted }}>Categoría</label>
+        <label className="text-xs uppercase tracking-wider block mb-2" style={{ color: COLORS.muted }}>{tx("Categoría")}</label>
         <CategoryTabSelector value={category} onChange={pickCategory} accent={COLORS.gold} />
       </div>
 
       <div>
-        <label className="text-xs uppercase tracking-wider block mb-2" style={{ color: COLORS.muted }}>Elegí tu escudería</label>
-        {!canPick && <p className="text-sm mb-3" style={{ color: COLORS.danger }}>Escribí tu nombre de mánager para poder elegir equipo.</p>}
+        <label className="text-xs uppercase tracking-wider block mb-2" style={{ color: COLORS.muted }}>{tx("Elegí tu escudería")}</label>
+        {!canPick && <p className="text-sm mb-3" style={{ color: COLORS.danger }}>{tx("Escribí tu nombre de mánager para poder elegir equipo.")}</p>}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {teams.map((t, idx) => (
             <TeamPickCard
@@ -76,7 +77,7 @@ export function SetupScreen({ managerName, setManagerName, category, pickCategor
               disabled={!canPick}
               onClick={() => chooseTeam(idx)}
               delay={idx * 45}
-              badge={`${TIER_LABEL_COMPACT[t.tier] || t.tier} · Se espera ${expectationById[idx]?.label || "—"}`}
+              badge={tx("{0} · Se espera {1}", tx(TIER_LABEL_COMPACT[t.tier] || t.tier), expectationById[idx]?.label || "—")}
             />
           ))}
         </div>

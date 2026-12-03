@@ -9,6 +9,7 @@ import { bikeModelFor } from "../data/bikeModels.js";
 import { bikeForSeat, bikeTierForSeat, teamHasSplitBikeTiers, MOTOGP_BIKE_TIER_LABELS } from "../data/motogpBikeTiers.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
+import { tx, txj, ordinal } from "../i18n/index.js";
 
 /**
  * The season-opening "here's your new bike" welcome scene — shown
@@ -68,9 +69,7 @@ export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogp
       <div className="w-full max-w-lg rounded-2xl border flex flex-col overflow-hidden" style={{ background: COLORS.bg, borderColor: COLORS.rule, maxHeight: "90vh", boxShadow: "0 20px 60px rgba(0,0,0,0.55)" }}>
         <div className="relative h-64 sm:h-80 flex-shrink-0" style={{ background: "#171723" }}>
           <ManufacturerBikeRevealPhoto manufacturer={team.manufacturer} accent={accent} className="w-full h-full" />
-          <div className="absolute top-3 left-3 text-[10px] uppercase tracking-[0.2em] font-semibold px-2 py-1 rounded" style={{ background: "rgba(0,0,0,0.5)", color: accent }}>
-            Temporada {seasonNumber}
-          </div>
+          <div className="absolute top-3 left-3 text-[10px] uppercase tracking-[0.2em] font-semibold px-2 py-1 rounded" style={{ background: "rgba(0,0,0,0.5)", color: accent }}>{txj("Temporada {0}", seasonNumber)}</div>
         </div>
 
         <div className="px-5 pt-1 pb-4 flex-shrink-0" style={{ marginTop: -8 }}>
@@ -85,7 +84,7 @@ export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogp
 
         <div className="overflow-y-auto px-5 pb-4 space-y-3">
           <div className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>
-            {isSplit ? "Así arrancáis la temporada — ¿quién lleva cuál?" : "Así arrancáis la temporada"}
+            {isSplit ? tx("Así arrancáis la temporada — ¿quién lleva cuál?") : tx("Así arrancáis la temporada")}
           </div>
 
           <div className={isSplit ? "grid grid-cols-1 gap-2" : "grid grid-cols-2 gap-2"}>
@@ -110,8 +109,8 @@ export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogp
                     <div className="text-xs" style={{ color: COLORS.muted }}>{model} · <span style={{ color: accent, fontWeight: 700 }}>{avg}/100</span></div>
                     <div className="text-[11px] mt-0.5" style={{ color: COLORS.muted }}>
                       {lastSeason
-                        ? <>Año pasado: <span style={{ color: COLORS.text, fontWeight: 600 }}>{lastSeason.position}º</span> ({lastSeason.points} pts)</>
-                        : "Novato — sin temporada anterior"}
+                        ? <>{tx("Año pasado:")} <span style={{ color: COLORS.text, fontWeight: 600 }}>{ordinal(lastSeason.position)}</span> ({lastSeason.points} pts)</>
+                        : tx("Novato — sin temporada anterior")}
                     </div>
                   </div>
                 </div>
@@ -123,18 +122,14 @@ export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogp
             <button onClick={() => setSwapped((v) => !v)}
               className="w-full flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-semibold"
               style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-              <ArrowLeftRight size={15} style={{ color: accent }} />
-              Intercambiar motos entre pilotos
-            </button>
+              <ArrowLeftRight size={15} style={{ color: accent }} />{tx("Intercambiar motos entre pilotos")}</button>
           )}
         </div>
 
         <div className="p-4 flex-shrink-0" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
           <button onClick={() => onConfirm(swapped)}
             className="w-full py-3 rounded-lg font-bold flex items-center justify-center gap-2" style={{ background: accent, color: "#12151A" }}>
-            <Flag size={16} />
-            Empezar la temporada
-          </button>
+            <Flag size={16} />{tx("Empezar la temporada")}</button>
         </div>
       </div>
     </div>

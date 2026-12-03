@@ -2,6 +2,7 @@ import { clamp } from "./random.js";
 import { isRestrictedMotoGpSatellite, committedCustomerTopCount, MOTOGP_CUSTOMER_TOP_CAPACITY } from "../data/motogpBikeTiers.js";
 import { MANUFACTURERS } from "../data/manufacturers.js";
 import { MOTOGP_TEAMS_DATA } from "../data/teamsMotoGP.js";
+import { tx } from "../i18n/index.js";
 
 /** Every MotoGP satellite team starts with a 3-year deal with its
  * manufacturer — real MotoGP satellite contracts genuinely run in
@@ -23,20 +24,20 @@ export function ensureManufacturerContract(team, categoryKey) {
 
 export const MANUFACTURER_REQUEST_TYPES = {
   renew: {
-    label: "Renovar el contrato",
-    description: "Asegurar unos años más con la marca actual, antes de que el contrato llegue a su fin.",
+    label: tx("Renovar el contrato"),
+    description: tx("Asegurar unos años más con la marca actual, antes de que el contrato llegue a su fin."),
   },
   pressure: {
-    label: "Presionar por mejoras",
-    description: "Exigir que la fábrica se tome más en serio vuestro rendimiento — más atención en los paquetes que os llegan.",
+    label: tx("Presionar por mejoras"),
+    description: tx("Exigir que la fábrica se tome más en serio vuestro rendimiento — más atención en los paquetes que os llegan."),
   },
   customerTop: {
-    label: "Pedir la moto cliente-top",
-    description: "Reclamar el salto desde la spec del año pasado a la mejor moto de cliente que ofrece la marca.",
+    label: tx("Pedir la moto cliente-top"),
+    description: tx("Reclamar el salto desde la spec del año pasado a la mejor moto de cliente que ofrece la marca."),
   },
   switchManufacturer: {
-    label: "Sondear otras marcas",
-    description: "Explorar si otro fabricante estaría dispuesto a ofreceros un proyecto mejor que el actual.",
+    label: tx("Sondear otras marcas"),
+    description: tx("Explorar si otro fabricante estaría dispuesto a ofreceros un proyecto mejor que el actual."),
   },
 };
 

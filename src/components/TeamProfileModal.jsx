@@ -14,6 +14,7 @@ import { bikeModelFor } from "../data/bikeModels.js";
 import { bikeForSeat, bikeTierForSeat, teamHasSplitBikeTiers, MOTOGP_BIKE_TIER_LABELS } from "../data/motogpBikeTiers.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
 import { overallRating } from "../utils/riders.js";
+import { tx, txj } from "../i18n/index.js";
 
 /** A compact rider row, purpose-built for this modal's own tight
  * space — MyRidersPanel's own RiderRow (88px photo, stat-card grid)
@@ -32,18 +33,15 @@ function CompactRiderRow({ rider, tier, points, categoryKey, accent, onOpen }) {
           <span className="text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{rider.name}</span>
           <OverallBadge value={overallRating(rider)} accent={accent} />
         </div>
-        <div className="text-[11px] mt-0.5" style={{ color: COLORS.muted }}>
-          {rider.age} años · {tier ? MOTOGP_BIKE_TIER_LABELS[tier] : "Titular"} · Contrato {rider.contractYears ?? 0} año{(rider.contractYears ?? 0) === 1 ? "" : "s"}
-        </div>
+        <div className="text-[11px] mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} años · {1} · Contrato {2} año{3}", rider.age, tier ? MOTOGP_BIKE_TIER_LABELS[tier] : tx("Titular"), rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s")}</div>
         {rider.injury?.gpRemaining > 0 && (
           <div className="text-[11px] mt-0.5 flex items-center gap-1" style={{ color: COLORS.danger }}>
-            <AlertTriangle size={10} className="flex-shrink-0" /> Lesión {rider.injury.severityLabel} · {rider.injury.gpRemaining} GP
-          </div>
+            <AlertTriangle size={10} className="flex-shrink-0" /> {txj("Lesión {0} · {1} GP", rider.injury.severityLabel, rider.injury.gpRemaining)}</div>
         )}
       </div>
       <div className="text-right flex-shrink-0">
         <div className="text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>{points}</div>
-        <div className="text-[9px] uppercase" style={{ color: COLORS.muted }}>pts</div>
+        <div className="text-[9px] uppercase" style={{ color: COLORS.muted }}>{tx("pts")}</div>
       </div>
       <ChevronRight size={16} style={{ color: COLORS.muted }} className="flex-shrink-0" />
     </button>
@@ -93,7 +91,7 @@ function SplitBikeBlock({ team, categoryKey, accent, seasonNumber, manufacturerP
             <div key={r.id} className="min-w-0">
               <div className="text-xs font-bold truncate mb-0.5" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{r.name}</div>
               <span className="inline-block text-[9px] font-semibold px-1.5 py-0.5 rounded mb-1.5" style={{ background: `${accent}24`, color: accent }}>{MOTOGP_BIKE_TIER_LABELS[tier]} · {avg}</span>
-              <StatBar label="Media" value={avg} accent={accent} />
+              <StatBar label={tx("Media")} value={avg} accent={accent} />
             </div>
           );
         })}
@@ -137,8 +135,8 @@ export function TeamProfileModal({ target, onClose, onOpenRiderProfile, onOpenMa
   const avg = Math.round(bikeAvg(effectiveBike));
   const sponsors = team.sponsors || {};
   const sponsorList = [
-    sponsors.main ? { ...sponsors.main, roleLabel: "Principal" } : null,
-    sponsors.secondary ? { ...sponsors.secondary, roleLabel: "Oficial" } : null,
+    sponsors.main ? { ...sponsors.main, roleLabel: tx("Principal") } : null,
+    sponsors.secondary ? { ...sponsors.secondary, roleLabel: tx("Oficial") } : null,
   ].filter(Boolean);
 
   return (
@@ -147,9 +145,9 @@ export function TeamProfileModal({ target, onClose, onOpenRiderProfile, onOpenMa
         <div className="flex items-start justify-between p-4 pb-3 flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
           <div className="min-w-0 flex-1">
             <h3 className="text-xl font-bold truncate mb-1" style={{ fontFamily: "Rajdhani, sans-serif" }}>{teamName}</h3>
-            <div className="text-xs mb-2" style={{ color: COLORS.muted }}>{CATEGORY_DATA[categoryKey]?.label} · {team.tier}</div>
+            <div className="text-xs mb-2" style={{ color: COLORS.muted }}>{CATEGORY_DATA[categoryKey]?.label} · {tx(team.tier)}</div>
             <div className="flex items-center gap-3 text-xs" style={{ color: COLORS.muted }}>
-              <span>Prestigio <b className="font-mono" style={{ color: accent }}>{Number.isFinite(team.prestige) ? team.prestige : "—"}</b></span>
+              <span>{tx("Prestigio")} <b className="font-mono" style={{ color: accent }}>{Number.isFinite(team.prestige) ? team.prestige : "—"}</b></span>
               <span>·</span>
               <span className="font-mono" style={{ color: (team.budget || 0) < 0 ? COLORS.danger : COLORS.text }}>€{Math.round(team.budget || 0).toLocaleString()}</span>
             </div>
@@ -161,12 +159,12 @@ export function TeamProfileModal({ target, onClose, onOpenRiderProfile, onOpenMa
               <span className="text-[10px] font-semibold" style={{ color: accent }}>{team.manufacturer}</span>
             </button>
           )}
-          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 rounded-full flex-shrink-0 transition-transform active:scale-90 ml-2" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={16} /></button>
+          <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0 transition-transform active:scale-90 ml-2" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={16} /></button>
         </div>
 
         <div className="p-4 pt-3" style={{ overflowY: "auto" }}>
           <div className="mb-4">
-            <div className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>Pilotos</div>
+            <div className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{tx("Pilotos")}</div>
             {team.riders.map((r, i) => (
               <CompactRiderRow
                 key={r.id}
@@ -181,7 +179,7 @@ export function TeamProfileModal({ target, onClose, onOpenRiderProfile, onOpenMa
           </div>
 
           <div className="mb-4">
-            <div className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>La moto</div>
+            <div className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{tx("La moto")}</div>
             {isSplit ? (
               <SplitBikeBlock team={team} categoryKey={categoryKey} accent={accent} seasonNumber={seasonNumber} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />
             ) : (
@@ -191,7 +189,7 @@ export function TeamProfileModal({ target, onClose, onOpenRiderProfile, onOpenMa
 
           {sponsorList.length > 0 && (
             <div>
-              <div className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>Patrocinadores</div>
+              <div className="text-[10px] uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{tx("Patrocinadores")}</div>
               <div className="grid grid-cols-2 gap-2">
                 {sponsorList.map((s, i) => (
                   <div key={i} className="rounded-lg p-1.5 flex items-center justify-center" style={{ border: `1px solid ${COLORS.rule}`, aspectRatio: "3 / 1" }}>

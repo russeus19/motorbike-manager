@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Timer, Users } from "lucide-react";
 import { Panel } from "./UIPrimitives.jsx";
 import { COLORS } from "../data/colors.js";
 import { canStartFacilityUpgrade, ensureRD, staffDowngradeSpec, staffUpgradeSpec } from "../utils/bikeDevelopment.js";
+import { tx, txj } from "../i18n/index.js";
 
 /**
  * Staff: director técnico, ingenieros, mecánicos y personal de
@@ -21,52 +22,50 @@ export function StaffPanel({ playerTeam, budget, onStartUpgrade, onStartDowngrad
 
   return (
     <Panel
-      title="Staff"
+      title={tx("Staff")}
       icon={Users}
       accent={accent}
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
-          <span className="font-mono text-xs" style={{ color: COLORS.text }}>Nivel {staff.level}</span>
+          <span className="font-mono text-xs" style={{ color: COLORS.text }}>{txj("Nivel {0}", staff.level)}</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }
     >
       {expanded && (
         <>
-          <p className="text-xs mb-3" style={{ color: COLORS.muted }}>
-            Personal técnico del equipo. Un Staff mejor acelera los proyectos de Desarrollo e Investigación, reduce su riesgo y mejora ligeramente su resultado final.
-          </p>
+          <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("Personal técnico del equipo. Un Staff mejor acelera los proyectos de Desarrollo e Investigación, reduce su riesgo y mejora ligeramente su resultado final.")}</p>
           {staff.upgrading ? (
             <div className="rounded-md p-2.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
               <div className="flex items-center justify-between text-sm mb-1">
-                <span className="flex items-center gap-1.5"><Timer size={13} style={{ color: accent }} /> Contratación/formación en marcha</span>
+                <span className="flex items-center gap-1.5"><Timer size={13} style={{ color: accent }} /> {tx("Contratación/formación en marcha")}</span>
                 <span className="font-mono text-xs" style={{ color: COLORS.muted }}>{staff.upgrading.remaining}/{staff.upgrading.totalGp} GP</span>
               </div>
               <div className="h-1.5 rounded-full w-full mb-1" style={{ background: COLORS.rule }}>
                 <div className="h-1.5 rounded-full" style={{ width: `${((staff.upgrading.totalGp - staff.upgrading.remaining) / staff.upgrading.totalGp) * 100}%`, background: accent }} />
               </div>
-              <div className="text-xs" style={{ color: COLORS.muted }}>Al terminar: +{staff.upgrading.gain} niveles</div>
+              <div className="text-xs" style={{ color: COLORS.muted }}>{txj("Al terminar: +{0} niveles", staff.upgrading.gain)}</div>
             </div>
           ) : (
             <div className="space-y-2">
               <button disabled={!canStart} onClick={onStartUpgrade}
                 className="w-full text-left text-xs px-3 py-2 rounded disabled:opacity-30 flex items-center justify-between gap-2"
                 style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-                <span>Mejorar Staff (+{spec.gain} niveles)</span>
+                <span>{txj("Mejorar Staff (+{0} niveles)", spec.gain)}</span>
                 <span className="font-mono" style={{ color: COLORS.muted }}>€{spec.money.toLocaleString()} · {spec.gp} GP</span>
               </button>
               {downSpec && (
                 <button disabled={!canDowngrade} onClick={onStartDowngrade}
                   className="w-full text-left text-xs px-3 py-2 rounded disabled:opacity-30 flex items-center justify-between gap-2"
                   style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-                  <span>Reducir Staff (-{downSpec.step} niveles)</span>
+                  <span>{txj("Reducir Staff (-{0} niveles)", downSpec.step)}</span>
                   <span className="font-mono" style={{ color: COLORS.gold }}>+€{downSpec.refund.toLocaleString()}</span>
                 </button>
               )}
             </div>
           )}
-          {staff.level >= 99 && <p className="text-xs mt-2" style={{ color: COLORS.gold }}>Nivel máximo alcanzado.</p>}
+          {staff.level >= 99 && <p className="text-xs mt-2" style={{ color: COLORS.gold }}>{tx("Nivel máximo alcanzado.")}</p>}
         </>
       )}
     </Panel>

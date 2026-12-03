@@ -5,6 +5,7 @@ import { CategoryTabSelector } from "./CategoryTabSelector.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
+import { tx, txj } from "../i18n/index.js";
 
 export function StandingsPanel({ category, riderStandings, teamStandings, otherCategories, playerTeam, rivalTeams, accent, findRiderInCategory, openProfile, onOpenTeamProfile, onOpenManufacturerProfile, tab: controlledTab, onTabChange }) {
   // Optionally controlled from outside (see SeasonEnd.jsx, where the
@@ -75,7 +76,7 @@ export function StandingsPanel({ category, riderStandings, teamStandings, otherC
       <CategoryTabSelector value={tab} onChange={setTab} accent={accent} playerCategory={category} />
 
       <Panel
-        title="Clasificación de pilotos"
+        title={tx("Clasificación de pilotos")}
         icon={Trophy}
         accent={accent}
         onHeaderClick={() => setShowAll((v) => !v)}
@@ -90,7 +91,7 @@ export function StandingsPanel({ category, riderStandings, teamStandings, otherC
                   <div className="truncate" style={{ color: i < 3 ? COLORS.gold : COLORS.text }}>
                     <RiderNameButton rider={{ name: r.name }} onClick={() => handleRiderClick(r.id)} />
                   </div>
-                  <div className="text-xs truncate" style={{ color: COLORS.muted }}>{r.teamName}</div>
+                  <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
                 </div>
               </div>
               <span className="font-mono flex-shrink-0" style={{ color: COLORS.muted }}>{r.points}</span>
@@ -100,21 +101,17 @@ export function StandingsPanel({ category, riderStandings, teamStandings, otherC
       </Panel>
 
       <Panel
-        title={teamView === "equipos" ? "Clasificación de escuderías" : "Clasificación de constructores"}
+        title={teamView === "equipos" ? tx("Clasificación de escuderías") : tx("Clasificación de constructores")}
         icon={TrendingUp}
         accent={accent}
         headerRight={
           <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
             <button onClick={() => setTeamView("equipos")}
               className="text-xs px-2 py-0.5 rounded font-semibold"
-              style={{ background: teamView === "equipos" ? accent : COLORS.panel2, color: teamView === "equipos" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "equipos" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
-              Equipos
-            </button>
+              style={{ background: teamView === "equipos" ? accent : COLORS.panel2, color: teamView === "equipos" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "equipos" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{tx("Equipos")}</button>
             <button onClick={() => setTeamView("constructores")}
               className="text-xs px-2 py-0.5 rounded font-semibold"
-              style={{ background: teamView === "constructores" ? accent : COLORS.panel2, color: teamView === "constructores" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "constructores" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
-              Constructores
-            </button>
+              style={{ background: teamView === "constructores" ? accent : COLORS.panel2, color: teamView === "constructores" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "constructores" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{tx("Constructores")}</button>
           </div>
         }
       >
@@ -199,17 +196,17 @@ export function DetailedStandingsPanel({ category, riderStandings, teamStandings
   const teamOrConstructorRows = teamView === "equipos" ? teamRows : constructorRows;
 
   return (
-    <Panel title="Clasificaciones" icon={Trophy} accent={accent}>
+    <Panel title={tx("Clasificaciones")} icon={Trophy} accent={accent}>
       <CategoryTabSelector value={tab} onChange={setTab} accent={accent} playerCategory={category} size="compact" />
 
-      <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>Pilotos</div>
+      <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{tx("Pilotos")}</div>
       <div style={{ maxHeight: 320, overflowY: "auto" }}>
         <div className="flex items-center px-1 py-1 text-xs uppercase" style={{ color: COLORS.muted }}>
           <span className="w-6 text-right">#</span>
-          <span className="flex-1 ml-2">Piloto</span>
+          <span className="flex-1 ml-2">{tx("Piloto")}</span>
           <span className="w-8 text-right">V</span>
           <span className="w-8 text-right">P</span>
-          <span className="w-12 text-right">Pts</span>
+          <span className="w-12 text-right">{tx("Pts")}</span>
         </div>
         {riderRows.map((r, i) => (
           <div key={r.id} className="flex items-start px-1 py-1.5 text-sm" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
@@ -218,7 +215,7 @@ export function DetailedStandingsPanel({ category, riderStandings, teamStandings
               <div className="truncate">
                 <RiderNameButton rider={{ name: r.name }} onClick={() => handleRiderClick(r.id)} />
               </div>
-              <div className="text-xs truncate" style={{ color: COLORS.muted }}>{r.teamName}</div>
+              <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
             </div>
             <span className="w-8 text-right font-mono text-xs flex-shrink-0 pt-0.5" style={{ color: COLORS.muted }}>{r.wins}</span>
             <span className="w-8 text-right font-mono text-xs flex-shrink-0 pt-0.5" style={{ color: COLORS.muted }}>{r.podiums}</span>
@@ -228,27 +225,23 @@ export function DetailedStandingsPanel({ category, riderStandings, teamStandings
       </div>
 
       <div className="flex items-center justify-between mb-1.5 mt-4">
-        <div className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{teamView === "equipos" ? "Escuderías" : "Constructores"}</div>
+        <div className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{teamView === "equipos" ? tx("Escuderías") : tx("Constructores")}</div>
         <div className="flex gap-1.5">
           <button onClick={() => setTeamView("equipos")}
             className="text-xs px-2 py-0.5 rounded font-semibold"
-            style={{ background: teamView === "equipos" ? accent : COLORS.panel2, color: teamView === "equipos" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "equipos" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
-            Equipos
-          </button>
+            style={{ background: teamView === "equipos" ? accent : COLORS.panel2, color: teamView === "equipos" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "equipos" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{tx("Equipos")}</button>
           <button onClick={() => setTeamView("constructores")}
             className="text-xs px-2 py-0.5 rounded font-semibold"
-            style={{ background: teamView === "constructores" ? accent : COLORS.panel2, color: teamView === "constructores" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "constructores" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
-            Constructores
-          </button>
+            style={{ background: teamView === "constructores" ? accent : COLORS.panel2, color: teamView === "constructores" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "constructores" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{tx("Constructores")}</button>
         </div>
       </div>
       <div style={{ maxHeight: 240, overflowY: "auto" }}>
         <div className="flex items-center px-1 py-1 text-xs uppercase" style={{ color: COLORS.muted }}>
           <span className="w-6 text-right">#</span>
-          <span className="flex-1 ml-2">{teamView === "equipos" ? "Equipo" : "Marca"}</span>
+          <span className="flex-1 ml-2">{teamView === "equipos" ? tx("Equipo") : tx("Marca")}</span>
           <span className="w-8 text-right">V</span>
           <span className="w-8 text-right">P</span>
-          <span className="w-12 text-right">Pts</span>
+          <span className="w-12 text-right">{tx("Pts")}</span>
         </div>
         {teamOrConstructorRows.map((t, i) => (
           <div key={t.id} className="flex items-center px-1 py-1.5 text-sm" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
@@ -288,8 +281,8 @@ export function SeasonArchivePanel({ seasonArchive, accent, category, onOpenRide
 
   if (!seasonArchive || seasonArchive.length === 0) {
     return (
-      <Panel title="Histórico de temporadas" icon={Archive} accent={accent}>
-        <p className="text-sm" style={{ color: COLORS.muted }}>Aún no se ha completado ninguna temporada en esta partida.</p>
+      <Panel title={tx("Histórico de temporadas")} icon={Archive} accent={accent}>
+        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Aún no se ha completado ninguna temporada en esta partida.")}</p>
       </Panel>
     );
   }
@@ -300,13 +293,13 @@ export function SeasonArchivePanel({ seasonArchive, accent, category, onOpenRide
   const rows = viewTab === "pilotos" ? catData.riders : viewTab === "equipos" ? catData.teams : catData.constructors;
 
   return (
-    <Panel title={`Histórico de temporadas — T${entry.seasonNumber}`} icon={Archive} accent={accent}>
+    <Panel title={tx("Histórico de temporadas — T{0}", entry.seasonNumber)} icon={Archive} accent={accent}>
       <div className="flex items-center justify-between mb-3">
         <button onClick={() => setSeasonIdx(clampIdx(clampedIdx - 1, seasonArchive.length))} disabled={clampedIdx === 0}
           className="p-1 rounded disabled:opacity-30" style={{ background: COLORS.panel2 }}>
           <ChevronLeft size={16} style={{ color: COLORS.muted }} />
         </button>
-        <span className="text-xs font-semibold" style={{ color: COLORS.text }}>Temporada {entry.seasonNumber}</span>
+        <span className="text-xs font-semibold" style={{ color: COLORS.text }}>{txj("Temporada {0}", entry.seasonNumber)}</span>
         <button onClick={() => setSeasonIdx(clampIdx(clampedIdx + 1, seasonArchive.length))} disabled={clampedIdx === seasonArchive.length - 1}
           className="p-1 rounded disabled:opacity-30" style={{ background: COLORS.panel2 }}>
           <ChevronRight size={16} style={{ color: COLORS.muted }} />
@@ -316,7 +309,7 @@ export function SeasonArchivePanel({ seasonArchive, accent, category, onOpenRide
       <CategoryTabSelector value={catTab} onChange={setCatTab} accent={accent} size="compact" />
 
       <div className="flex gap-1.5 mb-3">
-        {[["pilotos", "Pilotos"], ["equipos", "Escuderías"], ["constructores", "Constructores"]].map(([key, label]) => (
+        {[["pilotos", tx("Pilotos")], ["equipos", tx("Escuderías")], ["constructores", tx("Constructores")]].map(([key, label]) => (
           <button key={key} onClick={() => setViewTab(key)}
             className="text-xs px-2 py-0.5 rounded font-semibold"
             style={{
@@ -331,7 +324,7 @@ export function SeasonArchivePanel({ seasonArchive, accent, category, onOpenRide
       </div>
 
       <ol className="text-sm space-y-1 max-h-80 overflow-y-auto pr-1">
-        {rows.length === 0 && <p style={{ color: COLORS.muted }}>Sin datos para esta categoría.</p>}
+        {rows.length === 0 && <p style={{ color: COLORS.muted }}>{tx("Sin datos para esta categoría.")}</p>}
         {rows.map((r, i) => (
           <li key={r.id || r.name} className="flex justify-between">
             <span style={{ color: i < 3 ? COLORS.gold : COLORS.text }}>
@@ -339,7 +332,7 @@ export function SeasonArchivePanel({ seasonArchive, accent, category, onOpenRide
               {viewTab === "pilotos" && onOpenRiderProfileById ? (
                 <button onClick={() => onOpenRiderProfileById(r.id, catTab)} className="hover:underline" style={{ color: "inherit" }}>{r.name}</button>
               ) : r.name}
-              {r.teamName ? <span style={{ color: COLORS.muted }}> ({r.teamName})</span> : null}
+              {r.teamName ? <span style={{ color: COLORS.muted }}> ({tx(r.teamName)})</span> : null}
             </span>
             <span className="font-mono" style={{ color: COLORS.muted }}>{r.points}</span>
           </li>

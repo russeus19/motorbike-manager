@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { ChevronRight, FlagTriangleRight, FolderOpen, Map, Newspaper, Rocket, Trophy, Users, Zap } from "lucide-react";
 import { COLORS } from "../data/colors.js";
+import { LanguageSelector } from "../components/LanguageSelector.jsx";
+import { tx } from "../i18n/index.js";
 
 /* Hero photo for the home screen. Drop the image file at this path in the
    project's `public` folder (already included at public/assets/hero-bike.png). */
@@ -56,7 +58,7 @@ function StatItem({ icon: Icon, value, label, showDivider }) {
   );
 }
 
-export function HomeScreen({ onQuick, onCareer, onLoad, storageOk }) {
+export function HomeScreen({ onQuick, onCareer, onLoad, storageOk, onChangeLanguage }) {
   const [showNewsHint, setShowNewsHint] = useState(false);
 
   return (
@@ -78,9 +80,7 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk }) {
 
       {!storageOk && (
         <div className="max-w-[1240px] mx-auto px-6 md:px-10 pt-4">
-          <div className="text-xs rounded-xl px-3 py-2.5" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>
-            El guardado persistente no está disponible ahora mismo. Podés jugar igual, pero no vas a poder guardar ni cargar partidas hasta que vuelva a estar disponible.
-          </div>
+          <div className="text-xs rounded-xl px-3 py-2.5" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>{tx("El guardado persistente no está disponible ahora mismo. Podés jugar igual, pero no vas a poder guardar ni cargar partidas hasta que vuelva a estar disponible.")}</div>
         </div>
       )}
 
@@ -94,7 +94,7 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk }) {
         <div className="absolute inset-x-0 bottom-0" style={{ height: "45%", background: `linear-gradient(to top, ${COLORS.bg} 0%, transparent 100%)` }} />
 
         {/* TOP BAR — overlaid directly on the photo, no background of its own */}
-        <div className="absolute top-0 inset-x-0 z-20 max-w-[1240px] mx-auto px-6 md:px-10 pt-5 flex items-center">
+        <div className="absolute top-0 inset-x-0 z-20 max-w-[1240px] mx-auto px-6 md:px-10 pt-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="flex items-center justify-center rounded-lg font-black" style={{ width: 46, height: 46, background: COLORS.gold, color: "#12151A", fontFamily: "Rajdhani, sans-serif", fontSize: "1.35rem", boxShadow: "0 2px 10px rgba(0,0,0,0.45)" }}>MM</div>
             <div className="leading-none">
@@ -102,22 +102,19 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk }) {
               <div className="text-lg font-bold tracking-tight -mt-1" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text, textShadow: "0 2px 10px rgba(0,0,0,0.6)" }}>MANAGER</div>
             </div>
           </div>
+          <LanguageSelector compact onChange={onChangeLanguage} />
         </div>
 
         <div className="relative z-10 h-full max-w-[1240px] mx-auto px-6 md:px-10 flex items-center">
           <div className="max-w-lg">
             <div className="inline-flex items-center rounded-full px-3.5 py-1.5 mb-5" style={{ border: `1px solid ${COLORS.rule}`, background: "rgba(11,13,17,0.4)", backdropFilter: "blur(3px)" }}>
-              <span className="text-[10px] font-semibold tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>Tu equipo. Tu visión. Tu leyenda.</span>
+              <span className="text-[10px] font-semibold tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Tu equipo. Tu visión. Tu leyenda.")}</span>
             </div>
             <h1 className="font-bold leading-[0.95] tracking-tight" style={{ fontFamily: "Rajdhani, sans-serif", fontSize: "3.4rem", color: COLORS.text, textShadow: "0 2px 20px rgba(0,0,0,0.6)", animation: "heroTitleIn 0.6s ease-out both" }}>
               MOTORBIKE<br />
               <span style={{ color: COLORS.gold, fontStyle: "italic" }}>MANAGER</span>
             </h1>
-            <p className="text-sm mt-5 leading-relaxed" style={{ color: COLORS.text, textShadow: "0 1px 10px rgba(0,0,0,0.7)" }}>
-              Gestiona tu equipo real de MotoGP, Moto2, Moto3, WorldSBK, WorldSSP o WorldSPB.<br />
-              Ficha, asciende, desarrolla la moto.<br />
-              Escribe tu historia en la pista.
-            </p>
+            <p className="text-sm mt-5 leading-relaxed" style={{ color: COLORS.text, textShadow: "0 1px 10px rgba(0,0,0,0.7)" }}>{tx("Gestiona tu equipo real de MotoGP, Moto2, Moto3, WorldSBK, WorldSSP o WorldSPB.")}<br />{tx("Ficha, asciende, desarrolla la moto.")}<br />{tx("Escribe tu historia en la pista.")}</p>
           </div>
         </div>
       </div>
@@ -125,23 +122,23 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk }) {
       <div className="max-w-[1240px] mx-auto px-6 md:px-10 pb-12">
         {/* CARDS */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 -mt-16 relative z-10">
-          <HomeCard icon={Zap} title="Partida rápida" description="Compite inmediatamente eligiendo categoría y escudería." onClick={onQuick} delay={80} imageUrl={QUICK_CARD_IMAGE_URL} focalPosition="center 42%" />
-          <HomeCard icon={Rocket} title="Modo carrera" description="Empieza desde Moto3 y construye una leyenda." onClick={onCareer} delay={180} imageUrl={CAREER_CARD_IMAGE_URL} focalPosition="center 20%" />
-          <HomeCard icon={FolderOpen} title="Cargar partida" description="Continúa cualquiera de tus tres partidas guardadas." onClick={onLoad} delay={280} imageUrl={LOAD_CARD_IMAGE_URL} focalPosition="center 35%" />
+          <HomeCard icon={Zap} title={tx("Partida rápida")} description={tx("Compite inmediatamente eligiendo categoría y escudería.")} onClick={onQuick} delay={80} imageUrl={QUICK_CARD_IMAGE_URL} focalPosition="center 42%" />
+          <HomeCard icon={Rocket} title={tx("Modo carrera")} description={tx("Empieza desde Moto3 y construye una leyenda.")} onClick={onCareer} delay={180} imageUrl={CAREER_CARD_IMAGE_URL} focalPosition="center 20%" />
+          <HomeCard icon={FolderOpen} title={tx("Cargar partida")} description={tx("Continúa cualquiera de tus tres partidas guardadas.")} onClick={onLoad} delay={280} imageUrl={LOAD_CARD_IMAGE_URL} focalPosition="center 35%" />
         </div>
 
         {/* STATS */}
         <div className="flex flex-wrap justify-center sm:justify-between gap-y-4 rounded-2xl mt-8 px-6 py-5" style={{ border: `1px solid ${COLORS.rule}`, background: "rgba(255,255,255,0.015)" }}>
-          <StatItem icon={Trophy} value="6" label="Categorías" />
-          <StatItem icon={Map} value="22+" label="Circuitos" showDivider />
-          <StatItem icon={Users} value="120+" label="Pilotos" showDivider />
-          <StatItem icon={FlagTriangleRight} value="100%" label="Pasión" showDivider />
+          <StatItem icon={Trophy} value="6" label={tx("Categorías")} />
+          <StatItem icon={Map} value="22+" label={tx("Circuitos")} showDivider />
+          <StatItem icon={Users} value="120+" label={tx("Pilotos")} showDivider />
+          <StatItem icon={FlagTriangleRight} value="100%" label={tx("Pasión")} showDivider />
         </div>
 
         {/* FOOTER */}
         <div className="text-center mt-8">
-          <p className="text-[11px]" style={{ color: COLORS.muted, opacity: 0.7 }}>Motorbike Manager © 2026</p>
-          <p className="text-[11px] mt-0.5" style={{ color: COLORS.muted, opacity: 0.5 }}>No afiliado a Dorna Sports S.L.</p>
+          <p className="text-[11px]" style={{ color: COLORS.muted, opacity: 0.7 }}>{tx("Motorbike Manager © 2026")}</p>
+          <p className="text-[11px] mt-0.5" style={{ color: COLORS.muted, opacity: 0.5 }}>{tx("No afiliado a Dorna Sports S.L.")}</p>
         </div>
       </div>
 
@@ -151,15 +148,13 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk }) {
           onClick={() => setShowNewsHint((v) => !v)}
           className="relative flex items-center justify-center rounded-full transition-transform active:scale-90"
           style={{ width: 44, height: 44, background: "rgba(27,31,38,0.75)", border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)" }}
-          aria-label="Noticias"
+          aria-label={tx("Noticias")}
         >
           <Newspaper size={19} style={{ color: COLORS.text }} />
           <span className="absolute rounded-full" style={{ top: 8, right: 8, width: 7, height: 7, background: COLORS.gold }} />
         </button>
         {showNewsHint && (
-          <div className="mb-2 absolute bottom-full left-0 text-xs px-3 py-2 rounded-lg whitespace-nowrap" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.muted, animation: "homeCardIn 0.2s ease-out both" }}>
-            Noticias — próximamente
-          </div>
+          <div className="mb-2 absolute bottom-full left-0 text-xs px-3 py-2 rounded-lg whitespace-nowrap" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.muted, animation: "homeCardIn 0.2s ease-out both" }}>{tx("Noticias — próximamente")}</div>
         )}
       </div>
     </div>

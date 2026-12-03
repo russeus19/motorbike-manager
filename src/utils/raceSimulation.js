@@ -6,6 +6,7 @@ import { clamp, pick, randInt, weightedPick } from "./random.js";
 import { moraleSkillMultiplier } from "./riderMorale.js";
 import { riderSkill, wetRiderSkill } from "./riders.js";
 import { teamDisplayName } from "./teamNaming.js";
+import { tx } from "../i18n/index.js";
 
 /** "Al límite mental" special-skill tag: a rider who thrives on nerve
  * alone rides right at the edge of control — brilliant when things are
@@ -240,7 +241,7 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
     ? realRecord.worstQualiSeconds - realRecord.poleSeconds
     : 3.5;
   const withTimes = ordered.map((r, i) => {
-    if (r.crashed) return { ...r, gridPosition: i + 1, qualyTimeDisplay: "Sin tiempo" };
+    if (r.crashed) return { ...r, gridPosition: i + 1, qualyTimeDisplay: tx("Sin tiempo") };
     const gapSeconds = i === 0 ? 0 : clamp((bestPace - r.pace) * 0.05, 0.01, qualiGapCeiling);
     return {
       ...r,
@@ -435,14 +436,14 @@ export function buildClassificationDisplay(results, circuit, fastestLapRiderId =
   return results.map((r) => {
     const isFastestLap = fastestLapRiderId != null && r.id === fastestLapRiderId;
     if (r.crashed) {
-      return { ...r, laps: Math.max(1, laps - randInt(1, 6)), timeDisplay: "DNF", gapDisplay: "DNF", gapSeconds: null, isFastestLap };
+      return { ...r, laps: Math.max(1, laps - randInt(1, 6)), timeDisplay: tx("DNF"), gapDisplay: tx("DNF"), gapSeconds: null, isFastestLap };
     }
     const gapSeconds = r.position === 1 ? 0 : clamp((bestPerf - r.perf) * 0.18, 0.1, gapCeiling);
     return {
       ...r,
       laps,
       timeDisplay: r.position === 1 ? formatRaceTime(winnerTotal) : formatGap(gapSeconds),
-      gapDisplay: r.position === 1 ? "Líder" : formatGap(gapSeconds),
+      gapDisplay: r.position === 1 ? tx("Líder") : formatGap(gapSeconds),
       gapSeconds,
       isFastestLap,
     };

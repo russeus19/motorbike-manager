@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { tx } from "../i18n/index.js";
 
 const PHOTO_BASE = "/assets/riders";
 const DEFAULT_PHOTO = `${PHOTO_BASE}/default.png`;
@@ -47,7 +48,7 @@ export function RiderPhoto({ rider, riderId, gender, size = 40, shape = "square"
   return (
     <img
       src={src}
-      alt={rider?.name ? `Foto de ${rider.name}` : "Foto del piloto"}
+      alt={rider?.name ? tx("Foto de {0}", rider.name) : tx("Foto del piloto")}
       width={size}
       height={size}
       loading="lazy"

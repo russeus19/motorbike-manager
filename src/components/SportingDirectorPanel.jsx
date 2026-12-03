@@ -6,6 +6,7 @@ import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { ProgressRing } from "./ProgressRing.jsx";
 import { sportingDirectorTierFor, ensureSportingDirector, sportingDirectorUpgradeSpecFor, canStartSportingDirectorUpgrade, rookieClassVisibleSlice, SPORTING_DIRECTOR_TIERS } from "../utils/scouting.js";
+import { tx, txj } from "../i18n/index.js";
 
 const ROOKIE_CLASS_CATEGORIES = ["moto3", "worldwcr", "supersport", "sportbike"];
 
@@ -34,9 +35,9 @@ function ProspectCard({ riderId, photoId, name, nat, age, gender, categoryLabel,
           {nat && <CountryFlag nat={nat} width={14} />}
           <span className="text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{name}</span>
         </div>
-        <div className="text-[10px] mb-2" style={{ color: COLORS.muted }}>{age ? `${age} años · ` : ""}{categoryLabel}</div>
+        <div className="text-[10px] mb-2" style={{ color: COLORS.muted }}>{age ? tx("{0} años · ", age) : ""}{categoryLabel}</div>
         <div className="flex items-center justify-between">
-          <span className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Potencial</span>
+          <span className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Potencial")}</span>
           <span className="text-xs font-bold px-1.5 py-0.5 rounded" style={{ background: `${accent}24`, color: accent, fontFamily: "Rajdhani, sans-serif" }}>{potentialRange}</span>
         </div>
         {extraLine && <div className="text-[10px] mt-1" style={{ color: COLORS.muted }}>{extraLine}</div>}
@@ -79,13 +80,13 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
 
   return (
     <Panel
-      title="Director Deportivo"
+      title={tx("Director Deportivo")}
       icon={Eye}
       accent={accent}
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
-          <span className="font-mono text-xs" style={{ color: COLORS.text }}>{tier.name} · Nivel {sd.level}</span>
+          <span className="font-mono text-xs" style={{ color: COLORS.text }}>{txj("{0} · Nivel {1}", tier.name, sd.level)}</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }
@@ -96,11 +97,11 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
         <div className="flex items-center justify-between mb-2">
           <div>
             <div className="text-xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>{tier.name}</div>
-            <div className="text-[10px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Nivel {sd.level}</div>
+            <div className="text-[10px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{txj("Nivel {0}", sd.level)}</div>
           </div>
           <div className="flex gap-1.5">
-            <span className="px-2 py-1 rounded-md text-[11px] font-semibold" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{tier.slots} ojeador{tier.slots === 1 ? "" : "es"}</span>
-            <span className="px-2 py-1 rounded-md text-[11px] font-semibold" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{tier.weeksPerReport} sem/informe</span>
+            <span className="px-2 py-1 rounded-md text-[11px] font-semibold" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{txj(tier.slots === 1 ? "{0} ojeador" : "{0} ojeadores", tier.slots)}</span>
+            <span className="px-2 py-1 rounded-md text-[11px] font-semibold" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{txj("{0} sem/informe", tier.weeksPerReport)}</span>
           </div>
         </div>
         {nextTier && (
@@ -108,9 +109,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
             <div className="h-1.5 rounded-full" style={{ width: `${levelProgress * 100}%`, background: accent }} />
           </div>
         )}
-        <p className="text-xs mb-3" style={{ color: COLORS.muted }}>
-          Cuanto mayor el nivel, más ojeadores a la vez, informes más rápidos, y una horquilla de potencial más ajustada a la verdad de cada piloto.
-        </p>
+        <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("Cuanto mayor el nivel, más ojeadores a la vez, informes más rápidos, y una horquilla de potencial más ajustada a la verdad de cada piloto.")}</p>
 
         {sd.upgrading ? (
           <div className="flex items-center gap-3">
@@ -118,12 +117,12 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
               <Timer size={16} style={{ color: accent }} />
             </ProgressRing>
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold" style={{ color: COLORS.text }}>Ampliación en marcha</div>
-              <div className="text-xs" style={{ color: COLORS.muted }}>{sd.upgrading.remaining}/{sd.upgrading.totalGp} GP restantes · +{sd.upgrading.gain} niveles al terminar</div>
+              <div className="text-sm font-semibold" style={{ color: COLORS.text }}>{tx("Ampliación en marcha")}</div>
+              <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0}/{1} GP restantes · +{2} niveles al terminar", sd.upgrading.remaining, sd.upgrading.totalGp, sd.upgrading.gain)}</div>
             </div>
           </div>
         ) : sd.level >= 99 ? (
-          <p className="text-xs" style={{ color: COLORS.gold }}>Nivel máximo alcanzado.</p>
+          <p className="text-xs" style={{ color: COLORS.gold }}>{tx("Nivel máximo alcanzado.")}</p>
         ) : (
           <button disabled={!canStart} onClick={onStartUpgrade}
             className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-left disabled:opacity-40"
@@ -132,7 +131,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
               <TrendingUp size={16} style={{ color: accent }} />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-bold" style={{ color: COLORS.text }}>Ampliar Dirección Deportiva (+{spec.gain} niveles)</div>
+              <div className="text-sm font-bold" style={{ color: COLORS.text }}>{txj("Ampliar Dirección Deportiva (+{0} niveles)", spec.gain)}</div>
               <div className="text-xs" style={{ color: COLORS.muted }}>€{spec.money.toLocaleString()} · {spec.gp} GP</div>
             </div>
             <ChevronRight size={18} style={{ color: COLORS.muted }} className="flex-shrink-0" />
@@ -141,17 +140,17 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
       </div>
 
       <div className="grid grid-cols-3 gap-2 mb-4">
-        <StatChip icon={Users} value={`${missions.length}/${tier.slots}`} label="En misión" />
-        <StatChip icon={FileText} value={scoutedEntries.length} label="Informes" />
+        <StatChip icon={Users} value={`${missions.length}/${tier.slots}`} label={tx("En misión")} />
+        <StatChip icon={FileText} value={scoutedEntries.length} label={tx("Informes")} />
         {ROOKIE_CLASS_CATEGORIES.includes(categoryKey)
-          ? <StatChip icon={Sparkles} value={`${rookieClass.length}/${rookieClassTotal}`} label="Rookies" />
-          : <StatChip icon={TrendingUp} value={`${sd.level}/99`} label="Progreso" />}
+          ? <StatChip icon={Sparkles} value={`${rookieClass.length}/${rookieClassTotal}`} label={tx("Rookies")} />
+          : <StatChip icon={TrendingUp} value={`${sd.level}/99`} label={tx("Progreso")} />}
       </div>
 
       <div className="mb-4">
-        <div className="text-xs uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>Ojeadores en misión</div>
+        <div className="text-xs uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>{tx("Ojeadores en misión")}</div>
         {missions.length === 0 ? (
-          <p className="text-xs" style={{ color: COLORS.muted }}>Ninguno en marcha. Envía un ojeador desde la ficha de cualquier piloto que aún no conozcas del todo.</p>
+          <p className="text-xs" style={{ color: COLORS.muted }}>{tx("Ninguno en marcha. Envía un ojeador desde la ficha de cualquier piloto que aún no conozcas del todo.")}</p>
         ) : (
           <div className="space-y-2">
             {missions.map((m) => (
@@ -160,14 +159,14 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
                 <div className="flex-1 min-w-0">
                   <button className="text-left hover:underline flex items-center gap-1.5" onClick={() => onOpenRiderProfileById(m.riderId, m.categoryKey)}>
                     {m.riderNat && <CountryFlag nat={m.riderNat} width={14} />}
-                    <span className="text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{m.riderName || "Piloto"}</span>
+                    <span className="text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{m.riderName || tx("Piloto")}</span>
                   </button>
-                  <div className="text-[10px]" style={{ color: COLORS.muted }}>{m.riderAge ? `${m.riderAge} años` : ""}</div>
+                  <div className="text-[10px]" style={{ color: COLORS.muted }}>{m.riderAge ? tx("{0} años", m.riderAge) : ""}</div>
                 </div>
                 <ProgressRing progress={(m.totalWeeks - m.weeksRemaining) / m.totalWeeks} size={40} strokeWidth={4} accent={accent}>
                   <span className="text-[10px] font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{m.weeksRemaining}</span>
                 </ProgressRing>
-                <button onClick={() => onCancelScout(m.riderId)} title="Cancelar ojeo" className="flex-shrink-0">
+                <button onClick={() => onCancelScout(m.riderId)} title={tx("Cancelar ojeo")} className="flex-shrink-0">
                   <X size={15} style={{ color: COLORS.danger }} />
                 </button>
               </div>
@@ -177,9 +176,9 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
       </div>
 
       <div className="mb-4">
-        <div className="text-xs uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>Informes recibidos ({scoutedEntries.length})</div>
+        <div className="text-xs uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>{txj("Informes recibidos ({0})", scoutedEntries.length)}</div>
         {scoutedEntries.length === 0 ? (
-          <p className="text-xs" style={{ color: COLORS.muted }}>Todavía no has completado ningún informe.</p>
+          <p className="text-xs" style={{ color: COLORS.muted }}>{tx("Todavía no has completado ningún informe.")}</p>
         ) : (
           <div className="flex gap-2.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "thin" }}>
             {scoutedEntries.map(([riderId, report]) => (
@@ -193,7 +192,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
                 age={report.riderAge}
                 categoryLabel={report.categoryKey || ""}
                 potentialRange={`${report.potentialRange[0]}–${report.potentialRange[1]}`}
-                extraLine={`Moral: ${report.moraleValue != null ? report.moraleValue : "? (caducado)"}`}
+                extraLine={tx("Moral: {0}", report.moraleValue != null ? report.moraleValue : "? (caducado)")}
                 accent={accent}
                 onOpen={() => onOpenRiderProfileById(riderId, report.categoryKey)}
               />
@@ -205,13 +204,12 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
       {ROOKIE_CLASS_CATEGORIES.includes(categoryKey) && (
         <div>
           <div className="text-xs uppercase tracking-wider mb-2 flex items-center gap-1.5" style={{ color: COLORS.muted }}>
-            <Sparkles size={12} /> Nueva hornada de rookies ({rookieClass.length}/{rookieClassTotal} detectados)
-          </div>
+            <Sparkles size={12} /> {txj("Nueva hornada de rookies ({0}/{1} detectados)", rookieClass.length, rookieClassTotal)}</div>
           {categoryKey !== "worldwcr" && (
-            <p className="text-xs mb-2" style={{ color: COLORS.muted }}>Fondo común con Moto3, WorldSSP y WorldSPB — cada piloto puede acabar fichando por cualquiera de las tres.</p>
+            <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{tx("Fondo común con Moto3, WorldSSP y WorldSPB — cada piloto puede acabar fichando por cualquiera de las tres.")}</p>
           )}
           {rookieClass.length === 0 ? (
-            <p className="text-xs" style={{ color: COLORS.muted }}>Con este nivel de Director Deportivo todavía no detectáis a ningún debutante de la nueva hornada.</p>
+            <p className="text-xs" style={{ color: COLORS.muted }}>{tx("Con este nivel de Director Deportivo todavía no detectáis a ningún debutante de la nueva hornada.")}</p>
           ) : (
             <div className="flex gap-2.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "thin" }}>
               {rookieClass.map(({ rider, ca, potentialRange }) => (
@@ -231,7 +229,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
               ))}
             </div>
           )}
-          <p className="text-xs mt-2" style={{ color: COLORS.muted }}>Libres para fichar por cualquier equipo de cara a la próxima temporada. Si nadie los ficha, pasarán a agentes libres normales.</p>
+          <p className="text-xs mt-2" style={{ color: COLORS.muted }}>{tx("Libres para fichar por cualquier equipo de cara a la próxima temporada. Si nadie los ficha, pasarán a agentes libres normales.")}</p>
         </div>
       )}
         </>

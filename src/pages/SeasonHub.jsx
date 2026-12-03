@@ -3,6 +3,7 @@ import { AlertTriangle, Bell, ChevronDown, ChevronRight, ChevronUp, Flag, LogOut
 import { clamp } from "../utils/random.js";
 import { BottomNavBar } from "../components/BottomNavBar.jsx";
 import { PlayerCareerPanel } from "../components/PlayerCareerPanel.jsx";
+import { LanguageSelector } from "../components/LanguageSelector.jsx";
 import { HallOfFamePanel } from "../components/HallOfFamePanel.jsx";
 import { CalendarPanel, CircuitInfoPanel } from "../components/CircuitInfo.jsx";
 import { BikeHero } from "../components/BikeHero.jsx";
@@ -34,8 +35,9 @@ import { raceLineup } from "../utils/raceSimulation.js";
 import { buildPriorityAlerts } from "../utils/priorityAlerts.js";
 import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
+import { tx, txj } from "../i18n/index.js";
 
-export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive }) {
+export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive }) {
   const accent = playerTeam.color;
   // Lifted out of EconomyPanel itself so the "Presupuesto" tap target
   // in the Escudería summary card (below) can open it directly —
@@ -97,7 +99,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
   const circuitProfile = isSbkCalendarCategory
     ? (superbikesRoundForDisplay != null ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[superbikesRoundForDisplay]] : CIRCUIT_PROFILES[round])
     : CIRCUIT_PROFILES[round];
-  const [seasonTab, setSeasonTab] = useState("inicio");
+  const [seasonTab, setSeasonTab] = useState(initialTab || "inicio");
   const ridersNeeded = raceLineup(playerTeam).length || 1;
   const warehouse = playerTeam.warehouse || initWarehouse();
   const lowStockParts = WAREHOUSE_PARTS.filter((p) => warehouse[p].stock <= 2);
@@ -151,7 +153,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
   );
   const renderBudget = (compact) => (
     <div className={compact ? "text-center" : "text-right"}>
-      <div className="text-[10px] uppercase tracking-[0.2em]" style={{ color: COLORS.muted }}>Presupuesto</div>
+      <div className="text-[10px] uppercase tracking-[0.2em]" style={{ color: COLORS.muted }}>{tx("Presupuesto")}</div>
       <div className={compact ? "text-base font-bold" : "text-2xl font-bold"} style={{ fontFamily: "Rajdhani, sans-serif", color: budget < 0 ? COLORS.danger : COLORS.text }}>€{Math.round(budget).toLocaleString()}</div>
     </div>
   );
@@ -159,7 +161,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
     <button onClick={onStartQualifying} disabled={!canRace}
       className={`py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 disabled:opacity-40 flex-shrink-0 ${fullWidth ? "w-full" : ""}`}
       style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
-      <Flag size={18} /> {isRestWeek ? "Semana sin GP — Continuar" : "Simular GP"}
+      <Flag size={18} /> {isRestWeek ? tx("Semana sin GP — Continuar") : tx("Simular GP")}
     </button>
   );
 
@@ -181,7 +183,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
               to { opacity: 1; transform: translateY(0); }
             }
           `}</style>
-          <div className="text-xs uppercase tracking-[0.15em] mb-3" style={{ color: COLORS.muted, wordBreak: "break-word", animation: "seasonHubIn 0.45s ease-out both" }}>{CATEGORY_DATA[category].label} · Temporada {seasonNumber} · Ronda {round + 1} / {CIRCUITS.length}</div>
+          <div className="text-xs uppercase tracking-[0.15em] mb-3" style={{ color: COLORS.muted, wordBreak: "break-word", animation: "seasonHubIn 0.45s ease-out both" }}>{txj("{0} · Temporada {1} · Ronda {2} / {3}", CATEGORY_DATA[category].label, seasonNumber, round + 1, CIRCUITS.length)}</div>
           <div className="flex items-center justify-between gap-3 mb-3" style={{ animation: "seasonHubIn 0.45s ease-out both", animationDelay: "50ms" }}>
             <div className="flex items-center gap-3 min-w-0">
               <TeamLogo team={playerTeam} sizeClassName="w-9 h-9 sm:w-[72px] sm:h-[72px]" className="rounded-lg flex-shrink-0" />
@@ -196,22 +198,20 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
           </div>
 
           {!canRace && (
-            <p className="text-xs mb-3" style={{ color: COLORS.danger }}>
-              No podés disputar el Gran Premio: faltan {missingParts.map((p) => WAREHOUSE_LABELS[p].toLowerCase()).join(", ")}. Fabricá (o fabricá con urgencia) desde Escudería → Almacén.
-            </p>
+            <p className="text-xs mb-3" style={{ color: COLORS.danger }}>{txj("No podés disputar el Gran Premio: faltan {0}. Fabricá (o fabricá con urgencia) desde Escudería → Almacén.", missingParts.map((p) => WAREHOUSE_LABELS[p].toLowerCase()).join(", "))}</p>
           )}
 
           {circuit && (
             <div style={{ animation: "seasonHubIn 0.55s ease-out both", animationDelay: "160ms" }}>
               <CircuitHero
-                gpName={circuit.split("—")[0].trim()}
+                gpName={tx(circuit.split("—")[0].trim())}
                 circuitName={(circuit.split("—")[1] || "").trim()}
                 circuitProfile={circuitProfile}
                 ladder={isSbkCalendarCategory ? "superbikes" : "motogp"}
                 assetIndex={isSbkCalendarCategory ? SUPERBIKES_ROUND_MAP[superbikesRoundForDisplay] : round}
                 accent={accent}
                 laps={circuitProfile?.records?.[category]?.laps}
-                daysLabel={daysUntilNextRace != null ? (daysUntilNextRace <= 0 ? "Esta semana" : daysUntilNextRace === 1 ? "Mañana" : `Quedan ${daysUntilNextRace} días`) : null}
+                daysLabel={daysUntilNextRace != null ? (daysUntilNextRace <= 0 ? tx("Esta semana") : daysUntilNextRace === 1 ? tx("Mañana") : tx("Quedan {0} días", daysUntilNextRace)) : null}
               />
             </div>
           )}
@@ -220,7 +220,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
         <div className="flex flex-wrap justify-between items-end gap-3 py-4">
           <div className="flex items-center gap-3">
             <div>
-              <div className="text-xs uppercase tracking-[0.2em]" style={{ color: COLORS.muted }}>{CATEGORY_DATA[category].label} · Temporada {seasonNumber} · Ronda {round + 1} / {CIRCUITS.length} · <span style={{ color: accent }}>{teamDisplayName(playerTeam)}</span></div>
+              <div className="text-xs uppercase tracking-[0.2em]" style={{ color: COLORS.muted }}>{txj("{0} · Temporada {1} · Ronda {2} / {3} ·", CATEGORY_DATA[category].label, seasonNumber, round + 1, CIRCUITS.length)} <span style={{ color: accent }}>{teamDisplayName(playerTeam)}</span></div>
             </div>
           </div>
         </div>
@@ -257,7 +257,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
             onOpenTeamProfile={onOpenTeamProfile}
             onOpenManufacturerProfile={onOpenManufacturerProfile}
           />
-          <div className="text-center text-xs mt-2" style={{ color: COLORS.muted }}>{saving ? "Guardando partida…" : " "}</div>
+          <div className="text-center text-xs mt-2" style={{ color: COLORS.muted }}>{saving ? tx("Guardando partida…") : " "}</div>
         </>
       )}
 
@@ -286,7 +286,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
 
       {seasonTab === "escuderia" && (
         <div className="space-y-4">
-          <Panel title="Escudería" icon={Wrench} accent={accent}>
+          <Panel title={tx("Escudería")} icon={Wrench} accent={accent}>
             <div className="flex items-start gap-4 mb-4">
               <TeamLogo team={playerTeam} size={72} className="rounded-lg flex-shrink-0" />
               <div className="min-w-0">
@@ -294,7 +294,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
                 <div className="flex flex-wrap gap-1.5">
                   <span className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{CATEGORY_DATA[category].label}</span>
                   {playerTeam.tier && (
-                    <span className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{playerTeam.tier}</span>
+                    <span className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{tx(playerTeam.tier)}</span>
                   )}
                   {playerTeam.manufacturer && (
                     <span className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: `${accent}1F`, border: `1px solid ${accent}55`, color: accent }}>{playerTeam.manufacturer}</span>
@@ -306,7 +306,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
               {playerTeam.expectation && (
                 <div>
-                  <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>Expectativa</div>
+                  <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>{tx("Expectativa")}</div>
                   <div className="text-2xl font-bold mb-1.5" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>{playerTeam.expectation.label}</div>
                   <div className="h-1.5 rounded-full w-full" style={{ background: COLORS.rule }}>
                     <div className="h-1.5 rounded-full" style={{ width: `${clamp(1 - (playerTeam.expectation.min - 1) / Math.max(1, (rivalTeams?.length || 0)), 0, 1) * 100}%`, background: accent }} />
@@ -315,7 +315,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
               )}
 
               <div>
-                <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>Prestigio</div>
+                <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>{tx("Prestigio")}</div>
                 <div className="text-2xl font-bold mb-1.5" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>
                   {Number.isFinite(playerTeam.prestige) ? playerTeam.prestige : "—"}
                   <span className="text-sm font-normal" style={{ color: COLORS.muted }}> / {PRESTIGE_SCALE_MAX}</span>
@@ -334,7 +334,7 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
                 style={{ background: "transparent" }}
               >
                 <div className="flex-1">
-                  <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>Presupuesto</div>
+                  <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>{tx("Presupuesto")}</div>
                   <div className="text-2xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: budget < 0 ? COLORS.danger : accent }}>€{Math.round(budget).toLocaleString()}</div>
                 </div>
                 <Wallet size={28} style={{ color: accent }} className="flex-shrink-0" />
@@ -347,8 +347,8 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
                 style={{ background: `${accent}1F`, border: `1px solid ${accent}55` }}>
                 <ManufacturerLogo name={playerTeam.manufacturer} accent={accent} size={36} className="flex-shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-bold" style={{ color: COLORS.text }}>Contactar con {playerTeam.manufacturer}</div>
-                  <div className="text-xs" style={{ color: COLORS.muted }}>Renovar, presionar por mejoras, pedir la moto cliente-top o sondear otras marcas.</div>
+                  <div className="text-sm font-bold" style={{ color: COLORS.text }}>{txj("Contactar con {0}", playerTeam.manufacturer)}</div>
+                  <div className="text-xs" style={{ color: COLORS.muted }}>{tx("Renovar, presionar por mejoras, pedir la moto cliente-top o sondear otras marcas.")}</div>
                 </div>
                 <ChevronRight size={18} style={{ color: COLORS.muted }} className="flex-shrink-0" />
               </button>
@@ -397,13 +397,12 @@ export function SeasonScreen({ playerTeam, rivalTeams, otherCategories, category
           <button onClick={onOpenSaveModal}
             className="w-full flex items-center gap-2 px-4 py-3 rounded-md font-semibold"
             style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-            <Save size={18} /> Guardar partida
-          </button>
+            <Save size={18} /> {tx("Guardar partida")}</button>
           <button onClick={onExitGame}
             className="w-full flex items-center gap-2 px-4 py-3 rounded-md font-semibold"
             style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-            <LogOut size={18} /> Salir de la partida
-          </button>
+            <LogOut size={18} /> {tx("Salir de la partida")}</button>
+          <LanguageSelector onChange={onChangeLanguage} accent={accent} />
           <PlayerCareerPanel seasonArchive={seasonArchive} accent={accent} onOpenRiderProfileById={onOpenRiderProfileById} />
         </div>
       )}

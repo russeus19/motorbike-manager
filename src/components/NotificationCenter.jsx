@@ -4,6 +4,7 @@ import { RiderPhoto } from "./RiderPhoto.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { NOTIF_ICON } from "../data/notificationIcons.js";
+import { tx, txj } from "../i18n/index.js";
 
 export function NotificationCenterModal({ notifications, category, onClose }) {
   const isSbkCalendarCategory = (ck) => ck === "superbikes" || ck === "supersport" || ck === "sportbike" || ck === "worldwcr";
@@ -16,9 +17,8 @@ export function NotificationCenterModal({ notifications, category, onClose }) {
       <div className="w-full max-w-lg rounded-lg border flex flex-col" style={{ background: COLORS.panel, borderColor: COLORS.rule, maxHeight: "85vh" }} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between p-5 pb-4 flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
           <h3 className="text-xl font-bold flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-            <Bell size={20} style={{ color: COLORS.gold }} /> Centro de Notificaciones
-          </h3>
-          <button onClick={onClose} aria-label="Cerrar" className="p-1.5 rounded-full" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
+            <Bell size={20} style={{ color: COLORS.gold }} /> {tx("Centro de Notificaciones")}</h3>
+          <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
         </div>
         <div className="flex gap-2 px-5 pt-4 flex-shrink-0">
           {visibleCategories.map((ck) => (
@@ -35,9 +35,9 @@ export function NotificationCenterModal({ notifications, category, onClose }) {
           ))}
         </div>
         <div className="overflow-y-auto p-5 pt-3">
-          <p className="text-xs mb-3" style={{ color: COLORS.muted }}>Últimas noticias de {CATEGORY_DATA[tab].label}.</p>
+          <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{txj("Últimas noticias de {0}.", CATEGORY_DATA[tab].label)}</p>
           {items.length === 0 && (
-            <p className="text-sm" style={{ color: COLORS.muted }}>Todavía no hay noticias de {CATEGORY_DATA[tab].label}.</p>
+            <p className="text-sm" style={{ color: COLORS.muted }}>{txj("Todavía no hay noticias de {0}.", CATEGORY_DATA[tab].label)}</p>
           )}
           <ul className="space-y-2.5">
             {items.map((n, i) => {

@@ -5,6 +5,7 @@ import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
 import { COLORS } from "../data/colors.js";
 import { bikeAvg, canStartProject, computeTechCapacity, ensureRD, projectSpec, usedCapacity } from "../utils/bikeDevelopment.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
+import { tx, txj } from "../i18n/index.js";
 
 /* Shared capacity bar — Desarrollo e Investigación draw from exactly the
    same pool. Kept as its own small piece so nothing about it is
@@ -15,13 +16,13 @@ function CapacityBar({ playerTeam, budget, accent }) {
   return (
     <div className="mb-3">
       <div className="flex justify-between text-xs mb-1" style={{ color: COLORS.muted }}>
-        <span>Capacidad técnica</span>
-        <span className="font-mono" style={{ color: COLORS.text }}>{used} / {cap} pts</span>
+        <span>{tx("Capacidad técnica")}</span>
+        <span className="font-mono" style={{ color: COLORS.text }}>{txj("{0} / {1} pts", used, cap)}</span>
       </div>
       <div className="h-1.5 rounded-full w-full" style={{ background: COLORS.rule }}>
         <div className="h-1.5 rounded-full" style={{ width: `${Math.min(100, (used / cap) * 100)}%`, background: used >= cap ? COLORS.danger : accent }} />
       </div>
-      <p className="text-xs mt-1" style={{ color: COLORS.muted }}>Desarrollo e investigación comparten esta misma capacidad: cuanto más ocupes en uno, menos te queda para el otro.</p>
+      <p className="text-xs mt-1" style={{ color: COLORS.muted }}>{tx("Desarrollo e investigación comparten esta misma capacidad: cuanto más ocupes en uno, menos te queda para el otro.")}</p>
     </div>
   );
 }
@@ -49,9 +50,7 @@ export function ProjectRow({ area, kind, team, budget, scale, accent, onStart, l
         <div className="h-1.5 rounded-full w-full mb-1" style={{ background: COLORS.rule }}>
           <div className="h-1.5 rounded-full" style={{ width: `${((activeProject.totalGp - activeProject.remaining) / activeProject.totalGp) * 100}%`, background: accent }} />
         </div>
-        <div className="text-xs" style={{ color: COLORS.muted }}>
-          Al llegar: hasta +{activeProject.gain} · {activeProject.capacity} pts ocupados · riesgo de no completarlo del todo {Math.round(activeProject.failChance * 100)}%
-        </div>
+        <div className="text-xs" style={{ color: COLORS.muted }}>{txj("Al llegar: hasta +{0} · {1} pts ocupados · riesgo de no completarlo del todo {2}%", activeProject.gain, activeProject.capacity, Math.round(activeProject.failChance * 100))}</div>
       </div>
     );
   }
@@ -61,9 +60,7 @@ export function ProjectRow({ area, kind, team, budget, scale, accent, onStart, l
       className="w-full text-left text-xs px-2 py-1.5 rounded mb-1.5 disabled:opacity-30 flex items-center justify-between gap-2"
       style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
       <span className="flex items-center gap-1"><Zap size={11} style={{ color: accent }} /> {label}{kind === "dev" && !labelOverride ? ` (${currentLevel})` : ""}</span>
-      <span className="font-mono text-right" style={{ color: COLORS.muted }}>
-        €{spec.money.toLocaleString()} · {spec.gp} GP · {spec.capacity}pts · hasta +{spec.gain} · {Math.round(spec.failChance * 100)}% riesgo
-      </span>
+      <span className="font-mono text-right" style={{ color: COLORS.muted }}>{txj("€{0} · {1} GP · {2}pts · hasta +{3} · {4}% riesgo", spec.money.toLocaleString(), spec.gp, spec.capacity, spec.gain, Math.round(spec.failChance * 100))}</span>
     </button>
   );
 }
@@ -104,8 +101,8 @@ export function DevelopmentPanelBody({ playerTeam, budget, startProject, accent,
             <button key={pkg.id} onClick={() => onOpenPackageReview(pkg.id)}
               className="w-full text-left rounded-md px-3 py-2 text-xs flex items-center justify-between gap-2"
               style={{ background: "rgba(227,164,39,0.12)", border: `1px solid ${COLORS.gold}`, color: COLORS.text }}>
-              <span>📦 Paquete de <strong>{BIKE_LABELS[pkg.area]}</strong> pendiente de revisar{pkg.approved ? " · fabricando piezas..." : ""}</span>
-              <span style={{ color: COLORS.gold }}>Revisar</span>
+              <span>{tx("📦 Paquete de")} <strong>{BIKE_LABELS[pkg.area]}</strong> {txj("pendiente de revisar{0}", pkg.approved ? tx(" · fabricando piezas...") : "")}</span>
+              <span style={{ color: COLORS.gold }}>{tx("Revisar")}</span>
             </button>
           ))}
         </div>
@@ -130,21 +127,19 @@ export function DevelopmentPanelBody({ playerTeam, budget, startProject, accent,
       <CapacityBar playerTeam={playerTeam} budget={budget} accent={accent} />
 
       {isSatellite && (
-        <p className="text-xs mb-3" style={{ color: COLORS.muted }}>
-          Como equipo cliente de la fábrica, solo puedes adaptar la moto que te ceden a tus propios pilotos esta temporada — la investigación de cara al año que viene la decide la fábrica, no vosotros.
-        </p>
+        <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("Como equipo cliente de la fábrica, solo puedes adaptar la moto que te ceden a tus propios pilotos esta temporada — la investigación de cara al año que viene la decide la fábrica, no vosotros.")}</p>
       )}
 
       <div className="space-y-2">
         {BIKE_AREA_KEYS.map((k) => (
           <div key={k} className="rounded-md p-2" style={{ border: `1px solid ${COLORS.rule}` }}>
             <div className="text-xs font-bold mb-1.5" style={{ color: accent, fontFamily: "Rajdhani, sans-serif" }}>{BIKE_LABELS[k]}</div>
-            <div className="text-[10px] uppercase tracking-wide mb-1" style={{ color: COLORS.muted }}>Desarrollo · esta temporada</div>
-            <ProjectRow area={k} kind="dev" team={playerTeam} budget={budget} scale={scale} accent={accent} onStart={startProject} label="Desarrollo" />
+            <div className="text-[10px] uppercase tracking-wide mb-1" style={{ color: COLORS.muted }}>{tx("Desarrollo · esta temporada")}</div>
+            <ProjectRow area={k} kind="dev" team={playerTeam} budget={budget} scale={scale} accent={accent} onStart={startProject} label={tx("Desarrollo")} />
             {!isSatellite && (
               <>
-                <div className="text-[10px] uppercase tracking-wide mb-1 mt-1" style={{ color: COLORS.muted }}>Investigación · temporada siguiente</div>
-                <ProjectRow area={k} kind="research" team={playerTeam} budget={budget} scale={scale} accent={accent} onStart={startProject} label="Investigación" />
+                <div className="text-[10px] uppercase tracking-wide mb-1 mt-1" style={{ color: COLORS.muted }}>{tx("Investigación · temporada siguiente")}</div>
+                <ProjectRow area={k} kind="research" team={playerTeam} budget={budget} scale={scale} accent={accent} onStart={startProject} label={tx("Investigación")} />
               </>
             )}
           </div>
@@ -160,13 +155,13 @@ export function DevelopmentPanel({ playerTeam, budget, startProject, accent, sca
 
   return (
     <Panel
-      title="Desarrollo e Investigación"
+      title={tx("Desarrollo e Investigación")}
       icon={Wrench}
       accent={accent}
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
-          <span className="font-mono text-xs" style={{ color: COLORS.text }}>Media: {Math.round(avg)}</span>
+          <span className="font-mono text-xs" style={{ color: COLORS.text }}>{txj("Media: {0}", Math.round(avg))}</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }

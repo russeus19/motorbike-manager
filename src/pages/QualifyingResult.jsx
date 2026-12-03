@@ -3,12 +3,13 @@ import { AlertTriangle, ChevronRight, Timer } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { CategoryTabSelector } from "../components/CategoryTabSelector.jsx";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
+import { tx, txj, tGp } from "../i18n/index.js";
 
 export function QualifyingScreen({ pendingQualifying, accent, category, onContinue }) {
   const { circuitName, isWet, resultByCategory } = pendingQualifying;
   const [tab, setTab] = useState(category);
   const isSbkCalendarCategory = category === "superbikes" || category === "supersport" || category === "sportbike" || category === "worldwcr";
-  const continueLabel = category === "motogp" ? "Continuar al Sprint" : isSbkCalendarCategory ? "Continuar a la Race 1" : "Continuar a la carrera";
+  const continueLabel = category === "motogp" ? tx("Continuar al Sprint") : isSbkCalendarCategory ? tx("Continuar a la Race 1") : tx("Continuar a la carrera");
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -19,16 +20,16 @@ export function QualifyingScreen({ pendingQualifying, accent, category, onContin
 
   const rows = resultByCategory[tab] || [];
   const injured = rows.filter((r) => r.injuryResult);
-  const qualifyingLabel = isSbkCalendarCategory ? "Superpole" : "Clasificación";
+  const qualifyingLabel = isSbkCalendarCategory ? tx("Superpole") : tx("Clasificación");
 
   return (
     <div className="max-w-3xl mx-auto px-6 py-10">
       <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>{qualifyingLabel}</div>
       <h2 className="text-2xl font-bold mb-1 flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-        <Timer size={22} style={{ color: accent }} /> {circuitName}
+        <Timer size={22} style={{ color: accent }} /> {tGp(circuitName)}
       </h2>
       <div className="text-xs mb-4" style={{ color: isWet ? COLORS.ice : COLORS.muted }}>
-        {isWet ? `🌧️ ${qualifyingLabel} en mojado` : `☀️ ${qualifyingLabel} en seco`}
+        {isWet ? tx("🌧️ {0} en mojado", qualifyingLabel) : tx("☀️ {0} en seco", qualifyingLabel)}
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-3">
@@ -49,8 +50,7 @@ export function QualifyingScreen({ pendingQualifying, accent, category, onContin
               style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}` }}>
               <AlertTriangle size={16} style={{ color: COLORS.danger }} />
               <span>
-                <strong>{r.name}</strong> ({r.teamName}) se cae en {qualifyingLabel.toLowerCase()} — {r.injuryResult.name.toLowerCase()} (lesión {r.injuryResult.severityLabel}). No podrá disputar {isSbkCalendarCategory ? "la Race 1" : "la carrera"}.
-              </span>
+                <strong>{r.name}</strong> {txj("({0}) se cae en {1} — {2} (lesión {3}). No podrá disputar {4}.", r.teamName, qualifyingLabel.toLowerCase(), r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel, isSbkCalendarCategory ? tx("la Race 1") : tx("la carrera"))}</span>
             </div>
           ))}
         </div>
@@ -68,7 +68,7 @@ export function QualifyingScreen({ pendingQualifying, accent, category, onContin
                   <span className="truncate" style={{ fontWeight: r.teamId === "player" ? 700 : 400 }}>{r.name}</span>
                   {r.crashed && <AlertTriangle size={13} style={{ color: COLORS.danger }} className="flex-shrink-0" />}
                 </div>
-                <div className="text-xs truncate" style={{ color: COLORS.muted }}>{r.teamName}</div>
+                <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
               </div>
             </div>
             <span className="font-mono text-xs flex-shrink-0 pt-0.5" style={{ color: r.crashed ? COLORS.danger : (i === 0 ? accent : COLORS.muted) }}>

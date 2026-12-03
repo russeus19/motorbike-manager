@@ -7,6 +7,7 @@ import { applySponsorRaceResult, resolveAiSponsorOffers, sponsorGpIncome } from 
 import { aiMaybeFireRider, pickBestFreeAgentSub } from "./transferMarket.js";
 import { aiManageWarehouse, consumeWarehouseForResult, initWarehouse, resolveWarehouseProduction } from "./warehouseEngine.js";
 import { teamDisplayName } from "./teamNaming.js";
+import { tx } from "../i18n/index.js";
 
 /** The AI-controlled counterpart to testRiderAvailable in App.jsx (the
  * player's own version of this exact same check) — a MotoGP factory
@@ -100,12 +101,12 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     teamForSponsors = resolveAiSponsorOffers(sponsorResult.team);
     const sponsorBreakCompensation = sponsorResult.brokenSlots.reduce((s, b) => s + (b.compensation || 0), 0);
     sponsorResult.brokenSlots.forEach(({ name, compensation }) => {
-      notifQueue.push({ type: "patrocinio", category: categoryKey, text: `${name} rescinde su contrato de patrocinio con ${teamDisplayName(team)} tras varias carreras muy por debajo de lo esperado, con una compensación de €${(compensation || 0).toLocaleString()}.` });
+      notifQueue.push({ type: "patrocinio", category: categoryKey, text: tx("{0} rescinde su contrato de patrocinio con {1} tras varias carreras muy por debajo de lo esperado, con una compensación de €{2}.", name, teamDisplayName(team), (compensation || 0).toLocaleString()) });
     });
     sponsorResult.newOfferSlots.forEach((kind) => {
       const signed = teamForSponsors.sponsors[kind];
       if (signed) {
-        notifQueue.push({ type: "patrocinio", category: categoryKey, text: `${signed.name} ficha como nuevo patrocinador ${kind === "main" ? "principal" : "secundario"} de ${teamDisplayName(team)} tras su buena racha de resultados.` });
+        notifQueue.push({ type: "patrocinio", category: categoryKey, text: tx("{0} ficha como nuevo patrocinador {1} de {2} tras su buena racha de resultados.", signed.name, kind === "main" ? tx("principal") : tx("secundario"), teamDisplayName(team)) });
       }
     });
     runningBudget = Math.max(0, runningBudget + prize + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost);
@@ -133,7 +134,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
       if (subResult.injuryResult) {
         const inj = subResult.injuryResult;
         sub = { ...sub, injury: inj };
-        notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(sub), text: `${sub.name} (sustituto) sufre una caída y se diagnostica ${inj.name.toLowerCase()} (lesión ${inj.severityLabel}).` });
+        notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(sub), text: tx("{0} (sustituto) sufre una caída y se diagnostica {1} (lesión {2}).", sub.name, inj.name.toLowerCase(), inj.severityLabel) });
       }
     }
     // Bug fixed: a substitute's own injury — whether they somehow came
@@ -157,14 +158,14 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
           // normal rider) and the seat needs a SECOND substitute,
           // exactly like the original rider's own injury did.
           const originalRider = afterAI.riders.find((r) => r.id === ownerId);
-          const originalName = originalRider?.name || "tu piloto";
+          const originalName = originalRider?.name || tx("tu piloto");
           poolRef.pool = [...poolRef.pool, sub];
           delete substitutes[ownerId];
-          notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(sub), text: `${sub.name} se lesiona sustituyendo a ${originalName} en ${teamDisplayName(team)} y también causa baja — hace falta un nuevo sustituto.` });
+          notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(sub), text: tx("{0} se lesiona sustituyendo a {1} en {2} y también causa baja — hace falta un nuevo sustituto.", sub.name, originalName, teamDisplayName(team)) });
           if (aiTestRiderAvailable(team, substitutes)) {
             const tr = team.testRider;
             substitutes[ownerId] = { ...tr, isNewTeamThisSeason: true };
-            notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(tr), text: `${tr.name}, piloto probador de ${teamDisplayName(team)}, releva a ${sub.name} como sustituto de ${originalName}.` });
+            notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(tr), text: tx("{0}, piloto probador de {1}, releva a {2} como sustituto de {3}.", tr.name, teamDisplayName(team), sub.name, originalName) });
           } else if (ctx.isPlayer) {
             ctx.setPendingSub({ teamId: team.id, riderId: ownerId, riderName: originalName });
           } else {
@@ -173,9 +174,9 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
               poolRef.pool = poolRef.pool.filter((x) => x.id !== newSub.id);
               substitutes[ownerId] = { ...newSub, isNewTeamThisSeason: true };
               budgetAfterSubs = Math.max(0, budgetAfterSubs - substituteHireCost(newSub, ctx.scale));
-              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(newSub), text: `${newSub.name} releva a ${sub.name} como sustituto de ${originalName} en ${teamDisplayName(team)}.` });
+              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(newSub), text: tx("{0} releva a {1} como sustituto de {2} en {3}.", newSub.name, sub.name, originalName, teamDisplayName(team)) });
             } else {
-              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(originalRider || sub), text: `${teamDisplayName(team)} no encuentra un nuevo sustituto elegible y correrá con un solo piloto.` });
+              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(originalRider || sub), text: tx("{0} no encuentra un nuevo sustituto elegible y correrá con un solo piloto.", teamDisplayName(team)) });
             }
           }
           return;
@@ -192,21 +193,21 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     if (ownResult) {
       next = bumpCareerStats(next, categoryKey, ownResult.position, ownResult.crashed, ownResult.points);
       if (ownResult.crashed && ownResult.dnfCause === "mechanical") {
-        notifQueue.push({ type: "dev", category: categoryKey, riderId: photoIdFor(next), text: `${next.name} (${teamDisplayName(team)}) se retira por avería mecánica.` });
+        notifQueue.push({ type: "dev", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} ({1}) se retira por avería mecánica.", next.name, teamDisplayName(team)) });
       }
       if (ownResult.crashed && ownResult.dnfCause === "electrical") {
-        notifQueue.push({ type: "dev", category: categoryKey, riderId: photoIdFor(next), text: `${next.name} (${teamDisplayName(team)}) se retira por avería electrónica.` });
+        notifQueue.push({ type: "dev", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} ({1}) se retira por avería electrónica.", next.name, teamDisplayName(team)) });
       }
       if (ownResult.injuryResult) {
         const inj = ownResult.injuryResult;
         next = { ...next, injury: inj };
-        notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: `${next.name} sufre una caída y se diagnostica ${inj.name.toLowerCase()} (lesión ${inj.severityLabel}).` });
+        notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} sufre una caída y se diagnostica {1} (lesión {2}).", next.name, inj.name.toLowerCase(), inj.severityLabel) });
         if (inj.sidelined) {
-          notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: `${next.name} se perderá ${inj.gpTotal} Gran${inj.gpTotal === 1 ? "" : "es"} Premio${inj.gpTotal === 1 ? "" : "s"} con ${teamDisplayName(team)}.` });
+          notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} se perderá {1} Gran{2} Premio{3} con {4}.", next.name, inj.gpTotal, inj.gpTotal === 1 ? "" : "es", inj.gpTotal === 1 ? "" : "s", teamDisplayName(team)) });
           if (aiTestRiderAvailable(team, substitutes)) {
             const tr = team.testRider;
             substitutes[next.id] = { ...tr, isNewTeamThisSeason: true };
-            notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(tr), text: `${tr.name}, piloto probador de ${teamDisplayName(team)}, sustituye a ${next.name} hasta su recuperación.` });
+            notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(tr), text: tx("{0}, piloto probador de {1}, sustituye a {2} hasta su recuperación.", tr.name, teamDisplayName(team), next.name) });
           } else if (ctx.isPlayer) {
             ctx.setPendingSub({ teamId: team.id, riderId: next.id, riderName: next.name });
           } else {
@@ -215,13 +216,13 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
               poolRef.pool = poolRef.pool.filter((x) => x.id !== sub.id);
               substitutes[next.id] = { ...sub, isNewTeamThisSeason: true };
               budgetAfterSubs = Math.max(0, budgetAfterSubs - substituteHireCost(sub, ctx.scale));
-              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(sub), text: `${sub.name} sustituirá a ${next.name} en ${teamDisplayName(team)} hasta su recuperación.` });
+              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(sub), text: tx("{0} sustituirá a {1} en {2} hasta su recuperación.", sub.name, next.name, teamDisplayName(team)) });
             } else {
-              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(next), text: `${teamDisplayName(team)} no encuentra sustituto elegible para ${next.name} y correrá con un solo piloto.` });
+              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} no encuentra sustituto elegible para {1} y correrá con un solo piloto.", teamDisplayName(team), next.name) });
             }
           }
         } else {
-          notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: `${next.name} seguirá compitiendo pese a la lesión, con el rendimiento algo mermado.` });
+          notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} seguirá compitiendo pese a la lesión, con el rendimiento algo mermado.", next.name) });
         }
       }
     }
@@ -242,7 +243,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
       const wasDeferred = !!next.injury.deferSubstituteDecision;
       const gpRemaining = next.injury.gpRemaining - 1;
       if (gpRemaining <= 0) {
-        notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: `${next.name} recibe el alta médica y vuelve a competir con ${teamDisplayName(team)}.` });
+        notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} recibe el alta médica y vuelve a competir con {1}.", next.name, teamDisplayName(team)) });
         if (substitutes[next.id]) {
           poolRef.pool = [...poolRef.pool, substitutes[next.id]];
           delete substitutes[next.id];
@@ -256,11 +257,11 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
         // after the race, never before it, since there was never time
         // to arrange anything before Sunday.
         if (wasDeferred && !substitutes[next.id]) {
-          notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: `${next.name} seguirá de baja ${next.injury.gpTotal} Gran${next.injury.gpTotal === 1 ? "" : "es"} Premio${next.injury.gpTotal === 1 ? "" : "s"} tras la caída de este fin de semana.` });
+          notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} seguirá de baja {1} Gran{2} Premio{3} tras la caída de este fin de semana.", next.name, next.injury.gpTotal, next.injury.gpTotal === 1 ? "" : "es", next.injury.gpTotal === 1 ? "" : "s") });
           if (aiTestRiderAvailable(team, substitutes)) {
             const tr = team.testRider;
             substitutes[next.id] = { ...tr, isNewTeamThisSeason: true };
-            notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(tr), text: `${tr.name}, piloto probador de ${teamDisplayName(team)}, sustituye a ${next.name} hasta su recuperación.` });
+            notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(tr), text: tx("{0}, piloto probador de {1}, sustituye a {2} hasta su recuperación.", tr.name, teamDisplayName(team), next.name) });
           } else if (ctx.isPlayer) {
             ctx.setPendingSub({ teamId: team.id, riderId: next.id, riderName: next.name });
           } else {
@@ -269,9 +270,9 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
               poolRef.pool = poolRef.pool.filter((x) => x.id !== sub.id);
               substitutes[next.id] = { ...sub, isNewTeamThisSeason: true };
               budgetAfterSubs = Math.max(0, budgetAfterSubs - substituteHireCost(sub, ctx.scale));
-              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(sub), text: `${sub.name} sustituirá a ${next.name} en ${teamDisplayName(team)} hasta su recuperación.` });
+              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(sub), text: tx("{0} sustituirá a {1} en {2} hasta su recuperación.", sub.name, next.name, teamDisplayName(team)) });
             } else {
-              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(next), text: `${teamDisplayName(team)} no encuentra sustituto elegible para ${next.name} y correrá con un solo piloto.` });
+              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} no encuentra sustituto elegible para {1} y correrá con un solo piloto.", teamDisplayName(team), next.name) });
             }
           }
         }

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { tx } from "../i18n/index.js";
 
 const NUMBER_BASE = "/assets/numbers";
 const DEFAULT_NUMBER = `${NUMBER_BASE}/default.png`;
@@ -79,7 +80,7 @@ export function RiderNumber({ rider, riderId, number, size = 32, className = "",
   return (
     <img
       src={src}
-      alt={Number.isFinite(resolvedNumber) ? `Dorsal ${resolvedNumber}` : "Dorsal del piloto"}
+      alt={Number.isFinite(resolvedNumber) ? tx("Dorsal {0}", resolvedNumber) : tx("Dorsal del piloto")}
       width={size}
       height={size}
       loading="lazy"

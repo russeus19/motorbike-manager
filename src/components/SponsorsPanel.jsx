@@ -4,8 +4,9 @@ import { Panel } from "./UIPrimitives.jsx";
 import { COLORS } from "../data/colors.js";
 import { ensureSponsors } from "../utils/sponsors.js";
 import { SponsorLogo } from "./SponsorLogo.jsx";
+import { tx, txj } from "../i18n/index.js";
 
-const SLOT_LABEL = { main: "Patrocinador principal", secondary: "Patrocinador secundario" };
+const SLOT_LABEL = { main: tx("Patrocinador principal"), secondary: tx("Patrocinador secundario") };
 
 /** The same logo-box treatment BikeHero's own "Patrocinadores actuales"
  * section already uses — role label centered above a 4:1 frame (a
@@ -46,33 +47,28 @@ export function SponsorSlot({ kind, sponsor, offers, prospectingStreak, searchin
             <span className="text-lg font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>+€{sponsor.payoutPerGp.toLocaleString()}<span className="text-xs font-normal" style={{ color: COLORS.muted }}>/GP</span></span>
           </div>
           <div className="flex flex-wrap gap-1.5 mb-2">
-            <Pill accent={accent} tone="accent">Nivel {sponsor.tier}</Pill>
-            <Pill accent={accent}>{sponsor.yearsLeft} temporada{sponsor.yearsLeft === 1 ? "" : "s"} restante{sponsor.yearsLeft === 1 ? "" : "s"}</Pill>
-            {sponsor.bonusPerPoint > 0 && <Pill accent={accent}>+€{sponsor.bonusPerPoint.toLocaleString()}/punto</Pill>}
+            <Pill accent={accent} tone="accent">{txj("Nivel {0}", tx(sponsor.tier))}</Pill>
+            <Pill accent={accent}>{txj("{0} temporada{1} restante{2}", sponsor.yearsLeft, sponsor.yearsLeft === 1 ? "" : "s", sponsor.yearsLeft === 1 ? "" : "s")}</Pill>
+            {sponsor.bonusPerPoint > 0 && <Pill accent={accent}>{txj("+€{0}/punto", sponsor.bonusPerPoint.toLocaleString())}</Pill>}
           </div>
           {sponsor.permanent ? (
             <div className="text-xs flex items-center gap-1.5" style={{ color: COLORS.muted }}>
-              <Award size={12} className="flex-shrink-0" /> Patrocinio permanente — {sponsor.name} respalda este proyecto y nunca lo abandonará ni podrá rescindirse.
-            </div>
+              <Award size={12} className="flex-shrink-0" /> {txj("Patrocinio permanente — {0} respalda este proyecto y nunca lo abandonará ni podrá rescindirse.", sponsor.name)}</div>
           ) : (
             <>
               {sponsor.scorelessStreak >= 2 && (
                 <div className="text-xs mb-2 flex items-center gap-1.5" style={{ color: COLORS.danger }}>
-                  <AlertTriangle size={12} className="flex-shrink-0" />
-                  {sponsor.scorelessStreak} carreras seguidas por debajo de lo esperado — el contrato corre riesgo de rescisión anticipada.
-                </div>
+                  <AlertTriangle size={12} className="flex-shrink-0" />{txj("{0} carreras seguidas por debajo de lo esperado — el contrato corre riesgo de rescisión anticipada.", sponsor.scorelessStreak)}</div>
               )}
               <button onClick={() => onCancelContract(kind)}
                 className="w-full text-xs px-2.5 py-1.5 rounded-md font-semibold"
-                style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.danger }}>
-                Rescindir contrato (coste: €{Math.round(sponsor.payoutPerGp * sponsor.yearsLeft * 1.5).toLocaleString()})
-              </button>
+                style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.danger }}>{txj("Rescindir contrato (coste: €{0})", Math.round(sponsor.payoutPerGp * sponsor.yearsLeft * 1.5).toLocaleString())}</button>
             </>
           )}
         </>
       ) : offers && offers.length ? (
         <>
-          <div className="text-[10px] font-semibold text-center mb-2 uppercase tracking-wider" style={{ color: COLORS.muted }}>{SLOT_LABEL[kind]} — elige uno</div>
+          <div className="text-[10px] font-semibold text-center mb-2 uppercase tracking-wider" style={{ color: COLORS.muted }}>{txj("{0} — elige uno", SLOT_LABEL[kind])}</div>
           <div className="space-y-1.5">
             {offers.map((o) => (
               <button key={o.id} onClick={() => onChoose(kind, o)}
@@ -83,7 +79,7 @@ export function SponsorSlot({ kind, sponsor, offers, prospectingStreak, searchin
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-semibold truncate" style={{ color: COLORS.text }}>{o.name}</div>
-                  <div className="text-[11px]" style={{ color: COLORS.muted }}>{o.tier} · {o.years} temporada{o.years === 1 ? "" : "s"}</div>
+                  <div className="text-[11px]" style={{ color: COLORS.muted }}>{tx(o.tier)} · {txj(o.years === 1 ? "{0} temporada" : "{0} temporadas", o.years)}</div>
                 </div>
                 <span className="text-xs font-mono flex-shrink-0" style={{ color: accent }}>+€{o.payoutPerGp.toLocaleString()}/GP{o.bonusPerPoint ? ` · +€${o.bonusPerPoint.toLocaleString()}/pt` : ""}</span>
               </button>
@@ -94,27 +90,21 @@ export function SponsorSlot({ kind, sponsor, offers, prospectingStreak, searchin
         <>
           <div className="text-[10px] font-semibold text-center mb-2 uppercase tracking-wider" style={{ color: COLORS.muted }}>{SLOT_LABEL[kind]}</div>
           <div className="rounded-lg p-3 flex items-center justify-center mb-2" style={{ background: COLORS.panel, border: `1px dashed ${COLORS.rule}`, aspectRatio: "4 / 1" }}>
-            <span className="text-xs" style={{ color: COLORS.muted }}>Hueco libre</span>
+            <span className="text-xs" style={{ color: COLORS.muted }}>{tx("Hueco libre")}</span>
           </div>
           {prospectingStreak >= 2 && (
-            <div className="text-xs mb-2" style={{ color: COLORS.gold }}>
-              {prospectingStreak} carreras seguidas superando lo esperado — está empezando a atraer interés.
-            </div>
+            <div className="text-xs mb-2" style={{ color: COLORS.gold }}>{txj("{0} carreras seguidas superando lo esperado — está empezando a atraer interés.", prospectingStreak)}</div>
           )}
           {searching ? (
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs" style={{ color: COLORS.gold }}>Buscando patrocinador activamente...</span>
+              <span className="text-xs" style={{ color: COLORS.gold }}>{tx("Buscando patrocinador activamente...")}</span>
               <button onClick={() => onCancelSearch(kind)} className="text-xs px-2 py-1 rounded-md flex-shrink-0"
-                style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
-                Cancelar
-              </button>
+                style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx("Cancelar")}</button>
             </div>
           ) : (
             <button onClick={() => onSearch(kind)}
               className="w-full text-xs px-2.5 py-1.5 rounded-md font-semibold"
-              style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-              Búsqueda activa de patrocinador
-            </button>
+              style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{tx("Búsqueda activa de patrocinador")}</button>
           )}
         </>
       )}
@@ -155,14 +145,14 @@ export function SponsorsPanel({ playerTeam, onChooseSponsorOffer, onSearchSponso
 
   return (
     <Panel
-      title="Patrocinadores"
+      title={tx("Patrocinadores")}
       icon={Award}
       accent={accent}
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
           {pendingCount > 0 && (
-            <span className="font-mono text-xs px-1.5 py-0.5 rounded" style={{ background: COLORS.gold, color: "#1a1a1a" }}>{pendingCount} por elegir</span>
+            <span className="font-mono text-xs px-1.5 py-0.5 rounded" style={{ background: COLORS.gold, color: "#1a1a1a" }}>{txj("{0} por elegir", pendingCount)}</span>
           )}
           <span className="font-mono text-xs" style={{ color: COLORS.text }}>+€{totalPerGp.toLocaleString()}/GP</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
@@ -171,9 +161,7 @@ export function SponsorsPanel({ playerTeam, onChooseSponsorOffer, onSearchSponso
     >
       {expanded && (
         <>
-          <p className="text-xs mb-3" style={{ color: COLORS.muted }}>
-            El pago y el nivel de cada patrocinador dependen del prestigio del equipo y de tus pilotos. Un mal tramo de temporada (varias carreras seguidas por debajo de tu expectativa de posición) puede romper un contrato antes de tiempo; superarla de forma consistente puede atraer nuevos patrocinadores. Si un hueco lleva tiempo vacío y no hay visos de que llegue solo, puedes salir a buscarlo tú — la oferta será más floja que una que llegue de forma natural.
-          </p>
+          <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("El pago y el nivel de cada patrocinador dependen del prestigio del equipo y de tus pilotos. Un mal tramo de temporada (varias carreras seguidas por debajo de tu expectativa de posición) puede romper un contrato antes de tiempo; superarla de forma consistente puede atraer nuevos patrocinadores. Si un hueco lleva tiempo vacío y no hay visos de que llegue solo, puedes salir a buscarlo tú — la oferta será más floja que una que llegue de forma natural.")}</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <SponsorSlot kind="main" sponsor={sponsors.main} offers={pendingSponsorOffers?.main} prospectingStreak={sponsorProspecting?.main || 0} searching={sponsorSearching?.main} onChoose={onChooseSponsorOffer} onSearch={onSearchSponsor} onCancelSearch={onCancelSearchSponsor} onCancelContract={onCancelSponsorContract} accent={accent} />
             <SponsorSlot kind="secondary" sponsor={sponsors.secondary} offers={pendingSponsorOffers?.secondary} prospectingStreak={sponsorProspecting?.secondary || 0} searching={sponsorSearching?.secondary} onChoose={onChooseSponsorOffer} onSearch={onSearchSponsor} onCancelSearch={onCancelSearchSponsor} onCancelContract={onCancelSponsorContract} accent={accent} />

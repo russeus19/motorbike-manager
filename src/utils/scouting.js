@@ -1,5 +1,6 @@
 import { clamp, randInt, pick } from "./random.js";
 import { overallRating } from "./riders.js";
+import { tx } from "../i18n/index.js";
 
 /**
  * The Sporting Director system: hides a rider's potential, morale, and
@@ -18,11 +19,11 @@ import { overallRating } from "./riders.js";
  */
 
 export const SPORTING_DIRECTOR_TIERS = [
-  { name: "Muy bajo", min: 0, max: 19, slots: 1, weeksPerReport: 6, initialHalfWidth: 20 },
-  { name: "Bajo", min: 20, max: 39, slots: 2, weeksPerReport: 5, initialHalfWidth: 15 },
-  { name: "Normal", min: 40, max: 59, slots: 3, weeksPerReport: 4, initialHalfWidth: 11 },
-  { name: "Alto", min: 60, max: 79, slots: 4, weeksPerReport: 3, initialHalfWidth: 7 },
-  { name: "Muy alto", min: 80, max: 99, slots: 5, weeksPerReport: 2, initialHalfWidth: 4 },
+  { name: tx("Muy bajo"), min: 0, max: 19, slots: 1, weeksPerReport: 6, initialHalfWidth: 20 },
+  { name: tx("Bajo"), min: 20, max: 39, slots: 2, weeksPerReport: 5, initialHalfWidth: 15 },
+  { name: tx("Normal"), min: 40, max: 59, slots: 3, weeksPerReport: 4, initialHalfWidth: 11 },
+  { name: tx("Alto"), min: 60, max: 79, slots: 4, weeksPerReport: 3, initialHalfWidth: 7 },
+  { name: tx("Muy alto"), min: 80, max: 99, slots: 5, weeksPerReport: 2, initialHalfWidth: 4 },
 ];
 
 export function sportingDirectorTierFor(level) {
@@ -209,29 +210,29 @@ function buildTeamFitAssessment(rider, team, tier) {
 
   const verdicts = [
     pickVerdict(accuracy, hedge, [
-      { test: trueCA >= teamAvgCA + 8, plain: "Está claramente por encima del nivel de tu equipo actual.", hedged: "Parece estar por encima del nivel de tu equipo, aunque conviene confirmarlo." },
-      { test: trueCA <= teamAvgCA - 8, plain: "Está por debajo del nivel que necesita tu equipo ahora mismo.", hedged: "Podría quedarse corta para lo que necesita tu equipo." },
-      { test: true, plain: "Encaja bien con el nivel actual de tu equipo.", hedged: "Parece encajar más o menos con el nivel de tu equipo." },
+      { test: trueCA >= teamAvgCA + 8, plain: tx("Está claramente por encima del nivel de tu equipo actual."), hedged: tx("Parece estar por encima del nivel de tu equipo, aunque conviene confirmarlo.") },
+      { test: trueCA <= teamAvgCA - 8, plain: tx("Está por debajo del nivel que necesita tu equipo ahora mismo."), hedged: tx("Podría quedarse corta para lo que necesita tu equipo.") },
+      { test: true, plain: tx("Encaja bien con el nivel actual de tu equipo."), hedged: tx("Parece encajar más o menos con el nivel de tu equipo.") },
     ]),
     pickVerdict(accuracy, hedge, [
-      { test: teamCAs.length > 0 && betterThanCount === teamCAs.length, plain: `Sería mejor que ${teamCAs.length === 1 ? "tu piloto actual" : "tus pilotos actuales"}.`, hedged: "Podría ser una mejora sobre lo que ya tienes." },
-      { test: teamCAs.length > 0 && betterThanCount === 0, plain: "No superaría a ninguno de tus pilotos actuales.", hedged: "No parece que vaya a superar a tus pilotos actuales." },
-      { test: true, plain: "Superaría a alguno de tus pilotos actuales, pero no a todos.", hedged: "Podría superar a alguno de tus pilotos, aunque no está claro a cuál." },
+      { test: teamCAs.length > 0 && betterThanCount === teamCAs.length, plain: tx("Sería mejor que {0}.", teamCAs.length === 1 ? tx("tu piloto actual") : tx("tus pilotos actuales")), hedged: tx("Podría ser una mejora sobre lo que ya tienes.") },
+      { test: teamCAs.length > 0 && betterThanCount === 0, plain: tx("No superaría a ninguno de tus pilotos actuales."), hedged: tx("No parece que vaya a superar a tus pilotos actuales.") },
+      { test: true, plain: tx("Superaría a alguno de tus pilotos actuales, pero no a todos."), hedged: tx("Podría superar a alguno de tus pilotos, aunque no está claro a cuál.") },
     ]),
     pickVerdict(accuracy, hedge, [
-      { test: hasGrowth && isYoung, plain: "Todavía tiene mucho margen real para crecer.", hedged: "Da la impresión de tener margen para crecer." },
-      { test: hasGrowth && !isYoung, plain: "Le queda algo de margen, aunque ya no es precisamente joven.", hedged: "Podría mejorar todavía un poco." },
-      { test: true, plain: "Ya está cerca de su techo — no esperes mucho más desarrollo.", hedged: "No parece que le quede mucho margen de mejora." },
+      { test: hasGrowth && isYoung, plain: tx("Todavía tiene mucho margen real para crecer."), hedged: tx("Da la impresión de tener margen para crecer.") },
+      { test: hasGrowth && !isYoung, plain: tx("Le queda algo de margen, aunque ya no es precisamente joven."), hedged: tx("Podría mejorar todavía un poco.") },
+      { test: true, plain: tx("Ya está cerca de su techo — no esperes mucho más desarrollo."), hedged: tx("No parece que le quede mucho margen de mejora.") },
     ]),
     pickVerdict(accuracy, hedge, [
-      { test: isYoung && hasGrowth, plain: "Es una apuesta a largo plazo, con proyección real.", hedged: "Podría ser una apuesta de futuro, aunque es pronto para saberlo." },
-      { test: trueCA >= teamAvgCA - 4, plain: "Podría encajar ya mismo en tu equipo, sin más rodeos.", hedged: "Podría valer para el equipo ya, aunque conviene no confiarse." },
-      { test: true, plain: "Mejor descártala — no aporta nada a tu proyecto ahora mismo.", hedged: "No parece que vaya a aportar demasiado a tu proyecto." },
+      { test: isYoung && hasGrowth, plain: tx("Es una apuesta a largo plazo, con proyección real."), hedged: tx("Podría ser una apuesta de futuro, aunque es pronto para saberlo.") },
+      { test: trueCA >= teamAvgCA - 4, plain: tx("Podría encajar ya mismo en tu equipo, sin más rodeos."), hedged: tx("Podría valer para el equipo ya, aunque conviene no confiarse.") },
+      { test: true, plain: tx("Mejor descártala — no aporta nada a tu proyecto ahora mismo."), hedged: tx("No parece que vaya a aportar demasiado a tu proyecto.") },
     ]),
     pickVerdict(accuracy, hedge, [
-      { test: openness >= 0.6, plain: "Se mostraría receptiva a una oferta tuya.", hedged: "Podría estar abierta a escuchar una oferta." },
-      { test: openness <= 0.3, plain: "Muy improbable que acepte — está muy a gusto donde está o le queda grande tu proyecto.", hedged: "No parece muy probable que aceptase, aunque nunca se sabe." },
-      { test: true, plain: "Costaría convencerla, pero no es una causa perdida.", hedged: "Podría costar convencerla, aunque no es descartable." },
+      { test: openness >= 0.6, plain: tx("Se mostraría receptiva a una oferta tuya."), hedged: tx("Podría estar abierta a escuchar una oferta.") },
+      { test: openness <= 0.3, plain: tx("Muy improbable que acepte — está muy a gusto donde está o le queda grande tu proyecto."), hedged: tx("No parece muy probable que aceptase, aunque nunca se sabe.") },
+      { test: true, plain: tx("Costaría convencerla, pero no es una causa perdida."), hedged: tx("Podría costar convencerla, aunque no es descartable.") },
     ]),
   ];
   return verdicts;

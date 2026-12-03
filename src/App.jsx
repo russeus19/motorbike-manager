@@ -132,6 +132,7 @@ import { buildLiveRaceSimulation } from "./utils/liveRace.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
 import { consumeWarehouseForResult, initWarehouse, queueWarehouseProduction, urgentWarehouseProduction, warehouseCost } from "./utils/warehouseEngine.js";
+import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 
 /**
  * A player rider who leaves the roster via "designar para quedar libre"
@@ -148,6 +149,7 @@ function finalizePlayerDepartureHistory(rider, teamName, standingsForCategory, c
 }
 
 export default function MotorbikeManager() {
+  const [resumeTab, setResumeTab] = useState(null);
   const [phase, setPhase] = useState("home"); // home | loadslots | setup | career-name | career-picker | season | result | seasonend | career-offers | market
 
   // Pre-game "draft" state — only used by the setup/career-name screens
@@ -558,7 +560,7 @@ export default function MotorbikeManager() {
     // resolveSeasonMarketAcrossCategories's retiredRiders output), just
     // without a Contrato tab, since there's no contract to show anymore.
     const retired = retiredRiders.find((r) => r.id === riderId);
-    if (retired) { openProfile(retired, retired.lastTeamName || "Retirado", retired.lastCategoryKey ?? null); return; }
+    if (retired) { openProfile(retired, retired.lastTeamName || tx("Retirado"), retired.lastCategoryKey ?? null); return; }
   }
 
   /* Opens a team's profile purely from an id + category — same idea for
@@ -765,6 +767,17 @@ export default function MotorbikeManager() {
       }
     }
     setPhase(restoredPhase);
+  }
+
+  // Cambiar de idioma recarga el juego (ver i18n/index.js). Si hay una
+  // partida abierta en la pantalla de temporada, se lleva consigo tal
+  // cual está — mismo formato que un guardado — y se reabre al volver,
+  // en la pestaña Mi Perfil, sin tocar ningún slot.
+  function changeLanguage(code) {
+    const resume = phase === "season" && game && playerTeam
+      ? { slot: activeSlot, tab: "ajustes", data: { ...game, phase, gameMode, savedAt: new Date().toISOString() } }
+      : null;
+    setLanguage(code, resume);
   }
 
   async function deleteSlot(n) {
@@ -1205,8 +1218,8 @@ export default function MotorbikeManager() {
 
   const doSave = useCallback(async (slotOverride) => {
     const slot = slotOverride || activeSlot;
-    if (!storageOk) { setSaveError("El almacenamiento persistente no está disponible en este momento."); return false; }
-    if (!slot) { setSaveError("No hay un slot activo seleccionado."); return false; }
+    if (!storageOk) { setSaveError(tx("El almacenamiento persistente no está disponible en este momento.")); return false; }
+    if (!slot) { setSaveError(tx("No hay un slot activo seleccionado.")); return false; }
     if (!game) return false;
     try {
       setSaving(true);
@@ -1219,11 +1232,20 @@ export default function MotorbikeManager() {
       setSaving(false);
       return true;
     } catch (e) {
-      setSaveError("No se pudo guardar la partida. Probá de nuevo en unos segundos.");
+      setSaveError(tx("No se pudo guardar la partida. Probá de nuevo en unos segundos."));
       setSaving(false);
       return false;
     }
   }, [storageOk, activeSlot, game, phase, gameMode]);
+
+  useEffect(() => {
+    const resume = takeLanguageResume();
+    if (resume?.data) {
+      setResumeTab(resume.tab || null);
+      loadFromSlot(resume.slot, resume.data);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (phase === "season" || phase === "result") doSave();
@@ -1243,7 +1265,7 @@ export default function MotorbikeManager() {
     if (adminAutoSimTarget == null) return;
     if (phase === "season" && round >= adminAutoSimTarget) { setAdminAutoSimTarget(null); return; }
     if (phase === "substitute-select" || phase === "complete-roster") {
-      pushNotifications([{ type: "dev", category, text: "Simulación automática detenida: hace falta que decidas algo (sustituto o plantilla) antes de seguir." }]);
+      pushNotifications([{ type: "dev", category, text: tx("Simulación automática detenida: hace falta que decidas algo (sustituto o plantilla) antes de seguir.") }]);
       setAdminAutoSimTarget(null);
       return;
     }
@@ -1265,7 +1287,7 @@ export default function MotorbikeManager() {
   function startProject(area, kind) {
     const spec = canStartProject(playerTeam, area, kind, budget, scale);
     if (!spec) return;
-    logMoneyMovement(`Proyecto de I+D (${area})`, -spec.money);
+    logMoneyMovement(tx("Proyecto de I+D ({0})", area), -spec.money);
     setPlayerTeam((t) => startProjectOnTeam(t, area, kind, spec));
   }
 
@@ -1282,27 +1304,27 @@ export default function MotorbikeManager() {
   function startFactoryUpgrade() {
     const spec = canStartFacilityUpgrade(playerTeam, "factory", budget, scale);
     if (!spec) return;
-    logMoneyMovement("Ampliación de Fábrica", -spec.money);
+    logMoneyMovement(tx("Ampliación de Fábrica"), -spec.money);
     setPlayerTeam((t) => startFacilityUpgrade(t, "factory", spec));
   }
 
   function startStaffUpgrade() {
     const spec = canStartFacilityUpgrade(playerTeam, "staff", budget, scale);
     if (!spec) return;
-    logMoneyMovement("Ampliación de Staff", -spec.money);
+    logMoneyMovement(tx("Ampliación de Staff"), -spec.money);
     setPlayerTeam((t) => startFacilityUpgrade(t, "staff", spec));
   }
 
   function startSportingDirectorUpgrade() {
     const spec = canStartSportingDirectorUpgrade(playerTeam, budget, scale);
     if (!spec) return;
-    logMoneyMovement("Ampliación del Director Deportivo", -spec.money);
+    logMoneyMovement(tx("Ampliación del Director Deportivo"), -spec.money);
     setPlayerTeam((t) => startSportingDirectorUpgrade_(t, spec));
   }
 
   function sendScout(rider, riderCategoryKey) {
     if (!canStartScoutMission(playerTeam, rider.id, riderCategoryKey)) return;
-    if (riderCategoryKey !== category) logMoneyMovement(`Ojeador enviado: ${rider.name}`, -SCOUT_OUT_OF_CATEGORY_COST);
+    if (riderCategoryKey !== category) logMoneyMovement(tx("Ojeador enviado: {0}", rider.name), -SCOUT_OUT_OF_CATEGORY_COST);
     setPlayerTeam((t) => startScoutMission(t, rider, riderCategoryKey));
   }
 
@@ -1315,14 +1337,14 @@ export default function MotorbikeManager() {
   function startFactoryDowngrade() {
     const spec = canStartFacilityDowngrade(playerTeam, "factory", scale);
     if (!spec) return;
-    logMoneyMovement("Reducción de Fábrica", spec.refund);
+    logMoneyMovement(tx("Reducción de Fábrica"), spec.refund);
     setPlayerTeam((t) => applyFacilityDowngrade(t, "factory", spec));
   }
 
   function startStaffDowngrade() {
     const spec = canStartFacilityDowngrade(playerTeam, "staff", scale);
     if (!spec) return;
-    logMoneyMovement("Reducción de Staff", spec.refund);
+    logMoneyMovement(tx("Reducción de Staff"), spec.refund);
     setPlayerTeam((t) => applyFacilityDowngrade(t, "staff", spec));
   }
 
@@ -1354,7 +1376,7 @@ export default function MotorbikeManager() {
     if (!playerTeam) return;
     const result = cancelSponsorContract(playerTeam, kind);
     if (!result) return;
-    logMoneyMovement(`Rescisión de patrocinio: ${playerTeam.sponsors[kind].name}`, -result.cancellationFee);
+    logMoneyMovement(tx("Rescisión de patrocinio: {0}", playerTeam.sponsors[kind].name), -result.cancellationFee);
     setPlayerTeam(() => result.team);
   }
 
@@ -1362,7 +1384,7 @@ export default function MotorbikeManager() {
     if (!playerTeam) return;
     const cost = warehouseCost(part, scale, false, playerTeam.factory?.level);
     if (cost > budget) return;
-    logMoneyMovement(`Fabricación: ${WAREHOUSE_LABELS[part] || part}`, -cost);
+    logMoneyMovement(tx("Fabricación: {0}", WAREHOUSE_LABELS[part] || part), -cost);
     setPlayerTeam((t) => ({ ...t, warehouse: queueWarehouseProduction(t.warehouse, part) }));
   }
 
@@ -1370,7 +1392,7 @@ export default function MotorbikeManager() {
     if (!playerTeam) return;
     const cost = warehouseCost(part, scale, true, playerTeam.factory?.level);
     if (cost > budget) return;
-    logMoneyMovement(`Fabricación urgente: ${WAREHOUSE_LABELS[part] || part}`, -cost);
+    logMoneyMovement(tx("Fabricación urgente: {0}", WAREHOUSE_LABELS[part] || part), -cost);
     setPlayerTeam((t) => ({ ...t, warehouse: urgentWarehouseProduction(t.warehouse, part) }));
   }
 
@@ -1380,7 +1402,7 @@ export default function MotorbikeManager() {
     if (!rider) return;
     const cost = fireRiderCost(rider);
     if (cost > budget) return;
-    logMoneyMovement(`Despido de ${rider.name}`, -cost);
+    logMoneyMovement(tx("Despido de {0}", rider.name), -cost);
     setPlayerTeam((t) => (isTestRider ? { ...t, testRider: null } : { ...t, riders: t.riders.filter((r) => r.id !== riderId) }));
     setFreeAgents((prev) => [...prev, { ...rider, role: "titular", contractYears: 0, isNewTeamThisSeason: false }]);
     setProfileTarget(null);
@@ -1395,7 +1417,7 @@ export default function MotorbikeManager() {
     if (!isFreeAgentEligibleForCategory(rider, category)) return;
     const cost = Math.round(overallRating(rider) * 5000);
     if (cost > budget) return;
-    logMoneyMovement(`Fichaje de ${rider.name} (agente libre)`, -cost);
+    logMoneyMovement(tx("Fichaje de {0} (agente libre)", rider.name), -cost);
     setPlayerTeam((t) => ({ ...t, riders: [...t.riders, { ...rider, contractYears: 2, isNewTeamThisSeason: true }] }));
     setFreeAgents((prev) => prev.filter((r) => r.id !== rider.id));
     setProfileTarget(null);
@@ -1450,11 +1472,11 @@ export default function MotorbikeManager() {
     // slot itself to be free.
     const offeringTestRiderRole = riderTerms?.role === "probador";
     if (!isRenewal && !offeringTestRiderRole && nextSeasonPlayerRiderCount() >= 2) {
-      pushNotifications([{ type: "market", category: categoryKey, text: `No podéis ofertar por ${rider.name}: ya tenéis las dos plazas de la próxima temporada cubiertas.` }]);
+      pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis ofertar por {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
       return;
     }
     if (offeringTestRiderRole && playerTeam.testRider) {
-      pushNotifications([{ type: "market", category: categoryKey, text: `No podéis ofertar por ${rider.name} como piloto probador: ya tenéis uno.` }]);
+      pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis ofertar por {0} como piloto probador: ya tenéis uno.", rider.name) }]);
       return;
     }
     // A completed (or in-progress) renewal with their CURRENT team never
@@ -1470,7 +1492,7 @@ export default function MotorbikeManager() {
     // TWO of their own simultaneous negotiations for the same rider.
     const alreadyNegotiatingWithPlayer = marketNegotiations.some((n) => n.riderId === rider.id && n.toTeamId === "player" && !["failed", "withdrawn"].includes(n.status));
     if (alreadyNegotiatingWithPlayer) {
-      pushNotifications([{ type: "market", category: categoryKey, text: `Ya tenéis una negociación abierta con ${rider.name}.` }]);
+      pushNotifications([{ type: "market", category: categoryKey, text: tx("Ya tenéis una negociación abierta con {0}.", rider.name) }]);
       return;
     }
     const needsComp = needsTeamCompensation(rider, fromTeam?.id ?? null, "player");
@@ -1666,11 +1688,11 @@ export default function MotorbikeManager() {
     // moment the season actually turns over, same as the round check
     // stops applying once the midpoint passes.
     if (rider._rookieClassSeason === seasonNumber && round < Math.floor(CIRCUITS.length / 2)) {
-      pushNotifications([{ type: "market", category: categoryKey, text: `${rider.name} todavía está en su temporada de presentación — podrás negociar con ella/él a partir de la mitad de esta temporada.` }]);
+      pushNotifications([{ type: "market", category: categoryKey, text: tx("{0} todavía está en su temporada de presentación — podrás negociar con ella/él a partir de la mitad de esta temporada.", rider.name) }]);
       return;
     }
     if (isNegotiationOnCooldown(playerTeam?.negotiationCooldowns, rider.id, round)) {
-      pushNotifications([{ type: "market", category: categoryKey, text: `${rider.name} todavía no quiere volver a hablar contigo — inténtalo más adelante.` }]);
+      pushNotifications([{ type: "market", category: categoryKey, text: tx("{0} todavía no quiere volver a hablar contigo — inténtalo más adelante.", rider.name) }]);
       return;
     }
     // Bug fixed: unlike createPlayerOffer (which already refuses to open
@@ -1709,7 +1731,7 @@ export default function MotorbikeManager() {
     // particular rider happens to have come from.
     const hasOpenTestRiderSlot = category === "motogp" && playerTeam && !playerTeam.testRider && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers);
     if (!isRenewal && !hasOpenTestRiderSlot && nextSeasonPlayerRiderCount() >= 2) {
-      pushNotifications([{ type: "market", category: categoryKey, text: `No podéis negociar con ${rider.name}: ya tenéis las dos plazas de la próxima temporada cubiertas.` }]);
+      pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis negociar con {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
       return;
     }
     // A rider with more than a year still on their contract needs their
@@ -1743,7 +1765,7 @@ export default function MotorbikeManager() {
   function sendTeamNegotiationOffer(rider, categoryKey, sellingTeam, offerAmount) {
     const { zone } = teamNegotiationThermometer(rider, sellingTeam, offerAmount, scale);
     if (zone === "favorable") {
-      logMoneyMovement(`Compensación acordada: ${rider.name}`, -offerAmount);
+      logMoneyMovement(tx("Compensación acordada: {0}", rider.name), -offerAmount);
       setPlayerTeam((t) => ({ ...t, releaseClearances: { ...(t.releaseClearances || {}), [rider.id]: true } }));
     } else if (zone === "dudoso") {
       setGame((g) => (g ? {
@@ -1765,10 +1787,10 @@ export default function MotorbikeManager() {
   function payReleaseClause(rider, categoryKey, sellingTeam) {
     const clauseAmount = Math.round(computeMarketValue(rider, scale) * 1.5);
     if (clauseAmount > (budget || 0)) {
-      pushNotifications([{ type: "market", category: categoryKey, text: `No tenéis presupuesto para pagar la cláusula de ${rider.name} (€${clauseAmount.toLocaleString()}).` }]);
+      pushNotifications([{ type: "market", category: categoryKey, text: tx("No tenéis presupuesto para pagar la cláusula de {0} (€{1}).", rider.name, clauseAmount.toLocaleString()) }]);
       return;
     }
-    logMoneyMovement(`Cláusula de rescisión: ${rider.name}`, -clauseAmount);
+    logMoneyMovement(tx("Cláusula de rescisión: {0}", rider.name), -clauseAmount);
     setPlayerTeam((t) => ({ ...t, releaseClearances: { ...(t.releaseClearances || {}), [rider.id]: true } }));
     setTeamNegotiationTarget(null);
     setNegotiationTarget({ rider, categoryKey });
@@ -1793,7 +1815,7 @@ export default function MotorbikeManager() {
       if (!g) return g;
       const marketNegotiations2 = (g.marketNegotiations || []).map((n) => {
         if (n.id !== negotiationId) return n;
-        if (action === "accept") return { ...n, status: "pending_rider", history: [...(n.history || []), { round, actor: "player", type: "accept" }], log: [...n.log, { round, text: "Aceptáis la compensación ofrecida." }] };
+        if (action === "accept") return { ...n, status: "pending_rider", history: [...(n.history || []), { round, actor: "player", type: "accept" }], log: [...n.log, { round, text: tx("Aceptáis la compensación ofrecida.") }] };
         if (action === "counter") {
           return {
             ...n,
@@ -1801,10 +1823,10 @@ export default function MotorbikeManager() {
             teamOfferAmount: counterAmount,
             resolveAtRound: round + 1,
             history: [...(n.history || []), { round, actor: "player", type: "counter", teamOfferAmount: counterAmount }],
-            log: [...n.log, { round, text: `Pedís €${Math.round(counterAmount).toLocaleString()} de compensación.` }],
+            log: [...n.log, { round, text: tx("Pedís €{0} de compensación.", Math.round(counterAmount).toLocaleString()) }],
           };
         }
-        return { ...n, status: "failed", history: [...(n.history || []), { round, actor: "player", type: "reject" }], log: [...n.log, { round, text: "Rechazáis la oferta recibida." }] };
+        return { ...n, status: "failed", history: [...(n.history || []), { round, actor: "player", type: "reject" }], log: [...n.log, { round, text: tx("Rechazáis la oferta recibida.") }] };
       });
       return { ...g, marketNegotiations: marketNegotiations2 };
     });
@@ -1935,10 +1957,10 @@ export default function MotorbikeManager() {
         if (Math.random() < score) {
           nextPlayerTeam = { ...nextPlayerTeam, releaseClearances: { ...(nextPlayerTeam.releaseClearances || {}), [req.riderId]: true } };
           budgetDelta -= req.offerAmount;
-          newLogEntries.push({ round: g.round, seasonNumber: g.seasonNumber, label: `Compensación acordada: ${req.riderName}`, amount: -req.offerAmount });
-          toNotify.push({ type: "market", category: req.categoryKey, text: `${req.riderName}: su equipo acepta vuestra compensación. Ya podéis entrar en su perfil y negociar el fichaje directamente con él.` });
+          newLogEntries.push({ round: g.round, seasonNumber: g.seasonNumber, label: tx("Compensación acordada: {0}", req.riderName), amount: -req.offerAmount });
+          toNotify.push({ type: "market", category: req.categoryKey, text: tx("{0}: su equipo acepta vuestra compensación. Ya podéis entrar en su perfil y negociar el fichaje directamente con él.", req.riderName) });
         } else {
-          toNotify.push({ type: "market", category: req.categoryKey, text: `${req.riderName}: su equipo rechaza vuestra compensación.` });
+          toNotify.push({ type: "market", category: req.categoryKey, text: tx("{0}: su equipo rechaza vuestra compensación.", req.riderName) });
         }
       });
       if (toNotify.length) pushNotifications(toNotify);
@@ -2024,7 +2046,7 @@ export default function MotorbikeManager() {
     if (!isTestRider && !released && nextSeasonPlayerRiderCount() >= 2) return;
     const cost = computeReleaseAtSeasonEndCost(rider, scale);
     if (released && cost > budget) return;
-    logMoneyMovement(released ? `Rescisión de contrato: ${rider.name}` : `Anulación de rescisión: ${rider.name}`, released ? -cost : cost);
+    logMoneyMovement(released ? tx("Rescisión de contrato: {0}", rider.name) : tx("Anulación de rescisión: {0}", rider.name), released ? -cost : cost);
     setPlayerTeam((t) => {
       if (isTestRider) return { ...t, testRider: { ...t.testRider, releasedAtSeasonEnd: released } };
       const nextRiders = t.riders.map((r) => (r.id === riderId ? { ...r, releasedAtSeasonEnd: released } : r));
@@ -2096,7 +2118,7 @@ export default function MotorbikeManager() {
       if (r.injuryResult) {
         notifQueue.push({
           type: "injury", category: categoryKey, riderId: photoIdFor(r),
-          text: `${r.name} sufre una caída en el Sprint y se diagnostica ${r.injuryResult.name.toLowerCase()} (lesión ${r.injuryResult.severityLabel}). No podrá disputar la carrera.`,
+          text: tx("{0} sufre una caída en el Sprint y se diagnostica {1} (lesión {2}). No podrá disputar la carrera.", r.name, r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel),
         });
       }
     });
@@ -2220,11 +2242,11 @@ export default function MotorbikeManager() {
     const { team: playerAfterWeekly, projectArrivals: playerArrivals, facilityArrivals: playerFacilityArrivals } =
       processTeamWeeklyProgress(playerTeam, category, { isPlayer: true, scale }, notifQueue);
     playerFacilityArrivals.forEach((a) => {
-      const label = a.kind === "factory" ? "Fábrica" : "Staff técnico";
-      notifQueue.push({ type: "dev", category, text: `Mejora de ${label} completada: nivel ${a.newLevel}.` });
+      const label = a.kind === "factory" ? tx("Fábrica") : tx("Staff técnico");
+      notifQueue.push({ type: "dev", category, text: tx("Mejora de {0} completada: nivel {1}.", label, a.newLevel) });
     });
     const { team: playerAfterScouting, sportingDirectorArrival } = withScoutingAdvanced(playerAfterWeekly);
-    if (sportingDirectorArrival) notifQueue.push({ type: "dev", category, text: `Mejora del Director Deportivo completada: nivel ${sportingDirectorArrival.newLevel}.` });
+    if (sportingDirectorArrival) notifQueue.push({ type: "dev", category, text: tx("Mejora del Director Deportivo completada: nivel {0}.", sportingDirectorArrival.newLevel) });
     const rivalsAfterWeekly = rivalTeams.map((t) => withScoutingAdvanced(processTeamWeeklyProgress(t, category, { isPlayer: false, scale }, notifQueue).team).team);
 
     // Bug fixed: market negotiations — new rumors, AI-vs-AI dealing,
@@ -2308,7 +2330,7 @@ export default function MotorbikeManager() {
         injuriesById[r.id] = { ...r.injuryResult, deferSubstituteDecision: true };
         notifQueue.push({
           type: "injury", category: r.categoryKeyForNotif || category, riderId: photoIdFor(r),
-          text: `${r.name} sufre una caída en clasificación y se diagnostica ${r.injuryResult.name.toLowerCase()} (lesión ${r.injuryResult.severityLabel}). No podrá disputar la carrera.`,
+          text: tx("{0} sufre una caída en clasificación y se diagnostica {1} (lesión {2}). No podrá disputar la carrera.", r.name, r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel),
         });
       });
       return injuriesById;
@@ -2390,11 +2412,11 @@ export default function MotorbikeManager() {
     const sprintPodiumsNext = { ...sprintPodiums };
     sprintResults.forEach((r) => { if (r.position <= 3 && !r.crashed) sprintPodiumsNext[r.id] = (sprintPodiumsNext[r.id] || 0) + 1; });
 
-    const gpShortName = CIRCUITS[round].split("—")[0].trim();
+    const gpShortName = tx(CIRCUITS[round].split("—")[0].trim());
     const playerSprintResults = sprintResults.filter((r) => r.teamId === "player");
     playerSprintResults.forEach((r) => {
       if (r.crashed || r.position > 3) return;
-      const label = r.position === 1 ? `¡Victoria de ${r.name} en el Sprint del ${gpShortName}!` : `${r.name} sube al podio del Sprint (P${r.position}) en el ${gpShortName}.`;
+      const label = r.position === 1 ? tx("¡Victoria de {0} en el Sprint del {1}!", r.name, gpShortName) : tx("{0} sube al podio del Sprint (P{1}) en el {2}.", r.name, r.position, gpShortName);
       notifQueue.unshift({ type: "race", category, riderId: photoIdFor(r), text: label });
     });
 
@@ -2463,11 +2485,11 @@ export default function MotorbikeManager() {
     const riderPodiumsNext = { ...riderPodiums };
     raceResults.forEach((r) => { if (r.position <= 3 && !r.crashed) riderPodiumsNext[r.id] = (riderPodiumsNext[r.id] || 0) + 1; });
 
-    const gpShortName = circuitName.split("—")[0].trim();
+    const gpShortName = tx(circuitName.split("—")[0].trim());
     const playerResults = raceResults.filter((r) => r.teamId === "player");
     playerResults.forEach((r) => {
       if (r.crashed || r.position > 3) return;
-      const label = r.position === 1 ? `¡Victoria de ${r.name} en la Race 1 del ${gpShortName}!` : `${r.name} sube al podio de la Race 1 (P${r.position}) en el ${gpShortName}.`;
+      const label = r.position === 1 ? tx("¡Victoria de {0} en la Race 1 del {1}!", r.name, gpShortName) : tx("{0} sube al podio de la Race 1 (P{1}) en el {2}.", r.name, r.position, gpShortName);
       notifQueue.unshift({ type: "race", category, riderId: photoIdFor(r), text: label });
     });
 
@@ -2522,11 +2544,11 @@ export default function MotorbikeManager() {
     const sprintPodiumsNext = { ...sprintPodiums };
     sprintResults.forEach((r) => { if (r.position <= 3 && !r.crashed) sprintPodiumsNext[r.id] = (sprintPodiumsNext[r.id] || 0) + 1; });
 
-    const gpShortName = circuitName.split("—")[0].trim();
+    const gpShortName = tx(circuitName.split("—")[0].trim());
     const playerResults = sprintResults.filter((r) => r.teamId === "player");
     playerResults.forEach((r) => {
       if (r.crashed || r.position > 3) return;
-      const label = r.position === 1 ? `¡Victoria de ${r.name} en la Superpole Race del ${gpShortName}!` : `${r.name} sube al podio de la Superpole Race (P${r.position}) en el ${gpShortName}.`;
+      const label = r.position === 1 ? tx("¡Victoria de {0} en la Superpole Race del {1}!", r.name, gpShortName) : tx("{0} sube al podio de la Superpole Race (P{1}) en el {2}.", r.name, r.position, gpShortName);
       notifQueue.unshift({ type: "race", category, riderId: photoIdFor(r), text: label });
     });
 
@@ -2578,11 +2600,11 @@ export default function MotorbikeManager() {
     // here at all.
     const { team: playerProcessed, projectArrivals: arrivals, facilityArrivals } = processTeamAfterRace(playerTeam, results, category, playerCtx, poolRef, notifQueue);
     facilityArrivals.forEach((a) => {
-      const label = a.kind === "factory" ? "Fábrica" : "Staff técnico";
-      notifQueue.push({ type: "dev", category, text: `Mejora de ${label} completada: nivel ${a.newLevel}.` });
+      const label = a.kind === "factory" ? tx("Fábrica") : tx("Staff técnico");
+      notifQueue.push({ type: "dev", category, text: tx("Mejora de {0} completada: nivel {1}.", label, a.newLevel) });
     });
     const { team: playerAfterScouting, sportingDirectorArrival } = withScoutingAdvanced(playerProcessed);
-    if (sportingDirectorArrival) notifQueue.push({ type: "dev", category, text: `Mejora del Director Deportivo completada: nivel ${sportingDirectorArrival.newLevel}.` });
+    if (sportingDirectorArrival) notifQueue.push({ type: "dev", category, text: tx("Mejora del Director Deportivo completada: nivel {0}.", sportingDirectorArrival.newLevel) });
 
     const rows = [
       { id: "player", points: teamStandings.player || 0 },
@@ -2619,17 +2641,17 @@ export default function MotorbikeManager() {
     const runningCost = teamRunningCost(scale, playerTeam.tier);
 
     // Player-facing race recap + notable results
-    const gpShortName = CIRCUITS[round].split("—")[0].trim();
+    const gpShortName = tx(CIRCUITS[round].split("—")[0].trim());
     playerResults.forEach((r) => {
       if (r.crashed) return;
-      if (r.position === 1) notifQueue.unshift({ type: "race", category, riderId: photoIdFor(r), text: `¡Victoria de ${r.name} en el ${gpShortName}!` });
-      else if (r.position <= 3) notifQueue.unshift({ type: "race", category, riderId: photoIdFor(r), text: `${r.name} sube al podio (P${r.position}) en el ${gpShortName}.` });
+      if (r.position === 1) notifQueue.unshift({ type: "race", category, riderId: photoIdFor(r), text: tx("¡Victoria de {0} en el {1}!", r.name, gpShortName) });
+      else if (r.position <= 3) notifQueue.unshift({ type: "race", category, riderId: photoIdFor(r), text: tx("{0} sube al podio (P{1}) en el {2}.", r.name, r.position, gpShortName) });
     });
     if (poleRiderId && playerTeam.riders.some((r) => r.id === poleRiderId)) {
       const poleRider = playerTeam.riders.find((r) => r.id === poleRiderId);
-      if (poleRider) notifQueue.unshift({ type: "race", category, riderId: photoIdFor(poleRider), text: `${poleRider.name} firma el mejor ritmo de la jornada en el ${gpShortName}.` });
+      if (poleRider) notifQueue.unshift({ type: "race", category, riderId: photoIdFor(poleRider), text: tx("{0} firma el mejor ritmo de la jornada en el {1}.", poleRider.name, gpShortName) });
     }
-    notifQueue.unshift({ type: "race", category, text: `Resultado del ${gpShortName}: ${playerResults.map((r) => `${r.name} ${r.crashed ? "DNF" : `P${r.position}`}`).join(" · ")}.` });
+    notifQueue.unshift({ type: "race", category, text: tx("Resultado del {0}: {1}.", gpShortName, playerResults.map((r) => `${r.name} ${r.crashed ? tx("DNF") : `P${r.position}`}`).join(" · ")) });
 
     // --- Background categories (Moto2/Moto3 or MotoGP, whichever aren't played) ---
     const nextOtherCategories = {};
@@ -2806,13 +2828,13 @@ export default function MotorbikeManager() {
     const playerBestPosition = finishedPositions.length ? Math.min(...finishedPositions) : null;
     const { team: playerTeamAfterSponsors, brokenSlots: brokenSponsorSlots, newOfferSlots: newSponsorOfferSlots, searchOfferSlots } = applySponsorRaceResult(playerTeamAfterRenewals, playerBestPosition, category, scale, collectActiveSponsorNames(rivalsAfterRenewals));
     brokenSponsorSlots.forEach(({ name, compensation }) => {
-      notifQueue.push({ type: "patrocinio", text: `${name} rescinde su contrato de patrocinio tras varias carreras muy por debajo de lo esperado, con una compensación de €${(compensation || 0).toLocaleString()}.`, category: CATEGORY_DATA[category].label });
+      notifQueue.push({ type: "patrocinio", text: tx("{0} rescinde su contrato de patrocinio tras varias carreras muy por debajo de lo esperado, con una compensación de €{1}.", name, (compensation || 0).toLocaleString()), category: CATEGORY_DATA[category].label });
     });
     newSponsorOfferSlots.forEach((kind) => {
-      notifQueue.push({ type: "patrocinio", text: `Tu buena racha de resultados ha atraído el interés de nuevos patrocinadores para tu hueco ${kind === "main" ? "principal" : "secundario"} — elige uno en Escudería → Patrocinadores.`, category: CATEGORY_DATA[category].label });
+      notifQueue.push({ type: "patrocinio", text: tx("Tu buena racha de resultados ha atraído el interés de nuevos patrocinadores para tu hueco {0} — elige uno en Escudería → Patrocinadores.", kind === "main" ? tx("principal") : tx("secundario")), category: CATEGORY_DATA[category].label });
     });
     searchOfferSlots.forEach((kind) => {
-      notifQueue.push({ type: "patrocinio", text: `Tu búsqueda activa ha dado fruto: tienes una oferta esperando para tu hueco ${kind === "main" ? "principal" : "secundario"} en Escudería → Patrocinadores.`, category: CATEGORY_DATA[category].label });
+      notifQueue.push({ type: "patrocinio", text: tx("Tu búsqueda activa ha dado fruto: tienes una oferta esperando para tu hueco {0} en Escudería → Patrocinadores.", kind === "main" ? tx("principal") : tx("secundario")), category: CATEGORY_DATA[category].label });
     });
 
     const playedClassification = classificationByCategory[category] || [];
@@ -2854,7 +2876,7 @@ export default function MotorbikeManager() {
       budget: g.budget + netThisGp,
       lastEconomySummary,
       seasonEconomyTotals,
-      economyLog: [...(g.economyLog || []).slice(-99), { round, seasonNumber: g.seasonNumber, label: `GP: ${circuitName}`, amount: netThisGp }],
+      economyLog: [...(g.economyLog || []).slice(-99), { round, seasonNumber: g.seasonNumber, label: tx("GP: {0}", tGp(circuitName)), amount: netThisGp }],
       playerTeam: queueResult.playerTeam,
       rivalTeams: queueResult.rivalTeams,
       otherCategories: queueResult.otherCategories,
@@ -2931,7 +2953,7 @@ export default function MotorbikeManager() {
         const tr = team.testRider;
         const updatedTeam = { ...team, substitutes: { ...(team.substitutes || {}), [rider.id]: { ...tr, isNewTeamThisSeason: true } } };
         setPlayerTeam(() => updatedTeam);
-        pushNotifications([{ type: "market", category, riderId: photoIdFor(tr), text: `${tr.name}, piloto probador de ${teamDisplayName(team)}, sustituye a ${rider.name} mientras dure su lesión.` }]);
+        pushNotifications([{ type: "market", category, riderId: photoIdFor(tr), text: tx("{0}, piloto probador de {1}, sustituye a {2} mientras dure su lesión.", tr.name, teamDisplayName(team), rider.name) }]);
         goToSeasonOrOfferSubstitute(updatedTeam, fromTransition);
         return;
       }
@@ -2978,17 +3000,17 @@ export default function MotorbikeManager() {
   // feminine (aerodinámica, electrónica) nouns — this sidesteps needing
   // el/la agreement per area.
   const PRESEASON_FAVORABLE_TEMPLATES = [
-    (name, area) => `${name} se muestra satisfecho con la evolución de ${area} de cara a la próxima temporada.`,
-    (name, area) => `${name} termina la jornada con una sonrisa: la mejora en ${area} le ha convencido.`,
-    (name, area) => `Buenas sensaciones de ${name} con el trabajo realizado en ${area}.`,
+    (name, area) => tx("{0} se muestra satisfecho con la evolución de {1} de cara a la próxima temporada.", name, area),
+    (name, area) => tx("{0} termina la jornada con una sonrisa: la mejora en {1} le ha convencido.", name, area),
+    (name, area) => tx("Buenas sensaciones de {0} con el trabajo realizado en {1}.", name, area),
   ];
   const PRESEASON_UNFAVORABLE_TEMPLATES = [
-    (name, area) => `Enfado de ${name} tras comprobar que la mejora en ${area} no da los resultados esperados.`,
-    (name, area) => `${name} sale disconforme del box: no nota mejoría en ${area}.`,
-    (name, area) => `Cara larga de ${name} — el trabajo en ${area} le genera dudas.`,
+    (name, area) => tx("Enfado de {0} tras comprobar que la mejora en {1} no da los resultados esperados.", name, area),
+    (name, area) => tx("{0} sale disconforme del box: no nota mejoría en {1}.", name, area),
+    (name, area) => tx("Cara larga de {0} — el trabajo en {1} le genera dudas.", name, area),
   ];
   const PRESEASON_NEUTRAL_TEMPLATES = [
-    (name, area) => `${name} se muestra prudente respecto a ${area}: habrá que verlo ya en carrera.`,
+    (name, area) => tx("{0} se muestra prudente respecto a {1}: habrá que verlo ya en carrera.", name, area),
   ];
 
   // Sepang, Jerez, Tailandia — real preseason test venues, reused as
@@ -3032,7 +3054,7 @@ export default function MotorbikeManager() {
       injuriesById[r.id] = { ...r.injuryResult, deferSubstituteDecision: true };
       notifQueue.push({
         type: "injury", category, riderId: photoIdFor(r),
-        text: `${r.name} sufre una caída durante los test de pretemporada y se diagnostica ${r.injuryResult.name.toLowerCase()} (lesión ${r.injuryResult.severityLabel}).`,
+        text: tx("{0} sufre una caída durante los test de pretemporada y se diagnostica {1} (lesión {2}).", r.name, r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel),
       });
     });
     function applyTestInjuries(team) {
@@ -3100,7 +3122,7 @@ export default function MotorbikeManager() {
     };
     setPlayerTeam(updatedTeam);
     setFreeAgents((prev) => prev.filter((r) => r.id !== chosenRider.id));
-    logMoneyMovement(`Sustituto: ${chosenRider.name}`, -cost);
+    logMoneyMovement(tx("Sustituto: {0}", chosenRider.name), -cost);
     setPendingSubstitution(null);
     if (fromTransition) {
       goToSeasonPreseasonOrSubstitute(updatedTeam);
@@ -3450,7 +3472,7 @@ export default function MotorbikeManager() {
       if (shouldRetire(bumped, retireCtx)) {
         retiredIds.add(bumped.id);
         const lastCat = (bumped.history || [])[(bumped.history || []).length - 1]?.category || ctxCategory;
-        freeAgentNotifs.push({ type: "market", category: lastCat, riderId: photoIdFor(bumped), text: `${bumped.name} anuncia su retirada tras no encontrar equipo.` });
+        freeAgentNotifs.push({ type: "market", category: lastCat, riderId: photoIdFor(bumped), text: tx("{0} anuncia su retirada tras no encontrar equipo.", bumped.name) });
         return;
       }
       // Bug fixed: this hardcoded scale: 1 (MotoGP) for every single
@@ -3532,12 +3554,12 @@ export default function MotorbikeManager() {
     // completeAllPendingResearchAndFacilities's own comment for why.
     const { team: rolledPlayerTeam, arrivals: playerCaughtUpArrivals } = completeAllPendingResearchAndFacilities(rolledPlayerTeamBase);
     if (playerCaughtUpArrivals.length) {
-      const labels = { factory: "Fábrica", staff: "Staff", research: "Investigación" };
+      const labels = { factory: tx("Fábrica"), staff: tx("Staff"), research: tx("Investigación") };
       pushNotifications(playerCaughtUpArrivals.map((a) => ({
         type: "dev", category: ctxCategory,
         text: a.kind === "research"
-          ? `La investigación en ${a.area} se completa durante la pretemporada — el prototipo ya está listo para probar.`
-          : `La mejora de ${labels[a.kind]} se completa durante la pretemporada — nuevo nivel: ${a.newLevel}.`,
+          ? tx("La investigación en {0} se completa durante la pretemporada — el prototipo ya está listo para probar.", a.area)
+          : tx("La mejora de {0} se completa durante la pretemporada — nuevo nivel: {1}.", labels[a.kind], a.newLevel),
       })));
     }
     evolvedRivals = evolvedRivals.map((t) => completeAllPendingResearchAndFacilities(rolloverBike(aiResolvePrototypes(t), ctxCategory, motoGpDevScaleFor(t, ctxCategory, motogpSeatTiers))).team);
@@ -3623,10 +3645,10 @@ export default function MotorbikeManager() {
       teams.forEach((t) => t.riders.forEach((r) => {
         const last = (r.history || [])[(r.history || []).length - 1];
         if (last && last.season === seasonNum && last.badge) {
-          const label = last.badge === "campeon" ? "se proclama Campeón del Mundo"
-            : last.badge === "subcampeon" ? "termina subcampeón del Mundo"
-            : "termina tercero en el Mundial";
-          seasonNotifs.push({ type: "race", category: catKey, riderId: photoIdFor(r), text: `${r.name} (${teamDisplayName(t)}) ${label} de ${CATEGORY_DATA[catKey].label}, temporada ${seasonNum}.` });
+          const label = last.badge === "campeon" ? tx("se proclama Campeón del Mundo")
+            : last.badge === "subcampeon" ? tx("termina subcampeón del Mundo")
+            : tx("termina tercero en el Mundial");
+          seasonNotifs.push({ type: "race", category: catKey, riderId: photoIdFor(r), text: tx("{0} ({1}) {2} de {3}, temporada {4}.", r.name, teamDisplayName(t), label, CATEGORY_DATA[catKey].label, seasonNum) });
         }
       }));
     }
@@ -3754,8 +3776,8 @@ export default function MotorbikeManager() {
     setRivalTeams(evolvedRivals);
     setOtherCategories(finalOther);
     setFreeAgents(finalFreeAgents);
-    logMoneyMovement("Fichajes de mercado (fin de temporada)", -playerSigningSpend);
-    logMoneyMovement("Ventas de mercado (fin de temporada)", playerSellingIncome);
+    logMoneyMovement(tx("Fichajes de mercado (fin de temporada)"), -playerSigningSpend);
+    logMoneyMovement(tx("Ventas de mercado (fin de temporada)"), playerSellingIncome);
     setRiderStandings(rsFixed);
     setRiderWins({});
     setRiderPodiums({});
@@ -3776,17 +3798,15 @@ export default function MotorbikeManager() {
     <div className="min-h-screen w-full relative" style={{ background: COLORS.bg, color: COLORS.text, fontFamily: "Inter, sans-serif" }}>
       {inGame && phase !== "season" && phase !== "result" && phase !== "qualifying" && phase !== "sprint" && phase !== "preseason" && phase !== "live-race" && phase !== "worldsbk-race1" && phase !== "worldsbk-superpole" && (
         <div className="fixed top-4 right-4 z-40 flex items-center gap-2">
-          {saveOk && <span className="text-xs" style={{ color: COLORS.gold }}>Guardado ✓</span>}
+          {saveOk && <span className="text-xs" style={{ color: COLORS.gold }}>{tx("Guardado ✓")}</span>}
           <button onClick={() => openSaveModal(false)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold"
             style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-            <Save size={14} /> Guardar partida
-          </button>
+            <Save size={14} /> {tx("Guardar partida")}</button>
           <button onClick={() => setShowExitConfirm(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold"
             style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-            <LogOut size={14} /> Salir de la partida
-          </button>
+            <LogOut size={14} /> {tx("Salir de la partida")}</button>
         </div>
       )}
 
@@ -3797,13 +3817,13 @@ export default function MotorbikeManager() {
             disabled={adminAutoSimTarget != null || round >= CIRCUITS.length - 1}
             className="px-3 py-1.5 rounded-md text-xs font-semibold disabled:opacity-40 shadow-lg"
             style={{ background: COLORS.gold, color: COLORS.bg }}>
-            {adminAutoSimTarget != null ? `Simulando... ronda ${round + 1}/${CIRCUITS.length}` : "Admin: saltar al último GP"}
+            {adminAutoSimTarget != null ? tx("Simulando... ronda {0}/{1}", round + 1, CIRCUITS.length) : tx("Admin: saltar al último GP")}
           </button>
         </div>
       )}
 
       {phase === "home" && (
-        <HomeScreen onQuick={goQuick} onCareer={goCareer} onLoad={goLoadMenu} storageOk={storageOk} />
+        <HomeScreen onQuick={goQuick} onCareer={goCareer} onLoad={goLoadMenu} storageOk={storageOk} onChangeLanguage={changeLanguage} />
       )}
 
       {phase === "slotpick-new" && (
@@ -3832,6 +3852,8 @@ export default function MotorbikeManager() {
 
       {phase === "season" && playerTeam && (
         <SeasonScreen
+          initialTab={resumeTab}
+          onChangeLanguage={changeLanguage}
           {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend }}
           notifCount={(isSbkCalendarCategory(category) ? SBK_CALENDAR_CATEGORIES : CATEGORY_ORDER.filter((ck) => !isSbkCalendarCategory(ck))).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
@@ -4045,18 +4067,13 @@ export default function MotorbikeManager() {
       {showExitConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)" }}>
           <div className="w-full max-w-sm rounded-lg border p-5" style={{ background: COLORS.panel, borderColor: COLORS.rule }}>
-            <h3 className="text-lg font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>¿Salir de la partida?</h3>
-            <p className="text-sm mb-4" style={{ color: COLORS.muted }}>Podés guardar tu progreso antes de salir al menú principal.</p>
+            <h3 className="text-lg font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("¿Salir de la partida?")}</h3>
+            <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{tx("Podés guardar tu progreso antes de salir al menú principal.")}</p>
             <div className="flex flex-col gap-2">
               <button onClick={() => openSaveModal(true)} className="py-2 rounded-md font-semibold flex items-center justify-center gap-2" style={{ background: COLORS.gold, color: "#12151A" }}>
-                <Save size={16} /> Guardar y salir
-              </button>
-              <button onClick={confirmExitNoSave} className="py-2 rounded-md font-semibold" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>
-                Salir sin guardar
-              </button>
-              <button onClick={() => setShowExitConfirm(false)} className="py-2 rounded-md text-sm" style={{ color: COLORS.muted }}>
-                Cancelar
-              </button>
+                <Save size={16} /> {tx("Guardar y salir")}</button>
+              <button onClick={confirmExitNoSave} className="py-2 rounded-md font-semibold" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>{tx("Salir sin guardar")}</button>
+              <button onClick={() => setShowExitConfirm(false)} className="py-2 rounded-md text-sm" style={{ color: COLORS.muted }}>{tx("Cancelar")}</button>
             </div>
           </div>
         </div>

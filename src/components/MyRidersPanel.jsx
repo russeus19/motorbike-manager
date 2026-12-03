@@ -7,6 +7,7 @@ import { RiderNumber } from "./RiderNumber.jsx";
 import { bikeTierForSeat, MOTOGP_BIKE_TIER_LABELS } from "../data/motogpBikeTiers.js";
 import { overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
+import { tx, txj, ordinal } from "../i18n/index.js";
 
 /** This rider's current position in the FULL category standings (not
  * just this team's own two riders) — riderStandings already covers
@@ -53,39 +54,37 @@ export function RiderRow({ rider, isSubstitute, ownerName, substituteFor, points
 
             {isSubstitute ? (
               <div className="text-xs flex items-center gap-1.5" style={{ color: COLORS.gold }}>
-                <ArrowLeftRight size={12} className="flex-shrink-0" /> Sustituto de {ownerName || "piloto lesionado"}
-              </div>
+                <ArrowLeftRight size={12} className="flex-shrink-0" /> {txj("Sustituto de {0}", ownerName || tx("piloto lesionado"))}</div>
             ) : (
               <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-                <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{rider.age} años</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Edad</div></div>
-                <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{rider.contractYears ?? 0} año{(rider.contractYears ?? 0) === 1 ? "" : "s"}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Contrato</div></div>
-                <div><div className="text-xs font-bold truncate" style={{ color: COLORS.text }}>€{(rider.salary || 0).toLocaleString()}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Salario</div></div>
-                <div><div className="text-xs font-bold truncate" style={{ color: COLORS.text }}>{MOTOGP_BIKE_TIER_LABELS[bikeTier] || teamTier || "—"}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Estatus</div></div>
+                <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{txj("{0} años", rider.age)}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Edad")}</div></div>
+                <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{txj("{0} año{1}", rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s")}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Contrato")}</div></div>
+                <div><div className="text-xs font-bold truncate" style={{ color: COLORS.text }}>€{(rider.salary || 0).toLocaleString()}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Salario")}</div></div>
+                <div><div className="text-xs font-bold truncate" style={{ color: COLORS.text }}>{MOTOGP_BIKE_TIER_LABELS[bikeTier] || tx(teamTier) || "—"}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Estatus")}</div></div>
               </div>
             )}
 
             {rider.injury && rider.injury.gpRemaining > 0 && (
               <div className="text-xs mt-1.5 flex items-center gap-1" style={{ color: COLORS.danger }}>
                 <AlertTriangle size={11} className="flex-shrink-0" />
-                {rider.injury.sidelined ? `Lesión ${rider.injury.severityLabel} · vuelve en ${rider.injury.gpRemaining} GP${rider.injury.gpRemaining === 1 ? "" : "s"}` : `Lesión leve (${rider.injury.gpRemaining} GP) · rendimiento mermado`}
+                {rider.injury.sidelined ? tx("Lesión {0} · vuelve en {1} GP{2}", rider.injury.severityLabel, rider.injury.gpRemaining, rider.injury.gpRemaining === 1 ? "" : "s") : tx("Lesión leve ({0} GP) · rendimiento mermado", rider.injury.gpRemaining)}
               </div>
             )}
             {substituteFor && (
               <div className="text-xs mt-1.5 flex items-center gap-1.5" style={{ color: COLORS.gold }}>
-                <ArrowLeftRight size={11} className="flex-shrink-0" /> Sustituto de {substituteFor}
-              </div>
+                <ArrowLeftRight size={11} className="flex-shrink-0" /> {txj("Sustituto de {0}", substituteFor)}</div>
             )}
           </div>
         </div>
 
         <div className="px-3 pb-3">
           <div className="grid grid-cols-4 gap-1.5">
-            <MiniStat icon={Trophy} v={podiums} label="Podios" />
-            <MiniStat icon={Flag} v={wins} label="Victorias" />
-            <MiniStat icon={Award} v={rank != null ? `${rank}º` : "—"} label="Puesto" />
+            <MiniStat icon={Trophy} v={podiums} label={tx("Podios")} />
+            <MiniStat icon={Flag} v={wins} label={tx("Victorias")} />
+            <MiniStat icon={Award} v={rank != null ? ordinal(rank) : "—"} label={tx("Puesto")} />
             <div className="rounded-md px-1.5 py-1 flex flex-col items-center justify-center" style={{ background: COLORS.panel }}>
               <span className="text-sm font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>{points}</span>
-              <span className="text-[8px] uppercase tracking-wider mt-0.5" style={{ color: COLORS.muted }}>Pts</span>
+              <span className="text-[8px] uppercase tracking-wider mt-0.5" style={{ color: COLORS.muted }}>{tx("Pts")}</span>
             </div>
           </div>
         </div>
@@ -110,42 +109,40 @@ export function RiderRow({ rider, isSubstitute, ownerName, substituteFor, points
 
           {isSubstitute ? (
             <div className="text-xs flex items-center gap-1.5" style={{ color: COLORS.gold }}>
-              <ArrowLeftRight size={12} className="flex-shrink-0" /> Sustituto de {ownerName || "piloto lesionado"}
-            </div>
+              <ArrowLeftRight size={12} className="flex-shrink-0" /> {txj("Sustituto de {0}", ownerName || tx("piloto lesionado"))}</div>
           ) : (
             <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{rider.age} años</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Edad</div></div>
-              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{rider.contractYears ?? 0} año{(rider.contractYears ?? 0) === 1 ? "" : "s"}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Contrato</div></div>
-              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>€{(rider.salary || 0).toLocaleString()}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Salario anual</div></div>
-              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{MOTOGP_BIKE_TIER_LABELS[bikeTier] || teamTier || "—"}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Estatus</div></div>
+              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{txj("{0} años", rider.age)}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Edad")}</div></div>
+              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{txj("{0} año{1}", rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s")}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Contrato")}</div></div>
+              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>€{(rider.salary || 0).toLocaleString()}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Salario anual")}</div></div>
+              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{MOTOGP_BIKE_TIER_LABELS[bikeTier] || tx(teamTier) || "—"}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Estatus")}</div></div>
             </div>
           )}
 
           {rider.injury && rider.injury.gpRemaining > 0 && (
             <div className="text-xs mt-2 flex items-center gap-1" style={{ color: COLORS.danger }}>
               <AlertTriangle size={11} className="flex-shrink-0" />
-              {rider.injury.sidelined ? `Lesión ${rider.injury.severityLabel} · vuelve en ${rider.injury.gpRemaining} GP${rider.injury.gpRemaining === 1 ? "" : "s"}` : `Lesión leve (${rider.injury.gpRemaining} GP) · rendimiento mermado`}
+              {rider.injury.sidelined ? tx("Lesión {0} · vuelve en {1} GP{2}", rider.injury.severityLabel, rider.injury.gpRemaining, rider.injury.gpRemaining === 1 ? "" : "s") : tx("Lesión leve ({0} GP) · rendimiento mermado", rider.injury.gpRemaining)}
             </div>
           )}
           {substituteFor && (
             <div className="text-xs mt-2 flex items-center gap-1.5" style={{ color: COLORS.gold }}>
-              <ArrowLeftRight size={12} className="flex-shrink-0" /> Sustituto de {substituteFor}
-            </div>
+              <ArrowLeftRight size={12} className="flex-shrink-0" /> {txj("Sustituto de {0}", substituteFor)}</div>
           )}
         </div>
 
         <div className="flex-1" />
 
         <div className="w-72 flex-shrink-0 min-w-0">
-          <div className="text-[9px] uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>Rendimiento {seasonNumber}</div>
+          <div className="text-[9px] uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{txj("Rendimiento {0}", seasonNumber)}</div>
           <div className="grid grid-cols-3 gap-1.5 mb-1.5">
-            <StatCard icon={Trophy} value={podiums} label="Podios" />
-            <StatCard icon={Flag} value={wins} label="Victorias" />
-            <StatCard icon={Award} value={rank != null ? `${rank}º` : "—"} label="Puesto" />
+            <StatCard icon={Trophy} value={podiums} label={tx("Podios")} />
+            <StatCard icon={Flag} value={wins} label={tx("Victorias")} />
+            <StatCard icon={Award} value={rank != null ? ordinal(rank) : "—"} label={tx("Puesto")} />
           </div>
           <div className="rounded-lg px-2.5 py-1.5 flex items-center justify-between" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-            <span className="text-[10px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Puntos</span>
-            <span className="text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>{points} pts</span>
+            <span className="text-[10px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Puntos")}</span>
+            <span className="text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>{txj("{0} pts", points)}</span>
           </div>
         </div>
 
@@ -195,7 +192,7 @@ export function MyRidersPanel({ playerTeam, riderStandings, riderWins, riderPodi
   const teamName = teamDisplayName(playerTeam);
   return (
     <Panel
-      title="Mis pilotos"
+      title={tx("Mis pilotos")}
       icon={Star}
       accent={accent}
     >
@@ -261,7 +258,7 @@ export function MyRidersPanel({ playerTeam, riderStandings, riderWins, riderPodi
           const coveringForName = coveringForId ? playerTeam.riders.find((r) => r.id === coveringForId)?.name : null;
           return (
             <>
-              <div className="text-xs uppercase tracking-wider mt-3 mb-1.5" style={{ color: COLORS.muted }}>Piloto probador</div>
+              <div className="text-xs uppercase tracking-wider mt-3 mb-1.5" style={{ color: COLORS.muted }}>{tx("Piloto probador")}</div>
               <RiderRow
                 key={playerTeam.testRider.id}
                 rider={playerTeam.testRider}

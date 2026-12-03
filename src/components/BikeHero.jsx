@@ -9,6 +9,7 @@ import { bikeAvg } from "../utils/bikeDevelopment.js";
 import { BikePhoto } from "./BikePhoto.jsx";
 import { SponsorLogo } from "./SponsorLogo.jsx";
 import { DevelopmentPanelBody } from "./Development.jsx";
+import { tx } from "../i18n/index.js";
 
 /** Turns "Gran Premio de España — Circuito de Jerez" into just "España"
  * — the same short-name derivation CalendarPanel already uses for its
@@ -19,7 +20,7 @@ import { DevelopmentPanelBody } from "./Development.jsx";
  */
 function shortCircuitName(circuit) {
   if (!circuit) return null;
-  return circuit.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim();
+  return tx(circuit.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim());
 }
 
 /**
@@ -81,7 +82,7 @@ function RiderStatsColumn({ rider, tier, bike, model, accent }) {
         <Trophy size={13} style={{ color: accent }} className="flex-shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between">
-            <span className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>Rendimiento</span>
+            <span className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Rendimiento")}</span>
             <span className="text-xs font-bold" style={{ color: accent, fontFamily: "Rajdhani, sans-serif" }}>{avg}/100</span>
           </div>
           <div className="h-1.5 rounded-full w-full mt-1" style={{ background: COLORS.rule }}>
@@ -110,7 +111,7 @@ function BikePerformanceAndBars({ avg, bike, accent }) {
         <Trophy size={16} style={{ color: accent }} className="flex-shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between">
-            <span className="text-[10px] sm:text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>Rendimiento global</span>
+            <span className="text-[10px] sm:text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Rendimiento global")}</span>
             <span className="text-sm sm:text-base font-bold" style={{ color: accent, fontFamily: "Rajdhani, sans-serif" }}>{avg}/100</span>
           </div>
           <div className="h-1.5 rounded-full w-full mt-1" style={{ background: COLORS.rule }}>
@@ -146,12 +147,12 @@ export function BikeHero({ playerTeam, budget, startProject, scale, onOpenPackag
   const model = bikeModelFor(category, playerTeam.manufacturer, seasonNumber, uniformTier);
   const sponsors = playerTeam.sponsors || {};
   const sponsorList = [
-    sponsors.main ? { ...sponsors.main, roleLabel: "Patrocinador principal" } : null,
-    sponsors.secondary ? { ...sponsors.secondary, roleLabel: "Patrocinador oficial" } : null,
+    sponsors.main ? { ...sponsors.main, roleLabel: tx("Patrocinador principal") } : null,
+    sponsors.secondary ? { ...sponsors.secondary, roleLabel: tx("Patrocinador oficial") } : null,
   ].filter(Boolean);
 
   return (
-    <Panel title="Mi moto" icon={Bike} accent={accent}>
+    <Panel title={tx("Mi moto")} icon={Bike} accent={accent}>
       {!isSplit ? (
       <div className="mb-4">
         {/* Mobile-only header row: manufacturer + model to the left,
@@ -281,8 +282,8 @@ export function BikeHero({ playerTeam, budget, startProject, scale, onOpenPackag
             <Wrench size={16} style={{ color: accent }} />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold" style={{ color: COLORS.text }}>Desarrollo e investigación</div>
-            <div className="text-xs" style={{ color: COLORS.muted }}>Mejora los atributos de tu moto y desarrolla la máquina del futuro.</div>
+            <div className="text-sm font-bold" style={{ color: COLORS.text }}>{tx("Desarrollo e investigación")}</div>
+            <div className="text-xs" style={{ color: COLORS.muted }}>{tx("Mejora los atributos de tu moto y desarrolla la máquina del futuro.")}</div>
           </div>
           {devExpanded ? <ChevronUp size={18} style={{ color: COLORS.muted }} className="flex-shrink-0" /> : <ChevronRight size={18} style={{ color: COLORS.muted }} className="flex-shrink-0" />}
         </button>
@@ -295,7 +296,7 @@ export function BikeHero({ playerTeam, budget, startProject, scale, onOpenPackag
 
       {sponsorList.length > 0 && (
         <button onClick={onOpenSponsors} disabled={!onOpenSponsors} className="w-full text-left disabled:cursor-default">
-          <div className="text-[10px] uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>Patrocinadores actuales</div>
+          <div className="text-[10px] uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>{tx("Patrocinadores actuales")}</div>
           <div className="grid grid-cols-2 gap-3">
             {sponsorList.map((s, i) => (
               <div key={i}>

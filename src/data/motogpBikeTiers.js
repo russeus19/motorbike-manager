@@ -1,3 +1,5 @@
+import { tx } from "../i18n/index.js";
+import { BIKE_LABELS } from "./bikeAreas.js";
 import { RIDER_TIER_EXPECTED_RANK } from "../utils/teamExpectations.js";
 import { clamp } from "../utils/random.js";
 
@@ -37,9 +39,9 @@ import { clamp } from "../utils/random.js";
  */
 
 export const MOTOGP_BIKE_TIER_LABELS = {
-  factory: "Fábrica",
-  customerTop: "Cliente-top",
-  previous: "Año pasado",
+  factory: tx("Fábrica"),
+  customerTop: tx("Cliente-top"),
+  previous: tx("Año pasado"),
 };
 
 /** Team name → parallel array of tiers, one per rider in that team's
@@ -336,7 +338,7 @@ export function advanceMotoGpCustomerQueue(playerTeam, rivalTeams, otherCategori
     deliveries[playerTeam.id].forEach((pkg) => {
       notifQueue.push({
         type: "dev", category,
-        text: `${playerTeam.manufacturer} os ha hecho llegar un paquete de ${pkg.area} — revisadlo en Desarrollo e investigación antes de que se quede sin usar.`,
+        text: tx("{0} os ha hecho llegar un paquete de {1} — revisadlo en Desarrollo e investigación antes de que se quede sin usar.", playerTeam.manufacturer, BIKE_LABELS[pkg.area] || pkg.area),
       });
     });
   }

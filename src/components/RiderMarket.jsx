@@ -9,6 +9,7 @@ import { countryIdFromEmoji } from "../data/countryFlags.js";
 import { isFreeAgentEligibleForCategory, lastTeamName, overallRating } from "../utils/riders.js";
 import { knownPotentialLabel, matchesPotentialFilter } from "../utils/scouting.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
+import { tx, txj } from "../i18n/index.js";
 
 /** Nationality filter — a real dropdown of its own instead of a native
  * <select>, since a native <select>'s <option> elements can't render an
@@ -16,7 +17,7 @@ import { teamDisplayName } from "../utils/teamNaming.js";
  * game (RiderProfileModal included), never the raw emoji. */
 function NationalityPicker({ value, options, accent }) {
   const [open, setOpen] = useState(false);
-  const selectedLabel = value.value === "all" ? "Todos" : (countryIdFromEmoji(value.value) || "").replace(/_/g, " ");
+  const selectedLabel = value.value === "all" ? tx("Todos") : (countryIdFromEmoji(value.value) || "").replace(/_/g, " ");
   return (
     <div className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)}
@@ -35,9 +36,7 @@ function NationalityPicker({ value, options, accent }) {
             <button onClick={() => { value.onChange("all"); setOpen(false); }}
               className="w-full text-left px-3 py-2 text-sm transition-colors" style={{ color: COLORS.text }}
               onMouseEnter={(e) => e.currentTarget.style.background = COLORS.panel}
-              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}>
-              Todos
-            </button>
+              onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}>{tx("Todos")}</button>
             {options.map((nat) => (
               <button key={nat} onClick={() => { value.onChange(nat); setOpen(false); }}
                 className="w-full text-left px-3 py-2 text-sm flex items-center gap-2 capitalize transition-colors" style={{ color: COLORS.text }}
@@ -60,7 +59,7 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
 
   return (
     <Panel
-      title="Pilotos libres"
+      title={tx("Pilotos libres")}
       icon={Users}
       accent={accent}
       onHeaderClick={() => setExpanded((v) => !v)}
@@ -73,7 +72,7 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
     >
       {expanded && (
         sorted.length === 0 ? (
-          <p className="text-sm" style={{ color: COLORS.muted }}>No hay pilotos libres elegibles ahora mismo para {CATEGORY_DATA[category].label}.</p>
+          <p className="text-sm" style={{ color: COLORS.muted }}>{txj("No hay pilotos libres elegibles ahora mismo para {0}.", CATEGORY_DATA[category].label)}</p>
         ) : (
           <div className="grid sm:grid-cols-2 gap-3">
             <style>{`
@@ -94,10 +93,10 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
                       {r.name}
                       <OverallBadge value={overallRating(r)} accent={accent} />
                     </div>
-                    <div className="text-xs truncate mt-0.5" style={{ color: COLORS.muted }}>{r.age} años · PA {knownPotentialLabel(r, playerTeam)} · antes en {lastTeamName(r)}</div>
+                    <div className="text-xs truncate mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} años · PA {1} · antes en {2}", r.age, knownPotentialLabel(r, playerTeam), lastTeamName(r))}</div>
                   </div>
                 </div>
-                <div className="text-xs font-mono" style={{ color: COLORS.muted }}>Valor: <span style={{ color: COLORS.text }}>€{(r.marketValue || 0).toLocaleString()}</span></div>
+                <div className="text-xs font-mono" style={{ color: COLORS.muted }}>{tx("Valor:")} <span style={{ color: COLORS.text }}>€{(r.marketValue || 0).toLocaleString()}</span></div>
 
                 <div className="absolute top-3 right-3 flex items-center justify-center rounded-full transition-transform duration-150 group-hover:translate-x-0.5" style={{ width: 24, height: 24, border: `1px solid ${accent}` }}>
                   <ChevronRight size={12} style={{ color: accent }} />
@@ -227,71 +226,61 @@ export function AdvancedFreeAgentSearch({ freeAgents, playerTeam, rivalTeams, ot
   }).sort((a, b) => overallRating(b.rider) - overallRating(a.rider));
 
   return (
-    <Panel title="Buscador avanzado de pilotos" icon={Search} accent={accent}>
+    <Panel title={tx("Buscador avanzado de pilotos")} icon={Search} accent={accent}>
       <div className="flex items-center gap-2 mb-3 rounded-xl px-3 py-2.5 transition-colors" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
         <Search size={14} style={{ color: COLORS.muted }} />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nombre, escudería o nacionalidad…"
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tx("Nombre, escudería o nacionalidad…")}
           className="flex-1 bg-transparent outline-none text-sm" style={{ color: COLORS.text }} />
       </div>
 
       <button onClick={() => setFiltersOpen((v) => !v)}
         className="w-full flex items-center justify-between text-xs font-semibold mb-3 px-1 py-1 rounded-lg transition-colors"
         style={{ color: COLORS.muted }}>
-        <span>Filtros</span>
+        <span>{tx("Filtros")}</span>
         {filtersOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
       </button>
 
       {filtersOpen && (
         <div className="rounded-xl p-3 mb-3" style={{ background: "rgba(255,255,255,0.015)", border: `1px solid ${COLORS.rule}` }}>
-          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>Categoría
-            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}
+          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>{tx("Categoría")}<select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}
               className="px-3 py-2 rounded-xl text-sm" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>
-              <option value="all">Todas</option>
+              <option value="all">{tx("Todas")}</option>
               {CATEGORY_ORDER.map((ck) => (
                 <option key={ck} value={ck}>{CATEGORY_DATA[ck].label}</option>
               ))}
-              <option value="free">Pilotos libres</option>
+              <option value="free">{tx("Pilotos libres")}</option>
             </select>
           </label>
-          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>País de procedencia
-            <NationalityPicker value={{ value: natFilter, onChange: setNatFilter }} options={availableNats} accent={accent} />
+          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>{tx("País de procedencia")}<NationalityPicker value={{ value: natFilter, onChange: setNatFilter }} options={availableNats} accent={accent} />
           </label>
-          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>Sexo
-            <select value={genderFilter} onChange={(e) => setGenderFilter(e.target.value)}
+          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>{tx("Sexo")}<select value={genderFilter} onChange={(e) => setGenderFilter(e.target.value)}
               className="px-3 py-2 rounded-xl text-sm" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>
-              <option value="all">Todos</option>
-              <option value="M">Hombre</option>
-              <option value="F">Mujer</option>
+              <option value="all">{tx("Todos")}</option>
+              <option value="M">{tx("Hombre")}</option>
+              <option value="F">{tx("Mujer")}</option>
             </select>
           </label>
-          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>Estado del contrato
-            <select value={contractFilter} onChange={(e) => setContractFilter(e.target.value)}
+          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>{tx("Estado del contrato")}<select value={contractFilter} onChange={(e) => setContractFilter(e.target.value)}
               className="px-3 py-2 rounded-xl text-sm" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>
-              <option value="all">Todos</option>
-              <option value="contracted">Con contrato</option>
-              <option value="free">Sin contrato (Pilotos libres)</option>
+              <option value="all">{tx("Todos")}</option>
+              <option value="contracted">{tx("Con contrato")}</option>
+              <option value="free">{tx("Sin contrato (Pilotos libres)")}</option>
             </select>
           </label>
           <div className="grid grid-cols-3 gap-2 text-xs">
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>Edad mín.
-              <input type="number" value={minAge} onChange={(e) => setMinAge(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Edad mín.")}<input type="number" value={minAge} onChange={(e) => setMinAge(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
             </label>
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>Edad máx.
-              <input type="number" value={maxAge} onChange={(e) => setMaxAge(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Edad máx.")}<input type="number" value={maxAge} onChange={(e) => setMaxAge(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
             </label>
             <div />
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>CA mín.
-              <input type="number" value={minCA} onChange={(e) => setMinCA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("CA mín.")}<input type="number" value={minCA} onChange={(e) => setMinCA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
             </label>
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>CA máx.
-              <input type="number" value={maxCA} onChange={(e) => setMaxCA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("CA máx.")}<input type="number" value={maxCA} onChange={(e) => setMaxCA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
             </label>
             <div />
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>PA mín. (conocido)
-              <input type="number" value={minPA} onChange={(e) => setMinPA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("PA mín. (conocido)")}<input type="number" value={minPA} onChange={(e) => setMinPA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
             </label>
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>PA máx. (conocido)
-              <input type="number" value={maxPA} onChange={(e) => setMaxPA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("PA máx. (conocido)")}<input type="number" value={maxPA} onChange={(e) => setMaxPA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
             </label>
           </div>
         </div>
@@ -310,14 +299,14 @@ export function AdvancedFreeAgentSearch({ freeAgents, playerTeam, rivalTeams, ot
                   {e.rider.name} <OverallBadge value={overallRating(e.rider)} accent={accent} />
                 </span>
                 <span className="block text-xs truncate mt-0.5" style={{ color: COLORS.muted }}>
-                  {e.teamName || "Agente libre"}{e.categoryKey ? ` · ${CATEGORY_DATA[e.categoryKey]?.label}` : ""}
+                  {tx(e.teamName || "Agente libre")}{e.categoryKey ? ` · ${CATEGORY_DATA[e.categoryKey]?.label}` : ""}
                 </span>
               </span>
             </span>
-            <span className="text-xs font-mono flex-shrink-0 ml-2" style={{ color: COLORS.muted }}>PA {knownPotentialLabel(e.rider, playerTeam, e.isOwn)} · {e.rider.age}a</span>
+            <span className="text-xs font-mono flex-shrink-0 ml-2" style={{ color: COLORS.muted }}>{txj("PA {0} · {1}a", knownPotentialLabel(e.rider, playerTeam, e.isOwn), e.rider.age)}</span>
           </button>
         ))}
-        {filtered.length === 0 && <p className="text-sm" style={{ color: COLORS.muted }}>Ningún piloto coincide con la búsqueda/filtros.</p>}
+        {filtered.length === 0 && <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Ningún piloto coincide con la búsqueda/filtros.")}</p>}
       </div>
     </Panel>
   );

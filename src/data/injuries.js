@@ -1,7 +1,8 @@
+import { tx } from "../i18n/index.js";
 export const INJURY_NAMES = {
-  leve: ["Contusión", "Golpe fuerte", "Esguince"],
-  moderada: ["Fractura pequeña", "Lesión muscular", "Luxación"],
-  grave: ["Fractura importante", "Operación de urgencia"],
-  muyGrave: ["Múltiples fracturas"],
+  leve: [tx("Contusión"), tx("Golpe fuerte"), tx("Esguince")],
+  moderada: [tx("Fractura pequeña"), tx("Lesión muscular"), tx("Luxación")],
+  grave: [tx("Fractura importante"), tx("Operación de urgencia")],
+  muyGrave: [tx("Múltiples fracturas")],
 };
-export const INJURY_LABELS = { leve: "leve", moderada: "moderada", grave: "grave", muyGrave: "muy grave" };
+export const INJURY_LABELS = { leve: tx("leve"), moderada: tx("moderada"), grave: tx("grave"), muyGrave: tx("muy grave") };

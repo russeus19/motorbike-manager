@@ -5,6 +5,7 @@ import { OverallBadge } from "./UIPrimitives.jsx";
 import { COLORS } from "../data/colors.js";
 import { overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
+import { txj } from "../i18n/index.js";
 
 /**
  * Shared team-choice card — used by every screen where the player picks
@@ -41,7 +42,7 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
             <span className="flex items-center gap-2.5 min-w-0">
               <RiderPhoto rider={r} size={40} shape="circle" />
               <span className="min-w-0 truncate text-sm" style={{ color: COLORS.text }}>
-                {r.name}{r.age != null && <span className="text-xs ml-1" style={{ color: COLORS.muted }}>({r.age} años)</span>}
+                {r.name}{r.age != null && <span className="text-xs ml-1" style={{ color: COLORS.muted }}>{txj("({0} años)", r.age)}</span>}
               </span>
             </span>
             <OverallBadge value={overallRating(r)} accent={team.color || COLORS.gold} />

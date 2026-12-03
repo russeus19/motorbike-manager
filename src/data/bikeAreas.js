@@ -1,12 +1,13 @@
+import { tx } from "../i18n/index.js";
 export const AREA_BASE = {
-  motor: { label: "Motor", devCap: 35, resCap: 30, money: 30000 },
-  chasis: { label: "Chasis", devCap: 25, resCap: 22, money: 26000 },
-  aero: { label: "Aerodinámica", devCap: 20, resCap: 18, money: 24000 },
-  electronica: { label: "Electrónica", devCap: 15, resCap: 14, money: 16000 },
-  freno: { label: "Freno", devCap: 10, resCap: 9, money: 12000 },
+  motor: { label: tx("Motor"), devCap: 35, resCap: 30, money: 30000 },
+  chasis: { label: tx("Chasis"), devCap: 25, resCap: 22, money: 26000 },
+  aero: { label: tx("Aerodinámica"), devCap: 20, resCap: 18, money: 24000 },
+  electronica: { label: tx("Electrónica"), devCap: 15, resCap: 14, money: 16000 },
+  freno: { label: tx("Freno"), devCap: 10, resCap: 9, money: 12000 },
 };
 export const BIKE_AREA_KEYS = Object.keys(AREA_BASE);
-export const BIKE_LABELS = { aero: "Aerodinámica", chasis: "Chasis", motor: "Motor", freno: "Freno", electronica: "Electrónica" };
+export const BIKE_LABELS = { aero: tx("Aerodinámica"), chasis: tx("Chasis"), motor: tx("Motor"), freno: tx("Freno"), electronica: tx("Electrónica") };
 
 /**
  * Which area a development package is most likely to affect negatively

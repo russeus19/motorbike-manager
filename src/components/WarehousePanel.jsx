@@ -4,6 +4,7 @@ import { Panel } from "./UIPrimitives.jsx";
 import { COLORS } from "../data/colors.js";
 import { WAREHOUSE_ICONS, WAREHOUSE_LABELS, WAREHOUSE_PARTS } from "../data/warehouseParts.js";
 import { initWarehouse, warehouseCost } from "../utils/warehouseEngine.js";
+import { tx, txj } from "../i18n/index.js";
 
 export function WarehousePanel({ playerTeam, budget, scale, onProduce, onUrgentProduce, expanded: expandedProp, onToggleExpanded }) {
   // Bug fixed (feature): expanded state used to be entirely internal,
@@ -21,7 +22,7 @@ export function WarehousePanel({ playerTeam, budget, scale, onProduce, onUrgentP
   return (
     <div id="warehouse-panel">
     <Panel
-      title="Almacén"
+      title={tx("Almacén")}
       icon={Box}
       accent={playerTeam.color}
       onHeaderClick={() => setExpanded((v) => !v)}
@@ -34,7 +35,7 @@ export function WarehousePanel({ playerTeam, budget, scale, onProduce, onUrgentP
     >
       {!expanded && (
         <p className="text-xs" style={{ color: COLORS.muted }}>
-          {lowParts.length === 0 ? "Stock saludable en las cuatro piezas." : `Stock bajo: ${lowParts.map((p) => WAREHOUSE_LABELS[p]).join(", ")}.`}
+          {lowParts.length === 0 ? tx("Stock saludable en las cuatro piezas.") : tx("Stock bajo: {0}.", lowParts.map((p) => WAREHOUSE_LABELS[p]).join(", "))}
         </p>
       )}
       {expanded && (
@@ -51,24 +52,18 @@ export function WarehousePanel({ playerTeam, budget, scale, onProduce, onUrgentP
                   <span className="flex items-center gap-2 text-sm font-semibold">
                     <Icon size={15} style={{ color: playerTeam.color }} /> {WAREHOUSE_LABELS[part]}
                   </span>
-                  <span className="font-mono text-sm" style={{ color: stockColor }}>{p.stock} en stock</span>
+                  <span className="font-mono text-sm" style={{ color: stockColor }}>{txj("{0} en stock", p.stock)}</span>
                 </div>
                 <div className="flex gap-2 mb-2">
                   <button onClick={() => onProduce(part)} disabled={normalCost > budget}
                     className="flex-1 text-xs px-2 py-1.5 rounded disabled:opacity-30"
-                    style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-                    Fabricar · €{normalCost.toLocaleString()} (1 GP)
-                  </button>
+                    style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{txj("Fabricar · €{0} (1 GP)", normalCost.toLocaleString())}</button>
                   <button onClick={() => onUrgentProduce(part)} disabled={urgentCost > budget}
                     className="flex-1 text-xs px-2 py-1.5 rounded disabled:opacity-30"
-                    style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>
-                    Urgente · €{urgentCost.toLocaleString()}
-                  </button>
+                    style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>{txj("Urgente · €{0}", urgentCost.toLocaleString())}</button>
                 </div>
                 {p.orders.length > 0 && (
-                  <div className="text-xs" style={{ color: COLORS.muted }}>
-                    {p.orders.length} en fabricación · llega{p.orders.length === 1 ? "" : "n"} tras este Gran Premio
-                  </div>
+                  <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} en fabricación · llega{1} tras este Gran Premio", p.orders.length, p.orders.length === 1 ? "" : "n")}</div>
                 )}
               </div>
             );

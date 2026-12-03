@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, MapPin } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { CircuitDetailContent } from "./CircuitInfo.jsx";
 import { COLORS } from "../data/colors.js";
+import { tx, txj } from "../i18n/index.js";
 
 const CIRCUIT_ASSET_BASE = "/assets/circuits";
 
@@ -88,7 +89,7 @@ export function CircuitHero({ gpName, circuitName, circuitProfile, ladder, asset
         <div className="absolute inset-0 p-4 flex flex-col justify-end">
           <div className="flex items-center gap-1.5 mb-1">
             <CountryFlag nat={c.flag} width={16} />
-            <span className="text-[10px] uppercase tracking-[0.2em] font-semibold" style={{ color: COLORS.muted }}>Próxima carrera</span>
+            <span className="text-[10px] uppercase tracking-[0.2em] font-semibold" style={{ color: COLORS.muted }}>{tx("Próxima carrera")}</span>
           </div>
           <h3 className="text-xl font-bold leading-tight" style={{ fontFamily: "Rajdhani, sans-serif" }}>{gpName}</h3>
           <p className="text-xs" style={{ color: COLORS.muted }}>{circuitName || ""}</p>
@@ -96,8 +97,8 @@ export function CircuitHero({ gpName, circuitName, circuitProfile, ladder, asset
       </div>
       <div className="px-4 py-2.5 flex items-center justify-between text-xs" style={{ background: COLORS.panel, color: COLORS.muted }}>
         <span className="flex items-center gap-1"><MapPin size={12} /> {c.lengthKm} km</span>
-        <span>{c.cornersLeft + c.cornersRight} curvas</span>
-        {laps != null && <span>{laps} vueltas</span>}
+        <span>{txj("{0} curvas", c.cornersLeft + c.cornersRight)}</span>
+        {laps != null && <span>{txj("{0} vueltas", laps)}</span>}
         <span>☀️ {c.dryPct}% · 🌧️ {c.wetPct}%</span>
       </div>
       {/* This row always shows — "Ver información del circuito" isn't
@@ -112,9 +113,7 @@ export function CircuitHero({ gpName, circuitName, circuitProfile, ladder, asset
         className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-bold"
         style={{ background: COLORS.panel2, color: accent, fontFamily: "Rajdhani, sans-serif" }}>
         <span>{daysLabel || ""}</span>
-        <span className="flex items-center gap-1 text-xs font-semibold" style={{ color: COLORS.muted }}>
-          Ver información del circuito
-          {showDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        <span className="flex items-center gap-1 text-xs font-semibold" style={{ color: COLORS.muted }}>{tx("Ver información del circuito")}{showDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </span>
       </button>
       {showDetails && (

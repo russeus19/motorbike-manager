@@ -7,12 +7,13 @@ import { groupNegotiationsByStatus } from "../utils/marketNegotiations.js";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
 import { CountryFlag } from "./CountryFlag.jsx";
+import { tx, txj } from "../i18n/index.js";
 
 const CATEGORY_ORDER_FOR_RUMORS = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr"];
 
 const RUMOR_KIND_LABEL = {
-  interest: "Interés", renewal: "Renovación", departure: "Posible salida",
-  interest_multiple: "Interés", free_agent_interest: "Agente libre", free_agent_search: "Agente libre",
+  interest: tx("Interés"), renewal: tx("Renovación"), departure: tx("Posible salida"),
+  interest_multiple: tx("Interés"), free_agent_interest: tx("Agente libre"), free_agent_search: tx("Agente libre"),
 };
 
 /** A small circular progress ring showing a rumor's probability —
@@ -75,7 +76,7 @@ function RumorCard({ rumor, accent, onOpenRiderProfileById, onOpenTeamProfileByI
         <span className="text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{rumor.riderName}</span>
         {rumor.riderNat && <CountryFlag nat={rumor.riderNat} width={14} className="flex-shrink-0" />}
       </div>
-      <div className="text-[10px] uppercase tracking-wide" style={{ color: COLORS.muted }}>{RUMOR_KIND_LABEL[rumor.kind] || "Rumor"}</div>
+      <div className="text-[10px] uppercase tracking-wide" style={{ color: COLORS.muted }}>{RUMOR_KIND_LABEL[rumor.kind] || tx("Rumor")}</div>
       <div className="flex items-center gap-1.5">
         <RumorTeamMark teamId={rumor.fromTeamId} teamName={rumor.fromTeamName} logoId={rumor.fromTeamLogoId} onOpenTeamProfileById={onOpenTeamProfileById} categoryKey={rumor.categoryKey} />
         <span style={{ color: COLORS.muted }}>→</span>
@@ -150,17 +151,17 @@ export function RumorsPanel({ marketRumors, accent, category, onOpenRiderProfile
   const currentPage = pages[index % Math.max(1, pages.length)];
 
   return (
-    <Panel title="Rumores" icon={Newspaper} accent={accent}>
+    <Panel title={tx("Rumores")} icon={Newspaper} accent={accent}>
       {!pages.length ? (
-        <p className="text-sm" style={{ color: COLORS.muted }}>Todavía no hay rumores de mercado. Volvé a mirar tras disputar algún Gran Premio más.</p>
+        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Todavía no hay rumores de mercado. Volvé a mirar tras disputar algún Gran Premio más.")}</p>
       ) : (
         <div onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
           <div className="flex items-center gap-2 mb-2">
-            <button onClick={() => goTo(index - 1)} className="flex-shrink-0 text-lg leading-none px-1" style={{ color: COLORS.muted }} aria-label="Categoría anterior">‹</button>
+            <button onClick={() => goTo(index - 1)} className="flex-shrink-0 text-lg leading-none px-1" style={{ color: COLORS.muted }} aria-label={tx("Categoría anterior")}>‹</button>
             <div className="flex-1 text-center text-sm font-bold uppercase tracking-wide" style={{ color: accent, fontFamily: "Rajdhani, sans-serif" }}>
               {CATEGORY_DATA[currentPage.categoryKey]?.label}
             </div>
-            <button onClick={() => goTo(index + 1)} className="flex-shrink-0 text-lg leading-none px-1" style={{ color: COLORS.muted }} aria-label="Categoría siguiente">›</button>
+            <button onClick={() => goTo(index + 1)} className="flex-shrink-0 text-lg leading-none px-1" style={{ color: COLORS.muted }} aria-label={tx("Categoría siguiente")}>›</button>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5">
@@ -171,7 +172,7 @@ export function RumorsPanel({ marketRumors, accent, category, onOpenRiderProfile
 
           <div className="flex justify-center gap-1.5 mt-2.5">
             {pages.map((p, i) => (
-              <button key={p.categoryKey} onClick={() => goTo(i)} aria-label={`Ir a ${CATEGORY_DATA[p.categoryKey]?.label}`}
+              <button key={p.categoryKey} onClick={() => goTo(i)} aria-label={tx("Ir a {0}", CATEGORY_DATA[p.categoryKey]?.label)}
                 className="rounded-full" style={{ width: 6, height: 6, background: i === (index % pages.length) ? accent : COLORS.rule }} />
             ))}
           </div>
@@ -182,12 +183,12 @@ export function RumorsPanel({ marketRumors, accent, category, onOpenRiderProfile
 }
 
 const STATUS_META = {
-  contraofertas: { label: "Contraofertas", color: COLORS.gold },
-  pendientes: { label: "Pendientes", color: "#6C8FE0" },
-  aceptadas: { label: "Aceptadas", color: "#3F9142" },
-  rechazadas: { label: "Rechazadas", color: COLORS.danger },
-  retiradas: { label: "Retiradas", color: COLORS.muted },
-  finalizadas: { label: "Finalizadas", color: "#3F9142" },
+  contraofertas: { label: tx("Contraofertas"), color: COLORS.gold },
+  pendientes: { label: tx("Pendientes"), color: "#6C8FE0" },
+  aceptadas: { label: tx("Aceptadas"), color: "#3F9142" },
+  rechazadas: { label: tx("Rechazadas"), color: COLORS.danger },
+  retiradas: { label: tx("Retiradas"), color: COLORS.muted },
+  finalizadas: { label: tx("Finalizadas"), color: "#3F9142" },
 };
 const STATUS_ORDER = ["contraofertas", "pendientes", "aceptadas", "rechazadas", "retiradas", "finalizadas"];
 const ACTIVE_STATUS_ORDER = ["contraofertas", "pendientes"];
@@ -195,14 +196,14 @@ const HISTORY_STATUS_ORDER = ["aceptadas", "rechazadas", "retiradas", "finalizad
 const CLICKABLE_STATUSES = ["contraofertas", "pendientes", "aceptadas"];
 
 function negotiationHeadline(neg) {
-  if (neg.status === "applied") return `${neg.riderName} renovó su contrato con ${neg.toTeamName}.`;
-  if (neg.status === "confirmed") return `${neg.riderName} firmará por ${neg.toTeamName} la próxima temporada.`;
-  if (neg.status === "failed") return `Negociación por ${neg.riderName} finalizada sin acuerdo.`;
-  if (neg.status === "withdrawn") return `Retiraste la negociación por ${neg.riderName}.`;
-  if (neg.status === "team_countered") return `${neg.fromTeamName} presenta una contraoferta por ${neg.riderName}.`;
-  if (neg.status === "rider_countered") return `${neg.riderName} pide mejores condiciones.`;
-  if (neg.status === "pending_team") return `Esperando respuesta de ${neg.fromTeamName} por ${neg.riderName}.`;
-  return `Negociando el contrato de ${neg.riderName}.`;
+  if (neg.status === "applied") return tx("{0} renovó su contrato con {1}.", neg.riderName, neg.toTeamName);
+  if (neg.status === "confirmed") return tx("{0} firmará por {1} la próxima temporada.", neg.riderName, neg.toTeamName);
+  if (neg.status === "failed") return tx("Negociación por {0} finalizada sin acuerdo.", neg.riderName);
+  if (neg.status === "withdrawn") return tx("Retiraste la negociación por {0}.", neg.riderName);
+  if (neg.status === "team_countered") return tx("{0} presenta una contraoferta por {1}.", neg.fromTeamName, neg.riderName);
+  if (neg.status === "rider_countered") return tx("{0} pide mejores condiciones.", neg.riderName);
+  if (neg.status === "pending_team") return tx("Esperando respuesta de {0} por {1}.", neg.fromTeamName, neg.riderName);
+  return tx("Negociando el contrato de {0}.", neg.riderName);
 }
 
 function lastCounterRound(neg) {
@@ -239,8 +240,7 @@ function TermsLine({ salary, years, accent }) {
   if (salary == null) return null;
   return (
     <span style={{ color: COLORS.muted }}>
-      <span style={{ color: accent, fontWeight: 700 }}>€{Math.round(salary).toLocaleString()}</span>/año · {years} año{years === 1 ? "" : "s"}
-    </span>
+      <span style={{ color: accent, fontWeight: 700 }}>€{Math.round(salary).toLocaleString()}</span>{txj("/año · {0} año{1}", years, years === 1 ? "" : "s")}</span>
   );
 }
 
@@ -263,7 +263,7 @@ function IncomingOfferCard({ neg, accent, lookups, onRespondToIncomingOffer }) {
           {categoryLabel && <div className="text-[10px] uppercase tracking-wide" style={{ color: COLORS.muted }}>{categoryLabel}</div>}
         </div>
         <div className="text-right flex-shrink-0">
-          <div className="text-[10px] uppercase tracking-wide" style={{ color: COLORS.muted }}>Oferta</div>
+          <div className="text-[10px] uppercase tracking-wide" style={{ color: COLORS.muted }}>{tx("Oferta")}</div>
           <div className="text-base font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>€{Math.round(neg.teamOfferAmount).toLocaleString()}</div>
         </div>
       </div>
@@ -282,16 +282,13 @@ function IncomingOfferCard({ neg, accent, lookups, onRespondToIncomingOffer }) {
       <div className="flex gap-2 mt-3">
         <button onClick={() => onRespondToIncomingOffer(neg.id, "accept")}
           className="flex-1 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1" style={{ background: "#3F9142", color: "#fff" }}>
-          <Check size={13} /> Aceptar
-        </button>
+          <Check size={13} /> {tx("Aceptar")}</button>
         <button onClick={() => onRespondToIncomingOffer(neg.id, "counter", Math.round(neg.teamOfferAmount * 1.25))}
           className="flex-1 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1" style={{ background: "#E08E45", color: "#12151A" }}>
-          <MessageSquareText size={13} /> Contraofertar
-        </button>
+          <MessageSquareText size={13} /> {tx("Contraofertar")}</button>
         <button onClick={() => onRespondToIncomingOffer(neg.id, "reject")}
           className="flex-1 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1" style={{ background: COLORS.panel, color: COLORS.muted, border: `1px solid ${COLORS.rule}` }}>
-          <X size={13} /> Rechazar
-        </button>
+          <X size={13} /> {tx("Rechazar")}</button>
       </div>
     </div>
   );
@@ -323,9 +320,9 @@ function NegotiationCard({ neg, accent, lookups, statusKey, onOpenNegotiation })
           <span className="text-xs font-semibold truncate" style={{ color: COLORS.text }}>{negotiationHeadline(neg)}</span>
         </div>
         <div className="text-[11px] mt-0.5 flex items-center gap-2 flex-wrap">
-          {neg.teamOfferAmount != null && <span style={{ color: COLORS.muted }}>Compensación: <span style={{ color: accent, fontWeight: 700 }}>€{Math.round(neg.teamOfferAmount).toLocaleString()}</span></span>}
+          {neg.teamOfferAmount != null && <span style={{ color: COLORS.muted }}>{tx("Compensación:")} <span style={{ color: accent, fontWeight: 700 }}>€{Math.round(neg.teamOfferAmount).toLocaleString()}</span></span>}
           {neg.riderTerms && <TermsLine salary={neg.riderTerms.salary} years={neg.riderTerms.years} accent={accent} />}
-          {statusKey === "contraofertas" && <span style={{ color: COLORS.muted }}>· Ronda {lastCounterRound(neg) + 1}</span>}
+          {statusKey === "contraofertas" && <span style={{ color: COLORS.muted }}>{txj("· Ronda {0}", lastCounterRound(neg) + 1)}</span>}
         </div>
       </div>
       <span className="flex-shrink-0 text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded" style={{ background: `${meta.color}22`, color: meta.color }}>{meta.label}</span>
@@ -369,25 +366,25 @@ export function OffersPanel({ marketNegotiations, accent, onRespondToIncomingOff
   const lookups = buildMarketLookups({ playerTeam, rivalTeams, otherCategories, freeAgents });
 
   const salaryMass = (playerTeam?.riders || []).reduce((s, r) => s + (r.salary || 0), 0);
-  const objectiveLabel = playerTeam?.expectation?.label ? `Top ${playerTeam.expectation.max}` : "—";
+  const objectiveLabel = playerTeam?.expectation?.label ? tx("Top {0}", playerTeam.expectation.max) : "—";
   const historyCount = HISTORY_STATUS_ORDER.reduce((s, k) => s + groups[k].length, 0);
 
   return (
-    <Panel title="Mercado de fichajes" icon={Handshake} accent={accent}>
+    <Panel title={tx("Mercado de fichajes")} icon={Handshake} accent={accent}>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
-        <StatCard icon={Wallet} label="Presupuesto" value={`€${Math.round(budget ?? 0).toLocaleString()}`} accent={accent} />
-        <StatCard icon={TrendingUp} label="Masa salarial" value={`€${Math.round(salaryMass).toLocaleString()}`} accent={accent} />
-        <StatCard icon={Users} label="Pilotos" value={`${(playerTeam?.riders || []).length}/2`} accent={accent} />
-        <StatCard icon={Target} label="Objetivo" value={objectiveLabel} accent={accent} />
+        <StatCard icon={Wallet} label={tx("Presupuesto")} value={`€${Math.round(budget ?? 0).toLocaleString()}`} accent={accent} />
+        <StatCard icon={TrendingUp} label={tx("Masa salarial")} value={`€${Math.round(salaryMass).toLocaleString()}`} accent={accent} />
+        <StatCard icon={Users} label={tx("Pilotos")} value={`${(playerTeam?.riders || []).length}/2`} accent={accent} />
+        <StatCard icon={Target} label={tx("Objetivo")} value={objectiveLabel} accent={accent} />
       </div>
 
       {isEmpty ? (
-        <p className="text-sm" style={{ color: COLORS.muted }}>No tenés ninguna negociación en marcha.</p>
+        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("No tenés ninguna negociación en marcha.")}</p>
       ) : (
         <div className="space-y-4">
           {incoming.length > 0 && (
             <div>
-              <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>Ofertas recibidas ({incoming.length})</div>
+              <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{txj("Ofertas recibidas ({0})", incoming.length)}</div>
               <div className="space-y-2">
                 {incoming.map((neg) => (
                   <IncomingOfferCard key={neg.id} neg={neg} accent={accent} lookups={lookups} onRespondToIncomingOffer={onRespondToIncomingOffer} />
@@ -409,9 +406,7 @@ export function OffersPanel({ marketNegotiations, accent, onRespondToIncomingOff
 
           {historyCount > 0 && (
             <div>
-              <button onClick={() => setHistoryOpen((v) => !v)} className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>
-                {historyOpen ? "▾" : "▸"} Historial ({historyCount})
-              </button>
+              <button onClick={() => setHistoryOpen((v) => !v)} className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{txj("{0} Historial ({1})", historyOpen ? "▾" : "▸", historyCount)}</button>
               {historyOpen && (
                 <div className="space-y-3">
                   {HISTORY_STATUS_ORDER.filter((key) => groups[key].length > 0).map((key) => (

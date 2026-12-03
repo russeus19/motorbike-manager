@@ -3,6 +3,7 @@ import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { Panel } from "./UIPrimitives.jsx";
 import { computeHallOfFame } from "../utils/seasonArchive.js";
+import { tx } from "../i18n/index.js";
 
 function RecordRow({ icon: Icon, label, value, detail }) {
   return (
@@ -32,32 +33,32 @@ export function HallOfFamePanel({ seasonArchive, accent }) {
   const hasAny = hof.topByTitles || hof.topByWins || hof.topByPodiums || hof.youngestChampion || hof.oldestChampion || hof.topTeam;
 
   return (
-    <Panel title="Salón de la Fama" icon={Trophy} accent={accent}>
+    <Panel title={tx("Salón de la Fama")} icon={Trophy} accent={accent}>
       {!hasAny ? (
-        <p className="text-sm" style={{ color: COLORS.muted }}>Todavía no hay suficiente historia acumulada — los récords empiezan a aparecer en cuanto se completa la primera temporada.</p>
+        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Todavía no hay suficiente historia acumulada — los récords empiezan a aparecer en cuanto se completa la primera temporada.")}</p>
       ) : (
         <div className="space-y-2">
           {hof.topByTitles && (
-            <RecordRow icon={Crown} label="Más campeonatos (todas las categorías)" value={`${hof.topByTitles.name} — ${hof.topByTitles.titles}`} />
+            <RecordRow icon={Crown} label={tx("Más campeonatos (todas las categorías)")} value={`${hof.topByTitles.name} — ${hof.topByTitles.titles}`} />
           )}
           {hof.topByWins && (
-            <RecordRow icon={Flag} label="Más victorias de por vida" value={`${hof.topByWins.name} — ${hof.topByWins.wins}`} />
+            <RecordRow icon={Flag} label={tx("Más victorias de por vida")} value={`${hof.topByWins.name} — ${hof.topByWins.wins}`} />
           )}
           {hof.topByPodiums && (
-            <RecordRow icon={Medal} label="Más podios de por vida" value={`${hof.topByPodiums.name} — ${hof.topByPodiums.podiums}`} />
+            <RecordRow icon={Medal} label={tx("Más podios de por vida")} value={`${hof.topByPodiums.name} — ${hof.topByPodiums.podiums}`} />
           )}
           {hof.youngestChampion && (
-            <RecordRow icon={Award} label="Campeón más joven registrado"
-              value={`${hof.youngestChampion.name} — ${hof.youngestChampion.age} años`}
-              detail={`T${hof.youngestChampion.seasonNumber} · ${CATEGORY_DATA[hof.youngestChampion.category]?.label}`} />
+            <RecordRow icon={Award} label={tx("Campeón más joven registrado")}
+              value={tx("{0} — {1} años", hof.youngestChampion.name, hof.youngestChampion.age)}
+              detail={`${tx("T")}${hof.youngestChampion.seasonNumber} · ${CATEGORY_DATA[hof.youngestChampion.category]?.label}`} />
           )}
           {hof.oldestChampion && (
-            <RecordRow icon={Award} label="Campeón más veterano registrado"
-              value={`${hof.oldestChampion.name} — ${hof.oldestChampion.age} años`}
-              detail={`T${hof.oldestChampion.seasonNumber} · ${CATEGORY_DATA[hof.oldestChampion.category]?.label}`} />
+            <RecordRow icon={Award} label={tx("Campeón más veterano registrado")}
+              value={tx("{0} — {1} años", hof.oldestChampion.name, hof.oldestChampion.age)}
+              detail={`${tx("T")}${hof.oldestChampion.seasonNumber} · ${CATEGORY_DATA[hof.oldestChampion.category]?.label}`} />
           )}
           {hof.topTeam && (
-            <RecordRow icon={Trophy} label="Equipo con más títulos" value={`${hof.topTeam.name} — ${hof.topTeam.titles}`} />
+            <RecordRow icon={Trophy} label={tx("Equipo con más títulos")} value={`${hof.topTeam.name} — ${hof.topTeam.titles}`} />
           )}
         </div>
       )}

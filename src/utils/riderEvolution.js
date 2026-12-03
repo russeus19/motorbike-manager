@@ -1,6 +1,7 @@
 import { ATTRS, PHYSICAL_ATTRS } from "../data/attributes.js";
 import { clamp, randInt } from "./random.js";
 import { computeMarketValue, computeSalary } from "./riders.js";
+import { tx } from "../i18n/index.js";
 
 export function ageBandRate(age, kind) {
   if (age <= 20) return kind === "physical" ? 4 : 3.5;
@@ -81,27 +82,27 @@ export function evolveRider(r, ctx) {
   if (Math.random() < (isYoungExplosive ? 0.06 : 0.03) * idleMultiplier * eliteDamping) {
     const d = randInt(4, 8);
     eventDelta += d;
-    events.push(`Explosión de talento (+${d} potencial)`);
+    events.push(tx("Explosión de talento (+{0} potencial)", d));
   } else if (Math.random() < (r.seasonsStagnant >= 2 ? 0.08 : 0.03)) {
     const d = randInt(3, 6);
     eventDelta -= d;
-    events.push(`Estancamiento (-${d} potencial)`);
+    events.push(tx("Estancamiento (-{0} potencial)", d));
   }
   if (Math.random() < (r.morale <= 35 ? 0.10 : 0.04) * idleMultiplier) {
     const d = randInt(1, 2);
     eventDelta -= d;
     moraleDelta -= randInt(20, 30);
-    events.push("Crisis de confianza");
+    events.push(tx("Crisis de confianza"));
   }
   if (r.isNewTeamThisSeason && Math.random() < 0.30) {
     if (Math.random() < 0.6) {
       const d = randInt(2, 5);
       eventDelta += d;
-      events.push(`Adaptación inmediata a la nueva moto (+${d} potencial)`);
+      events.push(tx("Adaptación inmediata a la nueva moto (+{0} potencial)", d));
     } else {
       const d = randInt(2, 4);
       eventDelta -= d;
-      events.push(`Problemas de adaptación al nuevo equipo (-${d} potencial)`);
+      events.push(tx("Problemas de adaptación al nuevo equipo (-{0} potencial)", d));
     }
   }
   const injuryChance = (0.02 + (r.fisico < 60 ? 0.02 : 0) + (r.adelantamientos > 85 ? 0.01 : 0)) * idleMultiplier;
@@ -110,7 +111,7 @@ export function evolveRider(r, ctx) {
     eventDelta -= d;
     fisicoHit = randInt(5, 15);
     ritmoHit = randInt(3, 10);
-    events.push(`Lesión grave (-${d} potencial)`);
+    events.push(tx("Lesión grave (-{0} potencial)", d));
   }
 
   const newPA = clamp(r.pa + normalDelta + eventDelta, 1, 100);
