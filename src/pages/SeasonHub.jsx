@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Bell, ChevronDown, ChevronRight, ChevronUp, Flag, LogOut, Save, Star, Wallet, Wrench } from "lucide-react";
+import { AlertTriangle, Bell, ChevronDown, ChevronRight, ChevronUp, Flag, LogOut, Save, Star, Wallet, Wrench, Gauge } from "lucide-react";
 import { clamp } from "../utils/random.js";
 import { BottomNavBar } from "../components/BottomNavBar.jsx";
 import { PlayerCareerPanel } from "../components/PlayerCareerPanel.jsx";
@@ -157,12 +157,24 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       <div className={compact ? "text-base font-bold" : "text-2xl font-bold"} style={{ fontFamily: "Rajdhani, sans-serif", color: budget < 0 ? COLORS.danger : COLORS.text }}>€{Math.round(budget).toLocaleString()}</div>
     </div>
   );
+  // Dos formas de afrontar cada GP: simularlo directamente (como
+  // siempre) o gestionarlo, eligiendo los neumáticos antes de cada carrera.
   const renderSimularButton = (fullWidth) => (
-    <button onClick={onStartQualifying} disabled={!canRace}
-      className={`py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 disabled:opacity-40 flex-shrink-0 ${fullWidth ? "w-full" : ""}`}
-      style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
-      <Flag size={18} /> {isRestWeek ? tx("Semana sin GP — Continuar") : tx("Simular GP")}
-    </button>
+    <div className={`flex items-stretch gap-2 flex-shrink-0 ${fullWidth ? "w-full" : ""}`}>
+      {!isRestWeek && (
+        <button onClick={() => onStartQualifying(true)} disabled={!canRace}
+          title={tx("Elige la estrategia de neumáticos antes de cada carrera")}
+          className={`py-2.5 px-4 rounded-md font-bold flex items-center justify-center gap-2 disabled:opacity-40 ${fullWidth ? "flex-1" : ""}`}
+          style={{ background: "transparent", color: COLORS.text, border: `1.5px solid ${accent}`, fontFamily: "Rajdhani, sans-serif" }}>
+          <Gauge size={18} style={{ color: accent }} /> {tx("Gestionar GP")}
+        </button>
+      )}
+      <button onClick={() => onStartQualifying(false)} disabled={!canRace}
+        className={`py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 disabled:opacity-40 ${fullWidth ? "flex-1" : ""}`}
+        style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
+        <Flag size={18} /> {isRestWeek ? tx("Semana sin GP — Continuar") : tx("Simular GP")}
+      </button>
+    </div>
   );
 
   return (

@@ -4,6 +4,7 @@ import { BIKE_LABELS } from "../data/bikeAreas.js";
 import { CategoryTabSelector } from "../components/CategoryTabSelector.jsx";
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
+import { TyreDot } from "./TyreStrategy.jsx";
 import { tx, txj, tGp } from "../i18n/index.js";
 
 export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRound, category, sprintMode = false, sessionLabel = null }) {
@@ -113,9 +114,17 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
                 <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
               </div>
             </div>
-            <div className="text-right flex-shrink-0">
-              <div className="font-mono" style={{ color: r.points > 0 ? accent : COLORS.muted }}>{r.crashed ? tx("DNF") : `+${r.points}`}</div>
-              <div className="font-mono text-xs" style={{ color: COLORS.muted }}>{r.timeDisplay}</div>
+            <div className="flex items-start gap-3 flex-shrink-0">
+              {r.tyres && (
+                <div className="flex items-center gap-0.5 pt-0.5" title={tx("Neumáticos delantero / trasero")}>
+                  <TyreDot compound={r.tyres.front} size={20} />
+                  <TyreDot compound={r.tyres.rear} size={20} />
+                </div>
+              )}
+              <div className="text-right flex-shrink-0">
+                <div className="font-mono" style={{ color: r.points > 0 ? accent : COLORS.muted }}>{r.crashed ? tx("DNF") : `+${r.points}`}</div>
+                <div className="font-mono text-xs" style={{ color: COLORS.muted }}>{r.timeDisplay}</div>
+              </div>
             </div>
           </div>
         ))}

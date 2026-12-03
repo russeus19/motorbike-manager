@@ -45,7 +45,7 @@ function pickRiderFields(r) {
  * for that lap (frame 0 is the grid/start, frame `laps` matches the
  * final classification exactly).
  */
-export function buildLiveRaceSimulation(classification, laps, playerRiderIds = []) {
+export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [], tyreCurves = null) {
   const finishers = [...classification.filter((r) => !r.crashed)].sort((a, b) => a.position - b.position);
   const crashedRiders = classification.filter((r) => r.crashed);
 
@@ -58,6 +58,11 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
     // invites genuine swapping, half a minute apart mostly doesn't.
     const amplitude = Math.min(2.5, 0.4 + Math.abs(finalGap - startGap) * 0.15);
     trajectories[r.id] = buildGapTrajectory(laps, startGap, finalGap, amplitude);
+    // Estrategia de neumáticos: un blando gana tiempo al principio y lo
+    // pierde al final (la curva empieza y acaba en 0, así que el
+    // resultado final no cambia).
+    const curve = tyreCurves?.[r.id];
+    if (curve) trajectories[r.id] = trajectories[r.id].map((g, lap) => g + (curve[Math.round((lap / laps) * (curve.length - 1))] ?? 0));
   });
   // A crashed rider was still racing competitively up to the lap they
   // went down — a mild, mostly-flat trajectory around their grid-based
