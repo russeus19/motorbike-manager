@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { tx } from "../i18n/index.js";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 
 const NUMBER_BASE = "/assets/numbers";
 
@@ -11,8 +12,10 @@ const NUMBER_BASE = "/assets/numbers";
  * fails to load), the rectangle alone shows the number in text instead.
  */
 export function TeamNumberBadge({ color, number, riderId, size = 48 }) {
+  const original = riderId ? `${NUMBER_BASE}/${riderId}.png` : null;
+  const [src, setSrc] = useState(webpOf(original));
   const [broken, setBroken] = useState(false);
-  useEffect(() => { setBroken(false); }, [riderId]);
+  useEffect(() => { setBroken(false); setSrc(webpOf(original)); }, [original]);
 
   if (!Number.isFinite(number)) return null;
   const height = size * 0.72;
@@ -23,14 +26,14 @@ export function TeamNumberBadge({ color, number, riderId, size = 48 }) {
       style={{ width: size, height, borderRadius: "5px", background: color }}>
       {riderId && !broken ? (
         <img
-          src={`${NUMBER_BASE}/${riderId}.png`}
+          src={src}
           alt={tx("Dorsal {0}", number)}
           width={size}
           height={height}
           loading="lazy"
           decoding="async"
           style={{ width: size, height, objectFit: "contain" }}
-          onError={() => setBroken(true)}
+          onError={() => { if (!retryOriginal(src, original, setSrc)) setBroken(true); }}
         />
       ) : (
         <span style={{ color: "#12151A", fontFamily: "Rajdhani, sans-serif", fontWeight: 700, fontSize: size * 0.42, lineHeight: 1 }}>

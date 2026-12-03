@@ -42,5 +42,9 @@ src/
 - El guardado usa `localStorage` a través de `src/services/storage.js`, con 5
   huecos de guardado y autoguardado. Las partidas se guardan comprimidas
   (gzip del navegador); las antiguas sin comprimir se siguen cargando.
+- Las imágenes se sirven en .webp. Las originales (.png/.jpg) están en
+  `originales/`, que no se despliega. Para añadir una imagen, déjala en su
+  carpeta de `public/assets/` y ejecuta `python scripts/optimizar_imagenes.py`:
+  crea la .webp y mueve la original a `originales/`.
 - Los textos nuevos de la interfaz se escriben en castellano con `tx()` y su
   traducción se añade en `src/i18n/en.js`.
