@@ -1421,7 +1421,6 @@ export const EN = {
   "Atributos": "Attributes",
   "Ver de qué depende": "See what it depends on",
   "Ocultar de qué depende": "Hide what it depends on",
-  "Firmado con tu equipo": "Signed with your team",
   "Datos": "Profile",
   "Ver escudería": "View team",
   "Negociar renovación": "Negotiate renewal",

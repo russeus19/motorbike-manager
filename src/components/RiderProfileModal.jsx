@@ -73,6 +73,15 @@ function tagDescription(tag) {
 
 export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTop = true }) {
   const [confirmFire, setConfirmFire] = useState(false);
+  // Cabecera: foto y columna de texto a la misma altura; algo menor en móvil
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.("(max-width: 639px)");
+    if (!mq) return undefined;
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
   const [teamOfferAmount, setTeamOfferAmount] = useState(0);
   const [offerSalary, setOfferSalary] = useState(0);
   const [offerYears, setOfferYears] = useState(2);
@@ -110,6 +119,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   if (!target) return null;
   const { rider, teamName, categoryKey, team: currentTeam } = target;
   const accent = COLORS.gold;
+  const photoSize = narrow ? 84 : 100;
   const overall = overallRating(rider);
   const history = [...(rider.history || [])].reverse();
   const fireCost = fireRiderCost(rider);
@@ -216,50 +226,41 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   return (
     <div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)", zIndex: onTop ? 70 : 60 }} onClick={onClose}>
       <div className="w-full max-w-lg rounded-2xl border" style={{ background: COLORS.panel, borderColor: COLORS.rule, maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 50px rgba(0,0,0,0.45)" }} onClick={(e) => e.stopPropagation()}>
-        <div className="flex-shrink-0 relative overflow-hidden rounded-t-2xl" style={{ borderBottom: `1px solid ${COLORS.rule}`, background: `linear-gradient(120deg, ${COLORS.panel2} 0%, ${COLORS.panel} 75%)` }}>
-          {rider.number != null && (
-            <div className="absolute inset-y-0 right-0 flex items-center pr-10 pointer-events-none" style={{ opacity: 0.08 }}>
-              <RiderNumber rider={rider} size={200} plain categoryKey={categoryKey} />
+        <div className="flex-shrink-0 rounded-t-2xl" style={{ borderBottom: `1px solid ${COLORS.rule}`, background: `linear-gradient(120deg, ${COLORS.panel2} 0%, ${COLORS.panel} 75%)` }}>
+          <div className="flex items-stretch gap-3 sm:gap-4 px-4 sm:px-5 py-4">
+            <div className="flex-shrink-0 rounded-xl overflow-hidden" style={{ width: photoSize, height: photoSize, border: `2px solid ${accent}` }}>
+              <RiderPhoto rider={rider} size={photoSize - 4} />
             </div>
-          )}
-          <button onClick={onClose} aria-label={tx("Cerrar")} className="absolute top-3 right-3 p-1.5 rounded-full transition-transform active:scale-90" style={{ background: COLORS.panel, color: COLORS.muted, zIndex: 1 }}><X size={18} /></button>
-          <div className="relative flex items-center gap-4 sm:gap-5 px-5 py-4 pr-12">
-            <div className="relative flex-shrink-0">
-              <div className="flex items-center justify-center rounded-xl overflow-hidden" style={{ width: 92, height: 92, border: `2px solid ${accent}` }}>
-                <RiderPhoto rider={rider} size={92} />
+            <div className="min-w-0 flex-1 flex flex-col justify-between" style={{ height: photoSize }}>
+              <div className="flex items-center gap-2 min-w-0">
+                {rider.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={rider.nat} width={narrow ? 22 : 26} /></span>}
+                <h3 className="flex-1 text-xl sm:text-2xl font-bold min-w-0 line-clamp-2 leading-[1.05]" style={{ fontFamily: "Rajdhani, sans-serif" }}>{rider.name}</h3>
+                {rider.number != null && <span className="flex-shrink-0 flex ml-auto"><RiderNumber rider={rider} size={narrow ? 34 : 42} plain categoryKey={categoryKey} /></span>}
+                <button onClick={onClose} aria-label={tx("Cerrar")} className={`flex-shrink-0 p-1.5 rounded-full transition-transform active:scale-90 ${rider.number == null ? "ml-auto" : ""}`} style={{ background: COLORS.panel, color: COLORS.muted }}><X size={16} /></button>
               </div>
-              {rider.number != null && (
-                <div className="absolute -bottom-3 -right-4 pointer-events-none">
-                  <RiderNumber rider={rider} size={46} plain categoryKey={categoryKey} />
-                </div>
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <h3 className="text-2xl sm:text-[28px] font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-                {rider.nat && <span className="inline-block align-middle mr-2 -mt-1"><CountryFlag nat={rider.nat} width={26} /></span>}{rider.name}
-              </h3>
-              <div className="flex items-center gap-2 mt-2 text-sm min-w-0" style={{ color: COLORS.text }}>
-                {currentTeam && !isFreeAgent && <TeamLogo team={currentTeam} size={22} />}
-                <span className="font-semibold leading-tight">{tx(teamName) || tx("Sin equipo")}</span>
+              <div className="flex items-center gap-2 text-sm min-w-0" style={{ color: COLORS.text }}>
+                {currentTeam && !isFreeAgent && <TeamLogo team={currentTeam} size={20} />}
+                <span className="font-semibold truncate">{tx(teamName) || tx("Sin equipo")}</span>
               </div>
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {categoryKey && <HeaderChip>{CATEGORY_DATA[categoryKey]?.label}</HeaderChip>}
-                <HeaderChip>{txj("{0} años", rider.age)}</HeaderChip>
-                {rider.personality && <HeaderChip>{tx(rider.personality)}</HeaderChip>}
-                {futureStatus.kind && (
-                  <HeaderChip color={futureStatus.kind === "signed" ? "#D4A72C" : futureStatus.kind === "renewed" ? "#3F9142" : "#E08E45"}>
-                    {futureStatus.kind === "signed"
-                      ? (futureStatus.teamId === "player" ? tx("Firmado con tu equipo") : txj("Firmado con {0}", futureStatus.teamName))
-                      : futureStatus.kind === "renewed"
-                        ? txj("Renovado con {0}", futureStatus.teamName)
-                        : futureStatus.count > 1 ? txj("En negociación con {0} equipos", futureStatus.count) : txj("En negociación con {0}", futureStatus.teamName)}
-                  </HeaderChip>
-                )}
+              {!narrow && <div style={{ height: 1, background: COLORS.rule }} />}
+              <div className="text-xs sm:text-sm truncate" style={{ color: COLORS.muted }}>
+                {[categoryKey && CATEGORY_DATA[categoryKey]?.label, txj("{0} años", rider.age), rider.personality && tx(rider.personality)].filter(Boolean).join(" · ")}
               </div>
             </div>
           </div>
+          {futureStatus.kind && (() => {
+            const c = futureStatus.kind === "signed" ? "#D4A72C" : futureStatus.kind === "renewed" ? "#3F9142" : "#E08E45";
+            return (
+              <div className="px-4 sm:px-5 py-1.5 text-xs font-semibold text-center" style={{ background: `${c}1A`, color: c, borderTop: `1px solid ${c}40` }}>
+                {futureStatus.kind === "signed"
+                  ? (futureStatus.teamId === "player" ? tx("Próxima temporada: firmado con tu equipo") : txj("Próxima temporada: firmado con {0}", futureStatus.teamName))
+                  : futureStatus.kind === "renewed"
+                    ? txj("Renovado con {0}", futureStatus.teamName)
+                    : futureStatus.count > 1 ? txj("En negociación con {0} equipos", futureStatus.count) : txj("En negociación con {0}", futureStatus.teamName)}
+              </div>
+            );
+          })()}
         </div>
-
         <div className="flex flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
           {[["personal", tx("Datos")], ["contrato", tx("Contrato")], ["trayectoria", tx("Trayectoria")]].filter(([key]) => key !== "contrato" || !rider.retired).map(([key, label]) => (
             <button key={key} onClick={() => setProfileTab(key)}
@@ -583,16 +584,6 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
         </div>
       </div>
     </div>
-  );
-}
-
-/** Etiqueta de la cabecera de la ficha (edad, carácter, futuro). */
-function HeaderChip({ children, color }) {
-  return (
-    <span className="text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap"
-      style={{ background: color ? `${color}1F` : "rgba(255,255,255,0.06)", color: color || COLORS.text, border: `1px solid ${color ? `${color}66` : COLORS.rule}` }}>
-      {children}
-    </span>
   );
 }
 
