@@ -4327,7 +4327,7 @@ export default function MotorbikeManager() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)" }}>
           <div className="w-full max-w-sm rounded-lg border p-5" style={{ background: COLORS.panel, borderColor: COLORS.rule }}>
             <h3 className="text-lg font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("¿Salir de la partida?")}</h3>
-            <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{tx("Podés guardar tu progreso antes de salir al menú principal.")}</p>
+            <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{tx("Puedes guardar tu progreso antes de salir al menú principal.")}</p>
             <div className="flex flex-col gap-2">
               <button onClick={() => openSaveModal(true)} className="py-2 rounded-md font-semibold flex items-center justify-center gap-2" style={{ background: COLORS.gold, color: "#12151A" }}>
                 <Save size={16} /> {tx("Guardar y salir")}</button>

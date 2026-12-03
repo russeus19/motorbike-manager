@@ -153,7 +153,7 @@ export function RumorsPanel({ marketRumors, accent, category, onOpenRiderProfile
   return (
     <Panel title={tx("Rumores")} icon={Newspaper} accent={accent}>
       {!pages.length ? (
-        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Todavía no hay rumores de mercado. Volvé a mirar tras disputar algún Gran Premio más.")}</p>
+        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Todavía no hay rumores de mercado. Vuelve a mirar tras disputar algún Gran Premio más.")}</p>
       ) : (
         <div onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
           <div className="flex items-center gap-2 mb-2">
@@ -379,7 +379,7 @@ export function OffersPanel({ marketNegotiations, accent, onRespondToIncomingOff
       </div>
 
       {isEmpty ? (
-        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("No tenés ninguna negociación en marcha.")}</p>
+        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("No tienes ninguna negociación en marcha.")}</p>
       ) : (
         <div className="space-y-4">
           {incoming.length > 0 && (

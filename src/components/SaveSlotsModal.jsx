@@ -17,7 +17,7 @@ export function SaveSlotsModal({ slotsMeta, pendingOverwrite, saving, saveError,
 
         {pendingOverwrite ? (
           <div>
-            <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{txj("El slot {0} ya tiene una partida guardada. ¿Seguro que querés sobrescribirla?", pendingOverwrite)}</p>
+            <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{txj("El slot {0} ya tiene una partida guardada. ¿Seguro que quieres sobrescribirla?", pendingOverwrite)}</p>
             {saveError && (
               <div className="text-xs mb-3 rounded-md px-3 py-2" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>
                 {saveError}
@@ -32,7 +32,7 @@ export function SaveSlotsModal({ slotsMeta, pendingOverwrite, saving, saveError,
           </div>
         ) : (
           <div>
-            <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{tx("Elegí en qué slot querés guardar.")}</p>
+            <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{tx("Elige en qué slot quieres guardar.")}</p>
             {saveError && (
               <div className="text-xs mb-3 rounded-md px-3 py-2" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>
                 {saveError}

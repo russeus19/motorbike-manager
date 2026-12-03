@@ -33,8 +33,8 @@ export function SlotPickScreen({ mode, slotsMeta, onPick, onLoad, onDeleteSlot, 
       `}</style>
 
       <button onClick={goHome} className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("← Volver al menú")}</button>
-      <h2 className="text-2xl font-bold mb-1" style={{ fontFamily: "Rajdhani, sans-serif" }}>{mode === "load" ? tx("Cargar partida") : tx("Elegí un slot para guardar")}</h2>
-      <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{mode === "load" ? tx("Seleccioná uno de tus {0} slots guardados.", SAVE_SLOT_IDS.length) : tx("Tenés {0} slots disponibles. Elegir uno ocupado lo sobrescribirá.", SAVE_SLOT_IDS.length)}</p>
+      <h2 className="text-2xl font-bold mb-1" style={{ fontFamily: "Rajdhani, sans-serif" }}>{mode === "load" ? tx("Cargar partida") : tx("Elige un slot para guardar")}</h2>
+      <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{mode === "load" ? tx("Selecciona uno de tus {0} slots guardados.", SAVE_SLOT_IDS.length) : tx("Tienes {0} slots disponibles. Elegir uno ocupado lo sobrescribirá.", SAVE_SLOT_IDS.length)}</p>
       {!storageOk && (
         <div className="text-xs mb-4 rounded-xl px-3 py-2.5" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>{tx("El guardado persistente no está disponible ahora mismo, así que los slots pueden aparecer vacíos aunque hayas guardado antes.")}</div>
       )}
