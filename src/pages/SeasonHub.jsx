@@ -216,6 +216,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           {circuit && (
             <div style={{ animation: "seasonHubIn 0.55s ease-out both", animationDelay: "160ms" }}>
               <CircuitHero
+                fullCircuitName={circuit}
                 gpName={tx(circuit.split("—")[0].trim())}
                 circuitName={(circuit.split("—")[1] || "").trim()}
                 circuitProfile={circuitProfile}
