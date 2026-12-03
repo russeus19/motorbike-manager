@@ -11,7 +11,7 @@ const NUMBER_BASE = "/assets/numbers";
  * layered on top of that rectangle; if there's no real image yet (or it
  * fails to load), the rectangle alone shows the number in text instead.
  */
-export function TeamNumberBadge({ color, number, riderId, size = 48 }) {
+export function TeamNumberBadge({ color, number, riderId, size = 48, numberScale = 1 }) {
   const original = riderId ? `${NUMBER_BASE}/${riderId}.png` : null;
   const [src, setSrc] = useState(webpOf(original));
   const [broken, setBroken] = useState(false);
@@ -32,11 +32,11 @@ export function TeamNumberBadge({ color, number, riderId, size = 48 }) {
           height={height}
           loading="lazy"
           decoding="async"
-          style={{ width: size, height, objectFit: "contain" }}
+          style={{ width: size, height, objectFit: "contain", transform: numberScale !== 1 ? `scale(${numberScale})` : undefined }}
           onError={() => { if (!retryOriginal(src, original, setSrc)) setBroken(true); }}
         />
       ) : (
-        <span style={{ color: "#12151A", fontFamily: "Rajdhani, sans-serif", fontWeight: 700, fontSize: size * 0.42, lineHeight: 1 }}>
+        <span style={{ color: "#12151A", fontFamily: "Rajdhani, sans-serif", fontWeight: 700, fontSize: size * 0.42 * numberScale, lineHeight: 1 }}>
           {number}
         </span>
       )}
