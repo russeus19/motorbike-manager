@@ -13,6 +13,39 @@
 
 const INDEX_KEY = "__mbman_storage_index__";
 
+/* Las partidas se guardan comprimidas (gzip del propio navegador, en
+   base64 y con el prefijo "gz1:"): ocupan unas 7 veces menos, y el
+   navegador solo deja unos 5 MB por web para los tres huecos. Las
+   partidas antiguas, sin comprimir, se siguen leyendo igual. */
+const GZ_PREFIX = "gz1:";
+const canCompress = () => typeof CompressionStream !== "undefined" && typeof DecompressionStream !== "undefined";
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function compress(text) {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  const buf = await new Response(stream).arrayBuffer();
+  return GZ_PREFIX + bytesToBase64(new Uint8Array(buf));
+}
+
+async function decompress(stored) {
+  const bytes = base64ToBytes(stored.slice(GZ_PREFIX.length));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).text();
+}
+
 function readIndex() {
   try {
     const raw = window.localStorage.getItem(INDEX_KEY);
@@ -44,11 +77,13 @@ export const localStorageDriver = {
     if (raw === null || raw === undefined) {
       throw new Error(`No value stored for key "${key}"`);
     }
-    return { key, value: raw };
+    const value = raw.startsWith(GZ_PREFIX) ? await decompress(raw) : raw;
+    return { key, value };
   },
 
   async set(key, value) {
-    window.localStorage.setItem(key, value);
+    const stored = canCompress() && value.length > 4096 ? await compress(value) : value;
+    window.localStorage.setItem(key, stored);
     addToIndex(key);
     return { key, value };
   },
