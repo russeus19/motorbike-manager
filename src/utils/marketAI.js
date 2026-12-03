@@ -177,6 +177,8 @@ export function riderWantsToStay(rider, team, categoryKey) {
   if (personality === "Temperamental") chance = 0.78 + (chance - 0.78) * 1.35;
   if ((rider.moraleState?.tier ?? "normal") === "muy_baja") chance -= 0.2;
   else if ((rider.moraleState?.tier ?? "normal") === "baja") chance -= 0.1;
+  // Desconfianza en el equipo (averías, decisiones del muro): menos ganas de renovar
+  chance += clamp(rider.teamTrust || 0, -1, 0) * 0.15;
   return Math.random() < clamp(chance, 0.15, 0.97);
 }
 

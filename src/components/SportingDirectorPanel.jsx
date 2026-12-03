@@ -7,6 +7,7 @@ import { RiderPhoto } from "./RiderPhoto.jsx";
 import { ProgressRing } from "./ProgressRing.jsx";
 import { sportingDirectorTierFor, ensureSportingDirector, sportingDirectorUpgradeSpecFor, canStartSportingDirectorUpgrade, rookieClassVisibleSlice, SPORTING_DIRECTOR_TIERS } from "../utils/scouting.js";
 import { tx, txj } from "../i18n/index.js";
+import { moraleTierForScore, moraleTierInfo } from "../utils/riderMorale.js";
 
 const ROOKIE_CLASS_CATEGORIES = ["moto3", "worldwcr", "supersport", "sportbike"];
 
@@ -192,7 +193,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, f
                 age={report.riderAge}
                 categoryLabel={report.categoryKey || ""}
                 potentialRange={`${report.potentialRange[0]}–${report.potentialRange[1]}`}
-                extraLine={tx("Moral: {0}", report.moraleValue != null ? report.moraleValue : "? (caducado)")}
+                extraLine={tx("Moral: {0}", report.moraleValue != null ? moraleTierInfo(moraleTierForScore(report.moraleValue)).label : "? (caducado)")}
                 accent={accent}
                 onOpen={() => onOpenRiderProfileById(riderId, report.categoryKey)}
               />
