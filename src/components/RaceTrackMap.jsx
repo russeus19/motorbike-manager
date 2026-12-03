@@ -111,7 +111,66 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
   const asphalt = isWet ? "#1E2A36" : "#2A2F38";
   const edge = isWet ? "#5C7D99" : "#596273";
 
-  const drawOrder = [...rows].sort((a, b) => weight(a) - weight(b));
+  // Calle de boxes: sale de debajo de la pista, corre paralela a la recta
+  // de meta con el mismo estilo que el trazado y vuelve a entrar. Se
+  // coloca en el lado que deja más sitio y se acerca si no cabe.
+  const pit = useMemo(() => {
+    if (!model.pit) return null;
+    const { entry, exit } = model.pit;
+    const N = 64;
+    const samples = [];
+    for (let k = 0; k <= N; k++) {
+      const d = entry + ((exit - entry) * k) / N;
+      const [x, y] = pointAt(model, d);
+      const [nx, ny] = smoothNormal(model, d);
+      samples.push({ x, y, nx, ny, b: pitRamp(d, entry, exit) });
+    }
+    const n = model.n;
+    const i0 = Math.floor((((entry % 1) + 1) % 1) * n) - Math.round(n * 0.03);
+    const span = Math.ceil((exit - entry) * n) + Math.round(n * 0.06);
+    const inWindow = (j) => ((j - i0) % n + n) % n <= span;
+    const clearance = (side, off) => {
+      let min = Infinity;
+      samples.forEach((p) => {
+        if (p.b < 0.5) return;
+        const x = p.x + p.nx * side * off * p.b;
+        const y = p.y + p.ny * side * off * p.b;
+        for (let j = 0; j < n; j++) {
+          if (inWindow(j)) continue;
+          const q = model.pts[j];
+          min = Math.min(min, Math.hypot(q[0] - x, q[1] - y));
+        }
+      });
+      return min;
+    };
+    const need = (8.5 + 4.75 + 3) * ut; // medio trazado + medio pit lane + hueco
+    let best = null;
+    [19, 16, 13.5].some((k) => {
+      const off = k * ut;
+      [model.pit.side, -model.pit.side].forEach((side) => {
+        const c = clearance(side, off);
+        if (!best || c > best.c) best = { side, off, c };
+      });
+      return best.c >= need;
+    });
+    const { side, off } = best;
+    const pts = samples.map((p) => [p.x + p.nx * side * off * p.b, p.y + p.ny * side * off * p.b]);
+    const d = "M" + pts.map((q) => `${q[0].toFixed(2)} ${q[1].toFixed(2)}`).join(" L");
+    // Garajes: marcas cortas por fuera del tramo recto del pit lane
+    const garages = samples.filter((p, k) => p.b >= 0.999 && k % 3 === 0).map((p) => {
+      const o1 = off + 5.5 * ut, o2 = off + 8.5 * ut;
+      return { x1: p.x + p.nx * side * o1, y1: p.y + p.ny * side * o1, x2: p.x + p.nx * side * o2, y2: p.y + p.ny * side * o2 };
+    });
+    return { side, off, d, garages };
+  }, [model, ut]);
+  // La etiqueta S1 va al lado contrario del pit lane
+  const s1Side = pit && pit.side === -1 ? 1 : -1;
+  const placed = rows.map((r) => {
+    if (!r.pitBlend || !pit) return r;
+    const [nx, ny] = smoothNormal(model, r.progress);
+    return { ...r, x: r.x + nx * pit.side * pit.off * r.pitBlend, y: r.y + ny * pit.side * pit.off * r.pitBlend };
+  });
+  const drawOrder = [...placed].sort((a, b) => weight(a) - weight(b));
   function weight(r) {
     if (playerRiderIds.includes(r.id)) return 3;
     if (r.id === leaderId) return 2;
@@ -149,6 +208,18 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
         <rect x={full.x} y={full.y} width={full.w} height={full.h} fill={`url(#vignette-${uid})`} />
         <rect x={full.x} y={full.y} width={full.w} height={full.h} fill={`url(#dots-${uid})`} />
 
+        {/* calle de boxes (debajo del trazado, con su mismo estilo) */}
+        {pit && (
+          <g>
+            <path d={pit.d} fill="none" stroke="#06080B" strokeWidth={9.5 * ut} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={pit.d} fill="none" stroke={edge} strokeOpacity="0.75" strokeWidth={7.5 * ut} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={pit.d} fill="none" stroke={asphalt} strokeWidth={5.5 * ut} strokeLinejoin="round" strokeLinecap="round" />
+            {pit.garages.map((g, i) => (
+              <line key={i} x1={g.x1} y1={g.y1} x2={g.x2} y2={g.y2} stroke={edge} strokeOpacity="0.45" strokeWidth={1.1 * ut} strokeLinecap="round" />
+            ))}
+          </g>
+        )}
+
         {/* trazado: resplandor, borde, piano, asfalto y brillo central */}
         <path d={pathD} fill="none" stroke={isWet ? "#5FA8D3" : "#FFFFFF"} strokeOpacity={isWet ? 0.12 : 0.06} strokeWidth={26 * ut} strokeLinejoin="round" filter={`url(#glow-${uid})`} />
         <path d={pathD} fill="none" stroke="#06080B" strokeWidth={17 * ut} strokeLinejoin="round" />
@@ -170,7 +241,7 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
         <g transform={`translate(${start.x} ${start.y}) rotate(${start.ang})`}>
           <rect x={-8 * ut} y={-3 * ut} width={16 * ut} height={6 * ut} fill={`url(#checker-${uid})`} stroke="#0B0D11" strokeWidth={0.8 * u} />
         </g>
-        <text x={start.x - start.nx * (9 * ut + 9 * u)} y={start.y - start.ny * (9 * ut + 9 * u)} textAnchor="middle" dominantBaseline="central"
+        <text x={start.x + s1Side * start.nx * (9 * ut + 9 * u)} y={start.y + s1Side * start.ny * (9 * ut + 9 * u)} textAnchor="middle" dominantBaseline="central"
           fontSize={9 * u} fontWeight={700} fill={COLORS.muted} style={{ fontFamily: "Rajdhani, sans-serif", letterSpacing: "0.08em" }}>S1</text>
         {chevrons.map((c, i) => (
           <path key={i} d="M-2.5 -3.5 L1.5 0 L-2.5 3.5" fill="none" stroke={accent} strokeOpacity={0.35 + i * 0.25}
@@ -266,4 +337,26 @@ export function TrackMapHeader({ gpName, lap, laps, isWet, damp = false, finishe
       </div>
     </div>
   );
+}
+
+/** Normal del trazado suavizada (media de los puntos vecinos), para que el pit lane no haga picos. */
+function smoothNormal(model, frac) {
+  const n = model.n;
+  const i = Math.floor((((frac % 1) + 1) % 1) * n) % n;
+  let x = 0, y = 0;
+  for (let k = -4; k <= 4; k++) {
+    const [a, b] = model.normals[(i + k + n) % n];
+    x += a; y += b;
+  }
+  const len = Math.hypot(x, y) || 1;
+  return [x / len, y / len];
+}
+
+/** 0 en pista, 1 en la calle de boxes, con transición suave a la entrada y a la salida. */
+function pitRamp(d, entry, exit) {
+  const ramp = (x) => x * x * (3 - 2 * x);
+  if (d < entry || d > exit) return 0;
+  if (d < entry * 0.6) return ramp((d - entry) / (-0.4 * entry));
+  if (d > exit * 0.6) return ramp((exit - d) / (0.4 * exit));
+  return 1;
 }

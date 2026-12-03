@@ -7,7 +7,7 @@ import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { buildRaceTimeline, buildTrackModel, raceStateAt } from "../utils/trackModel.js";
 import { RaceTrackMap, TrackMapHeader } from "../components/RaceTrackMap.jsx";
 import { applyLiveAdjustments } from "../utils/liveRace.js";
-import { RIDE_MODES, RIDE_MODE_BY_KEY, finishRide, kindLoss, kindOf, pickTyre, pitEventText, planAiRace, projectRide, rollLap, stockAfter, tyreKindPhrase, wetnessAt } from "../utils/tyreStrategy.js";
+import { LIMITS_PENALTY, LIMITS_WARNING, RIDE_MODES, RIDE_MODE_BY_KEY, finishRide, kindLoss, kindOf, pickTyre, pitEventText, planAiRace, projectRide, rollLap, stockAfter, tyreKindPhrase, wetnessAt } from "../utils/tyreStrategy.js";
 import { TYRE_KIND_LABEL } from "../data/tyres.js";
 import { TyreDot } from "./TyreStrategy.jsx";
 
@@ -135,7 +135,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
   // la carrera) se guarda en la partida: recargar no vuelve a sortear.
   const savedRef = useRef(managed ? pendingLiveRace.managedLive || null : null);
   const [plans, setPlans] = useState(() => savedRef.current?.plans
-    ?? Object.fromEntries(managedIds.map((id) => [id, { changes: [], pits: [], failure: null }])));
+    ?? Object.fromEntries(managedIds.map((id) => [id, { changes: [], pits: [], limits: [], failure: null }])));
   const plansRef = useRef(plans);
   plansRef.current = plans;
   const rolledRef = useRef({ ...(savedRef.current?.rolled || {}) });
@@ -171,13 +171,34 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
         if (f && p.lap > f.crashLap) return;
         (events[p.lap - 1] ||= []).push({ text: pitEventText(p.lap, name, p), riderId: id, kind: "pit", lap: p.lap });
       });
+      const { limitLaps, longLapLaps } = projections[id].proj;
+      const warnLap = limitLaps[LIMITS_WARNING - 1];
+      if (warnLap && !(f && warnLap >= f.crashLap)) {
+        (events[warnLap] ||= []).push({ text: tx("Vuelta {0}: aviso por límites de pista a {1}.", warnLap, name), riderId: id, kind: "lap", lap: warnLap });
+      }
+      longLapLaps.forEach((l) => {
+        if (f && l >= f.crashLap) return;
+        (events[l] ||= []).push({ text: tx("Vuelta {0}: {1} cumple la vuelta larga por límites de pista.", l, name), riderId: id, kind: "lap", lap: l });
+      });
     });
     return applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjust, { events });
   }, [managed, managedIds, baseFrames, laps, playerRiderIds, plans, projections, ai]);
   const framesRef = useRef(frames);
   framesRef.current = frames;
 
-  const timeline = useMemo(() => buildRaceTimeline(model, frames, laps, lapSeconds), [model, frames, laps, lapSeconds]);
+  // Paradas en boxes (para que en el mapa entren por el pit lane)
+  const stopsById = useMemo(() => {
+    if (!managed) return null;
+    const out = {};
+    const add = (id, pitLaps, crashLap) => (pitLaps || []).forEach((l) => {
+      if (crashLap != null && l > crashLap) return;
+      (out[id] ||= {})[l - 1] = managed.ctx.pitSeconds;
+    });
+    Object.entries(ai.adjust).forEach(([id, a]) => add(id, a.pitLaps, a.crashLap));
+    managedIds.forEach((id) => add(id, projections[id].proj.pitLaps, plans[id].failure?.crashLap ?? null));
+    return out;
+  }, [managed, ai, managedIds, projections, plans]);
+  const timeline = useMemo(() => buildRaceTimeline(model, frames, laps, lapSeconds, stopsById), [model, frames, laps, lapSeconds, stopsById]);
   const gpName = tx(String(circuitName || "").split("—")[0].trim());
 
   const [speed, setSpeed] = useState(1);
@@ -219,7 +240,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
     timedRef.current.forEach((e) => {
       if (releasedRef.current.has(e.key)) return;
       const rider = tl.riders.find((r) => r.id === e.riderId);
-      const at = e.kind === "crash" ? rider?.crash?.time : rider?.T?.[e.lap - 1];
+      const at = e.kind === "crash" ? rider?.crash?.time : e.kind === "lap" ? rider?.T?.[e.lap] : rider?.T?.[e.lap - 1];
       if (at != null && t >= at) due.push({ e, at });
     });
     if (!due.length) return;
@@ -254,20 +275,24 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
       advanced = true;
       const { proj } = projRef.current[id];
       let fail = null;
+      const hits = [];
       for (let l = done + 1; l <= currentLap && !fail; l++) {
         const cause = rollLap(proj.chances[l]);
         if (cause) fail = { crashLap: l, cause };
+        else if (Math.random() < proj.chances[l].limits) hits.push(l);
       }
       rolledRef.current[id] = currentLap;
-      if (fail) found[id] = fail;
+      if (fail || hits.length) found[id] = { fail, hits };
     });
     if (Object.keys(found).length) {
       const next = { ...plansRef.current };
-      Object.entries(found).forEach(([id, f]) => { next[id] = { ...next[id], failure: f }; });
+      Object.entries(found).forEach(([id, { fail, hits }]) => {
+        next[id] = { ...next[id], failure: fail ?? next[id].failure, limits: [...(next[id].limits || []), ...hits] };
+      });
       plansRef.current = next;
       setPlans(next);
     }
-    if (advanced) report(Object.keys(found).length > 0);
+    if (advanced) report(Object.values(found).some((x) => x.fail));
   };
 
   // El cambio de modo se aplica desde la vuelta siguiente a la que está
@@ -342,7 +367,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
         if (plan.failure) return;
         const r = finishRide(managed.riders[id], managed.ctx, plan, rolledRef.current[id] || 0);
         rolledRef.current[id] = laps;
-        if (r.crashLap) next[id] = { ...plan, failure: { crashLap: r.crashLap, cause: r.cause } };
+        next[id] = { ...plan, limits: r.limits, ...(r.crashLap ? { failure: { crashLap: r.crashLap, cause: r.cause } } : {}) };
       });
       plansRef.current = next;
       setPlans(next);
@@ -627,7 +652,13 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, ctx, 
                 })}
               </div>
               <div className="mt-2 text-[11px] leading-snug" style={{ color: COLORS.muted }}>
-                <div>{txj("Ritmo {0} s/vuelta · Desgaste ×{1} · Caídas ×{2}", signed(m.pace, 2), m.wear.toFixed(2), m.crash.toFixed(2))}</div>
+                <div>{txj("Ritmo {0} s/vuelta · Desgaste ×{1} · Caídas ×{2} · Límites ×{3}", signed(m.pace, 2), m.wear.toFixed(2), m.crash.toFixed(2), (m.limits / RIDE_MODE_BY_KEY.neutral.limits).toFixed(1))}</div>
+                {(plan.limits?.length ?? 0) > 0 && (
+                  <div className="font-semibold" style={{ color: plan.limits.length >= LIMITS_PENALTY ? COLORS.danger : plan.limits.length >= LIMITS_WARNING ? COLORS.gold : COLORS.muted }}>
+                    {txj("Límites de pista: {0}/{1}", Math.min(plan.limits.length, LIMITS_PENALTY), LIMITS_PENALTY)}
+                    {proj.longLapLaps.some((l) => l >= currentLap) ? ` · ${tx("vuelta larga pendiente")}` : plan.limits.length >= LIMITS_PENALTY ? ` · ${tx("vuelta larga cumplida")}` : plan.limits.length >= LIMITS_WARNING ? ` · ${tx("avisado")}` : ""}
+                  </div>
+                )}
                 {!done && (
                   <div>
                     {pending ? txj("Se aplica desde la vuelta {0}", requested.fromLap) : txj("Riesgo de caída en esta vuelta: {0} %", (risk * 100).toFixed(2))}

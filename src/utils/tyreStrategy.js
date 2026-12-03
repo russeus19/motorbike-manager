@@ -379,12 +379,26 @@ export function aiStartChoice(forecast, ctx, stock) {
  * reservar pierde tiempo ahora y lo devuelve en neumático y menos riesgo.
  */
 export const RIDE_MODES = [
-  { key: "attack2", pace: -0.3, wear: 1.4, crash: 2.6 },
-  { key: "attack1", pace: -0.16, wear: 1.18, crash: 1.6 },
-  { key: "neutral", pace: 0, wear: 1, crash: 1 },
-  { key: "save1", pace: 0.15, wear: 0.84, crash: 0.65 },
-  { key: "save2", pace: 0.3, wear: 0.7, crash: 0.45 },
+  { key: "attack2", pace: -0.3, wear: 1.4, crash: 2.6, limits: 0.12 },
+  { key: "attack1", pace: -0.16, wear: 1.18, crash: 1.6, limits: 0.06 },
+  { key: "neutral", pace: 0, wear: 1, crash: 1, limits: 0.03 },
+  { key: "save1", pace: 0.15, wear: 0.84, crash: 0.65, limits: 0.015 },
+  { key: "save2", pace: 0.3, wear: 0.7, crash: 0.45, limits: 0.01 },
 ];
+
+/**
+ * Límites de pista (reglamento de MotoGP): no cuentan en la primera
+ * vuelta; a las 3 infracciones llega un aviso y a las 5, una vuelta
+ * larga de penalización (o el tiempo equivalente si ya no quedan vueltas).
+ * `limits` de cada modo es la probabilidad de pisar fuera en una vuelta.
+ */
+export const LIMITS_WARNING = 3;
+export const LIMITS_PENALTY = 5;
+export const LONG_LAP_SECONDS = 2.5;
+export function limitsChance(modeKey, w, lap) {
+  if (lap < 2) return 0;
+  return (RIDE_MODE_BY_KEY[modeKey] || RIDE_MODE_BY_KEY.neutral).limits * (1 + 0.3 * w);
+}
 export const RIDE_MODE_BY_KEY = Object.fromEntries(RIDE_MODES.map((m) => [m.key, m]));
 
 const LIFE_LAPS = 28; // vueltas de "desgaste normal" que agotan un compuesto de desgaste 1
@@ -462,6 +476,7 @@ function newRideState(rider) {
   return {
     tyre, wF: tyre.wF0, wR: tyre.wR0, onSet: 0, grow: 0, fitKey: null, fit: null,
     D: [0], wearF: [0], wearR: [0], tyreAt: [tyre], chances: [null], pitLaps: [], sets: [],
+    limits: 0, limitLaps: [], longLapDue: false, longLapLaps: [],
   };
 }
 
@@ -476,7 +491,7 @@ function closeSet(s, keep) {
  * Guarda el tiempo acumulado respecto al ritmo base (D, + = más lento),
  * el desgaste y la probabilidad de abandono de la vuelta.
  */
-function lapStep(s, ctx, l, modeKey, pitTo, liveRisk) {
+function lapStep(s, ctx, l, modeKey, pitTo, liveRisk, limitHit = false) {
   const w = wetnessAt(ctx.weather, l);
   let pitTime = 0;
   if (pitTo) {
@@ -512,11 +527,22 @@ function lapStep(s, ctx, l, modeKey, pitTo, liveRisk) {
   const extraWear = 0.4 * (wearLoss(rf, s.wF) - wearLoss(rf, s.onSet)) + 0.6 * (wearLoss(rr, s.wR) - wearLoss(rr, s.onSet));
   const typeLoss = kindLoss(kind, w) + s.grow;
   s.grow += kindGrow(kind, w);
-  s.D[l] = s.D[l - 1] + m.pace + extraWear + s.fit.perLap + typeLoss + pitTime;
+  // Vuelta larga pendiente: se cumple en esta vuelta
+  let penalty = 0;
+  if (s.longLapDue) { penalty += LONG_LAP_SECONDS; s.longLapDue = false; s.longLapLaps.push(l); }
+  if (limitHit) {
+    s.limits += 1;
+    s.limitLaps.push(l);
+    if (s.limits === LIMITS_PENALTY) {
+      if (l < ctx.laps) s.longLapDue = true;
+      else { penalty += LONG_LAP_SECONDS; s.longLapLaps.push(l); } // sin vueltas: tiempo equivalente
+    }
+  }
+  s.D[l] = s.D[l - 1] + m.pace + extraWear + s.fit.perLap + typeLoss + pitTime + penalty;
   s.wearF[l] = wearPercent(rf, s.wF);
   s.wearR[l] = wearPercent(rr, s.wR);
   s.tyreAt[l] = s.tyre;
-  s.chances[l] = { ...ch, w, typeLoss, kind };
+  s.chances[l] = { ...ch, w, typeLoss, kind, limits: limitsChance(modeKey, w, l) };
   return s.chances[l];
 }
 
@@ -538,9 +564,12 @@ export function projectRide(rider, ctx, plan) {
   const s = newRideState(rider);
   for (let l = 1; l <= ctx.laps; l++) {
     const pit = (plan.pits || []).find((p) => p.lap === l) || null;
-    lapStep(s, ctx, l, modes[l], pit, rider.liveRisk);
+    lapStep(s, ctx, l, modes[l], pit, rider.liveRisk, (plan.limits || []).includes(l));
   }
-  return { modes, D: s.D, wearF: s.wearF, wearR: s.wearR, tyreAt: s.tyreAt, chances: s.chances, pitLaps: s.pitLaps, state: s };
+  return {
+    modes, D: s.D, wearF: s.wearF, wearR: s.wearR, tyreAt: s.tyreAt, chances: s.chances, pitLaps: s.pitLaps,
+    limitLaps: s.limitLaps, longLapLaps: s.longLapLaps, state: s,
+  };
 }
 
 /**
@@ -590,11 +619,13 @@ export function stockAfter(stock, start, pits = []) {
  */
 export function finishRide(rider, ctx, plan, rolledUpTo = 0) {
   const p = projectRide(rider, ctx, plan);
+  const limits = [...(plan.limits || [])];
   for (let l = rolledUpTo + 1; l <= ctx.laps; l++) {
     const cause = rollLap(p.chances[l]);
-    if (cause) return { crashLap: l, cause };
+    if (cause) return { crashLap: l, cause, limits };
+    if (Math.random() < p.chances[l].limits) limits.push(l);
   }
-  return { crashLap: null, cause: null };
+  return { crashLap: null, cause: null, limits };
 }
 
 /* ------------------------------------------------------------------ */
@@ -791,7 +822,15 @@ export function planAiRace({ results, frames, riders, ctx, isSprint, seed, playe
         }
       }
       s.mode = mode;
-      const ch = lapStep(s, ctx, l, mode, pitTo, s.rd.liveRisk);
+      const hit = seededRandom(seed, x.id, l, "limits") < limitsChance(mode, wetnessAt(ctx.weather, l), l);
+      const warnBefore = s.limits;
+      const ch = lapStep(s, ctx, l, mode, pitTo, s.rd.liveRisk, hit);
+      if (pos <= 8 && hit && s.limits === LIMITS_WARNING && warnBefore < LIMITS_WARNING) {
+        push(l, { text: tx("Vuelta {0}: aviso por límites de pista a {1}.", l, name), riderId: x.id, kind: "lap", lap: l });
+      }
+      if (pos <= 8 && s.longLapLaps.includes(l)) {
+        push(l, { text: tx("Vuelta {0}: {1} cumple la vuelta larga por límites de pista.", l, name), riderId: x.id, kind: "lap", lap: l });
+      }
       const cause = rollLap(ch, seededRandom(seed, x.id, l, "fail"), seededRandom(seed, x.id, l, "cause"));
       if (cause) { s.out = { crashLap: l, cause }; out.add(x.id); }
     });
@@ -801,7 +840,7 @@ export function planAiRace({ results, frames, riders, ctx, isSprint, seed, playe
     const proj = { D: s.D, tyreAt: s.tyreAt, pitLaps: s.pitLaps, state: s };
     adjust[id] = {
       D: s.D, crashLap: s.out?.crashLap ?? null, cause: s.out?.cause ?? null, tyres: s.tyre,
-      pitLaps: s.pitLaps, sets: setsUsed(proj, s.out?.crashLap ?? null),
+      pitLaps: s.pitLaps, longLapLaps: s.longLapLaps, sets: setsUsed(proj, s.out?.crashLap ?? null),
     };
   });
   return { adjust, events };
@@ -822,7 +861,7 @@ export function fastestLapOf({ results, ctx, byRider, refLap = 100 }) {
     const last = a.crashLap ? a.crashLap - 1 : ctx.laps;
     const roll = Number.isFinite(r.bestLapRoll) ? r.bestLapRoll : 0;
     for (let l = 2; l <= last; l++) {
-      if (a.pitLaps?.includes(l)) continue;
+      if (a.pitLaps?.includes(l) || a.longLapLaps?.includes(l)) continue;
       const t = refLap * (1 + 0.08 * wetnessAt(ctx.weather, l)) + (a.D[l] - a.D[l - 1]) - 0.04 * roll;
       if (!best || t < best.t) best = { id: r.id, t };
     }

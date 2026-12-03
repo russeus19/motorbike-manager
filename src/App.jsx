@@ -2537,10 +2537,14 @@ export default function MotorbikeManager() {
     // Tus pilotos: lo decidido en el directo (o, si no llegó, neutral hasta el final)
     const players = {};
     Object.entries(riders).forEach(([id, rd]) => {
-      const plan = outcome?.[id]?.plan ?? { changes: [], pits: [] };
-      const proj = projectRide(rd, ctx, plan);
+      let plan = outcome?.[id]?.plan ?? { changes: [], pits: [] };
       const fail = outcome?.[id] ? outcome[id] : finishRide(rd, ctx, plan);
-      players[id] = { D: proj.D, crashLap: fail.crashLap ?? null, cause: fail.cause ?? null, pitLaps: proj.pitLaps, tyres: proj.tyreAt[fail.crashLap ?? ctx.laps], sets: setsUsed(proj, fail.crashLap ?? null) };
+      if (!outcome?.[id]) plan = { ...plan, limits: fail.limits };
+      const proj = projectRide(rd, ctx, plan);
+      players[id] = {
+        D: proj.D, crashLap: fail.crashLap ?? null, cause: fail.cause ?? null, pitLaps: proj.pitLaps, longLapLaps: proj.longLapLaps,
+        tyres: proj.tyreAt[fail.crashLap ?? ctx.laps], sets: setsUsed(proj, fail.crashLap ?? null),
+      };
     });
     // La IA, con la misma semilla y lo que hicieron tus pilotos: lo mismo que se vio en el directo
     const ai = planAiRace({ results: base.results, frames: baseFrames, riders: aiRiders, ctx, isSprint, seed, players });

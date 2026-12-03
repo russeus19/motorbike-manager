@@ -1253,4 +1253,11 @@ export const EN = {
   "Reanudar": "Resume",
   "Pausa": "Pause",
   "0,5": "0.5",
+  "Vuelta {0}: aviso por límites de pista a {1}.": "Lap {0}: track limits warning for {1}.",
+  "Vuelta {0}: {1} cumple la vuelta larga por límites de pista.": "Lap {0}: {1} serves a long lap penalty for track limits.",
+  "Ritmo {0} s/vuelta · Desgaste ×{1} · Caídas ×{2} · Límites ×{3}": "Pace {0} s/lap · Wear ×{1} · Crashes ×{2} · Track limits ×{3}",
+  "Límites de pista: {0}/{1}": "Track limits: {0}/{1}",
+  "vuelta larga pendiente": "long lap pending",
+  "vuelta larga cumplida": "long lap served",
+  "avisado": "warned",
 };
