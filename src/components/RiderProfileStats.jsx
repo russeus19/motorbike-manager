@@ -260,7 +260,7 @@ export function AttributesBlock({ rider, accent }) {
   return (
     <div className="mb-5">
       <SectionTitle>{tx("Atributos")}</SectionTitle>
-      <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2.5 mb-4">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 mb-4">
         <>
           {ATTRS.map((a) => {
             const v = Math.round(rider[a.key] ?? 0);
