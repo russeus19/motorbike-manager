@@ -143,7 +143,6 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
   const speedRef = useRef(1);
   const lastBoardRef = useRef(0);
   const foldedRef = useRef(0);
-  const posMemoRef = useRef({});
   speedRef.current = speed;
 
   const foldEvents = (completed) => {
@@ -154,16 +153,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
     if (lines.length) setTicker((prev) => [...prev, ...lines]);
   };
 
-  const publishBoard = (st, now) => {
-    const memo = posMemoRef.current;
-    st.order.forEach((r, i) => {
-      const prev = memo[r.id];
-      if (prev && prev.pos !== i && r.status === "running") memo[r.id] = { pos: i, dir: i < prev.pos ? "up" : "down", at: now };
-      else if (!prev) memo[r.id] = { pos: i, dir: null, at: 0 };
-      else memo[r.id] = { ...prev, pos: i };
-    });
-    setBoard(st);
-  };
+  const publishBoard = (st) => setBoard(st);
 
   useEffect(() => {
     let raf = null;
@@ -203,10 +193,9 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
   const leaderId = state.order[0]?.id;
   const leader = state.order[0];
   const raceProgress = finished ? 1 : Math.min(1, Math.max(0, (leader?.progress ?? 0) / laps));
-  const nowMs = typeof performance !== "undefined" ? performance.now() : 0;
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-10">
+    <div className="max-w-3xl mx-auto px-6 py-10">
       <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>{kindTitle(kind)}</div>
       <h2 className="text-2xl font-bold mb-4 flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
         <Flag size={22} style={{ color: accent }} /> {gpName}</h2>
@@ -233,13 +222,13 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
         </button>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
-        <div className="min-w-0">
+      <div>
+        <div>
           <RaceTrackMap track={track} model={model} rows={state.rows} leaderId={leaderId}
             playerRiderIds={playerRiderIds} accent={accent} isWet={isWet}
             header={<TrackMapHeader gpName={String(circuitName || "").split("—")[1]?.trim() || gpName} lap={state.leaderLap} laps={laps} isWet={isWet} finished={finished} accent={accent} progress={raceProgress} />} />
 
-          <div className="mt-4 rounded-lg overflow-hidden" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
+          <div className="mt-4 mb-4 rounded-lg overflow-hidden" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
             <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: COLORS.muted, borderBottom: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
               {tx("Dirección de carrera")}
             </div>
@@ -260,49 +249,28 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
           </div>
         </div>
 
-        <TimingTower board={board} accent={accent} playerRiderIds={playerRiderIds} memo={posMemoRef.current} nowMs={nowMs} />
+        <LiveStandings board={board} accent={accent} />
       </div>
     </div>
   );
 }
 
-/** Columna de tiempos al estilo de la retransmisión. */
-function TimingTower({ board, accent, playerRiderIds, memo, nowMs }) {
+/** Clasificación en directo, con el mismo diseño de siempre. */
+function LiveStandings({ board, accent }) {
+  const running = board.order.filter((r) => r.status !== "crashed");
   return (
-    <div className="rounded-lg overflow-hidden" style={{ background: "#0F1216", border: `1px solid ${COLORS.rule}`, boxShadow: "0 10px 30px rgba(0,0,0,0.35)" }}>
-      <div className="px-3 py-2 flex items-center justify-between" style={{ background: "linear-gradient(180deg, #161A21 0%, #12151B 100%)", borderBottom: `1px solid ${COLORS.rule}` }}>
-        <span className="text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>{tx("Clasificación en directo")}</span>
-        <span className="text-[10px] font-bold uppercase tracking-[0.1em]" style={{ color: COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{tx("Int.")}</span>
-      </div>
-      {board.order.map((r, i) => {
-        const prev = board.order[i - 1];
-        const interval = i === 0 || r.gap == null || prev?.gap == null ? null : r.gap - prev.gap;
-        const isPlayer = playerRiderIds.includes(r.id);
-        const out = r.status === "crashed";
-        const change = memo[r.id];
-        const showChange = change?.dir && nowMs - change.at < 2500;
-        const surname = String(r.info.name || "").trim().split(/\s+/).slice(1).join(" ") || r.info.name;
+    <div className="rounded-lg border overflow-hidden" style={{ borderColor: COLORS.rule }}>
+      {running.map((r, i) => {
+        const prev = running[i - 1];
+        const gapAhead = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
         return (
-          <div key={r.id} className="flex items-center gap-2 pr-3 text-sm"
-            style={{
-              height: 30,
-              background: isPlayer ? `${accent}24` : i % 2 === 0 ? "#12161B" : "#0F1216",
-              borderBottom: "1px solid #1A1E25",
-              opacity: out ? 0.55 : 1,
-            }}>
-            <span style={{ width: 3, alignSelf: "stretch", background: r.info.teamColor || "#888" }} />
-            <span className="w-6 text-right font-bold flex-shrink-0" style={{ fontFamily: "Rajdhani, sans-serif", fontSize: 15, color: out ? COLORS.muted : i === 0 ? COLORS.gold : COLORS.text }}>{out ? "—" : i + 1}</span>
-            <span className="w-3 flex-shrink-0 text-[9px] text-center" style={{ color: change?.dir === "up" ? COLORS.success : COLORS.danger }}>
-              {showChange ? (change.dir === "up" ? "▲" : "▼") : ""}
-            </span>
-            <span className="w-7 text-right flex-shrink-0 font-bold" style={{ fontFamily: "Rajdhani, sans-serif", fontSize: 14, color: COLORS.muted }}>{r.info.number}</span>
-            <span className="truncate flex-1 uppercase" style={{ fontFamily: "Rajdhani, sans-serif", fontWeight: isPlayer ? 700 : 600, fontSize: 14, letterSpacing: "0.03em", color: isPlayer ? accent : COLORS.text }}>{surname}</span>
-            <span className="font-mono text-xs flex-shrink-0 text-right" style={{ minWidth: 56, color: out ? COLORS.danger : COLORS.muted }}>
-              {out ? "DNF"
-                : r.status === "finished" && i === 0 ? "🏁"
-                : i === 0 ? tx("Líder")
-                : r.status === "grid" || interval == null ? "—"
-                : `+${Math.max(0, interval).toFixed(3)}`}
+          <div key={r.id} className="flex items-center gap-3 px-3 py-2 text-sm"
+            style={{ background: i % 2 === 0 ? COLORS.panel : COLORS.panel2, borderBottom: `1px solid ${COLORS.rule}` }}>
+            <span className="w-5 text-right font-mono flex-shrink-0" style={{ color: i < 3 ? accent : COLORS.muted }}>{i + 1}</span>
+            <TeamNumberBadge color={r.info.teamColor} number={r.info.number} riderId={r.info.photoId ?? r.id} size={30} />
+            <span className="truncate flex-1">{r.info.name}</span>
+            <span className="font-mono text-xs flex-shrink-0" style={{ color: COLORS.muted }}>
+              {i === 0 ? tx("Líder") : gapAhead == null ? "—" : `+${gapAhead.toFixed(3)}`}
             </span>
           </div>
         );
