@@ -68,10 +68,10 @@ function CircuitOutlineOverlay({ fullCircuitName, accent }) {
   const pad = Math.max(w, h) * 0.04;
   const [sx, sy] = track.points[0];
   return (
-    <svg viewBox={`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`} preserveAspectRatio="xMaxYMin meet"
-      className="absolute right-3 top-3 pointer-events-none" style={{ width: "40%", maxWidth: 190, height: 92 }} aria-hidden="true">
-      <path d={d} fill="none" stroke="#000" strokeOpacity="0.55" strokeWidth="7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      <path d={d} fill="none" stroke="#FFFFFF" strokeOpacity="0.92" strokeWidth="2.6" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    <svg viewBox={`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`} preserveAspectRatio="xMaxYMax meet"
+      className="absolute right-3 bottom-3 pointer-events-none" style={{ width: "min(26%, 112px)", height: 64 }} aria-hidden="true">
+      <path d={d} fill="none" stroke="#000" strokeOpacity="0.55" strokeWidth="5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <path d={d} fill="none" stroke="#FFFFFF" strokeOpacity="0.92" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       <circle cx={sx} cy={sy} r={Math.max(w, h) * 0.018} fill={accent || "#FFFFFF"} stroke="#0B0D11" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
     </svg>
   );
@@ -93,7 +93,7 @@ export function CircuitHero({ gpName, circuitName, fullCircuitName, circuitProfi
         <CircuitBackgroundPhoto ladder={ladder} index={assetIndex} />
         <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(10,11,14,0.92), rgba(10,11,14,0.15) 60%)" }} />
         <CircuitOutlineOverlay fullCircuitName={fullCircuitName} accent={accent} />
-        <div className="absolute inset-0 p-4 flex flex-col justify-end">
+        <div className="absolute inset-0 p-4 flex flex-col justify-end" style={{ paddingRight: "calc(min(26%, 112px) + 1.25rem)" }}>
           <div className="flex items-center gap-1.5 mb-1">
             <CountryFlag nat={c.flag} width={16} />
             <span className="text-[10px] uppercase tracking-[0.2em] font-semibold" style={{ color: COLORS.muted }}>{tx("Próxima carrera")}</span>
