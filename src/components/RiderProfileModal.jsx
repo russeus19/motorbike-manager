@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, Flag, Info, Medal, Trophy, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Info, X } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { RiderNumber } from "./RiderNumber.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
 import { AttributesBlock, FormStrip, HeadlineStats, MoralePanel, ObjectiveRow } from "./RiderProfileStats.jsx";
-import { RiderActionButton } from "./UIPrimitives.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeSalary, fireRiderCost, isFreeAgentEligibleForCategory, overallRating } from "../utils/riders.js";
@@ -217,46 +216,59 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   return (
     <div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)", zIndex: onTop ? 70 : 60 }} onClick={onClose}>
       <div className="w-full max-w-lg rounded-2xl border" style={{ background: COLORS.panel, borderColor: COLORS.rule, maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 50px rgba(0,0,0,0.45)" }} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between p-5 pb-4 flex-shrink-0 relative overflow-hidden" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
+        <div className="flex-shrink-0 relative overflow-hidden rounded-t-2xl" style={{ borderBottom: `1px solid ${COLORS.rule}`, background: `linear-gradient(120deg, ${COLORS.panel2} 0%, ${COLORS.panel} 75%)` }}>
           {rider.number != null && (
-            <div className="absolute inset-0 flex items-center justify-end pr-14 pointer-events-none" style={{ opacity: 0.1 }}>
-              <RiderNumber rider={rider} size={220} plain categoryKey={categoryKey} />
+            <div className="absolute inset-y-0 right-0 flex items-center pr-10 pointer-events-none" style={{ opacity: 0.08 }}>
+              <RiderNumber rider={rider} size={200} plain categoryKey={categoryKey} />
             </div>
           )}
-          <div className="flex items-center gap-3 min-w-0 relative">
-            <div className="flex flex-col items-center gap-0 flex-shrink-0">
-              <div className="flex items-center justify-center rounded-xl overflow-hidden" style={{ width: 88, height: 88, border: `2px solid ${accent}` }}>
-                <RiderPhoto rider={rider} size={88} />
+          <button onClick={onClose} aria-label={tx("Cerrar")} className="absolute top-3 right-3 p-1.5 rounded-full transition-transform active:scale-90" style={{ background: COLORS.panel, color: COLORS.muted, zIndex: 1 }}><X size={18} /></button>
+          <div className="relative flex items-center gap-4 sm:gap-5 px-5 py-4 pr-12">
+            <div className="relative flex-shrink-0">
+              <div className="flex items-center justify-center rounded-xl overflow-hidden" style={{ width: 92, height: 92, border: `2px solid ${accent}` }}>
+                <RiderPhoto rider={rider} size={92} />
               </div>
-              <RiderNumber rider={rider} size={56} className="-mt-1" plain categoryKey={categoryKey} />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-xl sm:text-2xl font-bold flex items-center gap-2 leading-tight" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-                {rider.nat && <CountryFlag nat={rider.nat} width={24} />} {rider.name}
-              </h3>
-              <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} {1} · {2} años {3}", tx(teamName) || tx("Sin equipo"), categoryKey ? `· ${CATEGORY_DATA[categoryKey]?.label}` : "", rider.age, rider.personality ? `· ${tx(rider.personality)}` : "")}</div>
-              {futureStatus.kind && (
-                <div className="text-xs mt-1 font-semibold" style={{ color: futureStatus.kind === "signed" ? "#D4A72C" : futureStatus.kind === "renewed" ? "#3F9142" : "#E08E45" }}>
-                  {futureStatus.kind === "signed"
-                    ? (futureStatus.teamId === "player" ? tx("Próxima temporada: firmado con tu equipo") : txj("Próxima temporada: firmado con {0}", futureStatus.teamName))
-                    : futureStatus.kind === "renewed"
-                      ? txj("Renovado con {0}", futureStatus.teamName)
-                      : futureStatus.count > 1 ? txj("En negociación con {0} equipos", futureStatus.count) : txj("En negociación con {0}", futureStatus.teamName)}
+              {rider.number != null && (
+                <div className="absolute -bottom-3 -right-4 pointer-events-none">
+                  <RiderNumber rider={rider} size={46} plain categoryKey={categoryKey} />
                 </div>
               )}
             </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="text-2xl sm:text-[28px] font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif" }}>
+                {rider.nat && <span className="inline-block align-middle mr-2 -mt-1"><CountryFlag nat={rider.nat} width={26} /></span>}{rider.name}
+              </h3>
+              <div className="flex items-center gap-2 mt-2 text-sm min-w-0" style={{ color: COLORS.text }}>
+                {currentTeam && !isFreeAgent && <TeamLogo team={currentTeam} size={22} />}
+                <span className="font-semibold leading-tight">{tx(teamName) || tx("Sin equipo")}</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {categoryKey && <HeaderChip>{CATEGORY_DATA[categoryKey]?.label}</HeaderChip>}
+                <HeaderChip>{txj("{0} años", rider.age)}</HeaderChip>
+                {rider.personality && <HeaderChip>{tx(rider.personality)}</HeaderChip>}
+                {futureStatus.kind && (
+                  <HeaderChip color={futureStatus.kind === "signed" ? "#D4A72C" : futureStatus.kind === "renewed" ? "#3F9142" : "#E08E45"}>
+                    {futureStatus.kind === "signed"
+                      ? (futureStatus.teamId === "player" ? tx("Firmado con tu equipo") : txj("Firmado con {0}", futureStatus.teamName))
+                      : futureStatus.kind === "renewed"
+                        ? txj("Renovado con {0}", futureStatus.teamName)
+                        : futureStatus.count > 1 ? txj("En negociación con {0} equipos", futureStatus.count) : txj("En negociación con {0}", futureStatus.teamName)}
+                  </HeaderChip>
+                )}
+              </div>
+            </div>
           </div>
-          <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0 relative transition-transform active:scale-90" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
         </div>
 
-        <div className="flex gap-1.5 px-5 pt-3 flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-          {[["personal", tx("Datos personales")], ["contrato", tx("Contrato")], ["trayectoria", tx("Trayectoria")]].filter(([key]) => key !== "contrato" || !rider.retired).map(([key, label]) => (
+        <div className="flex flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
+          {[["personal", tx("Datos")], ["contrato", tx("Contrato")], ["trayectoria", tx("Trayectoria")]].filter(([key]) => key !== "contrato" || !rider.retired).map(([key, label]) => (
             <button key={key} onClick={() => setProfileTab(key)}
-              className="text-xs px-3 py-2 rounded-t-lg font-semibold transition-colors"
+              className="flex-1 py-3 text-base sm:text-lg font-bold transition-colors"
               style={{
-                background: profileTab === key ? COLORS.panel2 : "transparent",
+                background: profileTab === key ? `${accent}12` : "transparent",
                 color: profileTab === key ? accent : COLORS.muted,
-                borderBottom: profileTab === key ? `2px solid ${accent}` : "2px solid transparent",
+                borderBottom: profileTab === key ? `3px solid ${accent}` : "3px solid transparent",
+                marginBottom: -1,
                 fontFamily: "Rajdhani, sans-serif",
               }}>
               {label}
@@ -264,7 +276,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
           ))}
         </div>
 
-        <div className="p-5 pt-4" style={{ height: "56vh", overflowY: "auto" }}>
+        <div className="p-5 pt-4 flex-1 min-h-0" style={{ overflowY: "auto" }}>
 
         {profileTab === "personal" && (
           <>
@@ -315,63 +327,35 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
 
         {profileTab === "contrato" && (
           <>
-            {!isOwnRider && (
-              <div className="mb-4 rounded-md p-2.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-                <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{tx("Informe de ojeo")}</div>
-                {scoutReport ? (
-                  <ul className="text-xs space-y-1 mb-2" style={{ color: COLORS.text }}>
-                    {scoutReport.assessment.map((h, i) => <li key={i}>{h}</li>)}
-                  </ul>
-                ) : (
-                  <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{tx("Sin ojear todavía. Puedes negociar con él igualmente; ojearle te da más información: su potencial, su moral y una cifra más precisa de lo que pide.")}</p>
-                )}
-                {activeScoutMission ? (
-                  <div className="text-xs" style={{ color: accent }}>{txj("Ojeador en misión — informe en {0} semana{1}.", activeScoutMission.weeksRemaining, activeScoutMission.weeksRemaining === 1 ? "" : "s")}</div>
-                ) : (
-                  <button disabled={!canScout} onClick={() => onSendScout(rider, categoryKey)}
-                    className="text-xs px-3 py-1.5 rounded disabled:opacity-30"
-                    style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{txj("Enviar ojeador{0}", scoutCost > 0 ? ` (€${scoutCost.toLocaleString()})` : tx(" (gratis, misma categoría)"))}</button>
-                )}
-              </div>
-            )}
-
             {!isFreeAgent && currentTeam && (
               <button onClick={() => onOpenTeamProfile?.(currentTeam, categoryKey)}
-                className="w-full mb-4 text-left rounded-md p-3 flex items-center gap-3 hover:opacity-80"
+                className="w-full mb-3 text-left rounded-xl p-3 flex items-center gap-3 hover:brightness-110 transition"
                 style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
                 <TeamLogo team={currentTeam} size={44} />
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold truncate">{tx(teamName)}</div>
-                  <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0}{1} · Ver escudería", tx(currentTeam.tier), currentTeam.manufacturer ? ` · ${currentTeam.manufacturer}` : "")}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-base font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx(teamName)}</div>
+                  <div className="text-xs" style={{ color: COLORS.muted }}>{[tx(currentTeam.tier), currentTeam.manufacturer].filter(Boolean).join(" · ")}</div>
                 </div>
+                <span className="text-xs font-semibold flex items-center flex-shrink-0" style={{ color: accent }}><span className="hidden sm:inline">{tx("Ver escudería")}</span><ChevronRight size={18} /></span>
               </button>
             )}
 
-            <div className="grid grid-cols-3 gap-2 mb-4 text-xs" style={{ color: COLORS.muted }}>
-              <div className="rounded-md p-2" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-                <div className="uppercase">{tx("Contrato")}</div>
-                <div className="font-mono text-sm" style={{ color: (rider.contractYears ?? 0) > 0 ? COLORS.text : COLORS.muted }}>
-                  {(rider.contractYears ?? 0) > 0 ? tx("{0} año{1}", rider.contractYears, rider.contractYears === 1 ? "" : "s") : tx("Sin contrato")}
-                </div>
-              </div>
-              <div className="rounded-md p-2" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-                <div className="uppercase">{tx("Salario/año")}</div>
-                <div className="font-mono text-sm" style={{ color: COLORS.text }}>€{(rider.salary || 0).toLocaleString()}</div>
-              </div>
-              <div className="rounded-md p-2" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-                <div className="uppercase">{tx("Valor de mercado")}</div>
-                <div className="font-mono text-sm" style={{ color: COLORS.text }}>€{(rider.marketValue || 0).toLocaleString()}</div>
-              </div>
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              <ContractTile label={tx("Contrato")} color={(rider.contractYears ?? 0) > 0 ? COLORS.text : COLORS.muted}
+                value={(rider.contractYears ?? 0) > 0 ? tx("{0} año{1}", rider.contractYears, rider.contractYears === 1 ? "" : "s") : tx("Sin contrato")}
+                sub={(rider.contractYears ?? 0) === 1 ? tx("Último año") : null} />
+              <ContractTile label={tx("Salario/año")} value={compactMoney(rider.salary)} title={`€${(rider.salary || 0).toLocaleString()}`} />
+              <ContractTile label={tx("Valor de mercado")} value={compactMoney(rider.marketValue)} title={`€${(rider.marketValue || 0).toLocaleString()}`} />
             </div>
 
             {isConfirmedForUs && signedNegotiation.status === "confirmed" && (
-              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: "rgba(63,145,66,0.12)", border: "1px solid #3F9142", color: "#3F9142" }}>{txj("Ha firmado por {0} para la próxima temporada.", playerTeam ? teamDisplayName(playerTeam) : tx("vuestro equipo"))}</div>
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: "rgba(63,145,66,0.12)", border: "1px solid #3F9142", color: "#3F9142" }}>{txj("Ha firmado por {0} para la próxima temporada.", playerTeam ? teamDisplayName(playerTeam) : tx("vuestro equipo"))}</div>
             )}
             {isConfirmedForUs && signedNegotiation.status === "applied" && (
-              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: "rgba(63,145,66,0.12)", border: "1px solid #3F9142", color: "#3F9142" }}>{tx("Renovación firmada — el contrato ya está actualizado.")}</div>
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: "rgba(63,145,66,0.12)", border: "1px solid #3F9142", color: "#3F9142" }}>{tx("Renovación firmada — el contrato ya está actualizado.")}</div>
             )}
             {signedNegotiation && !isSignedWithPlayer && (
-              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
                 {signedNegotiation.kind === "renewal"
                   ? tx("Este piloto ya ha renovado con {0} para la próxima temporada.", signedNegotiation.toTeamName)
                   : tx("Este piloto ya ha firmado con {0} para la próxima temporada.", signedNegotiation.toTeamName)}
@@ -385,14 +369,14 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
               </div>
             )}
             {!signedNegotiation && rivalNegotiation && (
-              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: "rgba(224,142,69,0.12)", border: "1px solid #E08E45", color: "#E08E45" }}>{txj("{0} también está negociando con este piloto ahora mismo. Si presentáis vuestra propia oferta, entráis en pugna directa por él — el piloto elegirá la que más le convenza, así que puede que no sea la vuestra.", rivalNegotiation.toTeamName)}</div>
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: "rgba(224,142,69,0.12)", border: "1px solid #E08E45", color: "#E08E45" }}>{txj("{0} también está negociando con este piloto ahora mismo. Si presentáis vuestra propia oferta, entráis en pugna directa por él — el piloto elegirá la que más le convenza, así que puede que no sea la vuestra.", rivalNegotiation.toTeamName)}</div>
             )}
             {existingNegotiation && !signedNegotiation && !isCounterOffer && (
-              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx("Negociación en curso — os avisaremos tras el próximo Gran Premio.")}</div>
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx("Negociación en curso — os avisaremos tras el próximo Gran Premio.")}</div>
             )}
 
             {isCounterOffer && (onAcceptCounterOffer || onModifyOffer || onWithdrawOffer) && (
-              <div className="mb-3 rounded-md p-3 text-xs space-y-2" style={{ background: COLORS.panel2, border: "1px solid #E08E45" }}>
+              <div className="mb-3 rounded-lg p-3.5 text-sm space-y-2" style={{ background: COLORS.panel2, border: "1px solid #E08E45" }}>
                 <div className="font-semibold" style={{ color: "#E08E45" }}>{isOutbid ? tx("Os han superado la oferta") : tx("Contraoferta recibida")}</div>
                 {isOutbid && (
                   <p style={{ color: COLORS.text }}>{txj("{0} ofrece €{1}/año ({2} años). Mejorad vuestra oferta antes del próximo GP o retiraos.", existingNegotiation.rivalBest?.teamName ?? "", Math.round(existingNegotiation.rivalBest?.salary || 0).toLocaleString(), existingNegotiation.rivalBest?.years ?? 1)}</p>
@@ -430,129 +414,171 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
               </div>
             )}
 
+            {!isOwnRider && (
+              <div className="mb-4 rounded-xl p-3.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+                <h4 className="text-base font-bold mb-1.5" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{tx("Informe de ojeo")}</h4>
+                {scoutReport ? (
+                  <ul className="text-sm space-y-1 mb-2.5" style={{ color: COLORS.text }}>
+                    {scoutReport.assessment.map((h, i) => <li key={i}>{h}</li>)}
+                  </ul>
+                ) : (
+                  <p className="text-sm mb-2.5 leading-snug" style={{ color: COLORS.muted }}>{tx("Sin ojear todavía. Puedes negociar con él igualmente; ojearle te da más información: su potencial, su moral y una cifra más precisa de lo que pide.")}</p>
+                )}
+                {activeScoutMission ? (
+                  <div className="text-xs" style={{ color: accent }}>{txj("Ojeador en misión — informe en {0} semana{1}.", activeScoutMission.weeksRemaining, activeScoutMission.weeksRemaining === 1 ? "" : "s")}</div>
+                ) : (
+                  <button disabled={!canScout} onClick={() => onSendScout(rider, categoryKey)}
+                    className="text-sm font-semibold px-3.5 py-2 rounded-lg disabled:opacity-30"
+                    style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{txj("Enviar ojeador{0}", scoutCost > 0 ? ` (€${scoutCost.toLocaleString()})` : tx(" (gratis, misma categoría)"))}</button>
+                )}
+              </div>
+            )}
+
             {renewalBlockedBySeats && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
-              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
                 {tx("No podéis renovarle: ya tenéis a dos pilotos atados para la próxima temporada.")}
               </div>
             )}
             {!isOwnRider && !offerEligible && !existingNegotiation && !blocksNewOffer && !canStartNewOffer && onOpenNegotiation && isFreeAgentEligibleForCategory(rider, category) && (
-              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
                 {tx("No tenéis plaza libre para la próxima temporada: vuestros dos pilotos tienen contrato o están renovando. Si uno acaba contrato y no le renováis, su plaza queda libre; también podéis designarle para quedar libre.")}
               </div>
             )}
             {offerEligible && !existingNegotiation && onOpenNegotiation && (
-              <RiderActionButton tone="green" onClick={() => onOpenNegotiation(rider, categoryKey)}>
-                {canBreakPrecontract ? txj("Intentar ficharle (ruptura: €{0})", breakFee.toLocaleString()) : isOwnRider ? tx("Iniciar renovación de contrato") : tx("Iniciar negociación para su fichaje")}
-              </RiderActionButton>
+              <button onClick={() => onOpenNegotiation(rider, categoryKey)}
+                className="w-full mb-3 py-3 rounded-xl text-base font-bold text-white transition hover:brightness-110 active:scale-[0.99]"
+                style={{ background: "#3F9142", fontFamily: "Rajdhani, sans-serif" }}>
+                {canBreakPrecontract ? txj("Intentar ficharle (ruptura: €{0})", breakFee.toLocaleString()) : isOwnRider ? tx("Negociar renovación") : tx("Negociar su fichaje")}
+              </button>
             )}
 
             {signEligible && onSignFreeAgent && (
               <button onClick={() => onSignFreeAgent(rider)} disabled={signCost > budget}
-                className="w-full mb-3 text-xs px-3 py-2 rounded disabled:opacity-40 font-semibold"
-                style={{ background: accent, color: "#12151A" }}>{txj("Fichar por {0} — €{1}", teamDisplayName(playerTeam), signCost.toLocaleString())}</button>
+                className="w-full mb-3 py-3 rounded-xl text-base font-bold disabled:opacity-40"
+                style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>{txj("Fichar por {0} — €{1}", teamDisplayName(playerTeam), signCost.toLocaleString())}</button>
             )}
 
-            {isOwnRider && onFireRider && !confirmFire && (
-              <RiderActionButton tone="red" onClick={() => setConfirmFire(true)} disabled={fireCost > budget}>{txj("Despedir — €{0}", fireCost.toLocaleString())}</RiderActionButton>
-            )}
-
-            {isOwnRider && onFireRider && confirmFire && (
-              <div className="mb-3 rounded-md p-3 text-xs" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}` }}>
-                <p className="mb-2" style={{ color: COLORS.text }}>{txj("¿Rescindir el contrato de {0}? Abandonará la escudería de inmediato y pasará al mercado de pilotos libres. El coste de la rescisión (€{1}) se descontará del presupuesto ahora mismo.", rider.name, fireCost.toLocaleString())}</p>
-                <div className="flex gap-2">
-                  <button onClick={() => onFireRider(rider.id)} disabled={fireCost > budget}
-                    className="flex-1 py-1.5 rounded font-semibold disabled:opacity-40"
-                    style={{ background: COLORS.danger, color: "#fff" }}>{tx("Confirmar despido")}</button>
-                  <button onClick={() => setConfirmFire(false)} className="flex-1 py-1.5 rounded" style={{ background: COLORS.panel2, color: COLORS.muted }}>{tx("Cancelar")}</button>
-                </div>
-              </div>
-            )}
-
-            {isOwnRider && onMarkReleaseAtSeasonEnd && !rider.releasedAtSeasonEnd && (
-              <RiderActionButton tone="blue" onClick={() => onMarkReleaseAtSeasonEnd(rider.id, true)} disabled={releaseCost > budget}>{txj("Designar para quedar libre al final de temporada{0}", releaseCost > 0 ? ` — €${releaseCost.toLocaleString()}` : "")}</RiderActionButton>
-            )}
             {isOwnRider && onMarkReleaseAtSeasonEnd && rider.releasedAtSeasonEnd && (
-              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
+              <div className="mb-3 rounded-lg p-3 text-sm" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
                 <div className="flex items-center justify-between gap-2">
                   <span>{tx("Dejará el equipo al finalizar la temporada.")}</span>
                   <button onClick={() => onMarkReleaseAtSeasonEnd(rider.id, false)} disabled={rosterPlanningLocked}
-                    className="underline-none font-semibold flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed" style={{ color: rosterPlanningLocked ? COLORS.muted : accent }}>{tx("Deshacer")}</button>
+                    className="font-semibold flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed" style={{ color: rosterPlanningLocked ? COLORS.muted : accent }}>{tx("Deshacer")}</button>
                 </div>
                 {rosterPlanningLocked && (
-                  <div className="mt-1.5" style={{ color: COLORS.muted }}>{tx("No es posible deshacer esta acción porque la plantilla de la próxima temporada ya está completa.")}</div>
+                  <div className="mt-1.5 text-xs">{tx("No es posible deshacer esta acción porque la plantilla de la próxima temporada ya está completa.")}</div>
                 )}
+              </div>
+            )}
+
+            {isOwnRider && (onMarkReleaseAtSeasonEnd || onFireRider) && !confirmFire && (
+              <div className="flex gap-2 mb-3">
+                {onMarkReleaseAtSeasonEnd && !rider.releasedAtSeasonEnd && (
+                  <SecondaryAction color={COLORS.ice} onClick={() => onMarkReleaseAtSeasonEnd(rider.id, true)} disabled={releaseCost > budget}
+                    label={tx("Dejar libre a final de año")} sub={releaseCost > 0 ? txj("Coste: €{0}", releaseCost.toLocaleString()) : tx("Sin coste")} />
+                )}
+                {onFireRider && (
+                  <SecondaryAction color={COLORS.danger} onClick={() => setConfirmFire(true)} disabled={fireCost > budget}
+                    label={tx("Despedir ahora")} sub={txj("Coste: €{0}", fireCost.toLocaleString())} />
+                )}
+              </div>
+            )}
+
+            {isOwnRider && onFireRider && confirmFire && (
+              <div className="mb-3 rounded-lg p-3.5 text-sm" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}` }}>
+                <p className="mb-2.5 leading-snug" style={{ color: COLORS.text }}>{txj("¿Rescindir el contrato de {0}? Abandonará la escudería de inmediato y pasará al mercado de pilotos libres. El coste de la rescisión (€{1}) se descontará del presupuesto ahora mismo.", rider.name, fireCost.toLocaleString())}</p>
+                <div className="flex gap-2">
+                  <button onClick={() => onFireRider(rider.id)} disabled={fireCost > budget}
+                    className="flex-1 py-2 rounded-lg font-semibold disabled:opacity-40"
+                    style={{ background: COLORS.danger, color: "#fff" }}>{tx("Confirmar despido")}</button>
+                  <button onClick={() => setConfirmFire(false)} className="flex-1 py-2 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.muted }}>{tx("Cancelar")}</button>
+                </div>
               </div>
             )}
           </>
         )}
 
-        {profileTab === "trayectoria" && (
-          <>
-            <div className="space-y-2 my-4">
-              {CATEGORY_ORDER.filter((ck) => ck !== "worldwcr" || rider.gender === "F").map((ck) => {
-                const races = rider.careerRaces?.[ck] || 0;
-                const podiums = rider.careerPodiums?.[ck] || 0;
-                const wins = rider.careerWins?.[ck] || 0;
-                const active = races > 0;
-                return (
-                  <div key={ck}>
-                    <div className="rounded-xl px-4 py-3 flex items-center justify-between gap-3" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, opacity: active ? 1 : 0.55 }}>
-                      <div className="font-semibold text-sm truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: active ? COLORS.text : COLORS.muted }}>{CATEGORY_DATA[ck].label}</div>
-                      <div className="flex items-center gap-5 flex-shrink-0">
-                        <TrajectoryStat icon={Flag} value={races} label={tx("Carreras")} />
-                        <TrajectoryStat icon={Medal} value={podiums} label={tx("Podios")} />
-                        <TrajectoryStat icon={Trophy} value={wins} label={tx("Victorias")} accent={wins > 0 ? COLORS.gold : undefined} />
-                      </div>
-                    </div>
-                    {ck === "motogp" && (rider.careerSprintWins?.motogp || rider.careerSprintPodiums?.motogp) > 0 && (
-                      <div className="rounded-xl px-4 py-3 mt-2 flex items-center justify-between gap-3 ml-3" style={{ background: "transparent", border: `1px dashed ${COLORS.rule}` }}>
-                        <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx("↳ Sprints MotoGP")}</div>
-                        <div className="flex items-center gap-5 flex-shrink-0">
-                          <TrajectoryStat icon={Medal} value={rider.careerSprintPodiums?.motogp || 0} label={tx("Podios")} />
-                          <TrajectoryStat icon={Trophy} value={rider.careerSprintWins?.motogp || 0} label={tx("Victorias")} accent={(rider.careerSprintWins?.motogp || 0) > 0 ? COLORS.gold : undefined} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+        {profileTab === "trayectoria" && (() => {
+          const cats = CATEGORY_ORDER.filter((ck) => (rider.careerRaces?.[ck] || 0) > 0);
+          const sum = (obj) => CATEGORY_ORDER.reduce((acc, ck) => acc + (obj?.[ck] || 0), 0);
+          const titles = (rider.history || []).filter((h) => h.badge === "campeon" && h.role !== "probador").length;
+          return (
+            <>
+              <div className="grid grid-cols-4 gap-2 mb-5">
+                <ContractTile label={tx("Carreras")} value={sum(rider.careerRaces)} />
+                <ContractTile label={tx("Podios")} value={sum(rider.careerPodiums)} />
+                <ContractTile label={tx("Victorias")} value={sum(rider.careerWins)} color={sum(rider.careerWins) > 0 ? COLORS.gold : undefined} />
+                <ContractTile label={tx("Títulos")} value={titles} color={titles > 0 ? COLORS.gold : undefined} />
+              </div>
 
-            <div>
-              <div className="text-xs uppercase tracking-wider mb-2 flex items-center gap-1.5" style={{ color: COLORS.muted }}>
-                <Medal size={13} /> {tx("Historial de temporadas")}</div>
+              <h4 className="text-base font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Por categoría")}</h4>
+              {cats.length === 0 ? (
+                <p className="text-sm mb-5" style={{ color: COLORS.muted }}>{tx("Todavía no ha corrido en ninguna categoría del Mundial.")}</p>
+              ) : (
+                <div className="rounded-xl overflow-hidden mb-5" style={{ border: `1px solid ${COLORS.rule}` }}>
+                  <div className="flex items-center px-3.5 py-2 text-xs" style={{ color: COLORS.muted, background: "rgba(255,255,255,0.02)" }}>
+                    <span className="flex-1" />
+                    <span className="w-16 text-center">{tx("Carreras")}</span>
+                    <span className="w-16 text-center">{tx("Podios")}</span>
+                    <span className="w-16 text-center">{tx("Victorias")}</span>
+                  </div>
+                  {cats.map((ck) => {
+                    const wins = rider.careerWins?.[ck] || 0;
+                    const sprintPod = ck === "motogp" ? (rider.careerSprintPodiums?.motogp || 0) : 0;
+                    const sprintWins = ck === "motogp" ? (rider.careerSprintWins?.motogp || 0) : 0;
+                    return (
+                      <div key={ck} className="px-3.5 py-2.5" style={{ borderTop: `1px solid ${COLORS.rule}`, background: COLORS.panel2 }}>
+                        <div className="flex items-center">
+                          <span className="flex-1 min-w-0 truncate text-base font-bold" style={{ fontFamily: "Rajdhani, sans-serif" }}>{CATEGORY_DATA[ck].label}</span>
+                          <TrajectoryNum value={rider.careerRaces?.[ck] || 0} />
+                          <TrajectoryNum value={rider.careerPodiums?.[ck] || 0} />
+                          <TrajectoryNum value={wins} color={wins > 0 ? COLORS.gold : undefined} />
+                        </div>
+                        {(sprintPod > 0 || sprintWins > 0) && (
+                          <div className="flex items-center text-xs mt-0.5" style={{ color: COLORS.muted }}>
+                            <span className="flex-1">{tx("Sprints")}</span>
+                            <span className="w-16" />
+                            <span className="w-16 text-center">{sprintPod}</span>
+                            <span className="w-16 text-center" style={{ color: sprintWins > 0 ? COLORS.gold : undefined }}>{sprintWins}</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <h4 className="text-base font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Temporadas")}</h4>
               {history.length === 0 && <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Aún no ha completado ninguna temporada en la partida.")}</p>}
               <div className="space-y-1.5">
                 {history.map((h, i) => {
                   const emoji = badgeEmoji(h.badge);
-                  if (h.role === "probador") {
-                    const raced = h.position != null;
-                    return (
-                      <div key={i} className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-                        <span className="truncate" style={{ color: COLORS.text }}>
-                          <span className="font-mono" style={{ color: COLORS.muted }}>{tx("T")}{h.season}</span> · {CATEGORY_DATA[h.category]?.label} · {tx(h.teamName)}
-                          <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded" style={{ background: `${COLORS.gold}24`, color: COLORS.gold }}>{tx("Piloto probador")}</span>
-                        </span>
-                        {raced && (
-                          <span className="flex items-center gap-1.5 flex-shrink-0 font-mono" style={{ color: COLORS.muted }}>{txj("{0} carrera{1} · {2} pts", h.races ?? 0, (h.races ?? 0) === 1 ? "" : "s", h.points ?? 0)}</span>
-                        )}
-                      </div>
-                    );
-                  }
+                  const tester = h.role === "probador";
                   return (
-                    <div key={i} className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm" style={{ background: COLORS.panel2, border: `1px solid ${h.badge ? COLORS.gold : COLORS.rule}` }}>
-                      <span className="truncate" style={{ color: COLORS.text }}>
-                        <span className="font-mono" style={{ color: COLORS.muted }}>{tx("T")}{h.season}</span> · {CATEGORY_DATA[h.category]?.label} · {tx(h.teamName)}
-                      </span>
-                      <span className="flex items-center gap-1.5 flex-shrink-0 font-mono" style={{ color: h.badge ? COLORS.gold : COLORS.muted }}>{txj("{0} · {1} pts", ordinal(h.position), h.points ?? 0)} {emoji && <span className="text-base leading-none">{emoji}</span>}
-                      </span>
+                    <div key={i} className="flex items-center gap-3 rounded-xl px-3.5 py-2.5" style={{ background: COLORS.panel2, border: `1px solid ${h.badge ? `${COLORS.gold}99` : COLORS.rule}` }}>
+                      <span className="text-sm font-bold w-9 flex-shrink-0" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.muted }}>{tx("T")}{h.season}</span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-semibold truncate">{tx(h.teamName)}</div>
+                        <div className="text-xs truncate" style={{ color: COLORS.muted }}>{CATEGORY_DATA[h.category]?.label}{tester ? ` · ${tx("Piloto probador")}` : ""}</div>
+                      </div>
+                      {tester ? (
+                        h.position != null && <span className="text-xs flex-shrink-0" style={{ color: COLORS.muted }}>{txj("{0} carrera{1} · {2} pts", h.races ?? 0, (h.races ?? 0) === 1 ? "" : "s", h.points ?? 0)}</span>
+                      ) : (
+                        <div className="flex items-center gap-2 flex-shrink-0 text-right">
+                          {emoji && <span className="text-lg leading-none">{emoji}</span>}
+                          <div>
+                            <div className="text-lg font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif", color: h.badge ? COLORS.gold : COLORS.text }}>{ordinal(h.position)}</div>
+                            <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} pts", h.points ?? 0)}</div>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
-            </div>
-          </>
-        )}
+            </>
+          );
+        })()}
 
         </div>
       </div>
@@ -560,18 +586,49 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   );
 }
 
-/** Small icon-over-number stat, used to lay out races/podiums/victorias
- * side by side in the Trayectoria tab's per-category rows without
- * cramming them into a single line of text. */
-function TrajectoryStat({ icon: Icon, value, label, accent }) {
+/** Etiqueta de la cabecera de la ficha (edad, carácter, futuro). */
+function HeaderChip({ children, color }) {
   return (
-    <div className="flex flex-col items-center" style={{ minWidth: 46 }}>
-      <div className="font-mono font-bold text-base leading-tight" style={{ color: accent || COLORS.text }}>{value}</div>
-      <div className="text-[9px] uppercase tracking-wide flex items-center gap-1 mt-0.5" style={{ color: COLORS.muted }}>
-        <Icon size={10} /> {label}
-      </div>
+    <span className="text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap"
+      style={{ background: color ? `${color}1F` : "rgba(255,255,255,0.06)", color: color || COLORS.text, border: `1px solid ${color ? `${color}66` : COLORS.rule}` }}>
+      {children}
+    </span>
+  );
+}
+
+/** Cifra grande centrada con su etiqueta debajo (Contrato y Trayectoria). */
+function ContractTile({ label, value, sub, color, title }) {
+  return (
+    <div className="rounded-xl px-2 py-3 text-center min-w-0" title={title} style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+      <div className="text-xl sm:text-2xl font-bold leading-none truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: color || COLORS.text }}>{value}</div>
+      <div className="text-xs mt-1.5 leading-tight" style={{ color: COLORS.muted }}>{label}</div>
+      {sub && <div className="text-[11px] mt-0.5 font-semibold" style={{ color: "#E08E45" }}>{sub}</div>}
     </div>
   );
+}
+
+function TrajectoryNum({ value, color }) {
+  return <span className="w-16 text-center text-lg font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif", color: color || (value > 0 ? COLORS.text : COLORS.muted) }}>{value}</span>;
+}
+
+/** Acción secundaria de contrato: con borde de color, nombre y coste. */
+function SecondaryAction({ color, onClick, disabled, label, sub }) {
+  return (
+    <button onClick={onClick} disabled={disabled}
+      className="flex-1 min-w-0 rounded-xl px-3 py-2.5 text-left transition hover:brightness-125 disabled:opacity-40"
+      style={{ background: `${color}14`, border: `1px solid ${color}80` }}>
+      <div className="text-sm font-bold" style={{ color, fontFamily: "Rajdhani, sans-serif" }}>{label}</div>
+      <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{sub}</div>
+    </button>
+  );
+}
+
+/** 1250000 → €1,25M · 850000 → €850K */
+function compactMoney(v) {
+  const n = Math.round(v || 0);
+  if (n >= 1e6) return `€${(n / 1e6).toLocaleString(undefined, { maximumFractionDigits: 2 })}M`;
+  if (n >= 1e3) return `€${Math.round(n / 1e3)}K`;
+  return `€${n}`;
 }
 
 /* ---------------------------------------------------------------------- */
