@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, MapPin } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { CircuitDetailContent } from "./CircuitInfo.jsx";
 import { COLORS } from "../data/colors.js";
+import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { tx, txj } from "../i18n/index.js";
 
 const CIRCUIT_ASSET_BASE = "/assets/circuits";
@@ -51,22 +52,28 @@ function CircuitBackgroundPhoto({ ladder, index }) {
   );
 }
 
-/** The real circuit outline (the same SVG used for the 2D live-race
- * view) drawn in white over the background photo, purely as visual
- * flavor here. Renders nothing at all if the file is missing — an
- * absent decorative line is much less jarring than an absent photo,
- * so no gradient fallback is needed here. Path:
- * public/assets/circuits/<ladder>/<1-22 or 1-12>/outline.svg */
-function CircuitOutlineOverlay({ ladder, index }) {
-  const src = `${CIRCUIT_ASSET_BASE}/${ladder}/${index + 1}/outline.svg`;
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
-  if (failed) return null;
+/** Silueta del circuito sobre la foto: el mismo trazado GPS de la vista
+ * 2D de carrera, en blanco, con la línea de meta en el color del equipo.
+ * Así está para los 34 circuitos (antes dependía de ficheros SVG que
+ * faltaban en muchos). Si un circuito no tuviera trazado, no se dibuja. */
+function CircuitOutlineOverlay({ fullCircuitName, accent }) {
+  const track = trackForCircuit(fullCircuitName);
+  const d = useMemo(() => {
+    if (!track) return null;
+    const p = track.points;
+    return `M${p[0][0]} ${p[0][1]} ` + p.slice(1).map((q) => `L${q[0]} ${q[1]}`).join(" ") + " Z";
+  }, [track]);
+  if (!track) return null;
+  const [, , w, h] = track.viewBox;
+  const pad = Math.max(w, h) * 0.04;
+  const [sx, sy] = track.points[0];
   return (
-    <img src={src} alt="" loading="eager" decoding="async"
-      className="absolute right-3 bottom-3 w-24 h-24 object-contain opacity-90"
-      style={{ filter: "brightness(0) invert(1)" }}
-      onError={() => setFailed(true)} />
+    <svg viewBox={`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`} preserveAspectRatio="xMaxYMin meet"
+      className="absolute right-3 top-3 pointer-events-none" style={{ width: "40%", maxWidth: 190, height: 92 }} aria-hidden="true">
+      <path d={d} fill="none" stroke="#000" strokeOpacity="0.55" strokeWidth="7" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <path d={d} fill="none" stroke="#FFFFFF" strokeOpacity="0.92" strokeWidth="2.6" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={sx} cy={sy} r={Math.max(w, h) * 0.018} fill={accent || "#FFFFFF"} stroke="#0B0D11" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
   );
 }
 
@@ -77,7 +84,7 @@ function CircuitOutlineOverlay({ ladder, index }) {
  * and outline live in (see the two components above); `laps` is
  * optional since not every caller may have looked up the category's
  * lap count. */
-export function CircuitHero({ gpName, circuitName, circuitProfile, ladder, assetIndex, accent, laps, daysLabel }) {
+export function CircuitHero({ gpName, circuitName, fullCircuitName, circuitProfile, ladder, assetIndex, accent, laps, daysLabel }) {
   const c = circuitProfile;
   const [showDetails, setShowDetails] = useState(false);
   return (
@@ -85,7 +92,7 @@ export function CircuitHero({ gpName, circuitName, circuitProfile, ladder, asset
       <div className="relative" style={{ height: 220 }}>
         <CircuitBackgroundPhoto ladder={ladder} index={assetIndex} />
         <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(10,11,14,0.92), rgba(10,11,14,0.15) 60%)" }} />
-        <CircuitOutlineOverlay ladder={ladder} index={assetIndex} />
+        <CircuitOutlineOverlay fullCircuitName={fullCircuitName} accent={accent} />
         <div className="absolute inset-0 p-4 flex flex-col justify-end">
           <div className="flex items-center gap-1.5 mb-1">
             <CountryFlag nat={c.flag} width={16} />
