@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { tx } from "../i18n/index.js";
 
 const NUMBER_BASE = "/assets/numbers";
@@ -43,11 +44,12 @@ const DEFAULT_NUMBER = `${NUMBER_BASE}/default.png`;
 export function RiderNumber({ rider, riderId, number, size = 32, className = "", plain = false, categoryKey = null, alignStart = false }) {
   const resolvedId = riderId || rider?.photoId || rider?.id || null;
   const resolvedNumber = number ?? rider?.number ?? null;
-  const initialSrc = resolvedId ? `${NUMBER_BASE}/${resolvedId}.png` : DEFAULT_NUMBER;
+  const original = resolvedId ? `${NUMBER_BASE}/${resolvedId}.png` : null;
+  const initialSrc = original ? webpOf(original) : DEFAULT_NUMBER;
   const [src, setSrc] = useState(initialSrc);
 
   useEffect(() => {
-    setSrc(resolvedId ? `${NUMBER_BASE}/${resolvedId}.png` : DEFAULT_NUMBER);
+    setSrc(resolvedId ? webpOf(`${NUMBER_BASE}/${resolvedId}.png`) : DEFAULT_NUMBER);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedId]);
 
@@ -87,7 +89,7 @@ export function RiderNumber({ rider, riderId, number, size = 32, className = "",
       decoding="async"
       className={className}
       style={{ width: size, height: size, objectFit: "contain", flexShrink: 0 }}
-      onError={() => setBroken(true)}
+      onError={() => { if (!retryOriginal(src, original, setSrc)) setBroken(true); }}
     />
   );
 }

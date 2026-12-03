@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { tx } from "../i18n/index.js";
 
 const PHOTO_BASE = "/assets/riders";
@@ -34,14 +35,15 @@ export function RiderPhoto({ rider, riderId, gender, size = 40, shape = "square"
   const resolvedGender = rider?.gender || gender;
   const defaultPhoto = resolvedGender === "F" ? DEFAULT_PHOTO_FEMALE : DEFAULT_PHOTO;
   const resolvedId = riderId || rider?.photoId || rider?.id || null;
-  const initialSrc = resolvedId ? `${PHOTO_BASE}/${resolvedId}.png` : defaultPhoto;
+  const original = resolvedId ? `${PHOTO_BASE}/${resolvedId}.png` : null;
+  const initialSrc = original ? webpOf(original) : defaultPhoto;
   const [src, setSrc] = useState(initialSrc);
 
   // Re-resolve if we're handed a different rider (e.g. list re-renders
   // with a recycled component instance) instead of getting stuck on a
   // stale fallback image.
   useEffect(() => {
-    setSrc(resolvedId ? `${PHOTO_BASE}/${resolvedId}.png` : defaultPhoto);
+    setSrc(resolvedId ? webpOf(`${PHOTO_BASE}/${resolvedId}.png`) : defaultPhoto);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedId, defaultPhoto]);
 
@@ -62,6 +64,7 @@ export function RiderPhoto({ rider, riderId, gender, size = 40, shape = "square"
         flexShrink: 0,
       }}
       onError={() => {
+        if (retryOriginal(src, original, setSrc)) return;
         // Avoid an infinite loop if the default itself is ever missing.
         if (src !== defaultPhoto) setSrc(defaultPhoto);
       }}

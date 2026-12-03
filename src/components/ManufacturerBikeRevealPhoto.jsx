@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { Bike } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { manufacturerInfo } from "../data/manufacturers.js";
@@ -24,12 +25,13 @@ const REVEAL_BASE = "/assets/manufacturer-bike-reveal";
  */
 export function ManufacturerBikeRevealPhoto({ manufacturer, accent = COLORS.gold, className = "" }) {
   const { id } = manufacturerInfo(manufacturer);
-  const initialSrc = id ? `${REVEAL_BASE}/${id}.jpg` : null;
+  const original = id ? `${REVEAL_BASE}/${id}.jpg` : null;
+  const initialSrc = webpOf(original);
   const [src, setSrc] = useState(initialSrc);
   const [failed, setFailed] = useState(!initialSrc);
 
   useEffect(() => {
-    const next = id ? `${REVEAL_BASE}/${id}.jpg` : null;
+    const next = id ? webpOf(`${REVEAL_BASE}/${id}.jpg`) : null;
     setSrc(next);
     setFailed(!next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -51,7 +53,7 @@ export function ManufacturerBikeRevealPhoto({ manufacturer, accent = COLORS.gold
       decoding="async"
       className={className}
       style={{ objectFit: "contain", background: "#171723" }}
-      onError={() => setFailed(true)}
+      onError={() => { if (!retryOriginal(src, original, setSrc)) setFailed(true); }}
     />
   );
 }
