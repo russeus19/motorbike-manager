@@ -124,7 +124,7 @@ import { computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentIn
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
-import { prizeForPosition, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
+import { organizerSupport, prizeForPosition, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
 import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
@@ -3006,7 +3006,8 @@ export default function MotorbikeManager() {
     const playerResults = results.filter((r) => r.teamId === "player");
     const gridSize = results.length;
     const prize = playerResults.reduce((s, r) => s + prizeForPosition(r.position, r.crashed, scale, gridSize), 0);
-    const runningCost = teamRunningCost(scale, playerTeam.tier);
+    const runningCost = teamRunningCost(scale, playerTeam.tier, category);
+    const support = organizerSupport(scale, playerTeam.tier, category);
 
     // Player-facing race recap + notable results
     const gpShortName = tx(CIRCUITS[round].split("—")[0].trim());
@@ -3213,17 +3214,18 @@ export default function MotorbikeManager() {
 
     const salaryCost = teamSalaryCost(playerTeamAfterSponsors, category);
     const sponsorBreakCompensation = brokenSponsorSlots.reduce((s, b) => s + (b.compensation || 0), 0);
-    const netThisGp = prize + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost;
+    const netThisGp = prize + support + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost;
     const sponsorFlat = sponsorGpIncome(playerTeamAfterRenewals, 0);
     const lastEconomySummary = {
       circuitName, round,
-      income: { prize, sponsorFlat, sponsorBonus: sponsorIncome - sponsorFlat, sponsorTotal: sponsorIncome },
+      income: { prize, support, sponsorFlat, sponsorBonus: sponsorIncome - sponsorFlat, sponsorTotal: sponsorIncome },
       expenses: { runningCost, salaries: salaryCost },
       net: netThisGp,
     };
     const prevTotals = game?.seasonEconomyTotals || { prize: 0, sponsors: 0, runningCost: 0, salaries: 0, net: 0 };
     const seasonEconomyTotals = {
       prize: prevTotals.prize + prize,
+      support: (prevTotals.support || 0) + support,
       sponsors: prevTotals.sponsors + sponsorIncome,
       runningCost: prevTotals.runningCost + runningCost,
       salaries: prevTotals.salaries + salaryCost,

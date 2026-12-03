@@ -34,7 +34,7 @@
 // size; `gridSize` is kept as a parameter so callers don't need to
 // change, but it no longer affects anything here.
 const BONUS_POSITIONS = 16;
-const BASE_PRIZE_UNIT = 28000;
+const BASE_PRIZE_UNIT = 10000;
 // Calibrated against the weakest real case: an Independiente team that
 // scores nothing all season (outside the top 15 every single race).
 // 28,000 was the first pass and brought that team to roughly
@@ -52,8 +52,32 @@ const BASE_PRIZE_UNIT = 28000;
 // mismatched roster (an experienced, market-expensive rider on a team
 // that can't back it up in results) is a salary-side problem, not a
 // prize-side one — see teamSalaryCost below.
-const BASE_FLOOR = 35000;
+const BASE_FLOOR = 10000;
 const BASE_RUNNING_COST = 130000;
+
+/* Revisado (equilibrio económico): los premios eran el 70 % de los
+   ingresos y muy escalonados (el ganador cobraba 15 veces más que el
+   15º), así que los buenos se hacían ricos y los de la cola no podían
+   desarrollar. Como en el Mundial real, ahora los premios pesan poco y
+   lo que sostiene a los equipos es la ayuda fija del organizador por GP
+   (más para independientes y satélites; a los de fábrica los paga la
+   marca) y los patrocinadores. */
+const BASE_ORGANIZER_SUPPORT = 70000;
+const TIER_SUPPORT_FACTOR = {
+  "Fábrica": 0.35,
+  "Puntero": 0.6,
+  "Satélite": 0.9,
+  "Independiente": 1.0,
+};
+
+/** Ayuda fija del organizador a un equipo por GP. */
+// WorldSSP y WorldSBK: parrillas con sueldos altos para lo que ingresan;
+// el promotor las apoya algo más para que la mitad baja no se hunda.
+const CATEGORY_SUPPORT_FACTOR = { supersport: 1.5, superbikes: 1.2 };
+
+export function organizerSupport(scale, tier, categoryKey = null) {
+  return Math.round(BASE_ORGANIZER_SUPPORT * (scale || 0) * (TIER_SUPPORT_FACTOR[tier] ?? 0.8) * (CATEGORY_SUPPORT_FACTOR[categoryKey] ?? 1));
+}
 
 /** How much a single rider's result is worth this GP. Positions 1-15
  * earn a shrinking bonus on top of the floor; 16th and beyond earn just
@@ -64,7 +88,7 @@ export function prizeForPosition(position, crashed, scale, gridSize) {
   const floor = Math.round(BASE_FLOOR * scale);
   if (crashed) return floor;
   const unit = Math.max(1, Math.round(BASE_PRIZE_UNIT * scale));
-  return Math.max(floor, (BONUS_POSITIONS - position) * unit);
+  return floor + Math.max(0, BONUS_POSITIONS - position) * unit;
 }
 
 // A Fábrica team's championship-level running costs are real; a
@@ -91,13 +115,19 @@ const TIER_RUNNING_COST_FACTOR = {
 // this (1^x is always 1), and every category below it ends up paying
 // proportionally less structure cost than the flat linear version
 // would have charged, without touching anything else in the economy.
-const LOGISTICS_CURVE_EXPONENT = 1.6;
+// Revisado: con 1,6 las categorías pequeñas salían casi gratis frente a
+// lo que ingresaban; los costes van ahora casi en proporción a la categoría.
+const LOGISTICS_CURVE_EXPONENT = 1.15;
 
 /** Flat per-GP running cost for a team of this tier, at this category's
  * scale. Unknown/missing tier defaults to the full cost rather than
  * quietly discounting a team the game doesn't recognize. */
-export function teamRunningCost(scale, tier) {
-  const factor = TIER_RUNNING_COST_FACTOR[tier] ?? 1;
+// Moto2 y Moto3: motor y chasis de alquiler y calendario completo de 21
+// GP; con sueldos de pilotos mucho más bajos, su estructura pesa más.
+const CATEGORY_RUNNING_COST_FACTOR = { moto2: 1.7, moto3: 1.9 };
+
+export function teamRunningCost(scale, tier, categoryKey = null) {
+  const factor = (TIER_RUNNING_COST_FACTOR[tier] ?? 1) * (CATEGORY_RUNNING_COST_FACTOR[categoryKey] ?? 1);
   const logisticsScale = Math.pow(clamp01(scale), LOGISTICS_CURVE_EXPONENT);
   return Math.round(BASE_RUNNING_COST * logisticsScale * factor);
 }

@@ -1,6 +1,6 @@
 import { advanceFacilityUpgrades, advanceTeamProjects, aiConsiderFacilityDowngrade, aiConsiderFacilityUpgrade, aiConsiderProject, aiDecidePendingPackages, processApprovedPackages } from "./bikeDevelopment.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
-import { prizeForPosition, teamRunningCost, teamSalaryCost } from "./economy.js";
+import { prizeForPosition, teamRunningCost, teamSalaryCost, organizerSupport } from "./economy.js";
 import { bumpCareerStats } from "./raceSimulation.js";
 import { photoIdFor, substituteHireCost } from "./riders.js";
 import { applySponsorRaceResult, resolveAiSponsorOffers, sponsorGpIncome } from "./sponsors.js";
@@ -92,7 +92,8 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   let teamForSponsors = team;
   if (!ctx.isPlayer) {
     const prize = teamResults.reduce((s, r) => s + prizeForPosition(r.position, r.crashed, ctx.scale, raceResults.length), 0);
-    const runningCost = teamRunningCost(ctx.scale, team.tier);
+    const runningCost = teamRunningCost(ctx.scale, team.tier, categoryKey);
+    const support = organizerSupport(ctx.scale, team.tier, categoryKey);
     const salaryCost = teamSalaryCost(team, categoryKey);
     const sponsorIncome = sponsorGpIncome(team, teamResults.reduce((s, r) => s + (r.points || 0), 0));
     const teamFinishedPositions = teamResults.filter((r) => !r.crashed).map((r) => r.position);
@@ -109,7 +110,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
         notifQueue.push({ type: "patrocinio", category: categoryKey, text: tx("{0} ficha como nuevo patrocinador {1} de {2} tras su buena racha de resultados.", signed.name, kind === "main" ? tx("principal") : tx("secundario"), teamDisplayName(team)) });
       }
     });
-    runningBudget = Math.max(0, runningBudget + prize + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost);
+    runningBudget = Math.max(0, runningBudget + prize + support + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost);
   }
 
   let afterAI = { ...teamForSponsors, budget: runningBudget };

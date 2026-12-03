@@ -1,3 +1,4 @@
+import { teamRunningCost } from "./economy.js";
 import { AREA_BASE, AREA_PRIMARY_PAIR, AREA_SECONDARY_PAIR, BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { WAREHOUSE_BASE_COST } from "../data/warehouseParts.js";
 import { clamp, pick, randInt } from "./random.js";
@@ -558,7 +559,10 @@ export function advanceFacilityUpgrades(team) {
 export function aiConsiderFacilityUpgrade(team, scale) {
   const { factory, staff } = ensureRD(team);
   const normalized = { ...team, factory, staff };
-  if (Math.random() > 0.05) return normalized;
+  // Con colchón (más de media temporada de gastos ahorrada), invierte
+  // bastante más a menudo: los equipos gastan lo que tienen
+  const cushion = teamRunningCost(scale, team.tier) * 12 + (team.riders || []).reduce((sum, r) => sum + (r.salary || 0), 0) * 0.5;
+  if (Math.random() > ((team.budget || 0) > cushion ? 0.25 : 0.05)) return normalized;
   const kind = factory.level <= staff.level ? "factory" : "staff";
   const spec = canStartFacilityUpgrade(normalized, kind, normalized.budget, scale);
   if (!spec) return normalized;
