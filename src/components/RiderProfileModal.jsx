@@ -233,8 +233,8 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                 <RiderPhoto rider={rider} size={photoSize - 4} />
               </div>
               {rider.number != null && (
-                <div className="absolute -bottom-1.5 -left-1.5" style={{ filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
-                  <TeamNumberBadge color={(!isFreeAgent && currentTeam?.color) || COLORS.muted} number={rider.number} riderId={rider.photoId ?? rider.id} size={narrow ? 40 : 46} />
+                <div className="absolute -bottom-1 -left-1" style={{ filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
+                  <TeamNumberBadge color={(!isFreeAgent && currentTeam?.color) || COLORS.muted} number={rider.number} riderId={rider.photoId ?? rider.id} size={narrow ? 34 : 38} />
                 </div>
               )}
             </div>
