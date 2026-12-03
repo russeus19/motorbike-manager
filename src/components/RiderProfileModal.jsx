@@ -372,7 +372,7 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
                     {scoutReport.assessment.map((h, i) => <li key={i}>{h}</li>)}
                   </ul>
                 ) : (
-                  <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{tx("Sin ojear todavía. No sabes si encajaría en tu equipo, ni si estaría interesada en fichar.")}</p>
+                  <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{tx("Sin ojear todavía. Puedes negociar con él igualmente; ojearle te da más información: su potencial, su moral y una cifra más precisa de lo que pide.")}</p>
                 )}
                 {activeScoutMission ? (
                   <div className="text-xs" style={{ color: accent }}>{txj("Ojeador en misión — informe en {0} semana{1}.", activeScoutMission.weeksRemaining, activeScoutMission.weeksRemaining === 1 ? "" : "s")}</div>
@@ -479,6 +479,11 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
               </div>
             )}
 
+            {!isOwnRider && !offerEligible && !existingNegotiation && !blocksNewOffer && !canStartNewOffer && onOpenNegotiation && isFreeAgentEligibleForCategory(rider, category) && (
+              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
+                {tx("No tenéis plaza libre para la próxima temporada: vuestros dos pilotos tienen contrato o están renovando. Si uno acaba contrato y no le renováis, su plaza queda libre; también podéis designarle para quedar libre.")}
+              </div>
+            )}
             {offerEligible && !existingNegotiation && onOpenNegotiation && (
               <RiderActionButton tone="green" onClick={() => onOpenNegotiation(rider, categoryKey)}>
                 {canBreakPrecontract ? txj("Intentar ficharle (ruptura: €{0})", breakFee.toLocaleString()) : isOwnRider ? tx("Iniciar renovación de contrato") : tx("Iniciar negociación para su fichaje")}

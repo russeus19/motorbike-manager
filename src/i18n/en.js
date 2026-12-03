@@ -1388,4 +1388,7 @@ export const EN = {
   "Mi futuro se decidirá en las próximas carreras.": "My future will be decided in the next few races.",
   "No es ningún secreto que no estoy contento. Escucharé ofertas.": "It's no secret I'm not happy. I'll listen to offers.",
   "Necesito un cambio de aires.": "I need a change of scenery.",
+  "Sin ojear todavía. Puedes negociar con él igualmente; ojearle te da más información: su potencial, su moral y una cifra más precisa de lo que pide.": "Not scouted yet. You can still negotiate with him; scouting gives you more information: his potential, his morale and a more precise figure of what he's asking.",
+  "No tenéis plaza libre para la próxima temporada: vuestros dos pilotos tienen contrato o están renovando. Si uno acaba contrato y no le renováis, su plaza queda libre; también podéis designarle para quedar libre.": "You have no free seat for next season: both your riders are under contract or renewing. If one's contract is ending and you don't renew him, his seat becomes free; you can also designate him to leave.",
+  "No podéis renovar a {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.": "You can't renew {0}: both of next season's seats are already filled.",
 };

@@ -1721,21 +1721,20 @@ export function countConfirmedIncomingForTeam(marketNegotiations, teamId) {
  */
 export function nextSeasonCommittedRiderCount(team, marketNegotiations, teamId = "player") {
   if (!team) return 0;
-  // A rider who's already confirmed to sign elsewhere next season is
-  // leaving regardless of whether the player also flipped "designar
-  // para quedar libre" — the game already told them their contract is
-  // decided, so the seat should be free to fill without that extra,
-  // redundant step.
-  const leavingIds = new Set(
-    (marketNegotiations || [])
-      .filter((n) => n.fromTeamId === teamId && n.status === "confirmed")
-      .map((n) => n.riderId)
-  );
+  const negs = marketNegotiations || [];
+  const active = (n) => !["failed", "withdrawn", "applied"].includes(n.status);
+  // Quien ha firmado por otro equipo se va
+  const leavingIds = new Set(negs.filter((n) => n.fromTeamId === teamId && n.status === "confirmed").map((n) => n.riderId));
+  // Un piloto en su último año solo ocupa plaza si le estáis renovando
+  // (si no, su contrato acaba y la plaza queda libre: se puede negociar
+  // con otros pilotos sin tener que designarle para quedar libre)
+  const renewingIds = new Set(negs.filter((n) => n.kind === "renewal" && n.toTeamId === teamId && active(n)).map((n) => n.riderId));
   const committedIds = new Set(
-    (team.riders || []).filter((r) => !r.releasedAtSeasonEnd && !leavingIds.has(r.id)).map((r) => r.id)
+    (team.riders || []).filter((r) => !r.releasedAtSeasonEnd && !leavingIds.has(r.id) && ((r.contractYears ?? 0) > 1 || renewingIds.has(r.id))).map((r) => r.id)
   );
-  (marketNegotiations || [])
-    .filter((n) => n.toTeamId === teamId && n.status === "confirmed")
+  // Fichajes cerrados y los que están en negociación (no se puede
+  // prometer la misma plaza a dos pilotos)
+  negs.filter((n) => n.toTeamId === teamId && n.kind !== "renewal" && n.riderTerms?.role !== "probador" && (n.status === "confirmed" || active(n)))
     .forEach((n) => committedIds.add(n.riderId));
   return committedIds.size;
 }

@@ -1512,8 +1512,10 @@ export default function MotorbikeManager() {
     // TITULAR offer; a probador offer only ever needs the test-rider
     // slot itself to be free.
     const offeringTestRiderRole = riderTerms?.role === "probador";
-    if (!isRenewal && !offeringTestRiderRole && nextSeasonPlayerRiderCount() >= 2) {
-      pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis ofertar por {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
+    if (!offeringTestRiderRole && nextSeasonPlayerRiderCount() >= 2) {
+      pushNotifications([{ type: "market", category: categoryKey, text: isRenewal
+        ? tx("No podéis renovar a {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name)
+        : tx("No podéis ofertar por {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
       return false;
     }
     if (offeringTestRiderRole && playerTeam.testRider) {
