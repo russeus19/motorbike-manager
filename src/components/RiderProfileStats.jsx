@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { ATTRS } from "../data/attributes.js";
 import { COLORS } from "../data/colors.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
@@ -109,6 +111,8 @@ export function MoralePanel({ rider, knowsMorale, isOwnRider }) {
   const parts = isOwnRider ? rider.moraleState?.parts : null;
   const last = (rider.recentResults || []).slice(-1)[0];
   const blame = isOwnRider ? [...new Set([...(last?.crashed && last.cause && last.cause !== "crash" ? ["mechanical"] : []), ...(last?.blame || [])])] : [];
+  // El desglose (de qué depende) va plegado: de primeras solo la barra
+  const [open, setOpen] = useState(false);
   return (
     <div className="mb-5">
       <SectionTitle right={<span className="text-sm font-bold" style={{ ...DISPLAY, color: knowsMorale ? current.color : COLORS.muted }}>{knowsMorale ? current.label : tx("Sin ojear")}</span>}>
@@ -120,7 +124,13 @@ export function MoralePanel({ rider, knowsMorale, isOwnRider }) {
         ))}
       </div>
       {parts && (
-        <div className="grid grid-cols-3 gap-1.5 mt-2.5">
+        <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center gap-1 text-xs mt-2" style={{ color: COLORS.muted }}>
+          {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          {open ? tx("Ocultar de qué depende") : tx("Ver de qué depende")}
+        </button>
+      )}
+      {parts && open && (
+        <div className="grid grid-cols-3 gap-1.5 mt-2">
           {Object.entries(MORALE_PART_LABELS).map(([k, label]) => {
             const v = parts[k] ?? 0;
             const col = v > 0.02 ? GOOD : v < -0.02 ? BAD : COLORS.muted;
@@ -139,7 +149,7 @@ export function MoralePanel({ rider, knowsMorale, isOwnRider }) {
           })}
         </div>
       )}
-      {blame.length > 0 && (
+      {open && blame.length > 0 && (
         <div className="text-xs mt-2" style={{ color: BAD }}>{tx("Reprocha al muro:")} {blame.map((b) => BLAME_LABELS[b] ?? b).join(", ")}</div>
       )}
     </div>
@@ -250,8 +260,7 @@ export function AttributesBlock({ rider, accent }) {
   return (
     <div className="mb-5">
       <SectionTitle>{tx("Atributos")}</SectionTitle>
-      <div className="flex justify-center mb-3"><Radar rider={rider} accent={accent} /></div>
-      <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2.5">
+      <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2.5 mb-4">
         <>
           {ATTRS.map((a) => {
             const v = Math.round(rider[a.key] ?? 0);
@@ -269,6 +278,7 @@ export function AttributesBlock({ rider, accent }) {
           })}
         </>
       </div>
+      <div className="flex justify-center"><Radar rider={rider} accent={accent} /></div>
     </div>
   );
 }

@@ -1419,4 +1419,6 @@ export const EN = {
   " · objetivo: {0}º o mejor": " · target: {0}th or better",
   " · objetivo: {0}º–{1}º": " · target: {0}th–{1}th",
   "Atributos": "Attributes",
+  "Ver de qué depende": "See what it depends on",
+  "Ocultar de qué depende": "Hide what it depends on",
 };
