@@ -111,7 +111,30 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
   const asphalt = isWet ? "#1E2A36" : "#2A2F38";
   const edge = isWet ? "#5C7D99" : "#596273";
 
-  const drawOrder = [...rows].sort((a, b) => weight(a) - weight(b));
+  // Calle de boxes: separada de la pista lo justo para verse en cualquier zoom
+  const pitOff = 16 * ut;
+  const pitSide = model.pit?.side ?? 1;
+  const pitPath = useMemo(() => {
+    if (!model.pit) return null;
+    const { entry, exit } = model.pit;
+    const pts = [];
+    for (let k = 0; k <= 48; k++) {
+      const d = entry + ((exit - entry) * k) / 48;
+      const b = pitRamp(d, entry, exit);
+      const [x, y] = pointAt(model, d);
+      const i = Math.floor((((d % 1) + 1) % 1) * model.n) % model.n;
+      const [nx, ny] = model.normals[i];
+      pts.push([x + nx * pitSide * pitOff * b, y + ny * pitSide * pitOff * b]);
+    }
+    return "M" + pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" L");
+  }, [model, pitOff, pitSide]);
+  const placed = rows.map((r) => {
+    if (!r.pitBlend) return r;
+    const i = Math.floor((((r.progress % 1) + 1) % 1) * model.n) % model.n;
+    const [nx, ny] = model.normals[i];
+    return { ...r, x: r.x + nx * pitSide * pitOff * r.pitBlend, y: r.y + ny * pitSide * pitOff * r.pitBlend };
+  });
+  const drawOrder = [...placed].sort((a, b) => weight(a) - weight(b));
   function weight(r) {
     if (playerRiderIds.includes(r.id)) return 3;
     if (r.id === leaderId) return 2;
@@ -155,6 +178,15 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
         <path d={pathD} fill="none" stroke={edge} strokeWidth={13.5 * ut} strokeLinejoin="round" />
         <path d={pathD} fill="none" stroke={asphalt} strokeWidth={10.5 * ut} strokeLinejoin="round" />
         <path d={pathD} fill="none" stroke="#FFFFFF" strokeOpacity="0.05" strokeWidth={2 * ut} strokeLinejoin="round" />
+
+        {/* calle de boxes */}
+        {pitPath && (
+          <g>
+            <path d={pitPath} fill="none" stroke="#06080B" strokeWidth={7 * ut} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={pitPath} fill="none" stroke="#262B33" strokeWidth={4.6 * ut} strokeLinejoin="round" strokeLinecap="round" />
+            <path d={pitPath} fill="none" stroke="#FFFFFF" strokeOpacity="0.18" strokeWidth={0.6 * ut} strokeDasharray={`${3 * ut} ${3 * ut}`} />
+          </g>
+        )}
 
         {/* sectores */}
         {sectors.map((s) => (
@@ -266,4 +298,13 @@ export function TrackMapHeader({ gpName, lap, laps, isWet, damp = false, finishe
       </div>
     </div>
   );
+}
+
+/** 0 en pista, 1 en la calle de boxes, con transición suave a la entrada y a la salida. */
+function pitRamp(d, entry, exit) {
+  const ramp = (x) => x * x * (3 - 2 * x);
+  if (d < entry || d > exit) return 0;
+  if (d < entry * 0.6) return ramp((d - entry) / (-0.4 * entry));
+  if (d > exit * 0.6) return ramp((exit - d) / (0.4 * exit));
+  return 1;
 }

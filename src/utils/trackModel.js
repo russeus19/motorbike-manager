@@ -103,7 +103,40 @@ export function buildTrackModel(track) {
     .slice(0, Math.max(4, Math.round(n / 40)))
     .map(([, i]) => i);
 
-  return { n, pts, normals, F, W, minRatio, metersPerUnit, lengthM: track.lengthKm * 1000, lapTimeNatural, brakeSpots, speeds: v };
+  const model = { n, pts, normals, F, W, minRatio, metersPerUnit, lengthM: track.lengthKm * 1000, lapTimeNatural, brakeSpots, speeds: v };
+  model.pit = buildPitLane(model);
+  return model;
+}
+
+/**
+ * Calle de boxes esquemática: paralela a la recta de meta, desde unos
+ * 300 m antes de la línea hasta unos 250 m después, en el lado que deja
+ * más sitio (los trazados no traen el pit lane real).
+ */
+const PIT_ENTRY_M = 300;
+const PIT_EXIT_M = 250;
+function buildPitLane(model) {
+  const { n, pts, normals, lengthM } = model;
+  const entry = -PIT_ENTRY_M / lengthM;
+  const exit = PIT_EXIT_M / lengthM;
+  const test = 18; // unidades del dibujo
+  const skip = Math.ceil(n * (exit - entry)) + Math.round(n * 0.04);
+  const room = (side) => {
+    let min = Infinity;
+    for (let k = 0; k <= 20; k++) {
+      const f = entry + ((exit - entry) * k) / 20;
+      const i = Math.round((((f % 1) + 1) % 1) * n) % n;
+      const x = pts[i][0] + normals[i][0] * side * test;
+      const y = pts[i][1] + normals[i][1] * side * test;
+      for (let j = 0; j < n; j++) {
+        const d = Math.min(Math.abs(j - i), n - Math.abs(j - i));
+        if (d < skip) continue;
+        min = Math.min(min, Math.hypot(pts[j][0] - x, pts[j][1] - y));
+      }
+    }
+    return min;
+  };
+  return { entry, exit, side: room(1) >= room(-1) ? 1 : -1 };
 }
 
 /** Punto (x, y) a una fracción 0..1 de la vuelta, más un desplazamiento lateral en metros. */
@@ -139,7 +172,7 @@ const LAUNCH_S = 3;
  * (diferencia de cada piloto con el líder al cruzar meta) construye,
  * para cada piloto, el instante en que cruza meta en cada vuelta.
  */
-export function buildRaceTimeline(model, frames, laps, lapSeconds) {
+export function buildRaceTimeline(model, frames, laps, lapSeconds, stopsById = null) {
   const finalIds = new Set((frames[laps]?.order || []).map((r) => r.id));
   const riders = {};
   frames.forEach((frame, lap) => {
@@ -174,6 +207,8 @@ export function buildRaceTimeline(model, frames, laps, lapSeconds) {
       gridDistM: 6 + row * GRID_ROW_M + (col === 1 ? GRID_ROW_M / 3 : col === 2 ? (2 * GRID_ROW_M) / 3 : 0),
       gridLateralM: (col - 1) * GRID_COL_M,
       finishTime: crashed ? null : T[laps],
+      // Paradas en boxes: segundos perdidos al cruzar la línea k (vuelta k + 1)
+      stops: stopsById?.[rd.info.id] || null,
     };
   });
   list.forEach((r) => {
@@ -185,7 +220,7 @@ export function buildRaceTimeline(model, frames, laps, lapSeconds) {
 }
 
 function lapDelta(model, rider, lap, lapSeconds) {
-  const D = rider.T[lap + 1] - rider.T[lap];
+  const D = rider.T[lap + 1] - rider.T[lap] - (rider.stops?.[lap] || 0);
   let delta = D - lapSeconds;
   const lim = 0.9 * lapSeconds * model.minRatio;
   if (delta < -lim) delta = -lim;
@@ -197,6 +232,25 @@ export function timeAtProgress(model, rider, lapSeconds, progress) {
   const lap = Math.max(0, Math.floor(progress));
   const frac = progress - lap;
   if (rider.T[lap + 1] == null) return rider.T[lap] ?? Infinity;
+  // Vuelta con parada: de la línea a la salida del pit lane va despacio
+  // (limitador y cambio); el resto de la vuelta, a ritmo normal.
+  const stop = rider.stops?.[lap] || 0;
+  if (stop) {
+    const b = model.pit.exit;
+    const tb = lapSeconds * fracTime(model, b);
+    if (frac <= b) return rider.T[lap] + (frac / b) * (stop + tb);
+    return normalTime(model, rider, lapSeconds, lap, frac) + stop;
+  }
+  return normalTime(model, rider, lapSeconds, lap, frac);
+}
+
+function fracTime(model, frac) {
+  const pos = frac * model.n;
+  const i = Math.min(model.n - 1, Math.floor(pos));
+  return model.F[i] + (model.F[i + 1] - model.F[i]) * (pos - i);
+}
+
+function normalTime(model, rider, lapSeconds, lap, frac) {
   const pos = frac * model.n;
   const i = Math.min(model.n - 1, Math.floor(pos));
   const t = pos - i;
@@ -212,7 +266,14 @@ function progressAt(model, rider, lapSeconds, t) {
   while (T[lap + 1] != null && T[lap + 1] <= t) lap++;
   if (T[lap + 1] == null) return lap;
   const delta = lapDelta(model, rider, lap, lapSeconds);
-  const target = t - T[lap];
+  let target = t - T[lap];
+  const stop = rider.stops?.[lap] || 0;
+  if (stop) {
+    const b = model.pit.exit;
+    const slow = stop + lapSeconds * fracTime(model, b);
+    if (target <= slow) return lap + (b * target) / slow;
+    target -= stop;
+  }
   const G = (k) => lapSeconds * model.F[k] + delta * model.W[k];
   let lo = 0, hi = model.n;
   while (hi - lo > 1) {
@@ -222,6 +283,23 @@ function progressAt(model, rider, lapSeconds, t) {
   const g0 = G(lo), g1 = G(hi);
   const t01 = g1 > g0 ? (target - g0) / (g1 - g0) : 0;
   return lap + (lo + Math.min(1, Math.max(0, t01))) / model.n;
+}
+
+/**
+ * Cuánto está metido en la calle de boxes un piloto (0 en pista, 1 en el
+ * pit lane), con una transición suave a la entrada y a la salida.
+ */
+function pitBlendAt(model, rider, progress) {
+  if (!rider.stops) return 0;
+  const { entry, exit } = model.pit;
+  const c = Math.round(progress);
+  if (!rider.stops[c]) return 0;
+  const d = progress - c;
+  if (d < entry || d > exit) return 0;
+  const ramp = (x) => x * x * (3 - 2 * x);
+  if (d < entry * 0.6) return ramp((d - entry) / (-0.4 * entry));
+  if (d > exit * 0.6) return ramp((exit - d) / (exit * 0.4));
+  return 1;
 }
 
 /**
@@ -252,7 +330,7 @@ export function raceStateAt(model, timeline, t) {
     const progress = progressAt(model, r, lapSeconds, t);
     const fade = Math.max(0, 1 - progress * 8); // la columna de parrilla se deshace en la primera recta
     const [x, y] = pointAt(model, progress % 1, r.gridLateralM * fade);
-    return { ...r, x, y, progress, status: "running" };
+    return { ...r, x, y, progress, status: "running", pitBlend: pitBlendAt(model, r, progress) };
   });
 
   const order = [...rows].sort((a, b) => {
