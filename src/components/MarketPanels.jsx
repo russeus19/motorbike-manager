@@ -13,7 +13,7 @@ const CATEGORY_ORDER_FOR_RUMORS = ["motogp", "moto2", "moto3", "superbikes", "su
 
 const RUMOR_KIND_LABEL = {
   interest: tx("Interés"), renewal: tx("Renovación"), departure: tx("Posible salida"),
-  interest_multiple: tx("Interés"), free_agent_interest: tx("Agente libre"), free_agent_search: tx("Agente libre"), agreement: tx("Acuerdo"),
+  interest_multiple: tx("Interés"), free_agent_interest: tx("Agente libre"), free_agent_search: tx("Agente libre"), agreement: tx("Acuerdo"), official: tx("Oficial"), statement: tx("Declaraciones"),
 };
 
 /** A small circular progress ring showing a rumor's probability —
@@ -77,12 +77,21 @@ function RumorCard({ rumor, accent, onOpenRiderProfileById, onOpenTeamProfileByI
         {rumor.riderNat && <CountryFlag nat={rumor.riderNat} width={14} className="flex-shrink-0" />}
       </div>
       <div className="text-[10px] uppercase tracking-wide" style={{ color: COLORS.muted }}>{RUMOR_KIND_LABEL[rumor.kind] || tx("Rumor")}</div>
-      <div className="flex items-center gap-1.5">
-        <RumorTeamMark teamId={rumor.fromTeamId} teamName={rumor.fromTeamName} logoId={rumor.fromTeamLogoId} onOpenTeamProfileById={onOpenTeamProfileById} categoryKey={rumor.categoryKey} />
-        <span style={{ color: COLORS.muted }}>→</span>
-        <RumorTeamMark teamId={rumor.toTeamId} teamName={rumor.toTeamName} logoId={rumor.toTeamLogoId} onOpenTeamProfileById={onOpenTeamProfileById} categoryKey={rumor.categoryKey} />
-      </div>
-      <ProbabilityRing value={rumor.probability} accent={accent} size={38} />
+      {rumor.kind === "statement" ? (
+        <p className="text-[11px] text-center leading-snug" style={{ color: COLORS.text }}>{rumor.text}</p>
+      ) : (
+        <div className="flex items-center gap-1.5">
+          <RumorTeamMark teamId={rumor.fromTeamId} teamName={rumor.fromTeamName} logoId={rumor.fromTeamLogoId} onOpenTeamProfileById={onOpenTeamProfileById} categoryKey={rumor.categoryKey} />
+          <span style={{ color: COLORS.muted }}>→</span>
+          <RumorTeamMark teamId={rumor.toTeamId} teamName={rumor.toTeamName} logoId={rumor.toTeamLogoId} onOpenTeamProfileById={onOpenTeamProfileById} categoryKey={rumor.categoryKey} />
+        </div>
+      )}
+      {Number.isFinite(rumor.probability) && <ProbabilityRing value={rumor.probability} accent={rumor.kind === "official" ? "#3F9142" : accent} size={38} />}
+      {Number.isFinite(rumor.prevProbability) && rumor.prevProbability !== rumor.probability && (
+        <span className="text-[10px] font-mono" style={{ color: rumor.probability > rumor.prevProbability ? "#3F9142" : COLORS.danger }}>
+          {rumor.probability > rumor.prevProbability ? "▲" : "▼"} {rumor.prevProbability}% → {rumor.probability}%
+        </span>
+      )}
     </button>
   );
 }
@@ -202,6 +211,7 @@ function negotiationHeadline(neg) {
   if (neg.status === "withdrawn") return tx("Retiraste la negociación por {0}.", neg.riderName);
   if (neg.status === "team_countered") return tx("{0} presenta una contraoferta por {1}.", neg.fromTeamName, neg.riderName);
   if (neg.status === "rider_countered") return tx("{0} pide mejores condiciones.", neg.riderName);
+  if (neg.status === "outbid") return tx("{0} ha superado vuestra oferta por {1}: mejoradla antes del próximo GP.", neg.rivalBest?.teamName ?? "", neg.riderName);
   if (neg.status === "pending_team") return tx("Esperando respuesta de {0} por {1}.", neg.fromTeamName, neg.riderName);
   return tx("Negociando el contrato de {0}.", neg.riderName);
 }

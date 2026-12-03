@@ -173,7 +173,8 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
   const rivalNegotiation = (marketNegotiations || []).find((n) => n.riderId === rider.id && n.toTeamId !== "player" && n.kind !== "renewal" && !["failed", "withdrawn"].includes(n.status));
   const isSignedWithPlayer = signedNegotiation?.toTeamId === "player";
   const isConfirmedForUs = isSignedWithPlayer;
-  const isCounterOffer = ["team_countered", "rider_countered"].includes(existingNegotiation?.status);
+  const isCounterOffer = ["team_countered", "rider_countered", "outbid"].includes(existingNegotiation?.status);
+  const isOutbid = existingNegotiation?.status === "outbid";
   const contractYearsLeft = rider.contractYears ?? 0;
   // A team compensation step only ever makes sense when poaching someone
   // else's rider who still has more than one year left — never for a
@@ -441,7 +442,10 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
 
             {isCounterOffer && (onAcceptCounterOffer || onModifyOffer || onWithdrawOffer) && (
               <div className="mb-3 rounded-md p-3 text-xs space-y-2" style={{ background: COLORS.panel2, border: "1px solid #E08E45" }}>
-                <div className="font-semibold" style={{ color: "#E08E45" }}>{tx("Contraoferta recibida")}</div>
+                <div className="font-semibold" style={{ color: "#E08E45" }}>{isOutbid ? tx("Os han superado la oferta") : tx("Contraoferta recibida")}</div>
+                {isOutbid && (
+                  <p style={{ color: COLORS.text }}>{txj("{0} ofrece €{1}/año ({2} años). Mejorad vuestra oferta antes del próximo GP o retiraos.", existingNegotiation.rivalBest?.teamName ?? "", Math.round(existingNegotiation.rivalBest?.salary || 0).toLocaleString(), existingNegotiation.rivalBest?.years ?? 1)}</p>
+                )}
                 {existingNegotiation.status === "team_countered" && (
                   <p style={{ color: COLORS.text }}>{txj("{0} pide €{1} de compensación.", existingNegotiation.fromTeamName, Math.round(existingNegotiation.teamOfferAmount).toLocaleString())}</p>
                 )}
@@ -458,14 +462,14 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
                 {renderOfferFields(existingNegotiation.status === "team_countered")}
 
                 <div className="flex gap-2 pt-1">
-                  {onAcceptCounterOffer && (
+                  {onAcceptCounterOffer && !isOutbid && (
                     <button onClick={() => onAcceptCounterOffer(existingNegotiation.id)}
                       className="flex-1 py-1.5 rounded font-semibold" style={{ background: "#3F9142", color: "#fff" }}>{tx("Aceptar")}</button>
                   )}
                   {onModifyOffer && (
                     <button
                       onClick={() => onModifyOffer(existingNegotiation.id, teamOfferAmount, { salary: offerSalary, years: offerYears, winBonus: offerWinBonus, titleBonus: offerTitleBonus })}
-                      className="flex-1 py-1.5 rounded font-semibold" style={{ background: "#E08E45", color: "#12151A" }}>{tx("Modificar")}</button>
+                      className="flex-1 py-1.5 rounded font-semibold" style={{ background: "#E08E45", color: "#12151A" }}>{isOutbid ? tx("Mejorar oferta") : tx("Modificar")}</button>
                   )}
                   {onWithdrawOffer && (
                     <button onClick={() => onWithdrawOffer(existingNegotiation.id)} className="flex-1 py-1.5 rounded" style={{ background: COLORS.panel, color: COLORS.danger }}>{tx("Retirar")}</button>

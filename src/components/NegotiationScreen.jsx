@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
-import { ArrowRight, MessageCircle, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Briefcase, MessageCircle, X } from "lucide-react";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { COLORS } from "../data/colors.js";
-import { computeJoinScore, riderPersonality } from "../utils/marketAI.js";
-import { negotiationPatience, pickNegotiationLine, thermometerZone } from "../utils/negotiationDialogue.js";
+import { agentBriefing, riderPersonality } from "../utils/marketAI.js";
+import { pickNegotiationLine } from "../utils/negotiationDialogue.js";
 import { computeMarketValue } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
@@ -11,24 +11,20 @@ import { teamHasSplitBikeTiers, bikeForSeat, MOTOGP_BIKE_TIER_LABELS, isRestrict
 import { tx, txj } from "../i18n/index.js";
 import { ensureSportingDirector, sportingDirectorTierFor } from "../utils/scouting.js";
 
-const ZONE_COLOR = { frio: COLORS.danger, dudoso: COLORS.gold, favorable: COLORS.success };
-const ZONE_LABEL = { frio: tx("Frío"), dudoso: tx("Dudoso"), favorable: tx("Favorable") };
 
 /**
- * The negotiation screen: a face-to-face pitch to a rider, instead of
- * a bare numbers form. Sized and framed exactly like every other
- * profile screen in the game (RiderProfileModal, TeamProfileModal) —
- * a centered card over a dimmed backdrop, not a full-screen takeover —
- * so it reads as one more screen in the same family, not a detour into
- * a different app. The thermometer updates live as the terms change —
- * before any offer is actually sent, purely a preview — and only locks
- * in a reaction once the player actually sends it.
+ * Negociación con un piloto a través de su representante: primero te
+ * cuenta cuánto le interesa vuestro proyecto (sin dinero de por medio),
+ * qué pide y cuántos años prefiere; luego presentas una oferta formal y
+ * la respuesta llega tras el próximo Gran Premio, comparada con las
+ * demás ofertas que tenga.
  *
- * onSendOffer(teamOfferAmount, riderTerms) => "favorable" | "dudoso" | "frio"
- *   — called by the parent, which owns the actual game-state change;
- *   this component only owns the conversation's own local back-and-forth.
- * onClose(finalRiderId, endedInRejection) — called once the conversation
- *   is over, either by the player leaving or patience running out.
+ * onSendOffer(teamOfferAmount, riderTerms) => "sent" | "favorable" |
+ *   "dudoso" | "frio" | null — "sent" es lo normal (respuesta en el
+ *   próximo GP); las otras tres, cuando se resuelve en el acto
+ *   (completar plantilla sin GP por delante, piloto probador); null si
+ *   no se pudo enviar (el aviso lo da el juego).
+ * onClose(riderId, endedInRejection)
  */
 export function NegotiationScreen({
   rider, categoryKey, playerTeam, currentTeamName, isUnemployed, contractYearsLeft, isRenewal,
@@ -36,7 +32,6 @@ export function NegotiationScreen({
   motogpSeatTiers, manufacturerPreviousBikes, playerCategoryKey, breakDeal = null,
 }) {
   const personality = riderPersonality(rider);
-  const patience = negotiationPatience(rider);
   const fairSalary = rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15);
   // Bug fixed (feature request): the screen gave no hint at all of what
   // the rider is CURRENTLY earning — the one number that actually tells
@@ -98,89 +93,60 @@ export function NegotiationScreen({
   const canOfferTestRiderRole = isMotoGpFactory && !isRenewal && !playerTeam.testRider && playerTeam.riders.length >= 2;
   const [offeredRole, setOfferedRole] = useState("titular");
 
-  const [attemptsUsed, setAttemptsUsed] = useState(0);
-  const [usedLines, setUsedLines] = useState([]);
-  const [reaction, setReaction] = useState(null); // { zone, line }
-  const [ended, setEnded] = useState(false); // conversation over — no more sending
+  const [result, setResult] = useState(null); // { kind: "sent" | "favorable" | "dudoso" | "frio", line }
 
   // Bug fixed (feature): this screen is only ever reached directly
   // now when NO team-side release step was needed — a renewal, a free
   // agent, a rider with a year or less left, or someone whose current
   // team already cleared the release separately (TeamNegotiationScreen).
-  // A ">0" check still showed this panel for the "1 year or less"
-  // case, since 1 is still > 0 — that case is supposed to sign free,
-  // no release fee at all, matching how needsTeamCompensation itself
-  // only ever requires > 1 year everywhere else in the game.
   const needsTeamDeal = !isUnemployed && contractYearsLeft > 1 && currentTeamName;
 
-  // Live preview only — recomputed on every render as the sliders move,
-  // never itself the thing that decides an outcome. Sending is the only
-  // action that actually commits to a reaction.
-  // Bug fixed: the live preview omitted bikeAvgOffered/currentBikeAvg
-  // entirely (defaulting to a neutral 60/60 inside computeJoinScore),
-  // while sendNegotiationOffer in App.jsx always computed the REAL
-  // bike averages on both sides. For a renewal the two sides are the
-  // same team so this specific gap happened to cancel out — but for a
-  // fresh signing or a poach, where the two bikes genuinely differ,
-  // the thermometer the player watched moving live could land in a
-  // different zone than what actually happened the moment they hit
-  // send. Both now read from the same bikeAvg values the parent
-  // screen already computed, so the preview and the real outcome can
-  // never drift apart from each other.
-  const liveScore = useMemo(() => computeJoinScore(rider, playerTeam, effectivePlayerCategoryKey || categoryKey, salary, {
+  // El representante: interés por el proyecto (sin dinero), lo que pide
+  // y los años que prefiere. Lo que pide te llega en una horquilla: más
+  // estrecha cuanto mejor es tu director deportivo y si le has ojeado;
+  // con tus propios pilotos lo sabes con exactitud.
+  const offeredRoleEff = canOfferTestRiderRole ? offeredRole : "titular";
+  const brief = useMemo(() => agentBriefing(rider, playerTeam, effectivePlayerCategoryKey || categoryKey, {
     fromCategoryKey: rider._fromCategoryKey || categoryKey,
     bikeAvgOffered: effectivePlayerBikeAvg,
     currentBikeAvg: isUnemployed ? effectivePlayerBikeAvg : currentTeamBikeAvg,
     isUnemployed,
     seasonsUnsigned: rider.seasonsUnsigned || 0,
     isRenewal,
-    years,
-    offeredRole: canOfferTestRiderRole ? offeredRole : "titular",
-  }), [rider, playerTeam, categoryKey, effectivePlayerCategoryKey, salary, isUnemployed, effectivePlayerBikeAvg, currentTeamBikeAvg, isRenewal, years, canOfferTestRiderRole, offeredRole]);
-  // Lo que lee tu director deportivo: exacto con tus propios pilotos; con
-  // los demás, una lectura aproximada (más fina cuanto mejor es tu
-  // director y si le has ojeado). El piloto decide con su valor real.
-  const readError = useMemo(() => {
-    if (isRenewal) return 0;
+    offeredRole: offeredRoleEff,
+  }), [rider, playerTeam, categoryKey, effectivePlayerCategoryKey, isUnemployed, effectivePlayerBikeAvg, currentTeamBikeAvg, isRenewal, offeredRoleEff]);
+  const askRange = useMemo(() => {
+    if (!brief.ask) return null;
+    if (isRenewal) return [brief.ask, brief.ask];
     const tier = sportingDirectorTierFor(ensureSportingDirector(playerTeam).level);
-    let half = (tier.initialHalfWidth / 100) * 0.6;
+    let half = (tier.initialHalfWidth / 100) * 0.9;
     if (playerTeam?.scoutReports?.[rider.id]) half *= 0.35;
     let h = 0;
     const key = String(rider.id);
     for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-    return ((h % 1000) / 1000 - 0.5) * 2 * half;
-  }, [isRenewal, playerTeam, rider.id]);
-  const shownScore = Math.min(0.95, Math.max(0.03, liveScore + readError));
-  const liveZone = thermometerZone(shownScore);
-  const approximate = !isRenewal && !playerTeam?.scoutReports?.[rider.id];
-  const attemptsLeft = patience - attemptsUsed;
+    const u = (h % 1000) / 1000;
+    const r5 = (v) => Math.round(v / 5000) * 5000;
+    return [r5(brief.ask * (1 - half * u)), r5(brief.ask * (1 + half * (1 - u)))];
+  }, [brief.ask, isRenewal, playerTeam, rider.id]);
+  const interestZone = brief.interest === "muy_interesado" ? "favorable" : brief.interest === "no_interesado" ? "frio" : "dudoso";
+  const [openingLine] = useState(() => pickNegotiationLine(personality, interestZone, []));
+  // Por defecto, los años que prefiere
+  useEffect(() => { setYears(brief.years); }, [brief.years]);
 
   function handleSend() {
-    if (ended || attemptsLeft <= 0) return;
-    const outcome = onSendOffer(teamOfferAmount, { salary, years, winBonus, titleBonus, bikeTier: isSplitMotoGpTeam ? offeredBikeTier : null, role: canOfferTestRiderRole ? offeredRole : "titular" });
-    const line = pickNegotiationLine(personality, outcome, usedLines);
-    setUsedLines((prev) => [...prev.slice(-3), line]);
-    setReaction({ zone: outcome, line });
-    const nextAttempts = attemptsUsed + 1;
-    setAttemptsUsed(nextAttempts);
-
-    if (outcome === "favorable") { setEnded(true); return; }
-    if (outcome === "frio") { setEnded(true); return; }
-    // "dudoso": stays open for another attempt if patience allows;
-    // otherwise the conversation closes on its own with that offer
-    // still standing, resolved at the next Grand Prix like any other
-    // pending negotiation.
-    if (nextAttempts >= patience) setEnded(true);
+    if (result) return;
+    const outcome = onSendOffer(teamOfferAmount, { salary, years, winBonus, titleBonus, bikeTier: isSplitMotoGpTeam ? offeredBikeTier : null, role: offeredRoleEff });
+    if (!outcome) return;
+    setResult({ kind: outcome, line: outcome === "sent" ? null : pickNegotiationLine(personality, outcome, [openingLine]) });
   }
 
   function handleClose() {
-    const endedInRejection = ended && reaction?.zone === "frio";
-    const patienceExhaustedCold = ended && reaction?.zone !== "favorable" && attemptsUsed >= patience && reaction?.zone !== "dudoso";
-    onClose(rider.id, endedInRejection || patienceExhaustedCold);
+    onClose(rider.id, result?.kind === "frio");
   }
 
-  const zoneColor = ZONE_COLOR[reaction?.zone || liveZone];
-  const needlePct = Math.round(((reaction ? (reaction.zone === "favorable" ? 0.95 : reaction.zone === "frio" ? 0.05 : 0.5) : shownScore) - 0.03) / (0.95 - 0.03) * 100);
+  const ended = !!result;
+  const interestColor = { muy_interesado: COLORS.success, abierto: COLORS.gold, escucha: "#E08E45", no_interesado: COLORS.danger }[brief.interest];
+  const offerVsAsk = askRange ? (salary >= askRange[1] ? "above" : salary >= askRange[0] ? "inside" : "below") : null;
 
   return (
     <div className="fixed inset-0 flex items-center justify-center p-4 z-50" style={{ background: "rgba(0,0,0,0.65)" }} onClick={handleClose}>
@@ -210,33 +176,31 @@ export function NegotiationScreen({
               {txj("Tiene precontrato con {0}. Solo lo romperá por una oferta claramente mejor; si acepta, pagaréis €{1} a {0}.", breakDeal.teamName, breakDeal.fee.toLocaleString())}
             </div>
           )}
-          {/* Termómetro y diálogo */}
-          <div>
-            <div className="flex items-center justify-between text-xs mb-1.5" style={{ color: COLORS.muted }}>
-              <span>{tx("Frío")}</span>
-              <span style={{ color: zoneColor, fontWeight: 700 }}>{ZONE_LABEL[reaction?.zone || liveZone]}</span>
-              <span>{tx("Favorable")}</span>
+
+          {/* El representante */}
+          <div className="rounded-xl p-3" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
+            <div className="flex items-center gap-2 mb-2">
+              <Briefcase size={15} style={{ color: COLORS.muted }} />
+              <span className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Su representante")}</span>
             </div>
-            <div className="h-3 rounded-full w-full relative overflow-hidden" style={{ background: COLORS.panel2 }}>
-              <div className="absolute inset-y-0 left-0" style={{ width: "100%", background: `linear-gradient(90deg, ${COLORS.danger}, ${COLORS.gold}, ${COLORS.success})`, opacity: 0.3 }} />
-              <div className="absolute top-1/2 h-4 w-1.5 rounded-full transition-all duration-300" style={{ left: `${clampPct(needlePct)}%`, transform: "translate(-50%,-50%)", background: zoneColor, boxShadow: `0 0 8px ${zoneColor}` }} />
-            </div>
-            {approximate && !reaction && (
-              <div className="text-[11px] mt-1" style={{ color: COLORS.muted }}>{tx("Lectura aproximada de tu director deportivo: ojea al piloto para afinarla.")}</div>
+            <p className="text-sm leading-relaxed mb-2.5" style={{ color: COLORS.text }}>“{openingLine}”</p>
+            <div className="text-xs mb-2" style={{ color: COLORS.muted }}>{tx("Interés en vuestro proyecto:")} <span className="font-bold" style={{ color: interestColor }}>{INTEREST_LABEL[brief.interest]}</span></div>
+            {brief.reasons.length > 0 && (
+              <ul className="text-xs space-y-0.5 mb-2.5">
+                {brief.reasons.map((r) => (
+                  <li key={r.key} style={{ color: r.w > 0 ? COLORS.success : COLORS.danger }}>{r.w > 0 ? "+ " : "− "}{REASON_LABEL[r.key] ?? r.key}</li>
+                ))}
+              </ul>
             )}
-          </div>
-
-          <div className="rounded-xl p-3 flex items-start gap-2.5" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-            <MessageCircle size={17} style={{ color: zoneColor, flexShrink: 0, marginTop: 2 }} />
-            <p className="text-sm leading-relaxed" style={{ color: COLORS.text }}>
-              {reaction ? reaction.line : tx("Ajusta la oferta y dime qué tienes en mente.")}
-            </p>
-          </div>
-
-          <div className="text-xs" style={{ color: COLORS.muted }}>
-            {ended
-              ? (reaction?.zone === "dudoso" ? tx("Se lo pensará — te responderá en el próximo Gran Premio.") : tx("La conversación ha terminado."))
-              : tx("Te quedan {0} de {1} intento{2} antes de que se canse de negociar.", attemptsLeft, patience, patience === 1 ? "" : "s")}
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs" style={{ color: COLORS.muted }}>
+              <span>{tx("Pide:")} <span className="font-mono" style={{ color: COLORS.text }}>
+                {askRange ? (askRange[0] === askRange[1] ? txj("€{0}/año", askRange[0].toLocaleString()) : txj("€{0}–{1}/año", askRange[0].toLocaleString(), askRange[1].toLocaleString())) : tx("no hay cifra que le convenza")}
+              </span></span>
+              <span>{tx("Prefiere:")} <span className="font-mono" style={{ color: COLORS.text }}>{txj("{0} año{1}", brief.years, brief.years === 1 ? "" : "s")}</span></span>
+            </div>
+            {askRange && askRange[0] !== askRange[1] && (
+              <div className="text-[11px] mt-1.5" style={{ color: COLORS.muted }}>{tx("Cifra aproximada de tu director deportivo: ojea al piloto para afinarla.")}</div>
+            )}
           </div>
 
           {/* Contrato actual — la referencia para saber en qué horquilla negociar */}
@@ -313,22 +277,23 @@ export function NegotiationScreen({
         </div>
 
         <div className="p-4 flex-shrink-0" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
-          {ended ? (
-            <button onClick={handleClose} className="w-full py-3 rounded-lg font-bold" style={{ background: COLORS.gold, color: COLORS.bg }}>{tx("Terminar conversación")}</button>
-          ) : reaction?.zone === "dudoso" ? (
-            // Bug fixed (feature request): once the rider asks for time
-            // to think it over, the player was forced to keep sending
-            // more offers until patience ran out — no way to just leave
-            // that pending offer as it is and let him respond at the
-            // next Grand Prix, which is exactly what "dudoso" already
-            // means. Both options now sit side by side: push further
-            // right now, or stop here and wait for his answer.
-            <div className="flex gap-2">
-              <button onClick={handleClose} className="flex-1 py-3 rounded-lg font-bold" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>{tx("Terminar conversación")}</button>
-              <button onClick={handleSend} className="flex-1 py-3 rounded-lg font-bold" style={{ background: COLORS.gold, color: COLORS.bg }}>{tx("Plantear esta oferta")}</button>
+          {result ? (
+            <div className="space-y-3">
+              <div className="rounded-lg p-3 text-sm flex items-start gap-2" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
+                <MessageCircle size={16} style={{ color: COLORS.gold, flexShrink: 0, marginTop: 2 }} />
+                <span>{result.kind === "sent" ? tx("Oferta enviada. Su representante os dará la respuesta tras el próximo Gran Premio.") : result.line}</span>
+              </div>
+              <button onClick={handleClose} className="w-full py-3 rounded-lg font-bold" style={{ background: COLORS.gold, color: COLORS.bg }}>{tx("Terminar conversación")}</button>
             </div>
           ) : (
-            <button onClick={handleSend} className="w-full py-3 rounded-lg font-bold" style={{ background: COLORS.gold, color: COLORS.bg }}>{tx("Plantear esta oferta")}</button>
+            <>
+              {offerVsAsk && (
+                <div className="text-xs mb-2" style={{ color: offerVsAsk === "below" ? COLORS.danger : offerVsAsk === "inside" ? COLORS.gold : COLORS.success }}>
+                  {offerVsAsk === "below" ? tx("Tu oferta está por debajo de lo que pide.") : offerVsAsk === "inside" ? tx("Tu oferta está dentro de la horquilla que pide.") : tx("Tu oferta supera lo que pide.")}
+                </div>
+              )}
+              <button onClick={handleSend} className="w-full py-3 rounded-lg font-bold" style={{ background: COLORS.gold, color: COLORS.bg }}>{tx("Presentar oferta formal")}</button>
+            </>
           )}
         </div>
       </div>
@@ -336,5 +301,27 @@ export function NegotiationScreen({
   );
 }
 
-function clampPct(v) { return Math.max(2, Math.min(98, v)); }
+const INTEREST_LABEL = {
+  muy_interesado: tx("Muy interesado"),
+  abierto: tx("Abierto a escuchar"),
+  escucha: tx("Escucha, sin más"),
+  no_interesado: tx("No le interesa"),
+};
+
+const REASON_LABEL = {
+  prestige_up: tx("Vuestro equipo tiene más prestigio"),
+  prestige_down: tx("Vuestro equipo tiene menos prestigio que él"),
+  bike_up: tx("Vuestra moto es mejor que la suya"),
+  bike_down: tx("Vuestra moto es peor que la suya"),
+  category_up: tx("Sería subir de categoría"),
+  category_down: tx("Sería bajar de categoría"),
+  unhappy_here: tx("No está contento en el equipo"),
+  wants_change: tx("Está a disgusto donde está"),
+  stays_home: tx("Seguir en casa le da tranquilidad"),
+  needs_seat: tx("Está sin equipo"),
+  test_role: tx("Ser probador le supone dejar de correr"),
+  lead_rider: tx("Sería vuestro piloto de referencia"),
+  second_rider: tx("No sería vuestro piloto de referencia"),
+};
+
 function clampInt(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }

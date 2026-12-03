@@ -294,7 +294,7 @@ export function scoreCandidateForTeam(rider, team, ctx) {
  * this returns a neutral 0, so a caller that doesn't have contract
  * terms to weigh yet doesn't need special-casing.
  */
-function contractYearsPreference(rider, categoryKey, years) {
+export function contractYearsPreference(rider, categoryKey, years) {
   if (!Number.isFinite(years)) return 0;
   const overall = overallRating(rider);
   const risingStar = (rider.pa ?? 0) - overall >= 12 && (CATEGORY_RANK[categoryKey] ?? 3) < CATEGORY_RANK.motogp && (rider.age ?? 99) <= 24;
@@ -447,7 +447,8 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
     score -= testPenalty;
   }
 
-  return clamp(score, 0.03, 0.95);
+  // raw: sin recortar, para comparar ofertas que ya convencen las dos
+  return ctx.raw ? score : clamp(score, 0.03, 0.95);
 }
 
 export function wouldRiderJoin(rider, team, categoryKey, offeredSalary, ctx = {}) {
@@ -482,3 +483,74 @@ export function proposedContractYears(rider) {
   if (rider.age <= 22 && (rider.pa ?? 0) - overallRating(rider) >= 12) return randInt(2, 3);
   return randInt(1, 2);
 }
+
+/* ------------------------------------------------------------------ */
+/* El representante: lo que te cuenta en el sondeo.                    */
+/* ------------------------------------------------------------------ */
+
+/** Nivel de interés por el proyecto, sin hablar aún de dinero (con el
+ * sueldo que cobra ahora). Mismo criterio con el que decide. */
+export const INTEREST_LEVELS = [
+  { key: "muy_interesado", min: 0.58 },
+  { key: "abierto", min: 0.42 },
+  { key: "escucha", min: 0.28 },
+  { key: "no_interesado", min: -1 },
+];
+
+/**
+ * Lo que dice el representante de un piloto cuando le sondeas:
+ *   interest — cuánto le atrae vuestro proyecto (sin dinero de por medio)
+ *   ask      — el sueldo mínimo con el que firmaría (null si no hay
+ *              dinero que le convenza, hasta 3 veces lo que cobra)
+ *   years    — los años que prefiere
+ *   reasons  — lo que más pesa a favor y en contra
+ * ctx: lo mismo que computeJoinScore (bikeAvgOffered, currentBikeAvg,
+ * isUnemployed, isRenewal, fromCategoryKey, offeredRole...).
+ */
+export function agentBriefing(rider, team, categoryKey, ctx = {}) {
+  const base = rider.salary || 50000;
+  const yearsPref = [1, 2, 3, 4].reduce((best, y) => (contractYearsPreference(rider, categoryKey, y) > contractYearsPreference(rider, categoryKey, best) ? y : best), 2);
+  const scoreAt = (salary) => computeJoinScore(rider, team, categoryKey, salary, { ...ctx, years: yearsPref });
+  const neutral = scoreAt(base);
+  const interest = INTEREST_LEVELS.find((l) => neutral >= l.min).key;
+  let ask = null;
+  if (scoreAt(base * 3) >= 0.58) {
+    let lo = base * 0.5;
+    let hi = base * 3;
+    if (scoreAt(lo) >= 0.58) hi = lo;
+    else {
+      for (let k = 0; k < 14; k++) {
+        const mid = (lo + hi) / 2;
+        if (scoreAt(mid) >= 0.58) hi = mid; else lo = mid;
+      }
+    }
+    ask = Math.round(hi / 5000) * 5000;
+  }
+  return { interest, ask, years: yearsPref, reasons: joinReasons(rider, team, categoryKey, ctx) };
+}
+
+/* Lo que más pesa a favor y en contra de venir (para que el
+   representante lo explique). Mismos factores que computeJoinScore. */
+function joinReasons(rider, team, categoryKey, ctx) {
+  const out = [];
+  const gap = (team.prestige ?? 60) - (rider.prestige ?? 60);
+  if (!ctx.isRenewal && Math.abs(gap) >= 10) out.push({ key: gap > 0 ? "prestige_up" : "prestige_down", w: gap * 0.009 });
+  const bikeDelta = ((ctx.bikeAvgOffered ?? 60) - (ctx.currentBikeAvg ?? 60)) / 45;
+  if (!ctx.isRenewal && Math.abs(bikeDelta) >= 0.05) out.push({ key: bikeDelta > 0 ? "bike_up" : "bike_down", w: bikeDelta });
+  const catDelta = categoryRankDelta(categoryKey, ctx.fromCategoryKey ?? categoryKey);
+  if (catDelta > 0) out.push({ key: "category_up", w: catDelta * 0.15 });
+  else if (catDelta < 0) out.push({ key: "category_down", w: catDelta * 0.25 });
+  const tier = rider.moraleState?.tier ?? "normal";
+  if (ctx.isRenewal && (tier === "baja" || tier === "muy_baja" || (rider.teamTrust ?? 0) <= -0.35)) out.push({ key: "unhappy_here", w: -0.12 });
+  if (!ctx.isRenewal && (tier === "baja" || tier === "muy_baja")) out.push({ key: "wants_change", w: 0.1 });
+  if (ctx.isRenewal) out.push({ key: "stays_home", w: 0.16 });
+  if (ctx.isUnemployed) out.push({ key: "needs_seat", w: 0.25 });
+  if (ctx.offeredRole === "probador") out.push({ key: "test_role", w: -0.32 });
+  const p = riderPersonality(rider);
+  if (p === "Trabajador" && team.riders?.length) {
+    const top = Math.max(...team.riders.map(overallRating));
+    out.push({ key: overallRating(rider) >= top - 3 ? "lead_rider" : "second_rider", w: overallRating(rider) >= top - 3 ? 0.12 : -0.12 });
+  }
+  return out.sort((a, b) => Math.abs(b.w) - Math.abs(a.w)).slice(0, 3);
+}
+

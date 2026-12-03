@@ -7,7 +7,7 @@ import { CATEGORY_DATA } from "../data/categories.js";
  * para la ficha, las listas y el tablero de la parrilla.
  */
 
-const ACTIVE = ["pending_team", "team_countered", "pending_rider", "rider_countered", "rider_deciding"];
+const ACTIVE = ["pending_team", "team_countered", "pending_rider", "rider_countered", "rider_deciding", "outbid"];
 
 /** { kind: "signed" | "renewed" | "negotiating" | null, neg, teamId, teamName, count } */
 export function riderMarketStatus(riderId, negotiations) {
