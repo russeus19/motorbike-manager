@@ -1250,4 +1250,7 @@ export const EN = {
   "{0} juegos": "{0} sets",
   "Nuevo ({0})": "New ({0})",
   "Usado · {0} %": "Used · {0}%",
+  "Reanudar": "Resume",
+  "Pausa": "Pause",
+  "0,5": "0.5",
 };

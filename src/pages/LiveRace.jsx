@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, FastForward, Flag, Maximize2 } from "lucide-react";
+import { ChevronRight, FastForward, Flag, Maximize2, Pause, Play } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { tx, txj } from "../i18n/index.js";
@@ -24,16 +24,18 @@ function ClassicLiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
   const { kind, laps, frames } = pendingLiveRace;
   const [lap, setLap] = useState(0);
   const [speed, setSpeed] = useState(1);
+  const [paused, setPaused] = useState(false);
   const [ticker, setTicker] = useState([]);
   const tickerRef = useRef(null);
 
   useEffect(() => {
-    if (lap >= laps) return undefined;
+    if (lap >= laps || paused) return undefined;
+    // x0,5: una vuelta cada dos ticks; x4 y x10: varias vueltas por tick
     const id = setInterval(() => {
-      setLap((prev) => Math.min(laps, prev + speed));
-    }, TICK_MS);
+      setLap((prev) => Math.min(laps, prev + Math.max(1, speed)));
+    }, speed < 1 ? TICK_MS / speed : TICK_MS);
     return () => clearInterval(id);
-  }, [lap, laps, speed]);
+  }, [lap, laps, speed, paused]);
 
   // Every time the visible lap advances, fold in any events from the
   // laps just passed through (speed > 1 can skip several at once).
@@ -72,18 +74,7 @@ function ClassicLiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
           hueco, solo cambia la etiqueta y la acción. */}
       <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-3">
         <div className="flex items-center gap-2 sm:flex-1 sm:min-w-[200px]">
-          {[1, 4, 10].map((s) => (
-            <button key={s} onClick={() => setSpeed(s)}
-              className="text-xs px-3 py-1.5 rounded font-semibold"
-              style={{
-                background: speed === s ? accent : COLORS.panel2,
-                color: speed === s ? "#12151A" : COLORS.muted,
-                border: `1px solid ${speed === s ? accent : COLORS.rule}`,
-                fontFamily: "Rajdhani, sans-serif",
-              }}>
-              x{s}
-            </button>
-          ))}
+          <SpeedControls speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused} finished={finished} accent={accent} />
         </div>
         <button onClick={finished ? onFinish : () => setLap(laps)}
           className="w-full sm:w-auto py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 flex-shrink-0 sm:ml-auto"
@@ -197,9 +188,10 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
   const tickerRef = useRef(null);
   const timeRef = useRef(savedRef.current?.t ?? 0);
   const speedRef = useRef(1);
+  const [paused, setPaused] = useState(false);
   const lastBoardRef = useRef(0);
   const foldedRef = useRef(0);
-  speedRef.current = speed;
+  speedRef.current = paused ? 0 : speed;
 
   // Los adelantamientos y el clima se cuentan al cerrar el líder la
   // vuelta; caídas y entradas a boxes, cuando le pasan a ese piloto.
@@ -397,18 +389,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
 
       <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-3">
         <div className="flex items-center gap-2 sm:flex-1 sm:min-w-[200px]">
-          {[1, 4, 10].map((s) => (
-            <button key={s} onClick={() => setSpeed(s)}
-              className="text-xs px-3 py-1.5 rounded font-semibold"
-              style={{
-                background: speed === s ? accent : COLORS.panel2,
-                color: speed === s ? "#12151A" : COLORS.muted,
-                border: `1px solid ${speed === s ? accent : COLORS.rule}`,
-                fontFamily: "Rajdhani, sans-serif",
-              }}>
-              x{s}
-            </button>
-          ))}
+          <SpeedControls speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused} finished={finished} accent={accent} />
         </div>
         <button onClick={finished ? finish : skipToEnd}
           className="w-full sm:w-auto py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 flex-shrink-0 sm:ml-auto"
@@ -672,5 +653,31 @@ function WearBar({ compound, label, pct }) {
       </div>
       <span className="text-xs font-mono w-10 text-right flex-shrink-0" style={{ color: COLORS.text }}>{Math.round(pct)}%</span>
     </div>
+  );
+}
+
+/** Velocidad del directo: pausa y x0,5 / x1 / x4 / x10. */
+function SpeedControls({ speed, onSpeed, paused, onPause, finished, accent }) {
+  const btn = (active) => ({
+    background: active ? accent : COLORS.panel2,
+    color: active ? "#12151A" : COLORS.muted,
+    border: `1px solid ${active ? accent : COLORS.rule}`,
+    fontFamily: "Rajdhani, sans-serif",
+  });
+  return (
+    <>
+      <button onClick={() => onPause(!paused)} disabled={finished}
+        className="text-xs px-2.5 py-1.5 rounded font-semibold flex items-center gap-1"
+        style={{ ...btn(paused), opacity: finished ? 0.5 : 1 }}
+        title={paused ? tx("Reanudar") : tx("Pausa")} aria-label={paused ? tx("Reanudar") : tx("Pausa")}>
+        {paused ? <Play size={14} /> : <Pause size={14} />}
+      </button>
+      {[0.5, 1, 4, 10].map((s) => (
+        <button key={s} onClick={() => { onSpeed(s); onPause(false); }}
+          className="text-xs px-3 py-1.5 rounded font-semibold" style={btn(!paused && speed === s)}>
+          x{s === 0.5 ? tx("0,5") : s}
+        </button>
+      ))}
+    </>
   );
 }
