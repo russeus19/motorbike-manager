@@ -1641,6 +1641,14 @@ export default function MotorbikeManager() {
             freeAgents: nextFreeAgents,
           };
         });
+      } else if ((marketNegotiations || []).some((n) => n.riderId === rider.id && n.toTeamId !== "player"
+        && !["confirmed", "applied", "failed", "withdrawn"].includes(n.status))) {
+        // Hay otros equipos negociando con él (o el suyo intenta
+        // renovarle): no firma en el acto, compara las ofertas y decide
+        // tras el próximo GP, como cualquier otro piloto del mercado
+        createPlayerOffer(rider, categoryKey, teamOfferAmount, riderTerms);
+        pushNotifications([{ type: "market", category: categoryKey, text: tx("{0} tiene otras ofertas: decidirá tras el próximo GP.", rider.name) }]);
+        return "dudoso";
       } else {
         // Bug fixed: this used to apply the signing immediately via
         // applyConfirmedNegotiations, moving the rider onto the

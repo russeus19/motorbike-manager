@@ -1289,4 +1289,9 @@ export const EN = {
   "se quedó fuera con el neumático equivocado": "he stayed out on the wrong tyres",
   "tuvo que ceder la posición": "he had to give up the position",
   "no le dejaste adelantar a su compañero": "you didn't let him pass his teammate",
+  "{0} tiene otras ofertas: decidirá tras el próximo GP.": "{0} has other offers: he'll decide after the next GP.",
+  "Acuerdo": "Agreement",
+  "Lectura aproximada de tu director deportivo: ojea al piloto para afinarla.": "Approximate reading from your sporting director: scout the rider to sharpen it.",
+  "{0} renueva con {1}, según su entorno.": "{0} renews with {1}, according to his entourage.",
+  "{0} y {1}, de acuerdo para la próxima temporada según el paddock.": "{0} and {1} have reached an agreement for next season, according to the paddock.",
 };

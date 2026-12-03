@@ -13,7 +13,7 @@ const CATEGORY_ORDER_FOR_RUMORS = ["motogp", "moto2", "moto3", "superbikes", "su
 
 const RUMOR_KIND_LABEL = {
   interest: tx("Interés"), renewal: tx("Renovación"), departure: tx("Posible salida"),
-  interest_multiple: tx("Interés"), free_agent_interest: tx("Agente libre"), free_agent_search: tx("Agente libre"),
+  interest_multiple: tx("Interés"), free_agent_interest: tx("Agente libre"), free_agent_search: tx("Agente libre"), agreement: tx("Acuerdo"),
 };
 
 /** A small circular progress ring showing a rumor's probability —

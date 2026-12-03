@@ -9,6 +9,7 @@ import { teamDisplayName } from "../utils/teamNaming.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
 import { teamHasSplitBikeTiers, bikeForSeat, MOTOGP_BIKE_TIER_LABELS, isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
 import { tx, txj } from "../i18n/index.js";
+import { ensureSportingDirector, sportingDirectorTierFor } from "../utils/scouting.js";
 
 const ZONE_COLOR = { frio: COLORS.danger, dudoso: COLORS.gold, favorable: COLORS.success };
 const ZONE_LABEL = { frio: tx("Frío"), dudoso: tx("Dudoso"), favorable: tx("Favorable") };
@@ -136,7 +137,22 @@ export function NegotiationScreen({
     years,
     offeredRole: canOfferTestRiderRole ? offeredRole : "titular",
   }), [rider, playerTeam, categoryKey, salary, isUnemployed, effectivePlayerBikeAvg, currentTeamBikeAvg, isRenewal, years, canOfferTestRiderRole, offeredRole]);
-  const liveZone = thermometerZone(liveScore);
+  // Lo que lee tu director deportivo: exacto con tus propios pilotos; con
+  // los demás, una lectura aproximada (más fina cuanto mejor es tu
+  // director y si le has ojeado). El piloto decide con su valor real.
+  const readError = useMemo(() => {
+    if (isRenewal) return 0;
+    const tier = sportingDirectorTierFor(ensureSportingDirector(playerTeam).level);
+    let half = (tier.initialHalfWidth / 100) * 0.6;
+    if (playerTeam?.scoutReports?.[rider.id]) half *= 0.35;
+    let h = 0;
+    const key = String(rider.id);
+    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+    return ((h % 1000) / 1000 - 0.5) * 2 * half;
+  }, [isRenewal, playerTeam, rider.id]);
+  const shownScore = Math.min(0.95, Math.max(0.03, liveScore + readError));
+  const liveZone = thermometerZone(shownScore);
+  const approximate = !isRenewal && !playerTeam?.scoutReports?.[rider.id];
   const attemptsLeft = patience - attemptsUsed;
 
   function handleSend() {
@@ -164,7 +180,7 @@ export function NegotiationScreen({
   }
 
   const zoneColor = ZONE_COLOR[reaction?.zone || liveZone];
-  const needlePct = Math.round(((reaction ? (reaction.zone === "favorable" ? 0.95 : reaction.zone === "frio" ? 0.05 : 0.5) : liveScore) - 0.03) / (0.95 - 0.03) * 100);
+  const needlePct = Math.round(((reaction ? (reaction.zone === "favorable" ? 0.95 : reaction.zone === "frio" ? 0.05 : 0.5) : shownScore) - 0.03) / (0.95 - 0.03) * 100);
 
   return (
     <div className="fixed inset-0 flex items-center justify-center p-4 z-50" style={{ background: "rgba(0,0,0,0.65)" }} onClick={handleClose}>
@@ -200,6 +216,9 @@ export function NegotiationScreen({
               <div className="absolute inset-y-0 left-0" style={{ width: "100%", background: `linear-gradient(90deg, ${COLORS.danger}, ${COLORS.gold}, ${COLORS.success})`, opacity: 0.3 }} />
               <div className="absolute top-1/2 h-4 w-1.5 rounded-full transition-all duration-300" style={{ left: `${clampPct(needlePct)}%`, transform: "translate(-50%,-50%)", background: zoneColor, boxShadow: `0 0 8px ${zoneColor}` }} />
             </div>
+            {approximate && !reaction && (
+              <div className="text-[11px] mt-1" style={{ color: COLORS.muted }}>{tx("Lectura aproximada de tu director deportivo: ojea al piloto para afinarla.")}</div>
+            )}
           </div>
 
           <div className="rounded-xl p-3 flex items-start gap-2.5" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
