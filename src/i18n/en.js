@@ -1208,4 +1208,6 @@ export const EN = {
   "Ritmo {0} s/vuelta · Desgaste ×{1} · Caídas ×{2}": "Pace {0} s/lap · Wear ×{1} · Crashes ×{2}",
   "Se aplica desde la vuelta {0}": "Applies from lap {0}",
   "Riesgo de caída en esta vuelta: {0} %": "Crash risk this lap: {0}%",
+  "Vuelta {0}: {1} aprieta el ritmo.": "Lap {0}: {1} picks up the pace.",
+  "Vuelta {0}: {1} levanta el pie para cuidar los neumáticos.": "Lap {0}: {1} backs off to save the tyres.",
 };

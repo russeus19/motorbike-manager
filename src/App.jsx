@@ -128,11 +128,11 @@ import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
 import { buildSeasonArchiveEntry } from "./utils/seasonArchive.js";
-import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
+import { applyLiveAdjustments, buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
 import { consumeWarehouseForResult, initWarehouse, queueWarehouseProduction, urgentWarehouseProduction, warehouseCost } from "./utils/warehouseEngine.js";
-import { buildSessionForecast, buildTyreContext, finishRide, resolveSessionWeather } from "./utils/tyreStrategy.js";
+import { buildSessionForecast, buildTyreContext, finishRide, planAiRace, resolveSessionWeather } from "./utils/tyreStrategy.js";
 import { TyreStrategyScreen } from "./pages/TyreStrategy.jsx";
 import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 
@@ -2443,23 +2443,46 @@ export default function MotorbikeManager() {
     const cfg = MANAGED_SESSION[sessionKey];
     const { circuitProfile, circuitName } = pendingQualifying;
     const roundsLeft = sessionKey === "sprint" ? CIRCUITS.length - round : roundsLeftForCategory(category, round);
-    const preset = simulateFullGridRound(
+    // Nadie abandona en la simulación base: los abandonos de todos
+    // (tuyos y de la IA) se deciden vuelta a vuelta según su modo.
+    const base = simulateFullGridRound(
       [playerTeam, ...rivalTeams], circuitProfile, actual.isWet, roundsLeft, pendingQualifying.gridByCategory?.[category],
-      cfg.points, cfg.dnfScale, cfg.isSprint, { ...tyreCtx, liveIds: playerIds }
+      cfg.points, cfg.dnfScale, cfg.isSprint, { ...tyreCtx, liveIds: entries.map((e) => e.id) }
     );
-    const classification = buildClassificationDisplay(preset.results, circuitProfile, null, category, cfg.isSprint);
+    const classification = buildClassificationDisplay(base.results, circuitProfile, null, category, cfg.isSprint);
     const liveLaps = classification[0]?.laps ?? forecast.laps;
     const liveSim = buildLiveRaceSimulation(classification, liveLaps, playerIds, tyreCurvesFrom(tyreCtx));
+    const temp = actual.trackTemp;
+    const abrasion = forecast.abrasion * (actual.isWet ? 0.6 : 1);
+
+    // Carrera de la IA con sus modos (ataca, gestiona, se defiende...)
+    const ai = planAiRace({ results: base.results, frames: liveSim.frames, laps: liveLaps, playerIds, temp, abrasion, isSprint: cfg.isSprint });
+    const aiCauses = {};
+    const presetResults = base.results.map((r) => {
+      const a = ai.adjust[r.id];
+      if (!a) return r;
+      const { liveRisk, ...rest } = r;
+      if (a.crashLap) {
+        aiCauses[r.id] = a.cause;
+        return {
+          ...rest, crashed: true, dnfCause: a.cause, crashLap: a.crashLap, perf: r.perf - 999, bestLapRoll: -Infinity,
+          injuryResult: a.cause === "crash" ? rollInjury(r, circuitProfile, actual.isWet, roundsLeft ?? 22) : null,
+        };
+      }
+      return { ...rest, perf: r.perf - a.D[liveLaps] / 0.18 };
+    });
+    const frames = applyLiveAdjustments(liveSim.frames, liveLaps, playerIds, ai.adjust, { events: ai.events });
+
     const riders = {};
-    preset.results.forEach((r) => { if (playerIds.includes(r.id)) riders[r.id] = { front: r.tyres?.front, rear: r.tyres?.rear, liveRisk: r.liveRisk }; });
+    base.results.forEach((r) => { if (playerIds.includes(r.id)) riders[r.id] = { front: r.tyres?.front, rear: r.tyres?.rear, liveRisk: r.liveRisk }; });
     const managed = {
-      sessionKey, isWet: actual.isWet, roundsLeft, tyreCtx, preset, riders,
-      temp: actual.trackTemp, abrasion: forecast.abrasion * (actual.isWet ? 0.6 : 1),
+      sessionKey, isWet: actual.isWet, roundsLeft, tyreCtx, riders, temp, abrasion,
+      preset: { ...base, results: presetResults }, aiCauses, aiEvents: ai.events,
     };
     setGame((g) => (g ? {
       ...g,
       pendingTyreSession: null,
-      pendingLiveRace: { kind: sessionKey, ...liveSim, circuitName, isWet: actual.isWet, lapSeconds: referenceLapSeconds(circuitProfile, category), managed },
+      pendingLiveRace: { kind: sessionKey, ...liveSim, frames, circuitName, isWet: actual.isWet, lapSeconds: referenceLapSeconds(circuitProfile, category), managed },
     } : g));
     setPhase("live-race");
   }

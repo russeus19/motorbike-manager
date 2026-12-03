@@ -87,7 +87,7 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
  * abandona (null si termina); `cause` opcional ("crash", "mechanical",
  * "electrical") para el texto del abandono.
  */
-function framesFromTrajectories(riders, trajectories, laps, playerRiderIds) {
+function framesFromTrajectories(riders, trajectories, laps, playerRiderIds, extraEvents = null) {
   const frames = [];
   let prevPos = null;
   for (let lap = 0; lap <= laps; lap++) {
@@ -129,6 +129,8 @@ function framesFromTrajectories(riders, trajectories, laps, playerRiderIds) {
       else events.push(tx("Vuelta {0}: caída de {1} — abandona la carrera.", lap, r.name));
     });
 
+    if (extraEvents?.[lap]) events.push(...extraEvents[lap]);
+
     const nextPos = {};
     rows.forEach((r, i) => { nextPos[r.id] = i; });
     frames.push({ order: rows, events });
@@ -144,8 +146,9 @@ function framesFromTrajectories(riders, trajectories, laps, playerRiderIds) {
  * gana o pierde por el modo que le pides (D[vuelta], acumulado) y su
  * abandono si lo hay. Las vueltas ya corridas no cambian.
  * adjustById[id] = { D: [...], crashLap: number|null, cause }
+ * extra = { causes: {id: cause} de abandonos ya decididos, events: {vuelta: [texto]} }
  */
-export function applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjustById) {
+export function applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjustById, extra = {}) {
   const info = {};
   const trajectories = {};
   const lastLap = {};
@@ -160,9 +163,9 @@ export function applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjustByI
     const adj = adjustById?.[r.id];
     if (adj?.D) trajectories[r.id] = trajectories[r.id].map((g, lap) => g + (adj.D[Math.min(lap, adj.D.length - 1)] ?? 0));
     const baseCrash = lastLap[r.id] < laps ? lastLap[r.id] : null;
-    return { ...pickRiderFields(r), crashLap: adj?.crashLap ?? baseCrash, cause: adj?.cause ?? null };
+    return { ...pickRiderFields(r), crashLap: adj?.crashLap ?? baseCrash, cause: adj?.cause ?? extra.causes?.[r.id] ?? null };
   });
-  return framesFromTrajectories(riders, trajectories, laps, playerRiderIds);
+  return framesFromTrajectories(riders, trajectories, laps, playerRiderIds, extra.events);
 }
 
 /** Tiempo de referencia por vuelta en carrera (dato real del circuito y

@@ -1,3 +1,4 @@
+import { tx } from "../i18n/index.js";
 import { COMPOUNDS, TRACK_TEMP_C, tyreAllocation } from "../data/tyres.js";
 
 /**
@@ -308,4 +309,95 @@ export function finishRide(rider, ctx, changes = [], rolledUpTo = 0, failure = n
   let fail = failure;
   for (let l = rolledUpTo + 1; !fail && l <= ctx.laps; l++) fail = rollLapFailure(rider.liveRisk, ctx.laps, l, modes[l], proj);
   return fail ? { ...fail, D: proj.D[fail.crashLap] } : { crashLap: null, cause: null, D: proj.D[ctx.laps] };
+}
+
+/* ------------------------------------------------------------------ */
+/* Estrategia de la IA en un GP gestionado                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Modo que pide la IA a su piloto para la vuelta `l`, con lo que ve al
+ * cruzar meta: su posición, las diferencias con el de delante y el de
+ * detrás y cómo van sus neumáticos. Mismos modos que los tuyos.
+ */
+function aiLapMode({ s, pos, ahead, behind, l, laps, isSprint, farFromPoints }) {
+  const left = laps - l + 1;
+  const late = left <= Math.max(2, Math.round(laps * 0.15));
+  const wearNow = Math.max(wearPercent(s.rr, s.w), wearPercent(s.rf, s.w));
+  const projEnd = Math.max(wearPercent(s.rr, s.w + left), wearPercent(s.rf, s.w + left));
+  // Neumático al límite: no queda otra que levantar el pie
+  if (wearNow >= 92) return { mode: "save2", why: "tyres" };
+  if (wearNow >= 85) return { mode: "save1", why: "tyres" };
+  // Final de carrera: a por el de delante o defenderse del de detrás
+  if (late && ahead < 1 && pos <= 10) return { mode: s.aggr > 0.3 || pos <= 4 ? "attack2" : "attack1", why: "attack" };
+  if (late && behind < 0.6) return { mode: "attack1", why: "attack" };
+  // El neumático no llega al final a este ritmo: gestionarlo (los más
+  // agresivos se la juegan)
+  if (projEnd > 95 && l / laps < 0.75) return { mode: s.aggr > 0.5 ? "neutral" : "save1", why: "tyres" };
+  if (farFromPoints) return { mode: "save1", why: "cruise" };
+  // Solo, sin nadie cerca: asegurar el resultado
+  if (ahead > 4 && behind > 4 && l / laps > 0.5) return { mode: "save1", why: "cruise" };
+  // Neumático de sobra: los agresivos aprietan (y en el Sprint, más)
+  if (projEnd < 70 && (s.aggr > 0.4 || (isSprint && s.aggr > 0))) return { mode: "attack1", why: "push" };
+  return { mode: "neutral", why: null };
+}
+
+/**
+ * Corre, vuelta a vuelta, la carrera de los pilotos de la IA con sus
+ * modos: decide el modo de cada vuelta con lo que ve en pista, suma el
+ * tiempo que gana o pierde (ritmo y desgaste, igual que los tuyos) y
+ * sortea su abandono con el mismo riesgo por vuelta.
+ * `frames` son los fotogramas base (diferencias con el líder por vuelta).
+ * Devuelve adjust[id] = { D, crashLap, cause } y eventos para el directo.
+ */
+export function planAiRace({ results, frames, laps, playerIds, temp, abrasion, isSprint }) {
+  const gaps = {};
+  frames.forEach((f, lap) => f.order.forEach((r) => { (gaps[r.id] ||= [])[lap] = r.gap; }));
+  const byId = Object.fromEntries(results.map((r) => [r.id, r]));
+  const st = {};
+  results.forEach((r) => {
+    if (playerIds.includes(r.id) || !r.liveRisk || !gaps[r.id]) return;
+    const aggr = Math.max(-1, Math.min(1, ((r.adelantamientos ?? 60) - (r.mental ?? 60)) / 30 + (Math.random() * 0.6 - 0.3)));
+    st[r.id] = {
+      rf: tyreWearRate(r.tyres?.front, temp, abrasion, true),
+      rr: tyreWearRate(r.tyres?.rear, temp, abrasion, false),
+      aggr, w: 0, D: [0], mode: "neutral", out: null, told: {},
+    };
+  });
+  const pointsPlaces = isSprint ? 9 : 15;
+  const events = {};
+  const out = new Set();
+  for (let l = 1; l <= laps; l++) {
+    const alive = results
+      .filter((r) => gaps[r.id] && !out.has(r.id))
+      .map((r) => ({ id: r.id, g: gaps[r.id][l - 1] + (st[r.id]?.D[l - 1] ?? 0) }))
+      .sort((a, b) => a.g - b.g);
+    const lastPointsGap = alive[Math.min(pointsPlaces, alive.length) - 1]?.g ?? Infinity;
+    alive.forEach((x, i) => {
+      const s = st[x.id];
+      if (!s) return;
+      const pos = i + 1;
+      const ahead = i > 0 ? x.g - alive[i - 1].g : Infinity;
+      const behind = i < alive.length - 1 ? alive[i + 1].g - x.g : Infinity;
+      const farFromPoints = pos > pointsPlaces + 2 && x.g - lastPointsGap > 6 && l / laps > 0.4;
+      const { mode, why } = aiLapMode({ s, pos, ahead, behind, l, laps, isSprint, farFromPoints });
+      const m = RIDE_MODE_BY_KEY[mode];
+      // En el directo solo se cuentan los cambios de los de delante
+      if (pos <= 6 && mode !== s.mode) {
+        const name = byId[x.id].name;
+        if (why === "attack" && !s.told.attack) { (events[l - 1] ||= []).push(tx("Vuelta {0}: {1} aprieta el ritmo.", l, name)); s.told.attack = true; }
+        if (why === "tyres" && !s.told.tyres) { (events[l - 1] ||= []).push(tx("Vuelta {0}: {1} levanta el pie para cuidar los neumáticos.", l, name)); s.told.tyres = true; }
+      }
+      s.mode = mode;
+      const fail = rollLapFailure(byId[x.id].liveRisk, laps, l, mode, {
+        wearR: { [l - 1]: wearPercent(s.rr, s.w) }, wearF: { [l - 1]: wearPercent(s.rf, s.w) },
+      });
+      s.w += m.wear;
+      s.D[l] = s.D[l - 1] + m.pace + 0.4 * (wearLoss(s.rf, s.w) - wearLoss(s.rf, l)) + 0.6 * (wearLoss(s.rr, s.w) - wearLoss(s.rr, l));
+      if (fail) { s.out = fail; out.add(x.id); }
+    });
+  }
+  const adjust = {};
+  Object.entries(st).forEach(([id, s]) => { adjust[id] = { D: s.D, crashLap: s.out?.crashLap ?? null, cause: s.out?.cause ?? null }; });
+  return { adjust, events };
 }

@@ -161,7 +161,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
       const f = plans[id].failure;
       adjust[id] = { D: projections[id].proj.D, crashLap: f?.crashLap ?? null, cause: f?.cause ?? null };
     });
-    return applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjust);
+    return applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjust, { causes: managed.aiCauses, events: managed.aiEvents });
   }, [managed, managedIds, baseFrames, laps, playerRiderIds, plans, projections]);
   const framesRef = useRef(frames);
   framesRef.current = frames;
