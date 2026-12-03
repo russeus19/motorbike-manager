@@ -42,7 +42,7 @@ function ClassicLiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
     if (lap <= lastFoldedLap.current) return;
     const newEvents = [];
     for (let l = lastFoldedLap.current + 1; l <= lap; l++) {
-      newEvents.push(...(frames[l]?.events || []));
+      newEvents.push(...(frames[l]?.events || []).map((e) => e?.text ?? e));
     }
     lastFoldedLap.current = lap;
     if (newEvents.length) setTicker((prev) => [...prev, ...newEvents]);
@@ -131,7 +131,7 @@ function kindTitle(kind) {
   return kind === "sprint" ? tx("Sprint en directo") : kind === "worldsbk-race1" ? tx("Race 1 en directo") : kind === "worldsbk-superpole" ? tx("Superpole Race en directo") : tx("Carrera en directo");
 }
 
-function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
+function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track }) {
   const { kind, laps, frames: baseFrames, isWet, playerRiderIds = [], circuitName } = pendingLiveRace;
   const model = useMemo(() => buildTrackModel(track), [track]);
   const lapSeconds = pendingLiveRace.lapSeconds || model.lapTimeNatural;
@@ -140,10 +140,14 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
   // que se sortea vuelta a vuelta al empezar cada vuelta.
   const managed = pendingLiveRace.managed || null;
   const managedIds = useMemo(() => (managed ? Object.keys(managed.riders) : []), [managed]);
-  const [plans, setPlans] = useState(() => Object.fromEntries(managedIds.map((id) => [id, { changes: [], pits: [], failure: null }])));
+  // Lo ya decidido en este directo (modos, paradas, sorteos y momento de
+  // la carrera) se guarda en la partida: recargar no vuelve a sortear.
+  const savedRef = useRef(managed ? pendingLiveRace.managedLive || null : null);
+  const [plans, setPlans] = useState(() => savedRef.current?.plans
+    ?? Object.fromEntries(managedIds.map((id) => [id, { changes: [], pits: [], failure: null }])));
   const plansRef = useRef(plans);
   plansRef.current = plans;
-  const rolledRef = useRef({});
+  const rolledRef = useRef({ ...(savedRef.current?.rolled || {}) });
   const projections = useMemo(() => {
     const out = {};
     managedIds.forEach((id) => {
@@ -165,7 +169,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
       const name = baseFrames[0]?.order.find((r) => r.id === id)?.name;
       plans[id].pits.forEach((p) => {
         if (f && p.lap > f.crashLap) return;
-        (events[p.lap - 1] ||= []).push(pitEventText(p.lap, name, p));
+        (events[p.lap - 1] ||= []).push({ text: pitEventText(p.lap, name, p), riderId: id, kind: "pit", lap: p.lap });
       });
     });
     return applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjust, { causes: managed.aiCauses, events });
@@ -178,23 +182,56 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
 
   const [speed, setSpeed] = useState(1);
   const [focusId, setFocusId] = useState(null);
-  const [state, setState] = useState(() => raceStateAt(model, timeline, 0));
+  const [state, setState] = useState(() => raceStateAt(model, timeline, savedRef.current?.t ?? 0));
   const [board, setBoard] = useState(state);
   const [ticker, setTicker] = useState([]);
   const tickerRef = useRef(null);
-  const timeRef = useRef(0);
+  const timeRef = useRef(savedRef.current?.t ?? 0);
   const speedRef = useRef(1);
   const lastBoardRef = useRef(0);
   const foldedRef = useRef(0);
   speedRef.current = speed;
 
+  // Los adelantamientos y el clima se cuentan al cerrar el líder la
+  // vuelta; caídas y entradas a boxes, cuando le pasan a ese piloto.
   const foldEvents = (completed) => {
     if (completed <= foldedRef.current) return;
     const lines = [];
-    for (let l = foldedRef.current + 1; l <= completed; l++) lines.push(...(framesRef.current[l]?.events || []));
+    for (let l = foldedRef.current + 1; l <= completed; l++) {
+      (framesRef.current[l]?.events || []).forEach((e) => { if (typeof e === "string") lines.push(e); });
+    }
     foldedRef.current = completed;
     if (lines.length) setTicker((prev) => [...prev, ...lines]);
   };
+  const timedEvents = useMemo(() => {
+    const list = [];
+    frames.forEach((f) => (f.events || []).forEach((e) => {
+      if (typeof e !== "string") list.push({ ...e, key: `${e.kind}-${e.riderId}-${e.lap}` });
+    }));
+    return list;
+  }, [frames]);
+  const timedRef = useRef(timedEvents);
+  timedRef.current = timedEvents;
+  const releasedRef = useRef(new Set());
+  const releaseTimed = (tl, t) => {
+    const due = [];
+    timedRef.current.forEach((e) => {
+      if (releasedRef.current.has(e.key)) return;
+      const rider = tl.riders.find((r) => r.id === e.riderId);
+      const at = e.kind === "crash" ? rider?.crash?.time : rider?.T?.[e.lap - 1];
+      if (at != null && t >= at) due.push({ e, at });
+    });
+    if (!due.length) return;
+    due.sort((a, b) => a.at - b.at);
+    due.forEach(({ e }) => releasedRef.current.add(e.key));
+    setTicker((prev) => [...prev, ...due.map(({ e }) => e.text)]);
+  };
+
+  const report = (important = false) => {
+    if (!managed || !onProgress) return;
+    onProgress({ plans: plansRef.current, rolled: { ...rolledRef.current }, t: timeRef.current, skipped: skipRef.current }, important);
+  };
+  const skipRef = useRef(!!savedRef.current?.skipped);
 
   const publishBoard = (st) => setBoard(st);
   const stateRef = useRef(state);
@@ -204,6 +241,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
   const rollLaps = (st) => {
     if (!managed) return;
     const found = {};
+    let advanced = false;
     managedIds.forEach((id) => {
       if (plansRef.current[id].failure) return;
       const row = st.rows.find((r) => r.id === id);
@@ -212,6 +250,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
       const currentLap = Math.min(laps, Math.floor(row.progress) + 1);
       const done = rolledRef.current[id] || 0;
       if (currentLap <= done) return;
+      advanced = true;
       const { proj } = projRef.current[id];
       let fail = null;
       for (let l = done + 1; l <= currentLap && !fail; l++) {
@@ -227,6 +266,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
       plansRef.current = next;
       setPlans(next);
     }
+    if (advanced) report(Object.keys(found).length > 0);
   };
 
   // El cambio de modo se aplica desde la vuelta siguiente a la que está
@@ -239,6 +279,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
     const next = { ...plansRef.current, [id]: { ...plan, changes: [...plan.changes.filter((c) => c.fromLap < fromLap), { fromLap, mode }] } };
     plansRef.current = next;
     setPlans(next);
+    report();
   };
 
   // Entrada a boxes al final de la vuelta que está corriendo (sale con
@@ -254,6 +295,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
     const next = { ...plansRef.current, [id]: { ...plan, pits: tyre ? [...keep, { lap, ...tyre }] : keep } };
     plansRef.current = next;
     setPlans(next);
+    report();
   };
 
   useEffect(() => {
@@ -273,6 +315,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
         publishBoard(st, now);
       }
       foldEvents(st.leaderCompleted);
+      releaseTimed(timeline, timeRef.current);
       if (!st.finished) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
@@ -286,7 +329,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
 
   // Saltar al resultado: en un GP gestionado se corren las vueltas que
   // faltan con los modos pedidos (y sus sorteos) antes de ir al final.
-  const [skipRequested, setSkipRequested] = useState(false);
+  const [skipRequested, setSkipRequested] = useState(() => !!savedRef.current?.skipped);
   const skipToEnd = () => {
     if (managed) {
       const next = { ...plansRef.current };
@@ -300,6 +343,8 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
       plansRef.current = next;
       setPlans(next);
     }
+    skipRef.current = true;
+    report(true);
     setSkipRequested(true);
   };
   useEffect(() => {
@@ -310,6 +355,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
     setState(st);
     publishBoard(st, performance.now());
     foldEvents(laps);
+    releaseTimed(timeline, timeline.endTime);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skipRequested, timeline]);
 

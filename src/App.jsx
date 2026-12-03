@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { LogOut, Save } from "lucide-react";
 import { POINTS, SPRINT_POINTS } from "./data/pointsSystem.js";
 import { ensureIdCounterAbovePersistedIds } from "./utils/idGenerator.js";
@@ -1250,6 +1250,20 @@ export default function MotorbikeManager() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // GP gestionado: guardar al empezar el directo y según avanza (al
+  // momento si se ha sorteado un abandono; si no, como mucho cada 3 s).
+  useEffect(() => {
+    if (phase !== "live-race" || !game?.pendingLiveRace?.managed) return;
+    const st = liveSaveRef.current;
+    const now = Date.now();
+    if (!game.pendingLiveRace.managedLive || st.pending === "now" || (st.pending && now - st.at > 3000)) {
+      st.pending = false;
+      st.at = now;
+      doSave();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, game?.pendingLiveRace]);
+
   useEffect(() => {
     if (phase === "season" || phase === "result") doSave();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2074,7 +2088,7 @@ export default function MotorbikeManager() {
     }
   }
 
-  function simulateSprintForTeams(teams, circuitProfile, isWet, gridPositionById, categoryKey, notifQueue, pointsTable = SPRINT_POINTS, dnfScale = 0.6, isSprintStyle = true, roundsLeftOverride = null, tyreCtx = null) {
+  function simulateSprintForTeams(teams, circuitProfile, isWet, gridPositionById, categoryKey, notifQueue, pointsTable = SPRINT_POINTS, dnfScale = 0.6, isSprintStyle = true, roundsLeftOverride = null, tyreCtx = null, sessionName = null) {
     const roundsLeft = roundsLeftOverride ?? (CIRCUITS.length - round);
     const { results } = simulateFullGridRound(teams, circuitProfile, isWet, roundsLeft, gridPositionById, pointsTable, dnfScale, isSprintStyle, tyreCtx);
     const resultsByTeam = {};
@@ -2121,7 +2135,7 @@ export default function MotorbikeManager() {
       if (r.injuryResult) {
         notifQueue.push({
           type: "injury", category: categoryKey, riderId: photoIdFor(r),
-          text: tx("{0} sufre una caída en el Sprint y se diagnostica {1} (lesión {2}). No podrá disputar la carrera.", r.name, r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel),
+          text: tx("{0} sufre una caída en {1} y se diagnostica {2} (lesión {3}). No podrá seguir corriendo este fin de semana.", r.name, sessionName ?? tx("el Sprint"), r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel),
         });
       }
     });
@@ -2604,6 +2618,15 @@ export default function MotorbikeManager() {
     setPhase(strat?.skipLive ? "sprint" : "live-race");
   }
 
+  // Progreso del directo de un GP gestionado (modos, paradas, sorteos y
+  // momento de la carrera): se guarda en la partida para que recargar no
+  // vuelva a sortear nada.
+  const liveSaveRef = useRef({ at: 0, pending: false });
+  function saveManagedLive(live, important) {
+    setGame((g) => (g?.pendingLiveRace?.managed ? { ...g, pendingLiveRace: { ...g.pendingLiveRace, managedLive: live } } : g));
+    liveSaveRef.current.pending = important || liveSaveRef.current.pending === "now" ? "now" : "soon";
+  }
+
   function finishLiveRace(outcome) {
     if (pendingLiveRace?.managed) {
       applyManagedOutcome(pendingLiveRace.managed, outcome?.byRider ?? null);
@@ -2638,7 +2661,7 @@ export default function MotorbikeManager() {
 
     const { teams: raceTeams, results: raceResults } = simulateSprintForTeams(
       [playerTeam, ...rivalTeams], circuitProfile, isWet, gridByCategory[category], category, notifQueue,
-      POINTS, 1, false, superbikesRoundsLeft, strat?.tyreCtx
+      POINTS, 1, false, superbikesRoundsLeft, strat?.tyreCtx, tx("la Race 1")
     );
     const [newPlayerTeam, ...newRivalTeams] = raceTeams;
 
@@ -2698,7 +2721,7 @@ export default function MotorbikeManager() {
 
     const { teams: sprintTeams, results: sprintResults } = simulateSprintForTeams(
       [playerTeam, ...rivalTeams], circuitProfile, isWet, gridByCategory[category], category, notifQueue,
-      SPRINT_POINTS, 0.6, true, superbikesRoundsLeft, strat?.tyreCtx
+      SPRINT_POINTS, 0.6, true, superbikesRoundsLeft, strat?.tyreCtx, tx("la Superpole Race")
     );
     const [newPlayerTeam, ...newRivalTeams] = sprintTeams;
 
@@ -2876,7 +2899,7 @@ export default function MotorbikeManager() {
       // call right after this block, same as it is for every other
       // category.
       if (key === "superbikes" || key === "supersport" || key === "sportbike" || key === "worldwcr") {
-        const race1Outcome = simulateSprintForTeams(catState.teams, catCircuit, isWet, gridByCategory[key], key, notifQueue, POINTS, 1, false, catRoundsLeft);
+        const race1Outcome = simulateSprintForTeams(catState.teams, catCircuit, isWet, gridByCategory[key], key, notifQueue, POINTS, 1, false, catRoundsLeft, null, tx("la Race 1"));
         raceTeams = race1Outcome.teams;
         otherRace1ByCat[key] = race1Outcome.results;
         race1Outcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points }; });
@@ -2884,7 +2907,7 @@ export default function MotorbikeManager() {
       }
 
       if (key === "superbikes") {
-        const superpoleOutcome = simulateSprintForTeams(raceTeams, catCircuit, isWet, gridByCategory[key], key, notifQueue, SPRINT_POINTS, 0.6, true, catRoundsLeft);
+        const superpoleOutcome = simulateSprintForTeams(raceTeams, catCircuit, isWet, gridByCategory[key], key, notifQueue, SPRINT_POINTS, 0.6, true, catRoundsLeft, null, tx("la Superpole Race"));
         raceTeams = superpoleOutcome.teams;
         otherSuperpoleByCat[key] = superpoleOutcome.results;
         superpoleOutcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points }; });
@@ -4050,7 +4073,7 @@ export default function MotorbikeManager() {
           circuitName={pendingQualifying?.circuitName} accent={playerTeam.color} onConfirm={confirmTyreStrategy} />
       )}
       {phase === "live-race" && pendingLiveRace && playerTeam && (
-        <LiveRaceScreen pendingLiveRace={pendingLiveRace} accent={playerTeam.color} onFinish={finishLiveRace} />
+        <LiveRaceScreen pendingLiveRace={pendingLiveRace} accent={playerTeam.color} onFinish={finishLiveRace} onProgress={saveManagedLive} />
       )}
       {phase === "sprint" && pendingSprintResult && playerTeam && (
         <ResultScreen lastResult={pendingSprintResult} accent={playerTeam.color} continueAfterResult={() => goToSession("race")} isLastRound={false} category={category} sprintMode />

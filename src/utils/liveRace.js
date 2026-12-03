@@ -123,10 +123,14 @@ function framesFromTrajectories(riders, trajectories, laps, playerRiderIds, extr
         }
       });
     }
+    // Abandonos: con el piloto, para que la vista 2D lo cuente cuando
+    // ocurre en pista y no cuando el líder cierra la vuelta.
     riders.forEach((r) => {
       if (r.crashLap !== lap) return;
-      if (r.cause === "mechanical" || r.cause === "electrical") events.push(tx("Vuelta {0}: avería en la moto de {1} — abandona la carrera.", lap, r.name));
-      else events.push(tx("Vuelta {0}: caída de {1} — abandona la carrera.", lap, r.name));
+      const text = r.cause === "mechanical" || r.cause === "electrical"
+        ? tx("Vuelta {0}: avería en la moto de {1} — abandona la carrera.", lap, r.name)
+        : tx("Vuelta {0}: caída de {1} — abandona la carrera.", lap, r.name);
+      events.push({ text, riderId: r.id, kind: "crash", lap });
     });
 
     if (extraEvents?.[lap]) events.push(...extraEvents[lap]);

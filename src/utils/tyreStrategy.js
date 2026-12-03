@@ -516,7 +516,7 @@ export function planAiRace({ results, frames, riders, ctx, isSprint }) {
       const pos = i + 1;
       const name = byId[x.id]?.name;
       const pitTo = aiPitDecision(s, ctx, l, cond);
-      if (pitTo && pos <= 8) push(l - 1, pitEventText(l, name, pitTo));
+      if (pitTo && pos <= 8) push(l - 1, { text: pitEventText(l, name, pitTo), riderId: x.id, kind: "pit", lap: l });
       if (pitTo) { s.tyre = pitTo; s.w = 0; } // para decidir el modo con la goma nueva
       const ahead = i > 0 ? x.g - alive[i - 1].g : Infinity;
       const behind = i < alive.length - 1 ? alive[i + 1].g - x.g : Infinity;

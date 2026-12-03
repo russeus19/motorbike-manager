@@ -1234,4 +1234,5 @@ export const EN = {
   "mojada": "wet",
   "seca": "dry",
   "Boxes: {0}": "Pit: {0}",
+  "{0} sufre una caída en {1} y se diagnostica {2} (lesión {3}). No podrá seguir corriendo este fin de semana.": "{0} crashes in {1} and is diagnosed with {2} ({3} injury). Out for the rest of the weekend.",
 };
