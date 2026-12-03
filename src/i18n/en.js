@@ -1159,4 +1159,12 @@ export const EN = {
   "T": "S",
   "{0} os ha hecho llegar un paquete de {1} — revisadlo en Desarrollo e investigación antes de que se quede sin usar.": "{0} has sent you a {1} package — review it in Development and research before it goes unused.",
   "R": "R",
+  "Bandera a cuadros": "Chequered flag",
+  "En carrera": "Racing",
+  "Mojado": "Wet",
+  "Seco": "Dry",
+  "Vuelta": "Lap",
+  "Clasificación en directo": "Live timing",
+  "Dirección de carrera": "Race control",
+  "Int.": "Int.",
 };

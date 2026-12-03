@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COLORS } from "../data/colors.js";
 import { pointAt } from "../utils/trackModel.js";
+import { tx } from "../i18n/index.js";
 
 /**
- * Mapa 2D de la carrera, al estilo del mapa de las retransmisiones:
- * el trazado visto desde arriba y un punto por piloto con el color de
- * su equipo y su dorsal. Tus pilotos llevan un aro del color de tu
- * equipo y su nombre encima; el líder, un aro dorado.
+ * Mapa 2D de la carrera, al estilo de los gráficos de retransmisión:
+ * trazado con bordes y asfalto, línea de meta a cuadros, divisiones de
+ * sector y un marcador por piloto con el color de su equipo, su dorsal
+ * y una punta que indica hacia dónde va. Tus pilotos llevan un halo del
+ * color de tu equipo; el líder, un aro dorado.
  *
  * Solo dibuja: las posiciones llegan ya calculadas (utils/trackModel.js).
  */
-export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = [], accent, isWet }) {
+export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = [], accent, isWet, header }) {
   const wrapRef = useRef(null);
   const [pxWidth, setPxWidth] = useState(720);
 
@@ -23,36 +25,47 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
   }, []);
 
   const [, , vbW, vbH] = track.viewBox;
-  const unitsPerPx = vbW / Math.max(240, pxWidth);
-  const dotR = 7 * unitsPerPx;
-  const showNumbers = pxWidth >= 520;
-  // margen para que los puntos (y el nombre de tus pilotos) no se corten en los bordes
-  const pad = 16 * unitsPerPx;
+  const u = vbW / Math.max(240, pxWidth); // unidades del dibujo por píxel en pantalla
+  const pad = 18 * u;
+  const markerR = (pxWidth >= 520 ? 8.5 : 7) * u;
+  const uid = track.id;
 
   const pathD = useMemo(() => {
     const p = track.points;
     return `M${p[0][0]} ${p[0][1]} ` + p.slice(1).map((q) => `L${q[0]} ${q[1]}`).join(" ") + " Z";
   }, [track]);
 
-  // Línea de meta (perpendicular al trazado en el punto 0) y flecha de sentido
-  const finish = useMemo(() => {
+  // Divisiones de sector: tres tramos de igual tiempo de vuelta
+  const sectors = useMemo(() => {
+    const cut = (target) => {
+      let i = 0;
+      while (i < model.n && model.F[i + 1] < target) i++;
+      return i / model.n;
+    };
+    return [cut(1 / 3), cut(2 / 3)].map((frac, idx) => {
+      const i = Math.round(frac * model.n) % model.n;
+      const [x, y] = track.points[i];
+      const [nx, ny] = model.normals[i];
+      return { x, y, nx, ny, label: `S${idx + 2}` };
+    });
+  }, [model, track]);
+
+  const start = useMemo(() => {
     const [x, y] = track.points[0];
     const [nx, ny] = model.normals[0];
-    const half = 9 * unitsPerPx;
-    return { x1: x - nx * half, y1: y - ny * half, x2: x + nx * half, y2: y + ny * half };
-  }, [track, model, unitsPerPx]);
-  const arrow = useMemo(() => {
-    const [ax, ay] = pointAt(model, 0.035, 0);
-    const [bx, by] = pointAt(model, 0.04, 0);
-    const ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
-    const [nx, ny] = model.normals[Math.round(0.035 * model.n)];
-    return { x: ax + nx * 16 * unitsPerPx, y: ay + ny * 16 * unitsPerPx, ang };
-  }, [model, unitsPerPx]);
+    const ang = (Math.atan2(ny, nx) * 180) / Math.PI;
+    return { x, y, nx, ny, ang };
+  }, [track, model]);
 
-  const asphalt = isWet ? "#1B2633" : "#22262E";
-  const edge = isWet ? "#4A6A86" : "#434A57";
+  const chevrons = useMemo(() => [0.022, 0.03, 0.038].map((f) => {
+    const [ax, ay] = pointAt(model, f);
+    const [bx, by] = pointAt(model, f + 0.004);
+    return { x: ax, y: ay, ang: (Math.atan2(by - ay, bx - ax) * 180) / Math.PI };
+  }), [model]);
 
-  // Orden de dibujo: rezagados abajo, tus pilotos y el líder encima
+  const asphalt = isWet ? "#1E2A36" : "#2A2F38";
+  const edge = isWet ? "#5C7D99" : "#596273";
+
   const drawOrder = [...rows].sort((a, b) => weight(a) - weight(b));
   function weight(r) {
     if (playerRiderIds.includes(r.id)) return 3;
@@ -62,58 +75,150 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
   }
 
   return (
-    <div ref={wrapRef} className="relative w-full rounded-lg overflow-hidden mb-4"
-      style={{ background: "radial-gradient(ellipse at 50% 40%, #1A1F27 0%, #12151A 75%)", border: `1px solid ${COLORS.rule}` }}>
-      {isWet && (
-        <div className="absolute top-2 right-3 text-xs font-semibold" style={{ color: COLORS.ice, fontFamily: "Rajdhani, sans-serif" }}>🌧️</div>
-      )}
-      <svg viewBox={`${-pad} ${-pad} ${vbW + 2 * pad} ${vbH + 2 * pad}`} className="w-full h-auto block" style={{ maxHeight: "52vh" }}>
-        {/* trazado */}
-        <path d={pathD} fill="none" stroke="#0B0D11" strokeWidth={17 * unitsPerPx} strokeLinejoin="round" />
-        <path d={pathD} fill="none" stroke={edge} strokeWidth={12 * unitsPerPx} strokeLinejoin="round" />
-        <path d={pathD} fill="none" stroke={asphalt} strokeWidth={9 * unitsPerPx} strokeLinejoin="round" />
-        {/* meta: cuadros blancos y negros */}
-        <line {...finish} stroke="#F5F5F5" strokeWidth={4 * unitsPerPx} />
-        <line {...finish} stroke="#0B0D11" strokeWidth={4 * unitsPerPx} strokeDasharray={`${2 * unitsPerPx} ${2 * unitsPerPx}`} />
-        <g transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.ang})`}>
-          <path d="M-7 -6 L5 0 L-7 6 Z" fill={accent} opacity={0.85} transform={`scale(${unitsPerPx * 0.7})`} />
+    <div ref={wrapRef} className="relative w-full overflow-hidden"
+      style={{ borderRadius: 10, background: "#0C0F13", border: `1px solid ${COLORS.rule}`, boxShadow: "0 10px 30px rgba(0,0,0,0.35)" }}>
+      {header}
+      <svg viewBox={`${-pad} ${-pad} ${vbW + 2 * pad} ${vbH + 2 * pad}`} className="w-full h-auto block" style={{ maxHeight: "56vh" }}>
+        <defs>
+          <pattern id={`dots-${uid}`} width={22 * u} height={22 * u} patternUnits="userSpaceOnUse">
+            <circle cx={11 * u} cy={11 * u} r={0.9 * u} fill="#FFFFFF" opacity="0.05" />
+          </pattern>
+          <radialGradient id={`vignette-${uid}`} cx="50%" cy="45%" r="70%">
+            <stop offset="0%" stopColor="#1A2029" stopOpacity="0.9" />
+            <stop offset="100%" stopColor="#0C0F13" stopOpacity="0" />
+          </radialGradient>
+          <pattern id={`checker-${uid}`} width={4 * u} height={4 * u} patternUnits="userSpaceOnUse">
+            <rect width={4 * u} height={4 * u} fill="#0B0D11" />
+            <rect width={2 * u} height={2 * u} fill="#F2F2F2" />
+            <rect x={2 * u} y={2 * u} width={2 * u} height={2 * u} fill="#F2F2F2" />
+          </pattern>
+          <filter id={`glow-${uid}`} x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation={6 * u} />
+          </filter>
+          <filter id={`shadow-${uid}`} x="-50%" y="-50%" width="200%" height="200%">
+            <feDropShadow dx="0" dy={1.2 * u} stdDeviation={1.4 * u} floodColor="#000" floodOpacity="0.7" />
+          </filter>
+        </defs>
+
+        {/* fondo */}
+        <rect x={-pad} y={-pad} width={vbW + 2 * pad} height={vbH + 2 * pad} fill={`url(#vignette-${uid})`} />
+        <rect x={-pad} y={-pad} width={vbW + 2 * pad} height={vbH + 2 * pad} fill={`url(#dots-${uid})`} />
+
+        {/* trazado: resplandor, borde, piano, asfalto y brillo central */}
+        <path d={pathD} fill="none" stroke={isWet ? "#5FA8D3" : "#FFFFFF"} strokeOpacity={isWet ? 0.12 : 0.06} strokeWidth={26 * u} strokeLinejoin="round" filter={`url(#glow-${uid})`} />
+        <path d={pathD} fill="none" stroke="#06080B" strokeWidth={17 * u} strokeLinejoin="round" />
+        <path d={pathD} fill="none" stroke={edge} strokeWidth={13.5 * u} strokeLinejoin="round" />
+        <path d={pathD} fill="none" stroke={asphalt} strokeWidth={10.5 * u} strokeLinejoin="round" />
+        <path d={pathD} fill="none" stroke="#FFFFFF" strokeOpacity="0.05" strokeWidth={2 * u} strokeLinejoin="round" />
+
+        {/* sectores */}
+        {sectors.map((s) => (
+          <g key={s.label}>
+            <line x1={s.x - s.nx * 8 * u} y1={s.y - s.ny * 8 * u} x2={s.x + s.nx * 8 * u} y2={s.y + s.ny * 8 * u}
+              stroke={COLORS.gold} strokeOpacity="0.8" strokeWidth={1.6 * u} />
+            <text x={s.x + s.nx * 17 * u} y={s.y + s.ny * 17 * u} textAnchor="middle" dominantBaseline="central"
+              fontSize={9 * u} fontWeight={700} fill={COLORS.muted} style={{ fontFamily: "Rajdhani, sans-serif", letterSpacing: "0.08em" }}>{s.label}</text>
+          </g>
+        ))}
+
+        {/* meta a cuadros y sentido de carrera */}
+        <g transform={`translate(${start.x} ${start.y}) rotate(${start.ang})`}>
+          <rect x={-8 * u} y={-3 * u} width={16 * u} height={6 * u} fill={`url(#checker-${uid})`} stroke="#0B0D11" strokeWidth={0.8 * u} />
         </g>
+        <text x={start.x - start.nx * 18 * u} y={start.y - start.ny * 18 * u} textAnchor="middle" dominantBaseline="central"
+          fontSize={9 * u} fontWeight={700} fill={COLORS.muted} style={{ fontFamily: "Rajdhani, sans-serif", letterSpacing: "0.08em" }}>S1</text>
+        {chevrons.map((c, i) => (
+          <path key={i} d="M-2.5 -3.5 L1.5 0 L-2.5 3.5" fill="none" stroke={accent} strokeOpacity={0.35 + i * 0.25}
+            strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round"
+            transform={`translate(${c.x} ${c.y}) rotate(${c.ang}) scale(${u})`} />
+        ))}
 
         {/* pilotos */}
-        {drawOrder.map((r) => {
-          const isPlayer = playerRiderIds.includes(r.id);
-          const isLeader = r.id === leaderId;
-          const out = r.status === "crashed";
-          const done = r.status === "finished";
-          const rr = isPlayer ? dotR * 1.25 : dotR;
-          return (
-            <g key={r.id} transform={`translate(${r.x} ${r.y})`} opacity={done ? 0.35 : out ? 0.75 : 1}>
-              {isPlayer && <circle r={rr + 4 * unitsPerPx} fill="none" stroke={accent} strokeWidth={2.2 * unitsPerPx} />}
-              {!isPlayer && isLeader && <circle r={rr + 3 * unitsPerPx} fill="none" stroke={COLORS.gold} strokeWidth={1.8 * unitsPerPx} />}
-              <circle r={rr} fill={out ? "#5A606B" : r.info.teamColor || "#888"} stroke="#0B0D11" strokeWidth={1.2 * unitsPerPx} />
-              {out ? (
-                <path d={`M${-rr * 0.5} ${-rr * 0.5} L${rr * 0.5} ${rr * 0.5} M${rr * 0.5} ${-rr * 0.5} L${-rr * 0.5} ${rr * 0.5}`}
-                  stroke={COLORS.danger} strokeWidth={2 * unitsPerPx} strokeLinecap="round" />
-              ) : (showNumbers || isPlayer) && r.info.number != null ? (
-                <text textAnchor="middle" dominantBaseline="central" fontSize={rr * 1.05} fontWeight={700}
-                  fill="#FFFFFF" stroke="#0B0D11" strokeWidth={rr * 0.22} paintOrder="stroke"
-                  style={{ fontFamily: "Rajdhani, sans-serif" }}>{r.info.number}</text>
-              ) : null}
-              {isPlayer && !done && (
-                <text y={-rr - 7 * unitsPerPx} textAnchor="middle" fontSize={11 * unitsPerPx} fontWeight={700}
-                  fill={accent} stroke="#0B0D11" strokeWidth={3 * unitsPerPx} paintOrder="stroke"
-                  style={{ fontFamily: "Rajdhani, sans-serif", letterSpacing: "0.04em" }}>{shortName(r.info.name)}</text>
-              )}
-            </g>
-          );
-        })}
+        {drawOrder.map((r) => (
+          <RiderMarker key={r.id} r={r} model={model} u={u} markerR={markerR} uid={uid}
+            isPlayer={playerRiderIds.includes(r.id)} isLeader={r.id === leaderId} accent={accent} />
+        ))}
       </svg>
     </div>
   );
 }
 
-/** "Marc Márquez" → "MÁRQUEZ"; nombres de una palabra, tal cual. */
-function shortName(name) {
-  const parts = String(name || "").trim().split(/\s+/);
-  return (parts.length > 1 ? parts.slice(1).join(" ") : parts[0]).toUpperCase();
+function RiderMarker({ r, model, u, markerR, uid, isPlayer, isLeader, accent }) {
+  const out = r.status === "crashed";
+  const done = r.status === "finished";
+  const color = out ? "#4A505B" : r.info.teamColor || "#888888";
+  const R = isPlayer ? markerR * 1.12 : markerR;
+
+  // Punta de dirección: hacia dónde avanza la moto
+  let ang = 0;
+  if (!out) {
+    const f = ((r.progress % 1) + 1) % 1;
+    const [ax, ay] = pointAt(model, f);
+    const [bx, by] = pointAt(model, f + 0.006);
+    ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+  }
+
+  return (
+    <g transform={`translate(${r.x} ${r.y})`} opacity={done ? 0.4 : out ? 0.8 : 1}>
+      {isPlayer && !out && (
+        <circle r={R + 3 * u} fill="none" stroke={accent} strokeWidth={1.6 * u}>
+          <animate attributeName="r" values={`${R + 2 * u};${R + 9 * u}`} dur="1.6s" repeatCount="indefinite" />
+          <animate attributeName="stroke-opacity" values="0.9;0" dur="1.6s" repeatCount="indefinite" />
+        </circle>
+      )}
+      <g filter={`url(#shadow-${uid})`}>
+        {!out && (
+          <path d={`M${R * 0.55} ${-R * 0.62} L${R * 1.55} 0 L${R * 0.55} ${R * 0.62} Z`} fill={color}
+            stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth={0.9 * u} strokeLinejoin="round" transform={`rotate(${ang})`} />
+        )}
+        <circle r={R} fill={color} stroke={isPlayer ? accent : isLeader ? COLORS.gold : "#FFFFFF"} strokeWidth={(isPlayer || isLeader ? 1.8 : 1.1) * u} />
+      </g>
+      {out ? (
+        <path d={`M${-R * 0.45} ${-R * 0.45} L${R * 0.45} ${R * 0.45} M${R * 0.45} ${-R * 0.45} L${-R * 0.45} ${R * 0.45}`}
+          stroke={COLORS.danger} strokeWidth={1.8 * u} strokeLinecap="round" />
+      ) : r.info.number != null ? (
+        <text textAnchor="middle" dominantBaseline="central" fontSize={R * 1.08} fontWeight={700}
+          fill={readableOn(color)} style={{ fontFamily: "Rajdhani, sans-serif" }}>{r.info.number}</text>
+      ) : null}
+    </g>
+  );
+}
+
+/** Blanco o negro, lo que se lea mejor sobre el color del equipo. */
+function readableOn(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
+  if (!m) return "#FFFFFF";
+  const n = parseInt(m[1], 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.62 ? "#101317" : "#FFFFFF";
+}
+
+/** Barra superior del mapa: Gran Premio, vuelta, tiempo y estado de bandera. */
+export function TrackMapHeader({ gpName, lap, laps, isWet, finished, accent, progress }) {
+  const flag = finished
+    ? { label: tx("Bandera a cuadros"), bg: "#F2F2F2", fg: "#0B0D11" }
+    : { label: tx("En carrera"), bg: `${COLORS.success}26`, fg: COLORS.success };
+  return (
+    <div style={{ position: "relative", borderBottom: `1px solid ${COLORS.rule}`, background: "linear-gradient(180deg, #161A21 0%, #12151B 100%)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", flexWrap: "wrap" }}>
+        <div style={{ minWidth: 0, flex: "1 1 auto" }}>
+          <div style={{ fontFamily: "Rajdhani, sans-serif", fontWeight: 700, fontSize: 15, letterSpacing: "0.06em", textTransform: "uppercase", color: COLORS.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{gpName}</div>
+        </div>
+        <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 4, letterSpacing: "0.06em", textTransform: "uppercase", background: isWet ? `${COLORS.ice}26` : "#2A2F38", color: isWet ? COLORS.ice : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>
+          {isWet ? `🌧️ ${tx("Mojado")}` : `☀️ ${tx("Seco")}`}
+        </span>
+        <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 4, letterSpacing: "0.06em", textTransform: "uppercase", background: flag.bg, color: flag.fg, fontFamily: "Rajdhani, sans-serif" }}>
+          {flag.label}
+        </span>
+        <div style={{ fontFamily: "Rajdhani, sans-serif", fontWeight: 700, lineHeight: 1, display: "flex", alignItems: "baseline", gap: 6 }}>
+          <span style={{ fontSize: 11, letterSpacing: "0.12em", color: COLORS.muted, textTransform: "uppercase" }}>{tx("Vuelta")}</span>
+          <span style={{ fontSize: 22, color: COLORS.text }}>{lap}</span>
+          <span style={{ fontSize: 14, color: COLORS.muted }}>/ {laps}</span>
+        </div>
+      </div>
+      <div style={{ height: 3, background: "#1F242C" }}>
+        <div style={{ height: 3, width: `${Math.min(100, Math.max(0, progress * 100))}%`, background: accent, transition: "width 0.2s linear" }} />
+      </div>
+    </div>
+  );
 }
