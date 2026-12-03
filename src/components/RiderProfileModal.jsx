@@ -196,8 +196,13 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
   const canBreakPrecontract = !!(playerTeam && signedNegotiation && signedNegotiation.status === "confirmed" && signedNegotiation.kind !== "renewal"
     && !isSignedWithPlayer && (rider.contractYears ?? 0) <= 1);
   const breakFee = canBreakPrecontract ? precontractBreakFee(rider, signedNegotiation, category) : 0;
+  // Renovar a uno de los tuyos también necesita plaza: si ya tenéis a
+  // otros dos atados para el año que viene, no se puede (salvo que él ya
+  // tenga contrato para entonces y solo se alargue)
+  const ownSeatTaken = (rider.contractYears ?? 0) > 1;
+  const renewalBlockedBySeats = isOwnRider && !ownSeatTaken && nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player") >= 2;
   const offerEligible = !existingNegotiation && (!blocksNewOffer || (canBreakPrecontract && breakFee <= (budget ?? 0))) && isFreeAgentEligibleForCategory(rider, category)
-    && (isOwnRider ? !rider.releasedAtSeasonEnd : canStartNewOffer);
+    && (isOwnRider ? !rider.releasedAtSeasonEnd && !renewalBlockedBySeats : canStartNewOffer);
   // Once both of next season's seats are already committed through firm
   // contracts (staying riders + confirmed incoming signings), undoing a
   // "designar para quedar libre" would over-commit the roster to 3
@@ -479,6 +484,11 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
               </div>
             )}
 
+            {renewalBlockedBySeats && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
+              <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
+                {tx("No podéis renovarle: ya tenéis a dos pilotos atados para la próxima temporada.")}
+              </div>
+            )}
             {!isOwnRider && !offerEligible && !existingNegotiation && !blocksNewOffer && !canStartNewOffer && onOpenNegotiation && isFreeAgentEligibleForCategory(rider, category) && (
               <div className="mb-3 rounded-md p-2.5 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
                 {tx("No tenéis plaza libre para la próxima temporada: vuestros dos pilotos tienen contrato o están renovando. Si uno acaba contrato y no le renováis, su plaza queda libre; también podéis designarle para quedar libre.")}

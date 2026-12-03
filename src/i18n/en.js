@@ -1391,4 +1391,5 @@ export const EN = {
   "Sin ojear todavía. Puedes negociar con él igualmente; ojearle te da más información: su potencial, su moral y una cifra más precisa de lo que pide.": "Not scouted yet. You can still negotiate with him; scouting gives you more information: his potential, his morale and a more precise figure of what he's asking.",
   "No tenéis plaza libre para la próxima temporada: vuestros dos pilotos tienen contrato o están renovando. Si uno acaba contrato y no le renováis, su plaza queda libre; también podéis designarle para quedar libre.": "You have no free seat for next season: both your riders are under contract or renewing. If one's contract is ending and you don't renew him, his seat becomes free; you can also designate him to leave.",
   "No podéis renovar a {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.": "You can't renew {0}: both of next season's seats are already filled.",
+  "No podéis renovarle: ya tenéis a dos pilotos atados para la próxima temporada.": "You cannot renew him: you already have two riders tied up for next season.",
 };
