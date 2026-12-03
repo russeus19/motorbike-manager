@@ -10,6 +10,20 @@ import { isFreeAgentEligibleForCategory, lastTeamName, overallRating } from "../
 import { knownPotentialLabel, matchesPotentialFilter } from "../utils/scouting.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx, txj } from "../i18n/index.js";
+import { riderMarketStatus } from "../utils/marketStatus.js";
+
+/* Marca del futuro de un piloto: firmado, renovado, negociando o último año. */
+export function FutureBadge({ rider, marketNegotiations, hasTeam = true }) {
+  const st = riderMarketStatus(rider.id, marketNegotiations);
+  let text = null;
+  let color = COLORS.muted;
+  if (st.kind === "signed") { text = txj("Firmado con {0}", st.teamName); color = "#D4A72C"; }
+  else if (st.kind === "renewed") { text = tx("Renovado"); color = "#3F9142"; }
+  else if (st.kind === "negotiating") { text = st.count > 1 ? txj("Negociando ({0} equipos)", st.count) : txj("Negociando con {0}", st.teamName); color = "#E08E45"; }
+  else if (hasTeam && (rider.contractYears ?? 0) === 1) { text = tx("Último año"); }
+  if (!text) return null;
+  return <span className="inline-block text-[10px] px-1.5 py-0.5 rounded-full mt-1 truncate max-w-full" style={{ border: `1px solid ${color}`, color }}>{text}</span>;
+}
 
 /** Nationality filter — a real dropdown of its own instead of a native
  * <select>, since a native <select>'s <option> elements can't render an
@@ -52,9 +66,12 @@ function NationalityPicker({ value, options, accent }) {
   );
 }
 
-export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, openProfile }) {
+export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, openProfile, marketNegotiations = [] }) {
   const [expanded, setExpanded] = useState(false);
-  const eligible = freeAgents.filter((r) => isFreeAgentEligibleForCategory(r, category));
+  // Los que ya han firmado para la temporada que viene no están disponibles
+  const eligibleAll = freeAgents.filter((r) => isFreeAgentEligibleForCategory(r, category));
+  const eligible = eligibleAll.filter((r) => riderMarketStatus(r.id, marketNegotiations).kind !== "signed");
+  const alreadySigned = eligibleAll.length - eligible.length;
   const sorted = [...eligible].sort((a, b) => overallRating(b) - overallRating(a));
 
   return (
@@ -97,6 +114,7 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
                   </div>
                 </div>
                 <div className="text-xs font-mono" style={{ color: COLORS.muted }}>{tx("Valor:")} <span style={{ color: COLORS.text }}>€{(r.marketValue || 0).toLocaleString()}</span></div>
+                <FutureBadge rider={r} marketNegotiations={marketNegotiations} hasTeam={false} />
 
                 <div className="absolute top-3 right-3 flex items-center justify-center rounded-full transition-transform duration-150 group-hover:translate-x-0.5" style={{ width: 24, height: 24, border: `1px solid ${accent}` }}>
                   <ChevronRight size={12} style={{ color: accent }} />
@@ -105,6 +123,9 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
             ))}
           </div>
         )
+      )}
+      {expanded && alreadySigned > 0 && (
+        <p className="text-xs mt-3" style={{ color: COLORS.muted }}>{txj("{0} agentes libres ya han firmado para la próxima temporada (búscalos en el buscador).", alreadySigned)}</p>
       )}
     </Panel>
   );
@@ -128,7 +149,7 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
  * category. That restriction is enforced where it matters: the sign
  * button in the rider profile and the substitute-selection screen.
  */
-export function AdvancedFreeAgentSearch({ freeAgents, playerTeam, rivalTeams, otherCategories, category, accent, openProfile }) {
+export function AdvancedFreeAgentSearch({ freeAgents, playerTeam, rivalTeams, otherCategories, category, accent, openProfile, marketNegotiations = [] }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [contractFilter, setContractFilter] = useState("all"); // all | contracted | free
@@ -301,6 +322,7 @@ export function AdvancedFreeAgentSearch({ freeAgents, playerTeam, rivalTeams, ot
                 <span className="block text-xs truncate mt-0.5" style={{ color: COLORS.muted }}>
                   {tx(e.teamName || "Agente libre")}{e.categoryKey ? ` · ${CATEGORY_DATA[e.categoryKey]?.label}` : ""}
                 </span>
+                <FutureBadge rider={e.rider} marketNegotiations={marketNegotiations} hasTeam={!!e.teamName} />
               </span>
             </span>
             <span className="text-xs font-mono flex-shrink-0 ml-2" style={{ color: COLORS.muted }}>{txj("PA {0} · {1}a", knownPotentialLabel(e.rider, playerTeam, e.isOwn), e.rider.age)}</span>

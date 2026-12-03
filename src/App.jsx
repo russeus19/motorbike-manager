@@ -113,6 +113,7 @@ import {
   startSportingDirectorUpgrade as startSportingDirectorUpgrade_,
 } from "./utils/scouting.js";
 import { computeJoinScore, computeTeamAcceptScore, riderPersonality } from "./utils/marketAI.js";
+import { precontractBreakFee } from "./utils/marketStatus.js";
 import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatience, negotiationThermometer, pickNegotiationLine, teamNegotiationThermometer } from "./utils/negotiationDialogue.js";
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
@@ -515,17 +516,31 @@ export default function MotorbikeManager() {
      whether that category is the one currently being played. */
   function findTeamById(teamId, catKey) {
     if (!teamId) return null;
+    if (playerTeam && playerTeam.id === teamId) return playerTeam;
     if (catKey === category) {
-      if (playerTeam && playerTeam.id === teamId) return playerTeam;
-      return rivalTeams.find((t) => t.id === teamId) || null;
+      const own = rivalTeams.find((t) => t.id === teamId);
+      if (own) return own;
+    } else {
+      const there = (otherCategories[catKey]?.teams || []).find((t) => t.id === teamId);
+      if (there) return there;
     }
-    return (otherCategories[catKey]?.teams || []).find((t) => t.id === teamId) || null;
+    // Si no está en esa categoría (una negociación entre categorías), en cualquiera
+    return rivalTeams.find((t) => t.id === teamId)
+      || Object.values(otherCategories || {}).flatMap((c) => c?.teams || []).find((t) => t.id === teamId) || null;
   }
 
   function findRiderById(riderId, catKey) {
     const found = findRiderInCategory(catKey, riderId);
     if (found) return found.rider;
-    return freeAgents.find((r) => r.id === riderId) || null;
+    const free = freeAgents.find((r) => r.id === riderId);
+    if (free) return free;
+    // Un piloto que negocia con otra categoría sigue en la suya
+    for (const ck of [category, ...Object.keys(otherCategories || {})]) {
+      if (ck === catKey) continue;
+      const elsewhere = findRiderInCategory(ck, riderId);
+      if (elsewhere) return elsewhere.rider;
+    }
+    return null;
   }
 
   // Sporting Director upgrades and scouting missions both tick forward
@@ -1474,8 +1489,14 @@ export default function MotorbikeManager() {
      agent, straight to the rider). Never resolves instantly — it's
      picked up the next time a Grand Prix is run (tickMarket, inside
      runRace). */
-  function createPlayerOffer(rider, categoryKey, teamOfferAmount, riderTerms) {
-    if (!playerTeam) return;
+  /* Cobros del mercado para un equipo de la IA (rupturas de precontrato). */
+  function payTeam(team, payments) {
+    const due = (payments || []).filter((pm) => pm.toTeamId === team.id && team.id !== "player").reduce((sum, pm) => sum + (pm.amount || 0), 0);
+    return due ? { ...team, budget: (team.budget || 0) + due } : team;
+  }
+
+  function createPlayerOffer(rider, categoryKey, teamOfferAmount, riderTerms, extra = null) {
+    if (!playerTeam) return false;
     const fromTeam = findTeamOwningRider(rider.id, categoryKey);
     const isRenewal = fromTeam?.id === "player";
     // Bug fixed: this used to block ANY new offer once the player
@@ -1491,13 +1512,15 @@ export default function MotorbikeManager() {
     // TITULAR offer; a probador offer only ever needs the test-rider
     // slot itself to be free.
     const offeringTestRiderRole = riderTerms?.role === "probador";
-    if (!isRenewal && !offeringTestRiderRole && nextSeasonPlayerRiderCount() >= 2) {
-      pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis ofertar por {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
-      return;
+    if (!offeringTestRiderRole && nextSeasonPlayerRiderCount() >= 2) {
+      pushNotifications([{ type: "market", category: categoryKey, text: isRenewal
+        ? tx("No podéis renovar a {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name)
+        : tx("No podéis ofertar por {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
+      return false;
     }
     if (offeringTestRiderRole && playerTeam.testRider) {
       pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis ofertar por {0} como piloto probador: ya tenéis uno.", rider.name) }]);
-      return;
+      return false;
     }
     // A completed (or in-progress) renewal with their CURRENT team never
     // blocks a competing offer — the game already tells the player it
@@ -1513,16 +1536,21 @@ export default function MotorbikeManager() {
     const alreadyNegotiatingWithPlayer = marketNegotiations.some((n) => n.riderId === rider.id && n.toTeamId === "player" && !["failed", "withdrawn"].includes(n.status));
     if (alreadyNegotiatingWithPlayer) {
       pushNotifications([{ type: "market", category: categoryKey, text: tx("Ya tenéis una negociación abierta con {0}.", rider.name) }]);
-      return;
+      return false;
     }
-    const needsComp = needsTeamCompensation(rider, fromTeam?.id ?? null, "player");
-    const negotiation = createNegotiation({
-      kind: isRenewal ? "renewal" : "signing", rider, categoryKey, fromTeam,
-      toTeamId: "player", toTeamName: teamDisplayName(playerTeam),
-      teamOfferAmount: needsComp ? teamOfferAmount : null,
-      riderTerms, round, seasonNumber,
-    });
+    // Si ya pagasteis la rescisión a su equipo (pantalla de equipo), no hay que volver a negociarla
+    const needsComp = needsTeamCompensation(rider, fromTeam?.id ?? null, "player") && !playerTeam.releaseClearances?.[rider.id];
+    const negotiation = {
+      ...createNegotiation({
+        kind: isRenewal ? "renewal" : "signing", rider, categoryKey, fromTeam,
+        toTeamId: "player", toTeamName: teamDisplayName(playerTeam),
+        teamOfferAmount: needsComp ? teamOfferAmount : null,
+        riderTerms, round, seasonNumber,
+      }),
+      ...(extra || {}),
+    };
     setGame((g) => (g ? { ...g, marketNegotiations: [...(g.marketNegotiations || []), negotiation] } : g));
+    return true;
   }
 
   /* The negotiation screen's own "send this offer" action — distinct
@@ -1567,7 +1595,56 @@ export default function MotorbikeManager() {
       isRenewal,
       years: riderTerms.years,
     };
-    const { zone } = negotiationThermometer(rider, playerTeam, categoryKey, riderTerms.salary, ctx);
+    // El destino es la categoría de tu equipo (antes se usaba la del
+    // piloto, y un ascenso o un descenso no contaba)
+    const { zone, score } = negotiationThermometer(rider, playerTeam, category, riderTerms.salary, ctx);
+
+    // Precontrato con otro equipo: solo lo rompe por una oferta claramente
+    // mejor, y entonces pagáis a ese equipo la ruptura
+    const precontract = (marketNegotiations || []).find((n) => n.riderId === rider.id && n.kind !== "renewal" && n.status === "confirmed" && n.toTeamId !== "player");
+
+    // Oferta formal a través del representante: la respuesta llega tras el
+    // próximo GP, comparada con las demás ofertas que tenga. Solo se
+    // resuelve en el acto al completar la plantilla (no hay GP por
+    // delante) o al ofrecer el puesto de probador.
+    const instant = phase === "complete-roster" || riderTerms.role === "probador";
+    if (!instant) {
+      let extra = null;
+      if (precontract) {
+        const fee = precontractBreakFee(rider, precontract, category);
+        if (fee > budget) {
+          pushNotifications([{ type: "market", category: categoryKey, text: tx("No tenéis presupuesto para romper el precontrato de {0} (€{1}).", rider.name, fee.toLocaleString()) }]);
+          return null;
+        }
+        extra = { breakPrecontractId: precontract.id, breakFee: fee };
+      }
+      return createPlayerOffer(rider, categoryKey, teamOfferAmount, riderTerms, extra) ? "sent" : null;
+    }
+
+    if (precontract) {
+      const fee = precontractBreakFee(rider, precontract, category);
+      const rivalTeam = findTeamById(precontract.toTeamId, precontract.categoryKey);
+      const rivalScore = rivalTeam ? computeJoinScore(rider, rivalTeam, precontract.categoryKey, precontract.riderTerms?.salary ?? rider.salary, {
+        ...ctx, bikeAvgOffered: bikeAvg(rivalTeam.bike), isRenewal: false, years: precontract.riderTerms?.years,
+      }) : 0;
+      if (zone !== "favorable" || score < rivalScore + 0.12 || fee > budget) {
+        pushNotifications([{ type: "market", category: categoryKey, text: fee > budget
+          ? tx("No tenéis presupuesto para romper el precontrato de {0} (€{1}).", rider.name, fee.toLocaleString())
+          : tx("{0} ya ha dado su palabra a {1}: solo la rompería por una oferta claramente mejor.", rider.name, precontract.toTeamName) }]);
+        return score >= rivalScore && fee <= budget ? "dudoso" : "frio";
+      }
+      logMoneyMovement(tx("Ruptura del precontrato de {0} con {1}", rider.name, precontract.toTeamName), -fee);
+      const pay = (t) => (t.id === precontract.toTeamId ? { ...t, budget: (t.budget || 0) + fee } : t);
+      setGame((g) => (g ? {
+        ...g,
+        marketNegotiations: (g.marketNegotiations || []).map((n) => (n.id === precontract.id
+          ? { ...n, status: "failed", log: [...(n.log || []), { round, text: tx("{0} rompe su precontrato; {1} recibe €{2}.", rider.name, precontract.toTeamName, fee.toLocaleString()) }] }
+          : n)),
+        rivalTeams: (g.rivalTeams || []).map(pay),
+        otherCategories: Object.fromEntries(Object.entries(g.otherCategories || {}).map(([k, v]) => [k, { ...v, teams: (v.teams || []).map(pay) }])),
+      } : g));
+      pushNotifications([{ type: "market", category, text: tx("¡Golpe de mercado! {0} rompe su precontrato con {1} y ficha por vosotros. {1} recibe €{2}.", rider.name, precontract.toTeamName, fee.toLocaleString()) }]);
+    }
 
     if (zone === "favorable") {
       if (isRenewal) {
@@ -1627,6 +1704,14 @@ export default function MotorbikeManager() {
             freeAgents: nextFreeAgents,
           };
         });
+      } else if (!precontract && (marketNegotiations || []).some((n) => n.riderId === rider.id && n.toTeamId !== "player"
+        && !["confirmed", "applied", "failed", "withdrawn"].includes(n.status))) {
+        // Hay otros equipos negociando con él (o el suyo intenta
+        // renovarle): no firma en el acto, compara las ofertas y decide
+        // tras el próximo GP, como cualquier otro piloto del mercado
+        createPlayerOffer(rider, categoryKey, teamOfferAmount, riderTerms);
+        pushNotifications([{ type: "market", category: categoryKey, text: tx("{0} tiene otras ofertas: decidirá tras el próximo GP.", rider.name) }]);
+        return "dudoso";
       } else {
         // Bug fixed: this used to apply the signing immediately via
         // applyConfirmedNegotiations, moving the rider onto the
@@ -2285,6 +2370,8 @@ export default function MotorbikeManager() {
       }
     );
     marketTick.notifications.forEach((n) => notifQueue.push({ type: "market", category: n.categoryKey || category, text: n.text }));
+    // Rupturas de precontrato: pagáis vosotros; cobra el equipo que se queda sin el piloto
+    (marketTick.payments || []).filter((pm) => pm.fromTeamId === "player").forEach((pm) => logMoneyMovement(tx("Ruptura del precontrato de {0} con {1}", pm.riderName, pm.toTeamName), -pm.amount));
     resolvePendingReleaseClearancesNow();
     dedupeRidersNow();
 
@@ -2293,14 +2380,14 @@ export default function MotorbikeManager() {
       (renewalsByCategory[r.categoryKey] ||= []).push(r);
     });
     const playerAfterRenewals = applyRenewalsToTeam(playerAfterScouting, renewalsByCategory[category] || []);
-    const rivalsAfterRenewals = rivalsAfterWeekly.map((t) => applyRenewalsToTeam(t, renewalsByCategory[category] || []));
+    const rivalsAfterRenewals = rivalsAfterWeekly.map((t) => payTeam(applyRenewalsToTeam(t, renewalsByCategory[category] || []), marketTick.payments));
     const nextOtherAfterRenewals = { ...nextOther };
     Object.keys(nextOtherAfterRenewals).forEach((key) => {
       const catRenewals = renewalsByCategory[key] || [];
-      if (!catRenewals.length) return;
+      if (!catRenewals.length && !(marketTick.payments || []).length) return;
       nextOtherAfterRenewals[key] = {
         ...nextOtherAfterRenewals[key],
-        teams: nextOtherAfterRenewals[key].teams.map((t) => applyRenewalsToTeam(t, catRenewals)),
+        teams: nextOtherAfterRenewals[key].teams.map((t) => payTeam(applyRenewalsToTeam(t, catRenewals), marketTick.payments)),
       };
     });
 
@@ -3075,6 +3162,8 @@ export default function MotorbikeManager() {
       }
     );
     marketTick.notifications.forEach((n) => notifQueue.push({ type: "market", category: n.categoryKey || category, text: n.text }));
+    // Rupturas de precontrato: pagáis vosotros; cobra el equipo que se queda sin el piloto
+    (marketTick.payments || []).filter((pm) => pm.fromTeamId === "player").forEach((pm) => logMoneyMovement(tx("Ruptura del precontrato de {0} con {1}", pm.riderName, pm.toTeamName), -pm.amount));
     resolvePendingReleaseClearancesNow();
     dedupeRidersNow();
 
@@ -3087,14 +3176,14 @@ export default function MotorbikeManager() {
       (renewalsByCategory[r.categoryKey] ||= []).push(r);
     });
     const playerTeamAfterRenewals = applyRenewalsToTeam(playerWithMorale, renewalsByCategory[category] || []);
-    const rivalsAfterRenewals = rivalsWithMorale.map((t) => applyRenewalsToTeam(t, renewalsByCategory[category] || []));
+    const rivalsAfterRenewals = rivalsWithMorale.map((t) => payTeam(applyRenewalsToTeam(t, renewalsByCategory[category] || []), marketTick.payments));
     const nextOtherCategoriesAfterRenewals = { ...nextOtherCategories };
     Object.keys(nextOtherCategoriesAfterRenewals).forEach((key) => {
       const catRenewals = renewalsByCategory[key] || [];
-      if (!catRenewals.length) return;
+      if (!catRenewals.length && !(marketTick.payments || []).length) return;
       nextOtherCategoriesAfterRenewals[key] = {
         ...nextOtherCategoriesAfterRenewals[key],
-        teams: nextOtherCategoriesAfterRenewals[key].teams.map((t) => applyRenewalsToTeam(t, catRenewals)),
+        teams: nextOtherCategoriesAfterRenewals[key].teams.map((t) => payTeam(applyRenewalsToTeam(t, catRenewals), marketTick.payments)),
       };
     });
 
@@ -3511,6 +3600,18 @@ export default function MotorbikeManager() {
     // --- Live transfer market resolution (utils/marketNegotiations.js):
     // riders who agreed to join a new team, and riders the player marked
     // to be let go at season's end, actually change hands right here. ---
+    // Fichajes cerrados para vuestro equipo: los pilotos que acaban
+    // contrato y no se han renovado dejan su plaza a los que llegan (antes
+    // de colocarlos, para que ningún fichaje se quede sin sitio)
+    const incomingSignings = (marketNegotiations || []).filter((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.status === "confirmed" && n.riderTerms?.role !== "probador").length;
+    const outgoingIds = new Set((marketNegotiations || []).filter((n) => n.fromTeamId === "player" && n.status === "confirmed").map((n) => n.riderId));
+    const stayingNow = resolvedPlayerRiders.filter((r) => !r.releasedAtSeasonEnd && !outgoingIds.has(r.id));
+    let overflow = stayingNow.length + incomingSignings - 2;
+    if (overflow > 0) {
+      const expiring = stayingNow.filter((r) => (r.contractYears ?? 0) <= 1).sort((a, b) => overallRating(a) - overallRating(b));
+      const outIds = new Set(expiring.slice(0, overflow).map((r) => r.id));
+      resolvedPlayerRiders = resolvedPlayerRiders.map((r) => (outIds.has(r.id) ? { ...r, releasedAtSeasonEnd: true } : r));
+    }
     const playerTeamBeforeMarket = { ...ctxPlayerTeam, riders: resolvedPlayerRiders };
     const { released: releasedAtEnd } = applyReleasedAtSeasonEnd(playerTeamBeforeMarket);
     const playerTeamAfterReleases = {
@@ -4319,6 +4420,10 @@ export default function MotorbikeManager() {
             scale={catScale}
             motogpSeatTiers={motogpSeatTiers}
             manufacturerPreviousBikes={manufacturerPreviousBikes}
+            breakDeal={(() => {
+              const pre = (marketNegotiations || []).find((n) => n.riderId === rider.id && n.kind !== "renewal" && n.status === "confirmed" && n.toTeamId !== "player");
+              return pre ? { teamName: pre.toTeamName, fee: precontractBreakFee(rider, pre, category) } : null;
+            })()}
             onSendOffer={(teamOfferAmount, riderTerms) => sendNegotiationOffer(rider, categoryKey, teamOfferAmount, riderTerms)}
             onClose={closeNegotiationScreen}
           />
