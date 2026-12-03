@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, ChevronRight, Info, X } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
-import { RiderNumber } from "./RiderNumber.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
+import { TeamNumberBadge } from "./TeamNumberBadge.jsx";
 import { AttributesBlock, FormStrip, HeadlineStats, MoralePanel, ObjectiveRow } from "./RiderProfileStats.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
@@ -228,15 +228,21 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
       <div className="w-full max-w-lg rounded-2xl border" style={{ background: COLORS.panel, borderColor: COLORS.rule, maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 50px rgba(0,0,0,0.45)" }} onClick={(e) => e.stopPropagation()}>
         <div className="flex-shrink-0 rounded-t-2xl" style={{ borderBottom: `1px solid ${COLORS.rule}`, background: `linear-gradient(120deg, ${COLORS.panel2} 0%, ${COLORS.panel} 75%)` }}>
           <div className="flex items-stretch gap-3 sm:gap-4 px-4 sm:px-5 py-4">
-            <div className="flex-shrink-0 rounded-xl overflow-hidden" style={{ width: photoSize, height: photoSize, border: `2px solid ${accent}` }}>
-              <RiderPhoto rider={rider} size={photoSize - 4} />
+            <div className="relative flex-shrink-0" style={{ width: photoSize, height: photoSize }}>
+              <div className="rounded-xl overflow-hidden" style={{ width: photoSize, height: photoSize, border: `2px solid ${accent}` }}>
+                <RiderPhoto rider={rider} size={photoSize - 4} />
+              </div>
+              {rider.number != null && (
+                <div className="absolute -bottom-1.5 -left-1.5" style={{ filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
+                  <TeamNumberBadge color={(!isFreeAgent && currentTeam?.color) || COLORS.muted} number={rider.number} riderId={rider.photoId ?? rider.id} size={narrow ? 40 : 46} />
+                </div>
+              )}
             </div>
             <div className="min-w-0 flex-1 flex flex-col justify-between" style={{ height: photoSize }}>
               <div className="flex items-center gap-2 min-w-0">
                 {rider.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={rider.nat} width={narrow ? 22 : 26} /></span>}
                 <h3 className="flex-1 text-xl sm:text-2xl font-bold min-w-0 line-clamp-2 leading-[1.05]" style={{ fontFamily: "Rajdhani, sans-serif" }}>{rider.name}</h3>
-                {rider.number != null && <span className="flex-shrink-0 flex ml-auto"><RiderNumber rider={rider} size={narrow ? 34 : 42} plain categoryKey={categoryKey} /></span>}
-                <button onClick={onClose} aria-label={tx("Cerrar")} className={`flex-shrink-0 p-1.5 rounded-full transition-transform active:scale-90 ${rider.number == null ? "ml-auto" : ""}`} style={{ background: COLORS.panel, color: COLORS.muted }}><X size={16} /></button>
+                <button onClick={onClose} aria-label={tx("Cerrar")} className={`flex-shrink-0 p-1.5 rounded-full transition-transform active:scale-90 ml-auto`} style={{ background: COLORS.panel, color: COLORS.muted }}><X size={16} /></button>
               </div>
               <div className="flex items-center gap-2 text-sm min-w-0" style={{ color: COLORS.text }}>
                 {currentTeam && !isFreeAgent && <TeamLogo team={currentTeam} size={20} />}
