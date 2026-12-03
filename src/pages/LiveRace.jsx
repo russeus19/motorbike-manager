@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, FastForward, Flag, Maximize2 } from "lucide-react";
+import { ChevronRight, FastForward, Flag, Maximize2, Pause, Play } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { tx, txj } from "../i18n/index.js";
@@ -7,7 +7,7 @@ import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { buildRaceTimeline, buildTrackModel, raceStateAt } from "../utils/trackModel.js";
 import { RaceTrackMap, TrackMapHeader } from "../components/RaceTrackMap.jsx";
 import { applyLiveAdjustments } from "../utils/liveRace.js";
-import { RIDE_MODES, RIDE_MODE_BY_KEY, bestTyreFor, conditionAt, finishRide, kindOf, pitEventText, projectRide, rollLap } from "../utils/tyreStrategy.js";
+import { RIDE_MODES, RIDE_MODE_BY_KEY, finishRide, kindLoss, kindOf, pickTyre, pitEventText, planAiRace, projectRide, rollLap, stockAfter, tyreKindPhrase, wetnessAt } from "../utils/tyreStrategy.js";
 import { TYRE_KIND_LABEL } from "../data/tyres.js";
 import { TyreDot } from "./TyreStrategy.jsx";
 
@@ -24,16 +24,18 @@ function ClassicLiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
   const { kind, laps, frames } = pendingLiveRace;
   const [lap, setLap] = useState(0);
   const [speed, setSpeed] = useState(1);
+  const [paused, setPaused] = useState(false);
   const [ticker, setTicker] = useState([]);
   const tickerRef = useRef(null);
 
   useEffect(() => {
-    if (lap >= laps) return undefined;
+    if (lap >= laps || paused) return undefined;
+    // x0,5: una vuelta cada dos ticks; x4 y x10: varias vueltas por tick
     const id = setInterval(() => {
-      setLap((prev) => Math.min(laps, prev + speed));
-    }, TICK_MS);
+      setLap((prev) => Math.min(laps, prev + Math.max(1, speed)));
+    }, speed < 1 ? TICK_MS / speed : TICK_MS);
     return () => clearInterval(id);
-  }, [lap, laps, speed]);
+  }, [lap, laps, speed, paused]);
 
   // Every time the visible lap advances, fold in any events from the
   // laps just passed through (speed > 1 can skip several at once).
@@ -72,18 +74,7 @@ function ClassicLiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
           hueco, solo cambia la etiqueta y la acción. */}
       <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-3">
         <div className="flex items-center gap-2 sm:flex-1 sm:min-w-[200px]">
-          {[1, 4, 10].map((s) => (
-            <button key={s} onClick={() => setSpeed(s)}
-              className="text-xs px-3 py-1.5 rounded font-semibold"
-              style={{
-                background: speed === s ? accent : COLORS.panel2,
-                color: speed === s ? "#12151A" : COLORS.muted,
-                border: `1px solid ${speed === s ? accent : COLORS.rule}`,
-                fontFamily: "Rajdhani, sans-serif",
-              }}>
-              x{s}
-            </button>
-          ))}
+          <SpeedControls speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused} finished={finished} accent={accent} />
         </div>
         <button onClick={finished ? onFinish : () => setLap(laps)}
           className="w-full sm:w-auto py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 flex-shrink-0 sm:ml-auto"
@@ -138,7 +129,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
 
   // GP gestionado: modo pedido a cada piloto y su abandono (si lo hay),
   // que se sortea vuelta a vuelta al empezar cada vuelta.
-  const managed = pendingLiveRace.managed || null;
+  const managed = pendingLiveRace.managed?.base ? pendingLiveRace.managed : null;
   const managedIds = useMemo(() => (managed ? Object.keys(managed.riders) : []), [managed]);
   // Lo ya decidido en este directo (modos, paradas, sorteos y momento de
   // la carrera) se guarda en la partida: recargar no vuelve a sortear.
@@ -158,11 +149,20 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
   }, [managed, managedIds, plans, laps]);
   const projRef = useRef(projections);
   projRef.current = projections;
+  // La IA se vuelve a calcular cada vez que cambia algo de tus pilotos
+  // (modo, parada, abandono): con la misma semilla, lo ya corrido no
+  // cambia y desde ahí reacciona a lo que haces.
+  const ai = useMemo(() => {
+    if (!managed) return null;
+    const players = {};
+    managedIds.forEach((id) => { players[id] = { D: projections[id].proj.D, crashLap: plans[id].failure?.crashLap ?? null }; });
+    return planAiRace({ results: managed.base.results, frames: baseFrames, riders: managed.aiRiders, ctx: managed.ctx, isSprint: managed.isSprint, seed: managed.seed, players });
+  }, [managed, managedIds, baseFrames, projections, plans]);
   const frames = useMemo(() => {
     if (!managed) return baseFrames;
-    const adjust = {};
+    const adjust = { ...ai.adjust };
     const events = {};
-    Object.entries(managed.aiEvents || {}).forEach(([k, v]) => { events[k] = [...v]; });
+    Object.entries(ai.events || {}).forEach(([k, v]) => { events[k] = [...v]; });
     managedIds.forEach((id) => {
       const f = plans[id].failure;
       adjust[id] = { D: projections[id].proj.D, crashLap: f?.crashLap ?? null, cause: f?.cause ?? null };
@@ -172,8 +172,8 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
         (events[p.lap - 1] ||= []).push({ text: pitEventText(p.lap, name, p), riderId: id, kind: "pit", lap: p.lap });
       });
     });
-    return applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjust, { causes: managed.aiCauses, events });
-  }, [managed, managedIds, baseFrames, laps, playerRiderIds, plans, projections]);
+    return applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjust, { events });
+  }, [managed, managedIds, baseFrames, laps, playerRiderIds, plans, projections, ai]);
   const framesRef = useRef(frames);
   framesRef.current = frames;
 
@@ -188,9 +188,10 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
   const tickerRef = useRef(null);
   const timeRef = useRef(savedRef.current?.t ?? 0);
   const speedRef = useRef(1);
+  const [paused, setPaused] = useState(false);
   const lastBoardRef = useRef(0);
   const foldedRef = useRef(0);
-  speedRef.current = speed;
+  speedRef.current = paused ? 0 : speed;
 
   // Los adelantamientos y el clima se cuentan al cerrar el líder la
   // vuelta; caídas y entradas a boxes, cuando le pasan a ese piloto.
@@ -291,7 +292,10 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
     if (lap > laps) return;
     const plan = plansRef.current[id];
     const keep = plan.pits.filter((p) => p.lap < lap);
-    const tyre = kind ? bestTyreFor(kind, managed.ctx, laps - lap + 1) : null;
+    const rider = managed.riders[id];
+    const stock = stockAfter(rider.stock, rider, keep);
+    const tyre = kind ? pickTyre(kind, managed.ctx, laps - lap + 1, stock, wetnessAt(managed.weather, lap)) : null;
+    if (kind && !tyre) return;
     const next = { ...plansRef.current, [id]: { ...plan, pits: tyre ? [...keep, { lap, ...tyre }] : keep } };
     plansRef.current = next;
     setPlans(next);
@@ -364,17 +368,15 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
     const byRider = {};
     managedIds.forEach((id) => {
       const f = plansRef.current[id].failure;
-      const { D, tyreAt } = projRef.current[id].proj;
-      byRider[id] = f
-        ? { crashLap: f.crashLap, cause: f.cause, D: D[f.crashLap], tyres: tyreAt[f.crashLap] }
-        : { crashLap: null, cause: null, D: D[laps], tyres: tyreAt[laps] };
+      byRider[id] = { plan: plansRef.current[id], crashLap: f?.crashLap ?? null, cause: f?.cause ?? null };
     });
     onFinish({ byRider });
   };
 
   const finished = state.finished;
   // Con el clima cambiante, la pista va mojada o seca según la vuelta del líder
-  const wetNow = managed ? conditionAt(managed.weather, Math.max(1, state.leaderLap)) === "wet" : isWet;
+  const waterNow = managed ? wetnessAt(managed.weather, Math.max(1, state.leaderLap)) : (isWet ? 1 : 0);
+  const wetNow = waterNow >= 0.5;
   const leaderId = state.order[0]?.id;
   const leader = state.order[0];
   const raceProgress = finished ? 1 : Math.min(1, Math.max(0, (leader?.progress ?? 0) / laps));
@@ -387,18 +389,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
 
       <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-3">
         <div className="flex items-center gap-2 sm:flex-1 sm:min-w-[200px]">
-          {[1, 4, 10].map((s) => (
-            <button key={s} onClick={() => setSpeed(s)}
-              className="text-xs px-3 py-1.5 rounded font-semibold"
-              style={{
-                background: speed === s ? accent : COLORS.panel2,
-                color: speed === s ? "#12151A" : COLORS.muted,
-                border: `1px solid ${speed === s ? accent : COLORS.rule}`,
-                fontFamily: "Rajdhani, sans-serif",
-              }}>
-              x{s}
-            </button>
-          ))}
+          <SpeedControls speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused} finished={finished} accent={accent} />
         </div>
         <button onClick={finished ? finish : skipToEnd}
           className="w-full sm:w-auto py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 flex-shrink-0 sm:ml-auto"
@@ -413,7 +404,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
             playerRiderIds={playerRiderIds} accent={accent} isWet={wetNow} focusId={focusId}
             header={(
               <>
-                <TrackMapHeader gpName={String(circuitName || "").split("—")[1]?.trim() || gpName} lap={state.leaderLap} laps={laps} isWet={wetNow} finished={finished} accent={accent} progress={raceProgress} />
+                <TrackMapHeader gpName={String(circuitName || "").split("—")[1]?.trim() || gpName} lap={state.leaderLap} laps={laps} isWet={wetNow} damp={waterNow > 0.05 && !wetNow} finished={finished} accent={accent} progress={raceProgress} />
                 <CameraSelector riders={timeline.riders.filter((r) => playerRiderIds.includes(r.id))} focusId={focusId} onChange={setFocusId} accent={accent} />
               </>
             )} />
@@ -421,7 +412,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
           {managed && (
             <PitWall riders={managedIds.map((id) => ({ id, info: timeline.riders.find((r) => r.id === id)?.info, data: managed.riders[id] })).filter((r) => r.info)}
               board={board} plans={plans} projections={projections} laps={laps} onMode={setMode} onPit={setPit}
-              allocation={managed.ctx.allocation} weather={managed.weather} pitSeconds={managed.ctx.pitSeconds} accent={accent} />
+              ctx={managed.ctx} weather={managed.weather} accent={accent} />
           )}
 
           <div className="mt-4 mb-4 rounded-lg overflow-hidden" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
@@ -525,7 +516,8 @@ function wearAt(arr, row, laps) {
   return a + (b - a) * (p - i);
 }
 
-function PitWall({ riders, board, plans, projections, laps, onMode, onPit, allocation, weather, pitSeconds, accent }) {
+function PitWall({ riders, board, plans, projections, laps, onMode, onPit, ctx, weather, accent }) {
+  const { allocation, pitSeconds } = ctx;
   if (!riders.length) return null;
   const running = board.order.filter((r) => r.status !== "crashed");
   return (
@@ -550,12 +542,15 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, alloc
           const risk = lapInfo?.crash ?? 0;
           const tyreNow = proj.tyreAt[row?.status === "finished" ? laps : currentLap] || r.data;
           const kindNow = kindOf(tyreNow);
-          const cond = conditionAt(weather, currentLap);
-          const mismatch = !!lapInfo?.mismatch;
+          const water = wetnessAt(weather, currentLap);
+          const typeLoss = lapInfo?.typeLoss ?? 0;
           const weatherChanged = weather.changeLap != null && currentLap >= weather.changeLap;
           const pendingPit = plan.pits.find((p) => p.lap > currentLap);
-          const showPit = !done && (mismatch || weatherChanged || pendingPit) && currentLap < laps;
-          const pitKinds = ["dry", "inter", "wet"].filter((k) => allocation[k] && k !== kindNow);
+          const showPit = !done && (typeLoss >= 0.5 || weatherChanged || pendingPit || (water > 0.02 && water < 0.98)) && currentLap < laps;
+          const stockNow = stockAfter(r.data.stock, r.data, plan.pits.filter((p) => p.lap <= currentLap));
+          const pitKinds = ["dry", "inter", "wet"].filter((k) => allocation[k] && k !== kindNow).map((k) => ({
+            k, loss: kindLoss(k, water), ok: !!pickTyre(k, ctx, Math.max(1, laps - currentLap), stockNow, water),
+          }));
           const m = RIDE_MODE_BY_KEY[requested.mode];
           const surname = String(r.info.name || "").trim().split(/\s+/).slice(1).join(" ") || r.info.name;
           return (
@@ -573,11 +568,10 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, alloc
                 <WearBar compound={tyreNow.rear} label={tx("Trasero")} pct={wR} />
               </div>
 
-              {!done && mismatch && (
-                <div className="mb-2 text-[11px] leading-snug font-semibold" style={{ color: COLORS.danger }}>
-                  {kindNow === "dry" ? tx("Slicks en mojado: más de 10 s por vuelta y mucho riesgo de caída.")
-                    : kindNow === "inter" ? tx("Intermedios: pierde 1,5 s o más por vuelta.")
-                      : tx("Neumáticos de lluvia en seco: pierde 2–3 s por vuelta y cada vez más.")}
+              {!done && typeLoss >= 0.5 && (
+                <div className="mb-2 text-[11px] leading-snug font-semibold" style={{ color: typeLoss >= 2 ? COLORS.danger : COLORS.gold }}>
+                  {txj("Con {0} pierde {1} s por vuelta con este agua en pista", tyreKindPhrase(kindNow), typeLoss.toFixed(1))}
+                  {kindNow === "dry" && water >= 0.5 ? ` · ${tx("mucho riesgo de caída")}` : ""}
                 </div>
               )}
               {showPit && (
@@ -594,14 +588,17 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, alloc
                   ) : (
                     <>
                       <div className="text-[11px] mb-1.5" style={{ color: COLORS.muted }}>
-                        {txj("Pista {0} · Entrar a boxes cuesta unos {1} s", cond === "wet" ? tx("mojada") : tx("seca"), pitSeconds)}
+                        {txj("Agua en pista {0} % · Entrar a boxes cuesta unos {1} s", Math.round(water * 100), pitSeconds)}
                       </div>
                       <div className="flex gap-1.5 flex-wrap">
-                        {pitKinds.map((k) => (
-                          <button key={k} onClick={() => onPit(r.id, k)}
-                            className="text-xs font-bold px-2.5 py-1.5 rounded"
-                            style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>
+                        {pitKinds.map(({ k, loss, ok }) => (
+                          <button key={k} onClick={() => ok && onPit(r.id, k)} disabled={!ok}
+                            className="text-xs font-bold px-2.5 py-1.5 rounded text-left leading-tight"
+                            style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: ok ? COLORS.text : COLORS.muted, fontFamily: "Rajdhani, sans-serif", opacity: ok ? 1 : 0.5 }}>
                             {txj("Boxes: {0}", TYRE_KIND_LABEL[k])}
+                            <span className="block text-[10px] font-semibold" style={{ color: COLORS.muted }}>
+                              {ok ? (loss < 0.05 ? tx("el mejor ahora") : txj("+{0} s/vuelta ahora", loss.toFixed(1))) : tx("sin juegos")}
+                            </span>
                           </button>
                         ))}
                       </div>
@@ -656,5 +653,31 @@ function WearBar({ compound, label, pct }) {
       </div>
       <span className="text-xs font-mono w-10 text-right flex-shrink-0" style={{ color: COLORS.text }}>{Math.round(pct)}%</span>
     </div>
+  );
+}
+
+/** Velocidad del directo: pausa y x0,5 / x1 / x4 / x10. */
+function SpeedControls({ speed, onSpeed, paused, onPause, finished, accent }) {
+  const btn = (active) => ({
+    background: active ? accent : COLORS.panel2,
+    color: active ? "#12151A" : COLORS.muted,
+    border: `1px solid ${active ? accent : COLORS.rule}`,
+    fontFamily: "Rajdhani, sans-serif",
+  });
+  return (
+    <>
+      <button onClick={() => onPause(!paused)} disabled={finished}
+        className="text-xs px-2.5 py-1.5 rounded font-semibold flex items-center gap-1"
+        style={{ ...btn(paused), opacity: finished ? 0.5 : 1 }}
+        title={paused ? tx("Reanudar") : tx("Pausa")} aria-label={paused ? tx("Reanudar") : tx("Pausa")}>
+        {paused ? <Play size={14} /> : <Pause size={14} />}
+      </button>
+      {[0.5, 1, 4, 10].map((s) => (
+        <button key={s} onClick={() => { onSpeed(s); onPause(false); }}
+          className="text-xs px-3 py-1.5 rounded font-semibold" style={btn(!paused && speed === s)}>
+          x{s === 0.5 ? tx("0,5") : s}
+        </button>
+      ))}
+    </>
   );
 }

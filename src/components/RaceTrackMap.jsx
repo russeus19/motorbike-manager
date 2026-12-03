@@ -239,7 +239,7 @@ function readableOn(hex) {
 }
 
 /** Barra superior del mapa: Gran Premio, vuelta, tiempo y estado de bandera. */
-export function TrackMapHeader({ gpName, lap, laps, isWet, finished, accent, progress }) {
+export function TrackMapHeader({ gpName, lap, laps, isWet, damp = false, finished, accent, progress }) {
   const flag = finished
     ? { label: tx("Bandera a cuadros"), bg: "#F2F2F2", fg: "#0B0D11" }
     : { label: tx("En carrera"), bg: `${COLORS.success}26`, fg: COLORS.success };
@@ -249,8 +249,8 @@ export function TrackMapHeader({ gpName, lap, laps, isWet, finished, accent, pro
         <div style={{ minWidth: 0, flex: "1 1 auto" }}>
           <div style={{ fontFamily: "Rajdhani, sans-serif", fontWeight: 700, fontSize: 15, letterSpacing: "0.06em", textTransform: "uppercase", color: COLORS.text, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{gpName}</div>
         </div>
-        <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 4, letterSpacing: "0.06em", textTransform: "uppercase", background: isWet ? `${COLORS.ice}26` : "#2A2F38", color: isWet ? COLORS.ice : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>
-          {isWet ? `🌧️ ${tx("Mojado")}` : `☀️ ${tx("Seco")}`}
+        <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 4, letterSpacing: "0.06em", textTransform: "uppercase", background: isWet || damp ? `${COLORS.ice}26` : "#2A2F38", color: isWet || damp ? COLORS.ice : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>
+          {isWet ? `🌧️ ${tx("Mojado")}` : damp ? `🌦️ ${tx("Húmedo")}` : `☀️ ${tx("Seco")}`}
         </span>
         <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 4, letterSpacing: "0.06em", textTransform: "uppercase", background: flag.bg, color: flag.fg, fontFamily: "Rajdhani, sans-serif" }}>
           {flag.label}
