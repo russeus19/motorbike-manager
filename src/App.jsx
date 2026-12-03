@@ -103,7 +103,7 @@ import { acceptPendingPackage, aiResolvePrototypes, applyFacilityDowngrade, appl
 import { BikePackageModal } from "./components/BikePackageModal.jsx";
 import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderIntegrity } from "./utils/careerValidation.js";
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
-import { buildClassificationDisplay, buildEntries, bumpCareerStats, findInTeamRoster, simulateFullGridRound, simulateQualifying, simulateRound, estimateLaps } from "./utils/raceSimulation.js";
+import { buildClassificationDisplay, buildEntries, bumpCareerStats, findInTeamRoster, rollInjury, simulateFullGridRound, simulateQualifying, simulateRound, estimateLaps } from "./utils/raceSimulation.js";
 import { buildGpHistoryEntry } from "./utils/raceHistory.js";
 import { acceptCounterOffer, applyConfirmedNegotiations, applyReleasedAtSeasonEnd, applyRenewalsToTeam, buildMarketSummaryByCategory, createNegotiation, modifyOffer, needsTeamCompensation, nextSeasonCommittedRiderCount, resolvePendingNegotiations, tickMarket, withdrawOffer } from "./utils/marketNegotiations.js";
 import { processTeamAfterRace, processTeamWeeklyProgress } from "./utils/raceWeekend.js";
@@ -132,7 +132,7 @@ import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.j
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
 import { consumeWarehouseForResult, initWarehouse, queueWarehouseProduction, urgentWarehouseProduction, warehouseCost } from "./utils/warehouseEngine.js";
-import { buildSessionForecast, buildTyreContext, resolveSessionWeather } from "./utils/tyreStrategy.js";
+import { buildSessionForecast, buildTyreContext, finishRide, resolveSessionWeather } from "./utils/tyreStrategy.js";
 import { TyreStrategyScreen } from "./pages/TyreStrategy.jsx";
 import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 
@@ -2421,13 +2421,77 @@ export default function MotorbikeManager() {
     setPhase("tyres");
   }
 
+  // Puntos, factor de abandonos y formato de cada carrera del fin de
+  // semana (los mismos que usa cada runner).
+  const MANAGED_SESSION = {
+    sprint: { points: SPRINT_POINTS, dnfScale: 0.6, isSprint: true },
+    "worldsbk-race1": { points: POINTS, dnfScale: 1, isSprint: false },
+    "worldsbk-superpole": { points: SPRINT_POINTS, dnfScale: 0.6, isSprint: true },
+    race: { points: POINTS, dnfScale: 1, isSprint: false },
+  };
+
+  // GP gestionado: se simula la carrera de todos menos el abandono de
+  // tus pilotos, que se decide vuelta a vuelta en el directo según el
+  // modo que les pidas. El resultado se aplica al terminar el directo.
   function confirmTyreStrategy(playerChoices) {
-    if (!pendingTyreSession) return;
+    if (!pendingTyreSession || !pendingQualifying) return;
     const { sessionKey, forecast } = pendingTyreSession;
     const actual = resolveSessionWeather(forecast);
-    const tyreCtx = buildTyreContext(buildEntries([playerTeam, ...rivalTeams]), playerChoices, forecast, actual);
-    setGame((g) => (g ? { ...g, pendingTyreSession: null } : g));
-    SESSION_RUNNERS[sessionKey]({ isWet: actual.isWet, tyreCtx });
+    const entries = buildEntries([playerTeam, ...rivalTeams]);
+    const tyreCtx = buildTyreContext(entries, playerChoices, forecast, actual);
+    const playerIds = entries.filter((e) => e.teamId === "player").map((e) => e.id);
+    const cfg = MANAGED_SESSION[sessionKey];
+    const { circuitProfile, circuitName } = pendingQualifying;
+    const roundsLeft = sessionKey === "sprint" ? CIRCUITS.length - round : roundsLeftForCategory(category, round);
+    const preset = simulateFullGridRound(
+      [playerTeam, ...rivalTeams], circuitProfile, actual.isWet, roundsLeft, pendingQualifying.gridByCategory?.[category],
+      cfg.points, cfg.dnfScale, cfg.isSprint, { ...tyreCtx, liveIds: playerIds }
+    );
+    const classification = buildClassificationDisplay(preset.results, circuitProfile, null, category, cfg.isSprint);
+    const liveLaps = classification[0]?.laps ?? forecast.laps;
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, playerIds, tyreCurvesFrom(tyreCtx));
+    const riders = {};
+    preset.results.forEach((r) => { if (playerIds.includes(r.id)) riders[r.id] = { front: r.tyres?.front, rear: r.tyres?.rear, liveRisk: r.liveRisk }; });
+    const managed = {
+      sessionKey, isWet: actual.isWet, roundsLeft, tyreCtx, preset, riders,
+      temp: actual.trackTemp, abrasion: forecast.abrasion * (actual.isWet ? 0.6 : 1),
+    };
+    setGame((g) => (g ? {
+      ...g,
+      pendingTyreSession: null,
+      pendingLiveRace: { kind: sessionKey, ...liveSim, circuitName, isWet: actual.isWet, lapSeconds: referenceLapSeconds(circuitProfile, category), managed },
+    } : g));
+    setPhase("live-race");
+  }
+
+  // Al terminar el directo de un GP gestionado: el tiempo ganado o
+  // perdido por los modos y los abandonos de tus pilotos rehacen la
+  // clasificación, y el runner de la sesión la aplica como siempre.
+  function applyManagedOutcome(managed, outcome, laps) {
+    const { sessionKey, preset, isWet, tyreCtx, roundsLeft, riders } = managed;
+    const circuitProfile = pendingQualifying?.circuitProfile;
+    const pointsTable = MANAGED_SESSION[sessionKey].points;
+    const adjusted = preset.results.map(({ liveRisk, ...r }) => {
+      const info = riders[r.id];
+      if (!info) return r;
+      const o = outcome?.[r.id] ?? finishRide(info, { temp: managed.temp, abrasion: managed.abrasion, laps });
+      if (o.crashLap) {
+        return {
+          ...r, crashed: true, dnfCause: o.cause, crashLap: o.crashLap, perf: r.perf - 999, bestLapRoll: -Infinity,
+          injuryResult: o.cause === "crash" ? rollInjury(r, circuitProfile, isWet, roundsLeft ?? 22) : null,
+        };
+      }
+      return { ...r, perf: r.perf - (o.D ?? 0) / 0.18 };
+    });
+    adjusted.sort((a, b) => b.perf - a.perf);
+    let pointsIdx = 0;
+    const results = adjusted.map((r, i) => {
+      let points = 0;
+      if (!r.crashed && pointsIdx < pointsTable.length) { points = pointsTable[pointsIdx]; pointsIdx++; }
+      return { ...r, position: i + 1, points };
+    });
+    const fastest = results.reduce((best, r) => (!r.crashed && r.bestLapRoll > (best?.bestLapRoll ?? -Infinity) ? r : best), null);
+    SESSION_RUNNERS[sessionKey]({ isWet, tyreCtx: { ...tyreCtx, preset: { results, poleRiderId: preset.poleRiderId, fastestLapRiderId: fastest?.id ?? null } }, skipLive: true });
   }
 
   function tyreCurvesFrom(tyreCtx) {
@@ -2485,12 +2549,16 @@ export default function MotorbikeManager() {
         results: { [category]: sprintResults }, classificationByCategory: { [category]: classification }, arrivals: [],
       },
       pendingSprintForHistory: sprintResults,
-      pendingLiveRace: { kind: "sprint", ...liveSim, circuitName: CIRCUITS[round], isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
+      pendingLiveRace: strat?.skipLive ? null : { kind: "sprint", ...liveSim, circuitName: CIRCUITS[round], isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
     } : g));
-    setPhase("live-race");
+    setPhase(strat?.skipLive ? "sprint" : "live-race");
   }
 
-  function finishLiveRace() {
+  function finishLiveRace(outcome) {
+    if (pendingLiveRace?.managed) {
+      applyManagedOutcome(pendingLiveRace.managed, outcome?.byRider ?? null, pendingLiveRace.laps);
+      return;
+    }
     const kind = pendingLiveRace?.kind;
     setGame((g) => (g ? { ...g, pendingLiveRace: null } : g));
     if (kind === "sprint") setPhase("sprint");
@@ -2559,9 +2627,9 @@ export default function MotorbikeManager() {
         results: { [category]: raceResults }, classificationByCategory: { [category]: classification }, arrivals: [],
       },
       pendingWorldSbkRace1ForHistory: raceResults,
-      pendingLiveRace: { kind: "worldsbk-race1", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
+      pendingLiveRace: strat?.skipLive ? null : { kind: "worldsbk-race1", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
     } : g));
-    setPhase("live-race");
+    setPhase(strat?.skipLive ? "worldsbk-race1" : "live-race");
   }
 
   /**
@@ -2619,9 +2687,9 @@ export default function MotorbikeManager() {
         results: { [category]: sprintResults }, classificationByCategory: { [category]: classification }, arrivals: [],
       },
       pendingSuperpoleRaceForHistory: sprintResults,
-      pendingLiveRace: { kind: "worldsbk-superpole", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
+      pendingLiveRace: strat?.skipLive ? null : { kind: "worldsbk-superpole", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
     } : g));
-    setPhase("live-race");
+    setPhase(strat?.skipLive ? "worldsbk-superpole" : "live-race");
   }
 
   function runRace(strategy = null) {
@@ -2940,13 +3008,13 @@ export default function MotorbikeManager() {
       pendingSprintForHistory: null,
       pendingWorldSbkRace1ForHistory: null,
       pendingSuperpoleRaceForHistory: null,
-      pendingLiveRace: { kind: "race", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
+      pendingLiveRace: strat?.skipLive ? null : { kind: "race", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
       gpHistory: [...(g.gpHistory || []), gpHistoryEntry],
       marketRumors: marketTick.marketRumors,
       marketNegotiations: marketTick.marketNegotiations,
     } : g));
 
-    setPhase("live-race");
+    setPhase(strat?.skipLive ? "result" : "live-race");
   }
 
   /* Opening the center marks every notification (all three categories) as

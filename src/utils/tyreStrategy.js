@@ -187,3 +187,125 @@ export function compoundWindow(key) {
   const ideal = c.kind === "dry" ? 47 - 18 * c.soft : 26 - 8 * c.soft;
   return [Math.round(ideal - WINDOW_HALF), Math.round(ideal + WINDOW_HALF)];
 }
+
+/* ------------------------------------------------------------------ */
+/* Modos de pilotaje en directo (GP gestionado)                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Lo que le pides a un piloto durante la carrera.
+ * - pace: segundos por vuelta respecto a su ritmo normal (negativo = más rápido).
+ * - wear: multiplicador del desgaste de los neumáticos.
+ * - crash: multiplicador del riesgo de caída (no afecta a las averías).
+ *
+ * Calibrado para que ninguno sea gratis: apretar toda la carrera gana
+ * tiempo pero gasta los neumáticos (que luego cuestan tiempo) y
+ * multiplica las caídas; reservar pierde tiempo ahora y lo devuelve en
+ * forma de neumático y menos riesgo. Ver docs en la respuesta de diseño.
+ */
+export const RIDE_MODES = [
+  { key: "attack2", pace: -0.3, wear: 1.4, crash: 2.6 },
+  { key: "attack1", pace: -0.16, wear: 1.18, crash: 1.6 },
+  { key: "neutral", pace: 0, wear: 1, crash: 1 },
+  { key: "save1", pace: 0.15, wear: 0.84, crash: 0.65 },
+  { key: "save2", pace: 0.3, wear: 0.7, crash: 0.45 },
+];
+export const RIDE_MODE_BY_KEY = Object.fromEntries(RIDE_MODES.map((m) => [m.key, m]));
+
+const LIFE_LAPS = 28; // vueltas de "desgaste normal" que agotan un compuesto de desgaste 1
+
+/** Ritmo de desgaste por vuelta de un compuesto en estas condiciones. */
+export function tyreWearRate(key, temp, abrasion, isFront) {
+  const c = COMPOUNDS[key];
+  if (!c) return 0.6;
+  const ideal = c.kind === "dry" ? 47 - 18 * c.soft : 26 - 8 * c.soft;
+  const hot = Math.max(0, temp - ideal - WINDOW_HALF);
+  return (0.35 + 0.65 * c.soft) * abrasion * (1 + hot * 0.07) * (isFront ? 0.6 : 1);
+}
+
+/** Segundos por vuelta perdidos por desgaste con `w` vueltas-equivalentes de uso. */
+function wearLoss(rate, w) {
+  return rate * 0.9 * Math.pow(Math.max(0, w) / 24, 1.8) * LAP_SECONDS_PER_UNIT;
+}
+
+/** Desgaste visible (0–100 %) tras `w` vueltas-equivalentes. */
+export function wearPercent(rate, w) {
+  return Math.min(100, (100 * w * rate) / LIFE_LAPS);
+}
+
+/**
+ * Simula, vuelta a vuelta, lo que cambia para un piloto según los modos
+ * que se le van pidiendo, respecto a haber ido "neutral" toda la carrera
+ * (que es lo que ya trae la simulación base).
+ * modesByLap[l] = modo de la vuelta l (1..laps).
+ * Devuelve el tiempo acumulado ganado/perdido al final de cada vuelta
+ * (D[0..laps], positivo = más lento) y el desgaste de cada neumático.
+ */
+export function rideProjection({ front, rear, temp, abrasion, laps, modesByLap }) {
+  const rf = tyreWearRate(front, temp, abrasion, true);
+  const rr = tyreWearRate(rear, temp, abrasion, false);
+  const D = [0];
+  const wearF = [0];
+  const wearR = [0];
+  let w = 0;
+  for (let l = 1; l <= laps; l++) {
+    const m = RIDE_MODE_BY_KEY[modesByLap[l]] || RIDE_MODE_BY_KEY.neutral;
+    w += m.wear;
+    const extraWear = 0.4 * (wearLoss(rf, w) - wearLoss(rf, l)) + 0.6 * (wearLoss(rr, w) - wearLoss(rr, l));
+    D.push(D[l - 1] + m.pace + extraWear);
+    wearF.push(wearPercent(rf, w));
+    wearR.push(wearPercent(rr, w));
+  }
+  return { D, wearF, wearR, rateF: rf, rateR: rr };
+}
+
+/** Probabilidad de caída y de avería en una vuelta concreta. */
+export function lapFailureChances(liveRisk, laps, modeKey, rearWearPct, frontWearPct) {
+  const perLap = 1 - Math.pow(1 - liveRisk.dnfChance, 1 / Math.max(1, laps));
+  const m = RIDE_MODE_BY_KEY[modeKey] || RIDE_MODE_BY_KEY.neutral;
+  const worn = Math.max(rearWearPct, frontWearPct);
+  const wornMult = worn > 85 ? 1 + ((worn - 85) / 15) * 0.8 : 1;
+  return {
+    crash: perLap * liveRisk.crashShare * m.crash * wornMult,
+    mechanical: perLap * (1 - liveRisk.crashShare),
+  };
+}
+
+/** Modo de cada vuelta (índice 1..laps) a partir de los cambios pedidos. */
+export function modesByLapFrom(changes, laps) {
+  const out = [null];
+  for (let l = 1; l <= laps; l++) {
+    let mode = "neutral";
+    changes.forEach((c) => { if (c.fromLap <= l) mode = c.mode; });
+    out.push(mode);
+  }
+  return out;
+}
+
+/**
+ * Sortea si un piloto abandona en la vuelta `lap` (caída o avería),
+ * con el modo de esa vuelta y el desgaste con el que la empieza.
+ * Devuelve null o { crashLap, cause }.
+ */
+export function rollLapFailure(liveRisk, laps, lap, modeKey, proj) {
+  if (!liveRisk) return null;
+  const { crash, mechanical } = lapFailureChances(liveRisk, laps, modeKey, proj.wearR[lap - 1] ?? 0, proj.wearF[lap - 1] ?? 0);
+  const roll = Math.random();
+  if (roll < crash) return { crashLap: lap, cause: "crash" };
+  if (roll < crash + mechanical) return { crashLap: lap, cause: Math.random() < liveRisk.electricalShare ? "electrical" : "mechanical" };
+  return null;
+}
+
+/**
+ * Termina la carrera de un piloto gestionado desde la vuelta
+ * `rolledUpTo` + 1 con los modos pedidos (para "Saltar al resultado" o
+ * si el directo no llegó a decidirla). rider = { front, rear, liveRisk };
+ * ctx = { temp, abrasion, laps }. Devuelve { crashLap, cause, D }.
+ */
+export function finishRide(rider, ctx, changes = [], rolledUpTo = 0, failure = null) {
+  const modes = modesByLapFrom(changes, ctx.laps);
+  const proj = rideProjection({ front: rider.front, rear: rider.rear, temp: ctx.temp, abrasion: ctx.abrasion, laps: ctx.laps, modesByLap: modes });
+  let fail = failure;
+  for (let l = rolledUpTo + 1; !fail && l <= ctx.laps; l++) fail = rollLapFailure(rider.liveRisk, ctx.laps, l, modes[l], proj);
+  return fail ? { ...fail, D: proj.D[fail.crashLap] } : { crashLap: null, cause: null, D: proj.D[ctx.laps] };
+}

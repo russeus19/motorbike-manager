@@ -73,18 +73,30 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
     trajectories[r.id] = buildGapTrajectory(Math.max(1, r.laps), startGap, startGap, 1.2);
   });
 
+  const riders = [
+    ...finishers.map((r) => ({ ...pickRiderFields(r), crashLap: null })),
+    ...crashedRiders.map((r) => ({ ...pickRiderFields(r), crashLap: r.laps })),
+  ];
+  const frames = framesFromTrajectories(riders, trajectories, laps, playerRiderIds);
+  return { laps, frames, playerRiderIds };
+}
+
+/**
+ * Fotogramas vuelta a vuelta (orden, diferencias y eventos) a partir de
+ * la trayectoria de cada piloto. `riders[i].crashLap` = vuelta en la que
+ * abandona (null si termina); `cause` opcional ("crash", "mechanical",
+ * "electrical") para el texto del abandono.
+ */
+function framesFromTrajectories(riders, trajectories, laps, playerRiderIds) {
   const frames = [];
   let prevPos = null;
   for (let lap = 0; lap <= laps; lap++) {
     const rows = [];
-    finishers.forEach((r) => {
-      rows.push({ ...pickRiderFields(r), gap: trajectories[r.id][lap] });
-    });
-    crashedRiders.forEach((r) => {
-      if (lap <= r.laps) rows.push({ ...pickRiderFields(r), gap: trajectories[r.id][Math.min(lap, r.laps)] });
+    riders.forEach((r) => {
+      if (r.crashLap == null) rows.push({ ...pickRiderFields(r), gap: trajectories[r.id][lap] });
+      else if (lap <= r.crashLap) rows.push({ ...pickRiderFields(r), gap: trajectories[r.id][Math.min(lap, trajectories[r.id].length - 1)] });
     });
     rows.sort((a, b) => a.gap - b.gap);
-
     const events = [];
     if (prevPos) {
       rows.forEach((r, i) => {
@@ -111,8 +123,10 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
         }
       });
     }
-    crashedRiders.forEach((r) => {
-      if (r.laps === lap) events.push(tx("Vuelta {0}: caída de {1} — abandona la carrera.", lap, r.name));
+    riders.forEach((r) => {
+      if (r.crashLap !== lap) return;
+      if (r.cause === "mechanical" || r.cause === "electrical") events.push(tx("Vuelta {0}: avería en la moto de {1} — abandona la carrera.", lap, r.name));
+      else events.push(tx("Vuelta {0}: caída de {1} — abandona la carrera.", lap, r.name));
     });
 
     const nextPos = {};
@@ -121,7 +135,34 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
     prevPos = nextPos;
   }
 
-  return { laps, frames, playerRiderIds };
+  return frames;
+}
+
+/**
+ * GP gestionado: rehace los fotogramas del directo a partir de los de
+ * la simulación base, sumando a cada uno de tus pilotos el tiempo que
+ * gana o pierde por el modo que le pides (D[vuelta], acumulado) y su
+ * abandono si lo hay. Las vueltas ya corridas no cambian.
+ * adjustById[id] = { D: [...], crashLap: number|null, cause }
+ */
+export function applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjustById) {
+  const info = {};
+  const trajectories = {};
+  const lastLap = {};
+  baseFrames.forEach((frame, lap) => {
+    frame.order.forEach((r) => {
+      if (!info[r.id]) { info[r.id] = r; trajectories[r.id] = []; }
+      trajectories[r.id][lap] = r.gap;
+      lastLap[r.id] = lap;
+    });
+  });
+  const riders = Object.values(info).map((r) => {
+    const adj = adjustById?.[r.id];
+    if (adj?.D) trajectories[r.id] = trajectories[r.id].map((g, lap) => g + (adj.D[Math.min(lap, adj.D.length - 1)] ?? 0));
+    const baseCrash = lastLap[r.id] < laps ? lastLap[r.id] : null;
+    return { ...pickRiderFields(r), crashLap: adj?.crashLap ?? baseCrash, cause: adj?.cause ?? null };
+  });
+  return framesFromTrajectories(riders, trajectories, laps, playerRiderIds);
 }
 
 /** Tiempo de referencia por vuelta en carrera (dato real del circuito y

@@ -265,7 +265,33 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
    the dominant factor (skill and machinery still weigh far more). */
 
 
+/** Reparto de un abandono entre caída y avería (mecánica/eléctrica),
+ * con la misma fórmula que simulateEntries. Lo usa el directo de un GP
+ * gestionado, donde el abandono de tus pilotos se decide vuelta a vuelta. */
+function failureShares(r, circuit, isWet) {
+  const motorRel = r.bike?.motor ?? r.bikeAvgVal;
+  const frenoRel = r.bike?.freno ?? r.bikeAvgVal;
+  const electRel = r.bike?.electronica ?? r.bikeAvgVal;
+  const reliability = (motorRel + frenoRel + electRel) / 3;
+  const mechChance = clamp(0.40 - (reliability - 70) * 0.004, 0.12, 0.55);
+  let crashBias = 0;
+  if (isWet) crashBias += 0.12;
+  if (circuit?.tags?.includes("Poco agarre")) crashBias += 0.08;
+  if (circuit?.tags?.includes("Muy técnico") || circuit?.tags?.includes("Revirado")) crashBias += 0.05;
+  crashBias += (r.adelantamientos - 60) * 0.001;
+  crashBias -= (r.tecnica - 60) * 0.0008;
+  crashBias -= (r.mental - 60) * 0.0006;
+  crashBias -= (r.adaptabilidad - 60) * (isWet ? 0.001 : 0.0005);
+  const crashShare = clamp((1 - mechChance) + crashBias, 0.35, 0.85);
+  const mechRel = (motorRel + frenoRel) / 2;
+  const electricalShare = clamp(0.35 + (mechRel - electRel) * 0.01, 0.15, 0.6);
+  return { crashShare, electricalShare };
+}
+
 export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gridPositionById = null, pointsTable = POINTS, dnfScale = 1, isSprint = false, tyreCtx = null) {
+  // GP gestionado: el resultado ya salió del directo (tus pilotos, vuelta
+  // a vuelta, según el modo que les pediste) y no se vuelve a simular.
+  if (tyreCtx?.preset) return tyreCtx.preset;
   let bestPreRoll = -Infinity;
   let poleRiderId = null;
 
@@ -289,7 +315,11 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     // elección para las condiciones reales no cambia nada; el resto
     // resta rendimiento y puede aumentar el riesgo de abandono.
     const tyre = tyreCtx?.byRider?.[r.id] || null;
-    const crashed = Math.random() < Math.min(0.6, dnfChance * (tyre?.dnfMult ?? 1));
+    const effectiveDnfChance = Math.min(0.6, dnfChance * (tyre?.dnfMult ?? 1));
+    // En un GP gestionado, el abandono de tus pilotos no se sortea aquí:
+    // se decide vuelta a vuelta en el directo, según el modo que les pidas.
+    const decidedLive = !!tyreCtx?.liveIds?.includes(r.id);
+    const crashed = !decidedLive && Math.random() < effectiveDnfChance;
     const skill = (isWet ? wetRiderSkill(r, circuit, isSprint, false, gridPositionById?.[r.id]) : riderSkill(r, circuit, isSprint, false, gridPositionById?.[r.id])) * moraleSkillMultiplier(r);
 
     let circuitMod = 0;
@@ -309,6 +339,11 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
 
     let dnfCause = null;
     let injuryResult = null;
+    let liveRisk = null;
+    if (decidedLive) {
+      const shares = failureShares(r, circuit, isWet);
+      liveRisk = { dnfChance: effectiveDnfChance, crashShare: shares.crashShare, electricalShare: shares.electricalShare };
+    }
     if (crashed) {
       const motorRel = r.bike?.motor ?? r.bikeAvgVal;
       const frenoRel = r.bike?.freno ?? r.bikeAvgVal;
@@ -346,7 +381,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     // chasing a win they don't get, or on a late charge after a bad
     // start). Never rolled for anyone who didn't finish.
     const bestLapRoll = crashed ? -Infinity : skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + Math.random() * 20;
-    return { ...r, perf, crashed, dnfCause, injuryResult, bestLapRoll, ...(tyre ? { tyres: { front: tyre.front, rear: tyre.rear } } : {}) };
+    return { ...r, perf, crashed, dnfCause, injuryResult, bestLapRoll, ...(tyre ? { tyres: { front: tyre.front, rear: tyre.rear } } : {}), ...(liveRisk ? { liveRisk } : {}) };
   });
   results.sort((a, b) => b.perf - a.perf);
   let pointsIdx = 0;
@@ -440,7 +475,7 @@ export function buildClassificationDisplay(results, circuit, fastestLapRiderId =
   return results.map((r) => {
     const isFastestLap = fastestLapRiderId != null && r.id === fastestLapRiderId;
     if (r.crashed) {
-      return { ...r, laps: Math.max(1, laps - randInt(1, 6)), timeDisplay: tx("DNF"), gapDisplay: tx("DNF"), gapSeconds: null, isFastestLap };
+      return { ...r, laps: r.crashLap ?? Math.max(1, laps - randInt(1, 6)), timeDisplay: tx("DNF"), gapDisplay: tx("DNF"), gapSeconds: null, isFastestLap };
     }
     const gapSeconds = r.position === 1 ? 0 : clamp((bestPerf - r.perf) * 0.18, 0.1, gapCeiling);
     return {
