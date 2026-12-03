@@ -132,7 +132,7 @@ import { applyLiveAdjustments, buildLiveRaceSimulation, referenceLapSeconds } fr
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
 import { consumeWarehouseForResult, initWarehouse, queueWarehouseProduction, urgentWarehouseProduction, warehouseCost } from "./utils/warehouseEngine.js";
-import { buildSessionForecast, buildTyreContext, finishRide, planAiRace, resolveSessionWeather } from "./utils/tyreStrategy.js";
+import { aiStartChoice, buildSessionForecast, conditionAt, finishRide, planAiRace, resolveSessionWeather, wetLapCount } from "./utils/tyreStrategy.js";
 import { TyreStrategyScreen } from "./pages/TyreStrategy.jsx";
 import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 
@@ -2430,81 +2430,108 @@ export default function MotorbikeManager() {
     race: { points: POINTS, dnfScale: 1, isSprint: false },
   };
 
-  // GP gestionado: se simula la carrera de todos menos el abandono de
-  // tus pilotos, que se decide vuelta a vuelta en el directo según el
-  // modo que les pidas. El resultado se aplica al terminar el directo.
+  // GP gestionado: la simulación de siempre da el ritmo base de cada
+  // piloto (sin neumáticos ni abandonos); encima, vuelta a vuelta, van
+  // el clima (que puede cambiar), los neumáticos, las entradas a boxes,
+  // los modos y los abandonos. La IA se corre aquí; tus pilotos, en el
+  // directo, según lo que les pidas.
   function confirmTyreStrategy(playerChoices) {
     if (!pendingTyreSession || !pendingQualifying) return;
     const { sessionKey, forecast } = pendingTyreSession;
-    const actual = resolveSessionWeather(forecast);
-    const entries = buildEntries([playerTeam, ...rivalTeams]);
-    const tyreCtx = buildTyreContext(entries, playerChoices, forecast, actual);
+    const weather = resolveSessionWeather(forecast);
+    const teams = [playerTeam, ...rivalTeams];
+    const entries = buildEntries(teams);
     const playerIds = entries.filter((e) => e.teamId === "player").map((e) => e.id);
     const cfg = MANAGED_SESSION[sessionKey];
     const { circuitProfile, circuitName } = pendingQualifying;
     const roundsLeft = sessionKey === "sprint" ? CIRCUITS.length - round : roundsLeftForCategory(category, round);
-    // Nadie abandona en la simulación base: los abandonos de todos
-    // (tuyos y de la IA) se deciden vuelta a vuelta según su modo.
-    const base = simulateFullGridRound(
-      [playerTeam, ...rivalTeams], circuitProfile, actual.isWet, roundsLeft, pendingQualifying.gridByCategory?.[category],
-      cfg.points, cfg.dnfScale, cfg.isSprint, { ...tyreCtx, liveIds: entries.map((e) => e.id) }
-    );
-    const classification = buildClassificationDisplay(base.results, circuitProfile, null, category, cfg.isSprint);
-    const liveLaps = classification[0]?.laps ?? forecast.laps;
-    const liveSim = buildLiveRaceSimulation(classification, liveLaps, playerIds, tyreCurvesFrom(tyreCtx));
-    const temp = actual.trackTemp;
-    const abrasion = forecast.abrasion * (actual.isWet ? 0.6 : 1);
+    const laps = forecast.laps;
+    const ctx = { laps, weather, abrasion: forecast.abrasion, allocation: forecast.allocation, pitSeconds: forecast.pitSeconds ?? 30 };
+    const wetLaps = wetLapCount(weather, laps);
+    const isWet = wetLaps > laps / 2;
 
-    // Carrera de la IA con sus modos (ataca, gestiona, se defiende...)
-    const ai = planAiRace({ results: base.results, frames: liveSim.frames, laps: liveLaps, playerIds, temp, abrasion, isSprint: cfg.isSprint });
+    // Ritmo base: en seco y/o en mojado según las vueltas de cada cosa
+    const simFor = (wet) => simulateFullGridRound(
+      teams, circuitProfile, wet, roundsLeft, pendingQualifying.gridByCategory?.[category],
+      cfg.points, cfg.dnfScale, cfg.isSprint, { liveIds: entries.map((e) => e.id) }
+    );
+    const startSim = simFor(weather.startWet);
+    const otherSim = weather.changeLap != null ? simFor(!weather.startWet) : null;
+    const otherById = Object.fromEntries((otherSim?.results || []).map((r) => [r.id, r]));
+    const fWet = wetLaps / laps;
+    const merged = startSim.results.map((r) => {
+      const o = otherById[r.id];
+      const dry = weather.startWet ? o : r;
+      const wet = weather.startWet ? r : o;
+      const perf = o ? (dry.perf * (1 - fWet) + wet.perf * fWet) : r.perf;
+      return { ...r, perf, liveRisk: { dry: (dry ?? r).liveRisk, wet: (wet ?? r).liveRisk } };
+    }).sort((x, y) => y.perf - x.perf).map((r, i) => ({ ...r, position: i + 1 }));
+    const base = { ...startSim, results: merged };
+
+    // Neumáticos de salida: los tuyos y los de cada equipo de la IA
+    const aiByTeam = {};
+    const riders = {};
+    base.results.forEach((r) => {
+      let tyre = playerChoices?.[r.id];
+      if (!tyre) tyre = aiByTeam[r.teamId] ||= aiStartChoice(forecast, ctx);
+      riders[r.id] = { front: tyre.front, rear: tyre.rear, liveRisk: r.liveRisk };
+    });
+
+    const classification = buildClassificationDisplay(base.results, circuitProfile, null, category, cfg.isSprint);
+    const liveLaps = classification[0]?.laps ?? laps;
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, playerIds);
+
+    // Carrera de la IA: modos, entradas a boxes y abandonos
+    const aiRiders = Object.fromEntries(Object.entries(riders).filter(([id]) => !playerIds.includes(id)));
+    const ai = planAiRace({ results: base.results, frames: liveSim.frames, riders: aiRiders, ctx: { ...ctx, laps: liveLaps }, isSprint: cfg.isSprint });
     const aiCauses = {};
     const presetResults = base.results.map((r) => {
-      const a = ai.adjust[r.id];
-      if (!a) return r;
       const { liveRisk, ...rest } = r;
+      const a = ai.adjust[r.id];
+      if (!a) return { ...rest, tyres: { front: riders[r.id].front, rear: riders[r.id].rear } };
       if (a.crashLap) {
         aiCauses[r.id] = a.cause;
         return {
-          ...rest, crashed: true, dnfCause: a.cause, crashLap: a.crashLap, perf: r.perf - 999, bestLapRoll: -Infinity,
-          injuryResult: a.cause === "crash" ? rollInjury(r, circuitProfile, actual.isWet, roundsLeft ?? 22) : null,
+          ...rest, tyres: a.tyres, crashed: true, dnfCause: a.cause, crashLap: a.crashLap, perf: r.perf - 999, bestLapRoll: -Infinity,
+          injuryResult: a.cause === "crash" ? rollInjury(r, circuitProfile, conditionAt(weather, a.crashLap) === "wet", roundsLeft ?? 22) : null,
         };
       }
-      return { ...rest, perf: r.perf - a.D[liveLaps] / 0.18 };
+      return { ...rest, tyres: a.tyres, perf: r.perf - a.D[liveLaps] / 0.18 };
     });
     const frames = applyLiveAdjustments(liveSim.frames, liveLaps, playerIds, ai.adjust, { events: ai.events });
 
-    const riders = {};
-    base.results.forEach((r) => { if (playerIds.includes(r.id)) riders[r.id] = { front: r.tyres?.front, rear: r.tyres?.rear, liveRisk: r.liveRisk }; });
     const managed = {
-      sessionKey, isWet: actual.isWet, roundsLeft, tyreCtx, riders, temp, abrasion,
+      sessionKey, isWet, weather, roundsLeft, ctx: { ...ctx, laps: liveLaps },
+      riders: Object.fromEntries(playerIds.filter((id) => riders[id]).map((id) => [id, riders[id]])),
       preset: { ...base, results: presetResults }, aiCauses, aiEvents: ai.events,
     };
     setGame((g) => (g ? {
       ...g,
       pendingTyreSession: null,
-      pendingLiveRace: { kind: sessionKey, ...liveSim, frames, circuitName, isWet: actual.isWet, lapSeconds: referenceLapSeconds(circuitProfile, category), managed },
+      pendingLiveRace: { kind: sessionKey, ...liveSim, frames, circuitName, isWet: weather.startWet, lapSeconds: referenceLapSeconds(circuitProfile, category), managed },
     } : g));
     setPhase("live-race");
   }
 
   // Al terminar el directo de un GP gestionado: el tiempo ganado o
-  // perdido por los modos y los abandonos de tus pilotos rehacen la
-  // clasificación, y el runner de la sesión la aplica como siempre.
-  function applyManagedOutcome(managed, outcome, laps) {
-    const { sessionKey, preset, isWet, tyreCtx, roundsLeft, riders } = managed;
+  // perdido y los abandonos de tus pilotos rehacen la clasificación, y
+  // el runner de la sesión la aplica como siempre.
+  function applyManagedOutcome(managed, outcome) {
+    const { sessionKey, preset, isWet, weather, roundsLeft, riders, ctx } = managed;
     const circuitProfile = pendingQualifying?.circuitProfile;
     const pointsTable = MANAGED_SESSION[sessionKey].points;
-    const adjusted = preset.results.map(({ liveRisk, ...r }) => {
+    const adjusted = preset.results.map((r) => {
       const info = riders[r.id];
       if (!info) return r;
-      const o = outcome?.[r.id] ?? finishRide(info, { temp: managed.temp, abrasion: managed.abrasion, laps });
+      const o = outcome?.[r.id] ?? finishRide(info, ctx, { changes: [], pits: [] });
+      const tyres = o.tyres ?? r.tyres;
       if (o.crashLap) {
         return {
-          ...r, crashed: true, dnfCause: o.cause, crashLap: o.crashLap, perf: r.perf - 999, bestLapRoll: -Infinity,
-          injuryResult: o.cause === "crash" ? rollInjury(r, circuitProfile, isWet, roundsLeft ?? 22) : null,
+          ...r, tyres, crashed: true, dnfCause: o.cause, crashLap: o.crashLap, perf: r.perf - 999, bestLapRoll: -Infinity,
+          injuryResult: o.cause === "crash" ? rollInjury(r, circuitProfile, conditionAt(weather, o.crashLap) === "wet", roundsLeft ?? 22) : null,
         };
       }
-      return { ...r, perf: r.perf - (o.D ?? 0) / 0.18 };
+      return { ...r, tyres, perf: r.perf - (o.D ?? 0) / 0.18 };
     });
     adjusted.sort((a, b) => b.perf - a.perf);
     let pointsIdx = 0;
@@ -2514,11 +2541,11 @@ export default function MotorbikeManager() {
       return { ...r, position: i + 1, points };
     });
     const fastest = results.reduce((best, r) => (!r.crashed && r.bestLapRoll > (best?.bestLapRoll ?? -Infinity) ? r : best), null);
-    SESSION_RUNNERS[sessionKey]({ isWet, tyreCtx: { ...tyreCtx, preset: { results, poleRiderId: preset.poleRiderId, fastestLapRiderId: fastest?.id ?? null } }, skipLive: true });
+    SESSION_RUNNERS[sessionKey]({ isWet, tyreCtx: { preset: { results, poleRiderId: preset.poleRiderId, fastestLapRiderId: fastest?.id ?? null } }, skipLive: true });
   }
 
   function tyreCurvesFrom(tyreCtx) {
-    if (!tyreCtx) return null;
+    if (!tyreCtx?.byRider) return null;
     const curves = {};
     Object.entries(tyreCtx.byRider).forEach(([id, t]) => { if (t.curve) curves[id] = t.curve; });
     return curves;
@@ -2579,7 +2606,7 @@ export default function MotorbikeManager() {
 
   function finishLiveRace(outcome) {
     if (pendingLiveRace?.managed) {
-      applyManagedOutcome(pendingLiveRace.managed, outcome?.byRider ?? null, pendingLiveRace.laps);
+      applyManagedOutcome(pendingLiveRace.managed, outcome?.byRider ?? null);
       return;
     }
     const kind = pendingLiveRace?.kind;

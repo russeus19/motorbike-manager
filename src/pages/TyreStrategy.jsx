@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, CloudRain, Gauge, Layers, RotateCw, Thermometer } from "lucide-react";
+import { ChevronRight, CloudRain, Gauge, Layers, RotateCw, Sun, Thermometer } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { COMPOUNDS, TYRE_KIND_LABEL } from "../data/tyres.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
@@ -26,7 +26,7 @@ export function TyreStrategyScreen({ session, playerTeam, category, circuitName,
   const riders = useMemo(() => buildEntries([playerTeam]), [playerTeam]);
   const [choices, setChoices] = useState(() => {
     const d = defaultTyreChoice(forecast);
-    return Object.fromEntries(riders.map((r) => [r.id, { kind: "dry", ...d }]));
+    return Object.fromEntries(riders.map((r) => [r.id, { ...d }]));
   });
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -46,7 +46,9 @@ export function TyreStrategyScreen({ session, playerTeam, category, circuitName,
 
   const confirm = () => onConfirm(Object.fromEntries(Object.entries(choices).map(([id, ch]) => [id, { front: ch.front, rear: ch.rear }])));
 
-  const rainColor = forecast.rainPct >= 60 ? COLORS.ice : forecast.rainPct >= 30 ? COLORS.gold : COLORS.success;
+  const changePct = forecast.changePct ?? 0;
+  const changeColor = changePct >= 50 ? COLORS.danger : changePct >= 25 ? COLORS.gold : COLORS.success;
+  const [fromLap, toLap] = forecast.window ?? [1, forecast.laps];
   const wearLabel = forecast.abrasion > 1.2 ? tx("Alto") : forecast.abrasion < 0.95 ? tx("Bajo") : tx("Medio");
   const guide = [...new Set([...allocation.dry.front, ...allocation.dry.rear])].sort((a, b) => COMPOUNDS[b].soft - COMPOUNDS[a].soft);
 
@@ -69,14 +71,19 @@ export function TyreStrategyScreen({ session, playerTeam, category, circuitName,
         <div className="px-4 py-2 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: COLORS.muted, borderBottom: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
           {tx("Previsión")} · {allocation.brand}
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4">
-          <Stat icon={CloudRain} label={tx("Probabilidad de lluvia")} value={`${forecast.rainPct}%`} color={rainColor} />
-          <Stat icon={Thermometer} label={tx("Asfalto previsto")} value={`${forecast.trackTemp} °C`} />
+        <div className="grid grid-cols-2 sm:grid-cols-5">
+          <Stat icon={forecast.startWet ? CloudRain : Sun} label={tx("Pista en parrilla")} value={forecast.startWet ? tx("Mojada") : tx("Seca")} color={forecast.startWet ? COLORS.ice : COLORS.text} />
+          <Stat icon={forecast.startWet ? Sun : CloudRain} label={forecast.startWet ? tx("Que se seque") : tx("Lluvia en carrera")} value={`${changePct}%`} color={changeColor} />
+          <Stat icon={Thermometer} label={tx("Asfalto")} value={`${forecast.trackTemp} °C`} />
           <Stat icon={Layers} label={tx("Desgaste del asfalto")} value={wearLabel} />
           <Stat icon={RotateCw} label={tx("Vueltas")} value={forecast.laps} />
         </div>
         <p className="px-4 py-2.5 text-xs" style={{ color: COLORS.muted, borderTop: `1px solid ${COLORS.rule}` }}>
-          {tx("Es una previsión: si llueve o no se decide al salir a pista. Con slicks en mojado se pierde muchísimo y se cae más; con neumáticos de lluvia en seco, también se pierde mucho.")}
+          {changePct > 0
+            ? txj(forecast.startWet
+              ? "Si deja de llover, se espera hacia las vueltas {0}–{1}. Con neumáticos de lluvia en seco se pierden 2–3 s por vuelta y cada vez más; puedes entrar a boxes a cambiar (unos {2} s)."
+              : "Si llueve, se espera hacia las vueltas {0}–{1}. Con slicks en mojado se pierden más de 10 s por vuelta y es fácil caerse; puedes entrar a boxes a cambiar (unos {2} s).", fromLap, toLap, forecast.pitSeconds ?? 30)
+            : tx("No se espera que cambie el tiempo durante la carrera.")}
         </p>
       </div>
 
