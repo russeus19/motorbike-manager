@@ -116,5 +116,13 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
     prevPos = nextPos;
   }
 
-  return { laps, frames };
+  return { laps, frames, playerRiderIds };
+}
+
+/** Tiempo de referencia por vuelta en carrera (dato real del circuito y
+ * la categoría), para la vista 2D. null si no hay dato: entonces la
+ * vista usa el tiempo que sale del propio trazado. */
+export function referenceLapSeconds(circuit, categoryKey) {
+  const r = circuit?.records?.[categoryKey];
+  return r?.winnerSeconds && r?.laps ? r.winnerSeconds / r.laps : null;
 }

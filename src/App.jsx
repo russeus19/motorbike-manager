@@ -128,7 +128,7 @@ import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
 import { buildSeasonArchiveEntry } from "./utils/seasonArchive.js";
-import { buildLiveRaceSimulation } from "./utils/liveRace.js";
+import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
 import { consumeWarehouseForResult, initWarehouse, queueWarehouseProduction, urgentWarehouseProduction, warehouseCost } from "./utils/warehouseEngine.js";
@@ -2438,7 +2438,7 @@ export default function MotorbikeManager() {
         results: { [category]: sprintResults }, classificationByCategory: { [category]: classification }, arrivals: [],
       },
       pendingSprintForHistory: sprintResults,
-      pendingLiveRace: { kind: "sprint", ...liveSim },
+      pendingLiveRace: { kind: "sprint", ...liveSim, circuitName: CIRCUITS[round], isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
     } : g));
     setPhase("live-race");
   }
@@ -2511,7 +2511,7 @@ export default function MotorbikeManager() {
         results: { [category]: raceResults }, classificationByCategory: { [category]: classification }, arrivals: [],
       },
       pendingWorldSbkRace1ForHistory: raceResults,
-      pendingLiveRace: { kind: "worldsbk-race1", ...liveSim },
+      pendingLiveRace: { kind: "worldsbk-race1", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
     } : g));
     setPhase("live-race");
   }
@@ -2570,7 +2570,7 @@ export default function MotorbikeManager() {
         results: { [category]: sprintResults }, classificationByCategory: { [category]: classification }, arrivals: [],
       },
       pendingSuperpoleRaceForHistory: sprintResults,
-      pendingLiveRace: { kind: "worldsbk-superpole", ...liveSim },
+      pendingLiveRace: { kind: "worldsbk-superpole", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
     } : g));
     setPhase("live-race");
   }
@@ -2890,7 +2890,7 @@ export default function MotorbikeManager() {
       pendingSprintForHistory: null,
       pendingWorldSbkRace1ForHistory: null,
       pendingSuperpoleRaceForHistory: null,
-      pendingLiveRace: { kind: "race", ...liveSim },
+      pendingLiveRace: { kind: "race", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
       gpHistory: [...(g.gpHistory || []), gpHistoryEntry],
       marketRumors: marketTick.marketRumors,
       marketNegotiations: marketTick.marketNegotiations,
