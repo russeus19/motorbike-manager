@@ -2,18 +2,19 @@ import { tx } from "../i18n/index.js";
 import { COMPOUNDS, TRACK_TEMP_C, tyreAllocation } from "../data/tyres.js";
 
 /**
- * Estrategia de carrera de un GP gestionado: neumáticos, clima que
- * puede cambiar durante la carrera, entradas a boxes (flag-to-flag) y
- * modos de pilotaje. Todo se calcula vuelta a vuelta y con las mismas
- * fórmulas para tus pilotos y para los de la IA.
+ * Estrategia de carrera de un GP gestionado: neumáticos (nuevos y usados,
+ * limitados por fin de semana), pista que se moja o se seca durante la
+ * carrera (nivel de agua del 0 al 100 %), entradas a boxes (flag-to-flag)
+ * y modos de pilotaje. Todo vuelta a vuelta y con las mismas fórmulas
+ * para tus pilotos y para los de la IA.
  *
  * Cada compuesto tiene un agarre inicial, un ritmo de desgaste y una
  * ventana de temperatura:
  * - Blando: más agarre al principio, se degrada antes y sufre con calor.
  * - Duro: aguanta, pero en frío no llega a temperatura (y el delantero
  *   frío provoca caídas).
- * - Neumático equivocado para la pista (slicks en mojado, lluvia en
- *   seco): segundos por vuelta y más caídas, hasta que se entra a boxes.
+ * - Según el agua en pista, cada tipo (slick, intermedio, lluvia) pierde
+ *   segundos por vuelta y aumenta el riesgo de caída.
  *
  * La simulación de siempre da el ritmo base de cada piloto (sin
  * neumáticos); la estrategia suma o resta tiempo encima, vuelta a vuelta.
@@ -23,21 +24,9 @@ const WINDOW_HALF = 5; // °C a cada lado de la temperatura ideal del compuesto
 const PERF_PER_UNIT = 50; // "unidades de ritmo" → puntos de rendimiento de la simulación
 const PERF_TO_SECONDS = 0.18; // puntos de rendimiento → segundos (como buildClassificationDisplay)
 const LAP_SECONDS_PER_UNIT = 1.2;
-const WET_TEMP_DROP = 14; // °C menos de asfalto con lluvia
-
-/**
- * Neumático equivocado para la pista: segundos perdidos por vuelta,
- * segundos que se suman por cada vuelta más con él (se destroza) y
- * multiplicador de caídas. Referencias reales: con slicks en mojado se
- * pierden más de 10 s por vuelta; con lluvia en seco, 2–3 s al
- * principio y cada vez más según se deshace la goma.
- */
-const MISMATCH = {
-  "dry>wet": { s: 10, grow: 0, crash: 6 },
-  "inter>wet": { s: 1.5, grow: 0.03, crash: 1.3 },
-  "wet>dry": { s: 2.5, grow: 0.12, crash: 1.3 },
-  "inter>dry": { s: 1.6, grow: 0.06, crash: 1.1 },
-};
+const WET_TEMP_DROP = 14; // °C menos de asfalto con la pista mojada del todo
+const RAIN_RAMP = 2; // vueltas que tarda la pista en mojarse cuando llueve
+const DRY_RAMP = 5; // vueltas que tarda en secarse cuando deja de llover
 
 export function circuitAbrasion(circuit) {
   const tags = circuit?.tags || [];
@@ -58,10 +47,14 @@ export function pitLossSeconds(categoryKey) {
   return 33;
 }
 
+/* ------------------------------------------------------------------ */
+/* Clima                                                               */
+/* ------------------------------------------------------------------ */
+
 /**
  * Lo que se sabe antes de salir: el estado de la pista en parrilla (se
- * ve) y la previsión de que cambie durante la carrera, con la ventana
- * de vueltas en la que se espera el cambio.
+ * ve, con su nivel de agua) y la previsión de que cambie durante la
+ * carrera, con la ventana de vueltas en la que se espera el cambio.
  */
 export function buildSessionForecast({ circuitName, circuit, qualiWet, categoryKey, sessionKey, laps }) {
   const base = baseTrackTemp(circuitName);
@@ -69,6 +62,7 @@ export function buildSessionForecast({ circuitName, circuit, qualiWet, categoryK
   const hardEvent = base >= 46 || abrasion > 1.2;
   const wetPct = circuit?.wetPct ?? 15;
   const startWet = Math.random() < (qualiWet ? 0.6 : (wetPct / 100) * 0.6);
+  const startW = startWet ? Math.round((0.45 + Math.random() * 0.55) * 20) / 20 : 0;
   const changePct = startWet
     ? 25 + Math.random() * 35
     : Math.min(60, Math.max(0, wetPct * 0.7 + (qualiWet ? 20 : 0) + (Math.random() * 14 - 5)));
@@ -79,10 +73,11 @@ export function buildSessionForecast({ circuitName, circuit, qualiWet, categoryK
     sessionKey,
     laps,
     startWet,
+    startW,
     changePct: Math.round(changePct / 5) * 5,
     window: [Math.max(2, center - half), Math.max(2, Math.min(laps, center + half))],
     dryTemp,
-    trackTemp: startWet ? dryTemp - WET_TEMP_DROP : dryTemp,
+    trackTemp: Math.round(dryTemp - WET_TEMP_DROP * startW),
     abrasion,
     hardEvent,
     pitSeconds: pitLossSeconds(categoryKey),
@@ -90,30 +85,58 @@ export function buildSessionForecast({ circuitName, circuit, qualiWet, categoryK
   };
 }
 
-/** Al salir a pista se decide si cambia el tiempo y en qué vuelta. */
+/**
+ * Al salir a pista se decide si cambia el tiempo, en qué vuelta y, si
+ * llueve, con qué intensidad (de llovizna que deja la pista húmeda a
+ * lluvia que la moja del todo).
+ */
 export function resolveSessionWeather(forecast) {
   const changes = Math.random() * 100 < (forecast.changePct ?? 0);
   const [a, b] = forecast.window ?? [2, 2];
   const dryTemp = Math.round((forecast.dryTemp ?? forecast.trackTemp ?? 38) + (Math.random() * 6 - 3));
+  const startW = forecast.startW ?? (forecast.startWet ? 1 : 0);
   return {
-    startWet: !!forecast.startWet,
+    startWet: startW > 0,
+    startW,
     changeLap: changes ? a + Math.floor(Math.random() * (b - a + 1)) : null,
+    peak: Math.round((0.4 + Math.random() * 0.6) * 20) / 20,
     dryTemp,
     wetTemp: dryTemp - WET_TEMP_DROP,
   };
 }
 
-/** Estado de la pista ("wet" o "dry") en la vuelta `lap`. */
-export function conditionAt(weather, lap) {
-  const flipped = weather?.changeLap != null && lap >= weather.changeLap;
-  return (flipped ? !weather.startWet : weather?.startWet) ? "wet" : "dry";
+/** Nivel de agua en pista (0 seca … 1 mojada del todo) en la vuelta `lap`. */
+export function wetnessAt(weather, lap) {
+  if (!weather) return 0;
+  const startW = weather.startW ?? (weather.startWet ? 1 : 0);
+  if (weather.changeLap == null || lap < weather.changeLap) return startW;
+  const k = lap - weather.changeLap + 1;
+  if (startW > 0) return Math.max(0, Math.round(startW * (1 - k / DRY_RAMP) * 100) / 100);
+  const peak = weather.peak ?? 1;
+  return Math.min(peak, Math.round(((peak * k) / RAIN_RAMP) * 100) / 100);
 }
 
-export function wetLapCount(weather, laps) {
-  let n = 0;
-  for (let l = 1; l <= laps; l++) if (conditionAt(weather, l) === "wet") n++;
-  return n;
+/** "wet" o "dry" según el agua en pista (para textos y lesiones). */
+export function conditionAt(weather, lap) {
+  return wetnessAt(weather, lap) >= 0.5 ? "wet" : "dry";
 }
+
+/** Nivel medio de agua de la carrera (para mezclar el ritmo base seco/mojado). */
+export function meanWetness(weather, laps) {
+  let s = 0;
+  for (let l = 1; l <= laps; l++) s += wetnessAt(weather, l);
+  return s / Math.max(1, laps);
+}
+
+export function wetnessLabel(w) {
+  if (w >= 0.6) return tx("Mojada");
+  if (w > 0.05) return tx("Húmeda");
+  return tx("Seca");
+}
+
+/* ------------------------------------------------------------------ */
+/* Neumáticos                                                          */
+/* ------------------------------------------------------------------ */
 
 /** Ritmo vuelta a vuelta (en unidades relativas) de un compuesto. */
 function compoundPace(key, temp, abrasion, laps, isFront) {
@@ -138,9 +161,10 @@ function comboPace(front, rear, temp, abrasion, laps) {
   return { pace, avg, frontCold: f.cold, rearHot: r.hot };
 }
 
-function bestCombo(options, temp, abrasion, laps) {
+function bestCombo(options, temp, abrasion, laps, usable = null) {
   let best = null;
   options.front.forEach((front) => options.rear.forEach((rear) => {
+    if (usable && !usable(front, rear)) return;
     const c = comboPace(front, rear, temp, abrasion, laps);
     if (!best || c.avg > best.avg) best = { front, rear, avg: c.avg };
   }));
@@ -151,46 +175,57 @@ export function kindOf(choice) {
   return COMPOUNDS[choice?.rear]?.kind || "dry";
 }
 
-function condTemp(ctx, cond) {
-  return cond === "wet" ? ctx.weather.wetTemp : ctx.weather.dryTemp;
+function trackTempAt(ctx, w) {
+  return ctx.weather.dryTemp + (ctx.weather.wetTemp - ctx.weather.dryTemp) * w;
 }
-function condAbrasion(ctx, cond) {
-  return cond === "wet" ? ctx.abrasion * 0.6 : ctx.abrasion;
-}
-
-/** Mejor combinación de un tipo de neumático para lo que queda de carrera. */
-export function bestTyreFor(kind, ctx, lapsLeft) {
-  const options = ctx.allocation[kind];
-  if (!options) return null;
-  const cond = kind === "dry" ? "dry" : "wet";
-  const best = bestCombo(options, condTemp(ctx, cond), condAbrasion(ctx, cond), Math.max(1, lapsLeft));
-  return { front: best.front, rear: best.rear };
+function abrasionAt(ctx, w) {
+  return ctx.abrasion * (1 - 0.4 * w);
 }
 
 /**
- * Lo que cuesta un juego de neumáticos en una condición de pista:
- * segundos por vuelta respecto a la mejor elección posible, su aumento
- * por vuelta (neumático equivocado que se destroza) y el multiplicador
- * de caídas (delantero frío, trasero sobrecalentado, goma equivocada).
+ * Segundos por vuelta que pierde cada tipo de neumático con un nivel de
+ * agua `w`, respecto al mejor posible. Referencias reales: con slicks en
+ * mojado se pierden más de 10 s por vuelta; con lluvia en seco, 2–3 s y
+ * cada vez más según se deshace la goma; el intermedio es el mejor en
+ * pista húmeda.
  */
-function stintFit(tyre, cond, ctx, lapsLeft) {
-  const kind = kindOf(tyre);
-  const right = cond === "wet" ? "wet" : "dry";
-  if (kind !== right) {
-    const m = MISMATCH[`${kind}>${cond}`] || MISMATCH["dry>wet"];
-    return { perLap: m.s, grow: m.grow, crash: m.crash, mismatch: true };
-  }
+export function kindLoss(kind, w) {
+  if (kind === "dry") return 10 * Math.pow(w, 1.6);
+  if (kind === "wet") return 2.5 * Math.pow(1 - w, 1.4);
+  const d = w > 0.45 ? (w - 0.45) / 0.55 : (0.45 - w) / 0.45;
+  return 1.6 * d * d;
+}
+/** Segundos que se suman cada vuelta más que se rueda así (goma que se destroza). */
+function kindGrow(kind, w) {
+  if (kind === "wet") return 0.12 * Math.pow(1 - w, 1.4);
+  if (kind === "inter") return (0.06 * Math.max(0, 0.3 - w)) / 0.3;
+  return 0;
+}
+/** Multiplicador de caídas de cada tipo según el agua. */
+function kindCrash(kind, w) {
+  if (kind === "dry") return 1 + 5 * Math.pow(w, 1.5);
+  if (kind === "wet") return 1 + 0.3 * (1 - w);
+  return 1 + 0.3 * Math.abs(w - 0.45);
+}
+
+/**
+ * Lo que cuesta el compuesto elegido dentro de su tipo (frente al mejor
+ * para la temperatura y las vueltas que quedan) y su efecto en caídas
+ * (delantero frío, trasero sobrecalentado).
+ */
+function compoundFit(tyre, kind, w, ctx, lapsLeft) {
+  const opts = ctx.allocation[kind];
+  if (kind === "inter" || !opts) return { perLap: 0, crash: 1 };
   const n = Math.max(1, lapsLeft);
-  const temp = condTemp(ctx, cond);
-  const abr = condAbrasion(ctx, cond);
-  const best = bestCombo(ctx.allocation[right], temp, abr, n);
+  const temp = trackTempAt(ctx, w);
+  const abr = abrasionAt(ctx, w);
+  const best = bestCombo(opts, temp, abr, n);
   const mine = comboPace(tyre.front, tyre.rear, temp, abr, n);
   const units = Math.min(30, Math.max(0, (best.avg - mine.avg) * PERF_PER_UNIT));
+  const weight = kind === "dry" ? 1 - w : w;
   return {
-    perLap: (units * PERF_TO_SECONDS) / n,
-    grow: 0,
-    crash: 1 + Math.min(0.6, mine.frontCold * 2) + Math.min(0.15, mine.rearHot * 0.01),
-    mismatch: false,
+    perLap: ((units * PERF_TO_SECONDS) / n) * weight,
+    crash: 1 + (Math.min(0.6, mine.frontCold * 2) + Math.min(0.15, mine.rearHot * 0.01)) * weight,
   };
 }
 
@@ -202,32 +237,131 @@ export function compoundWindow(key) {
   return [Math.round(ideal - WINDOW_HALF), Math.round(ideal + WINDOW_HALF)];
 }
 
-/** Elección por defecto en la pantalla: compuestos intermedios del tipo que pide la pista. */
-export function defaultTyreChoice(forecast) {
-  const kind = forecast.startWet ? "wet" : "dry";
-  const o = forecast.allocation[kind];
-  return { kind, front: o.front[Math.floor((o.front.length - 1) / 2)], rear: o.rear[Math.floor((o.rear.length - 1) / 2)] };
+/* ------------------------------------------------------------------ */
+/* Juegos de neumáticos del fin de semana                              */
+/* ------------------------------------------------------------------ */
+
+const isGpClass = (cat) => cat === "motogp" || cat === "moto2" || cat === "moto3";
+
+/**
+ * Juegos con los que cada piloto llega a las carreras del fin de semana,
+ * tras libres y clasificación. Parte de las asignaciones reales (MotoGP
+ * 2025: 5 delanteros por compuesto y 12 traseros de seco; WorldSBK, unos
+ * 8 por compuesto); lo que queda para carrera es una estimación.
+ * stock[axle][compuesto] = { new: n, used: [vueltas de uso de cada usado] }
+ */
+export function initialStock(categoryKey, { hardEvent = false } = {}) {
+  const all = tyreAllocation(categoryKey, { hardEvent, superpole: true });
+  const sbk = !isGpClass(categoryKey);
+  const stock = { front: {}, rear: {} };
+  const usedLaps = (min, max) => Math.round(min + Math.random() * (max - min));
+  ["front", "rear"].forEach((axle) => {
+    all.dry[axle].forEach((key) => {
+      if (key === "pi-scq") { stock[axle][key] = { new: 2, used: [] }; return; }
+      const nUsed = axle === "rear" ? 2 : 1;
+      stock[axle][key] = {
+        new: sbk ? 3 : 2,
+        used: Array.from({ length: nUsed }, () => (axle === "rear" ? usedLaps(4, 9) : usedLaps(3, 6))),
+      };
+    });
+    (all.inter?.[axle] || []).forEach((key) => { stock[axle][key] = { new: 2, used: [] }; });
+    all.wet[axle].forEach((key) => { stock[axle][key] = { new: 3, used: [] }; });
+  });
+  return stock;
+}
+
+export function stockLeft(stock, axle, key) {
+  const s = stock?.[axle]?.[key];
+  return s ? s.new + s.used.length : 0;
+}
+
+/** Saca un juego del stock (nuevo, o el usado de `usedLaps` vueltas). Devuelve una copia. */
+export function takeFromStock(stock, axle, key, usedLaps = null) {
+  const next = { front: { ...stock.front }, rear: { ...stock.rear } };
+  const s = next[axle][key];
+  if (!s) return next;
+  if (usedLaps == null) next[axle][key] = { ...s, new: Math.max(0, s.new - 1) };
+  else {
+    const i = s.used.indexOf(usedLaps);
+    next[axle][key] = { ...s, used: i >= 0 ? [...s.used.slice(0, i), ...s.used.slice(i + 1)] : s.used };
+  }
+  return next;
+}
+
+/** Devuelve al stock un juego ya usado, con sus vueltas de uso. */
+export function returnToStock(stock, axle, key, laps) {
+  const next = { front: { ...stock.front }, rear: { ...stock.rear } };
+  const s = next[axle][key] || { new: 0, used: [] };
+  next[axle][key] = { ...s, used: [...s.used, Math.round(laps * 10) / 10] };
+  return next;
+}
+
+/** El mejor juego disponible de un eje: nuevo si queda; si no, el usado menos gastado. */
+export function bestSource(stock, axle, key) {
+  const s = stock?.[axle]?.[key];
+  if (!s) return null;
+  if (s.new > 0) return { used: null };
+  if (s.used.length) return { used: Math.min(...s.used) };
+  return null;
 }
 
 /**
- * Neumáticos con los que sale un equipo de la IA: los del estado de la
- * pista en parrilla (lo ve), con algún intermedio si se espera cambio y
- * existe, y en seco la mejor combinación — o la segunda de vez en cuando.
+ * Mejor juego disponible de un tipo ("dry", "inter", "wet") para lo que
+ * queda de carrera con el agua `w`, según lo que quede en el stock.
+ * Devuelve { front, rear, wF0, wR0, srcF, srcR } o null.
  */
-export function aiStartChoice(forecast, ctx) {
-  const { allocation, startWet, changePct, laps } = forecast;
-  if (allocation.inter && changePct >= 50 && Math.random() < (startWet ? 0.4 : 0.15)) {
-    return { front: allocation.inter.front[0], rear: allocation.inter.rear[0] };
-  }
-  if (startWet) return bestTyreFor("wet", ctx, laps);
-  const temp = ctx.weather.dryTemp;
+export function pickTyre(kind, ctx, lapsLeft, stock, w = kind === "dry" ? 0 : 1) {
+  const options = ctx.allocation[kind];
+  if (!options) return null;
+  const usable = stock ? (f, r) => stockLeft(stock, "front", f) > 0 && stockLeft(stock, "rear", r) > 0 : null;
+  const best = bestCombo(options, trackTempAt(ctx, w), abrasionAt(ctx, w), Math.max(1, lapsLeft), usable);
+  if (!best) return null;
+  const srcF = stock ? bestSource(stock, "front", best.front) : { used: null };
+  const srcR = stock ? bestSource(stock, "rear", best.rear) : { used: null };
+  return { front: best.front, rear: best.rear, wF0: srcF.used ?? 0, wR0: srcR.used ?? 0, srcF, srcR };
+}
+
+/** Elección por defecto en la pantalla: compuestos intermedios del tipo que pide la pista, nuevos. */
+export function defaultTyreChoice(forecast, stock = null) {
+  const w = forecast.startW ?? (forecast.startWet ? 1 : 0);
+  const kind = w >= 0.6 || !forecast.allocation.inter ? (w >= 0.35 ? "wet" : "dry") : (w > 0.2 ? "inter" : "dry");
+  const o = forecast.allocation[kind];
+  const pickMid = (axle, list) => {
+    const mid = list[Math.floor((list.length - 1) / 2)];
+    if (!stock || stockLeft(stock, axle, mid) > 0) return mid;
+    return list.find((k) => stockLeft(stock, axle, k) > 0) ?? mid;
+  };
+  const front = pickMid("front", o.front);
+  const rear = pickMid("rear", o.rear);
+  return { kind, front, rear, srcF: bestSource(stock, "front", front) ?? { used: null }, srcR: bestSource(stock, "rear", rear) ?? { used: null } };
+}
+
+/**
+ * Neumáticos con los que sale un equipo de la IA: el tipo que pide la
+ * pista en parrilla (la ve) y la mejor combinación disponible en su
+ * stock — o la segunda de vez en cuando en seco.
+ */
+export function aiStartChoice(forecast, ctx, stock) {
+  const w = forecast.startW ?? 0;
+  let kind = "dry";
+  if (w >= 0.35) kind = "wet";
+  if (forecast.allocation.inter && w > 0.2 && w < 0.7) kind = "inter";
+  if (kind === "dry" && forecast.allocation.inter && forecast.changePct >= 50 && Math.random() < 0.15) kind = "inter";
+  const pick = pickTyre(kind, ctx, forecast.laps, stock, w) || pickTyre(kind, ctx, forecast.laps, null, w);
+  if (kind !== "dry" || Math.random() >= 0.25) return pick;
+  // A veces, la segunda mejor combinación de seco
+  const temp = trackTempAt(ctx, 0);
   const ranked = [];
-  allocation.dry.front.forEach((front) => allocation.dry.rear.forEach((rear) => {
-    ranked.push({ front, rear, avg: comboPace(front, rear, temp, ctx.abrasion, laps).avg });
+  forecast.allocation.dry.front.forEach((front) => forecast.allocation.dry.rear.forEach((rear) => {
+    if (stock && (stockLeft(stock, "front", front) === 0 || stockLeft(stock, "rear", rear) === 0)) return;
+    ranked.push({ front, rear, avg: comboPace(front, rear, temp, ctx.abrasion, forecast.laps).avg });
   }));
   ranked.sort((a, b) => b.avg - a.avg);
-  const pick = ranked.length > 1 && Math.random() < 0.25 ? ranked[1] : ranked[0];
-  return { front: pick.front, rear: pick.rear };
+  const alt = ranked[1];
+  if (!alt) return pick;
+  const srcF = bestSource(stock, "front", alt.front) ?? { used: null };
+  const srcR = bestSource(stock, "rear", alt.rear) ?? { used: null };
+  return { front: alt.front, rear: alt.rear, wF0: srcF.used ?? 0, wR0: srcR.used ?? 0, srcF, srcR };
 }
 
 /* ------------------------------------------------------------------ */
@@ -274,6 +408,11 @@ export function wearPercent(rate, w) {
   return Math.min(100, (100 * w * rate) / LIFE_LAPS);
 }
 
+/** Desgaste (%) de un juego usado de `laps` vueltas, en condiciones de seco. */
+export function usedWearPercent(key, laps, ctx, isFront) {
+  return wearPercent(tyreWearRate(key, trackTempAt(ctx, 0), abrasionAt(ctx, 0), isFront), laps);
+}
+
 /** Modo de cada vuelta (índice 1..laps) a partir de los cambios pedidos. */
 export function modesByLapFrom(changes, laps) {
   const out = [null];
@@ -298,77 +437,101 @@ export function lapFailureChances(liveRisk, laps, modeKey, rearWearPct, frontWea
   };
 }
 
+/** Riesgo base mezclado entre seco y mojado según el agua. */
+function riskAt(liveRisk, w) {
+  const d = liveRisk?.dry;
+  const m = liveRisk?.wet ?? d;
+  if (!d) return null;
+  return {
+    dnfChance: d.dnfChance + (m.dnfChance - d.dnfChance) * w,
+    crashShare: d.crashShare + (m.crashShare - d.crashShare) * w,
+    electricalShare: d.electricalShare,
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Motor vuelta a vuelta (tus pilotos y los de la IA)                  */
 /* ------------------------------------------------------------------ */
 
 /**
  * ctx = { laps, weather, abrasion, allocation, pitSeconds }
- * rider = { front, rear, liveRisk: { dry, wet } }
+ * rider = { front, rear, wF0, wR0, liveRisk: { dry, wet } }
  */
 function newRideState(rider) {
-  const tyre = { front: rider.front, rear: rider.rear };
-  return { tyre, w: 0, onSet: 0, fitKey: null, fit: null, D: [0], wearF: [0], wearR: [0], tyreAt: [tyre], chances: [null] };
+  const tyre = { front: rider.front, rear: rider.rear, wF0: rider.wF0 || 0, wR0: rider.wR0 || 0, srcF: rider.srcF, srcR: rider.srcR };
+  return {
+    tyre, wF: tyre.wF0, wR: tyre.wR0, onSet: 0, grow: 0, fitKey: null, fit: null,
+    D: [0], wearF: [0], wearR: [0], tyreAt: [tyre], chances: [null], pitLaps: [], sets: [],
+  };
+}
+
+/** Cierra el juego que lleva puesto (para devolverlo al stock al acabar). */
+function closeSet(s, keep) {
+  s.sets.push({ ...s.tyre, endWF: s.wF, endWR: s.wR, keep });
 }
 
 /**
  * Corre una vuelta: entrada a boxes al empezar la vuelta si `pitTo`
- * (nuevo juego de neumáticos), el modo pedido y el estado de la pista.
+ * (nuevo juego de neumáticos), el modo pedido y el agua en pista.
  * Guarda el tiempo acumulado respecto al ritmo base (D, + = más lento),
  * el desgaste y la probabilidad de abandono de la vuelta.
  */
 function lapStep(s, ctx, l, modeKey, pitTo, liveRisk) {
-  const cond = conditionAt(ctx.weather, l);
+  const w = wetnessAt(ctx.weather, l);
   let pitTime = 0;
   if (pitTo) {
-    s.tyre = { front: pitTo.front, rear: pitTo.rear };
-    s.w = 0;
+    closeSet(s, true);
+    s.tyre = { ...pitTo };
+    s.wF = pitTo.wF0 || 0;
+    s.wR = pitTo.wR0 || 0;
     s.onSet = 0;
+    s.grow = 0;
     s.fitKey = null;
+    s.pitLaps.push(l);
     pitTime = ctx.pitSeconds;
   }
-  const key = `${s.tyre.front}|${s.tyre.rear}|${cond}`;
+  const kind = kindOf(s.tyre);
+  const key = `${s.tyre.front}|${s.tyre.rear}|${Math.round(w * 10)}`;
   if (s.fitKey !== key) {
-    s.fit = stintFit(s.tyre, cond, ctx, ctx.laps - l + 1);
+    s.fit = compoundFit(s.tyre, kind, w, ctx, ctx.laps - l + 1);
     s.fitKey = key;
-    s.mismatchLaps = 0;
   }
   const m = RIDE_MODE_BY_KEY[modeKey] || RIDE_MODE_BY_KEY.neutral;
-  const temp = condTemp(ctx, cond);
-  const abr = condAbrasion(ctx, cond);
+  const temp = trackTempAt(ctx, w);
+  const abr = abrasionAt(ctx, w);
   const rf = tyreWearRate(s.tyre.front, temp, abr, true);
   const rr = tyreWearRate(s.tyre.rear, temp, abr, false);
-  const risk = liveRisk?.[cond] ?? liveRisk?.dry;
+  const risk = riskAt(liveRisk, w);
   const ch = risk
-    ? lapFailureChances(risk, ctx.laps, modeKey, wearPercent(rr, s.w), wearPercent(rf, s.w))
+    ? lapFailureChances(risk, ctx.laps, modeKey, wearPercent(rr, s.wR), wearPercent(rf, s.wF))
     : { crash: 0, mechanical: 0, electricalShare: 0.35 };
-  ch.crash *= s.fit.crash;
-  s.w += m.wear;
+  ch.crash *= s.fit.crash * kindCrash(kind, w);
+  s.wF += m.wear;
+  s.wR += m.wear;
   s.onSet += 1;
-  const extraWear = 0.4 * (wearLoss(rf, s.w) - wearLoss(rf, s.onSet)) + 0.6 * (wearLoss(rr, s.w) - wearLoss(rr, s.onSet));
-  const delta = m.pace + extraWear + s.fit.perLap + s.fit.grow * s.mismatchLaps + pitTime;
-  s.mismatchLaps += 1;
-  s.D[l] = s.D[l - 1] + delta;
-  s.wearF[l] = wearPercent(rf, s.w);
-  s.wearR[l] = wearPercent(rr, s.w);
+  const extraWear = 0.4 * (wearLoss(rf, s.wF) - wearLoss(rf, s.onSet)) + 0.6 * (wearLoss(rr, s.wR) - wearLoss(rr, s.onSet));
+  const typeLoss = kindLoss(kind, w) + s.grow;
+  s.grow += kindGrow(kind, w);
+  s.D[l] = s.D[l - 1] + m.pace + extraWear + s.fit.perLap + typeLoss + pitTime;
+  s.wearF[l] = wearPercent(rf, s.wF);
+  s.wearR[l] = wearPercent(rr, s.wR);
   s.tyreAt[l] = s.tyre;
-  s.chances[l] = { ...ch, cond, mismatch: s.fit.mismatch };
+  s.chances[l] = { ...ch, w, typeLoss, kind };
   return s.chances[l];
 }
 
-/** Sortea el abandono de una vuelta con sus probabilidades. */
-export function rollLap(ch) {
+/** Sortea el abandono de una vuelta (con dos números al azar dados, o nuevos). */
+export function rollLap(ch, u1 = Math.random(), u2 = Math.random()) {
   if (!ch) return null;
-  const roll = Math.random();
-  if (roll < ch.crash) return "crash";
-  if (roll < ch.crash + ch.mechanical) return Math.random() < ch.electricalShare ? "electrical" : "mechanical";
+  if (u1 < ch.crash) return "crash";
+  if (u1 < ch.crash + ch.mechanical) return u2 < ch.electricalShare ? "electrical" : "mechanical";
   return null;
 }
 
 /**
  * Proyección completa de un piloto con su plan (modos y entradas a
  * boxes): tiempo acumulado, desgaste, neumáticos y riesgo de cada vuelta.
- * plan = { changes: [{fromLap, mode}], pits: [{lap, front, rear}] }
+ * plan = { changes: [{fromLap, mode}], pits: [{lap, front, rear, wF0, wR0, srcF, srcR}] }
  */
 export function projectRide(rider, ctx, plan) {
   const modes = modesByLapFrom(plan.changes || [], ctx.laps);
@@ -377,46 +540,126 @@ export function projectRide(rider, ctx, plan) {
     const pit = (plan.pits || []).find((p) => p.lap === l) || null;
     lapStep(s, ctx, l, modes[l], pit, rider.liveRisk);
   }
-  return { modes, D: s.D, wearF: s.wearF, wearR: s.wearR, tyreAt: s.tyreAt, chances: s.chances };
+  return { modes, D: s.D, wearF: s.wearF, wearR: s.wearR, tyreAt: s.tyreAt, chances: s.chances, pitLaps: s.pitLaps, state: s };
+}
+
+/**
+ * Juegos usados en la carrera de un piloto (para el stock): los que
+ * cambió en boxes y el último, con sus vueltas de uso. Si abandona, el
+ * último no se aprovecha.
+ */
+export function setsUsed(proj, crashLap) {
+  const s = proj.state;
+  const last = crashLap ?? proj.D.length - 1;
+  const k = proj.pitLaps.filter((l) => l <= last).length;
+  const sets = s.sets.slice(0, k); // cada uno se cerró al entrar a boxes
+  if (crashLap) sets.push({ ...s.tyreAt[crashLap], keep: false });
+  else sets.push({ ...s.tyre, endWF: s.wF, endWR: s.wR, keep: true });
+  return sets;
+}
+
+/** Aplica al stock los juegos usados por un piloto en una carrera. */
+export function consumeSets(stock, sets) {
+  let next = stock;
+  sets.forEach((set) => {
+    next = takeFromStock(next, "front", set.front, set.srcF?.used ?? null);
+    next = takeFromStock(next, "rear", set.rear, set.srcR?.used ?? null);
+    if (set.keep) {
+      next = returnToStock(next, "front", set.front, set.endWF);
+      next = returnToStock(next, "rear", set.rear, set.endWR);
+    }
+  });
+  return next;
+}
+
+/** Stock que le queda a un piloto descontando la salida y las paradas ya pedidas. */
+export function stockAfter(stock, start, pits = []) {
+  let next = stock;
+  [start, ...pits].forEach((t) => {
+    if (!t) return;
+    next = takeFromStock(next, "front", t.front, t.srcF?.used ?? null);
+    next = takeFromStock(next, "rear", t.rear, t.srcR?.used ?? null);
+  });
+  return next;
 }
 
 /**
  * Termina la carrera de un piloto gestionado desde la vuelta
  * `rolledUpTo` + 1 con su plan (para "Saltar al resultado" o si el
- * directo no llegó a decidirla). Devuelve { crashLap, cause, D, tyres }.
+ * directo no llegó a decidirla). Devuelve { crashLap, cause }.
  */
 export function finishRide(rider, ctx, plan, rolledUpTo = 0) {
   const p = projectRide(rider, ctx, plan);
   for (let l = rolledUpTo + 1; l <= ctx.laps; l++) {
     const cause = rollLap(p.chances[l]);
-    if (cause) return { crashLap: l, cause, D: p.D[l], tyres: p.tyreAt[l] };
+    if (cause) return { crashLap: l, cause };
   }
-  return { crashLap: null, cause: null, D: p.D[ctx.laps], tyres: p.tyreAt[ctx.laps] };
+  return { crashLap: null, cause: null };
+}
+
+/* ------------------------------------------------------------------ */
+/* Azar reproducible (para que la IA reaccione sin cambiar el pasado)  */
+/* ------------------------------------------------------------------ */
+
+export function seededRandom(seed, ...parts) {
+  const str = `${seed}|${parts.join("|")}`;
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  let t = (h + 0x6d2b79f5) >>> 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
 /* ------------------------------------------------------------------ */
 /* Estrategia de la IA                                                 */
 /* ------------------------------------------------------------------ */
 
+/** Segundos que perdería un tipo de neumático en las vueltas que quedan, si el agua sigue la tendencia actual. */
+function expectedTypeLoss(kind, wNow, trend, left, growNow = 0) {
+  let total = 0;
+  let g = growNow;
+  // Que se seca, se ve venir; cuánto va a llover, no: si está empezando
+  // a llover, solo se cuenta con la vuelta siguiente.
+  const horizon = trend < 0 ? Infinity : 1;
+  for (let k = 0; k < left; k++) {
+    const w = Math.max(0, Math.min(1, wNow + trend * Math.min(k + 1, horizon)));
+    total += kindLoss(kind, w) + g;
+    g += kindGrow(kind, w);
+  }
+  return total;
+}
+
 /**
- * ¿Entra a boxes la IA al empezar la vuelta `l`? Solo si lleva el
- * neumático equivocado para la pista y lo que perdería quedándose fuera
- * hasta el final supera lo que cuesta la parada. Unos reaccionan antes
- * que otros (al secarse la pista, más tarde: no se seca de golpe).
+ * ¿Entra a boxes la IA al empezar la vuelta `l`? Mira cómo estaba la
+ * pista en la vuelta anterior y hacia dónde va, y para si lo que
+ * perdería quedándose fuera hasta el final supera la parada más lo que
+ * perdería con el otro neumático. Unos reaccionan antes que otros.
  */
-function aiPitDecision(s, ctx, l, cond) {
-  const kind = kindOf(s.tyre);
-  const right = cond === "wet" ? "wet" : "dry";
-  if (kind === right) return null;
+function aiPitDecision(s, ctx, l, seed, id) {
   const left = ctx.laps - l + 1;
-  const m = MISMATCH[`${kind}>${cond}`] || MISMATCH["dry>wet"];
-  const lossIfStay = left * m.s + (m.grow * left * left) / 2;
-  if (lossIfStay < ctx.pitSeconds * 1.1) return null;
-  if (s.pitDelay == null) s.pitDelay = cond === "wet" ? (Math.random() < 0.7 ? 0 : 1) : Math.floor(Math.random() * 3);
+  if (left < 2 || l < 2) return null;
+  const wPrev = wetnessAt(ctx.weather, l - 1);
+  const wPrev2 = wetnessAt(ctx.weather, Math.max(1, l - 2));
+  const trend = Math.max(-0.3, Math.min(0.5, wPrev - wPrev2));
+  const kind = kindOf(s.tyre);
+  const stay = expectedTypeLoss(kind, wPrev, trend, left, s.grow);
+  let best = null;
+  ["dry", "inter", "wet"].forEach((k) => {
+    if (k === kind || !ctx.allocation[k]) return;
+    const cost = ctx.pitSeconds + expectedTypeLoss(k, wPrev, trend, left);
+    if (!best || cost < best.cost) best = { k, cost };
+  });
+  if (!best || best.cost + 2 >= stay) { s.waited = 0; s.pitDelay = null; return null; }
+  if (s.pitDelay == null) {
+    const u = seededRandom(seed, id, l, "delay");
+    s.pitDelay = trend > 0 ? (u < 0.7 ? 0 : 1) : Math.floor(u * 3);
+  }
   if ((s.waited || 0) < s.pitDelay) { s.waited = (s.waited || 0) + 1; return null; }
   s.pitDelay = null;
   s.waited = 0;
-  return bestTyreFor(right, ctx, left);
+  const wNext = Math.max(0, Math.min(1, wPrev + trend));
+  return pickTyre(best.k, ctx, left, s.stock, wNext);
 }
 
 /**
@@ -424,26 +667,28 @@ function aiPitDecision(s, ctx, l, cond) {
  * cruzar meta: su posición, las diferencias con el de delante y el de
  * detrás y cómo van sus neumáticos. Mismos modos que los tuyos.
  */
-function aiLapMode({ s, ctx, cond, pos, ahead, behind, l, isSprint, farFromPoints }) {
+function aiLapMode({ s, ctx, pos, ahead, behind, l, isSprint, farFromPoints }) {
   const { laps } = ctx;
+  const w = wetnessAt(ctx.weather, Math.max(1, l - 1));
   const kind = kindOf(s.tyre);
-  const right = cond === "wet" ? "wet" : "dry";
-  // Neumático equivocado: rodar con cuidado hasta poder cambiar
-  if (kind !== right) return { mode: kind === "inter" ? "save1" : "save2", why: null };
+  // Neumático que no va con la pista: rodar con cuidado hasta poder cambiar
+  if (kindLoss(kind, w) >= 1) return { mode: kind === "dry" ? "save2" : "save1", why: null };
   const left = laps - l + 1;
   const late = left <= Math.max(2, Math.round(laps * 0.15));
-  const temp = condTemp(ctx, cond);
-  const abr = condAbrasion(ctx, cond);
+  const temp = trackTempAt(ctx, w);
+  const abr = abrasionAt(ctx, w);
   const rf = tyreWearRate(s.tyre.front, temp, abr, true);
   const rr = tyreWearRate(s.tyre.rear, temp, abr, false);
-  const wearNow = Math.max(wearPercent(rr, s.w), wearPercent(rf, s.w));
-  const projEnd = Math.max(wearPercent(rr, s.w + left), wearPercent(rf, s.w + left));
+  const wearNow = Math.max(wearPercent(rr, s.wR), wearPercent(rf, s.wF));
+  const projEnd = Math.max(wearPercent(rr, s.wR + left), wearPercent(rf, s.wF + left));
   // Neumático al límite: no queda otra que levantar el pie
   if (wearNow >= 92) return { mode: "save2", why: "tyres" };
   if (wearNow >= 85) return { mode: "save1", why: "tyres" };
   // Final de carrera: a por el de delante o defenderse del de detrás
   if (late && ahead < 1 && pos <= 10) return { mode: s.aggr > 0.3 || pos <= 4 ? "attack2" : "attack1", why: "attack" };
   if (late && behind < 0.6) return { mode: "attack1", why: "attack" };
+  // Se le acerca alguien con ritmo: defenderse
+  if (behind < 0.4 && s.lastBehind != null && s.lastBehind - behind > 0.25 && pos <= 10) return { mode: "attack1", why: "defend" };
   // El neumático no llega al final a este ritmo: gestionarlo (los más
   // agresivos se la juegan)
   if (projEnd > 95 && l / laps < 0.75) return { mode: s.aggr > 0.5 ? "neutral" : "save1", why: "tyres" };
@@ -469,23 +714,33 @@ export function pitEventText(lap, name, tyre) {
   return tx("Vuelta {0}: {1} entra a boxes y sale con {2}.", lap, name, tyreKindPhrase(kindOf(tyre)));
 }
 
-/** Línea de Dirección de carrera para el cambio de tiempo. */
-export function weatherEventText(weather) {
-  if (weather?.changeLap == null) return null;
-  return weather.startWet
-    ? tx("Vuelta {0}: deja de llover y la pista empieza a secarse.", weather.changeLap)
-    : tx("Vuelta {0}: empieza a llover.", weather.changeLap);
+/** Líneas de Dirección de carrera del cambio de tiempo, por fotograma. */
+export function weatherEvents(weather, laps) {
+  const out = {};
+  if (weather?.changeLap == null || weather.changeLap > laps) return out;
+  const c = weather.changeLap;
+  if ((weather.startW ?? 0) > 0) {
+    (out[c - 1] ||= []).push(tx("Vuelta {0}: deja de llover y la pista empieza a secarse.", c));
+    for (let l = c; l <= laps; l++) {
+      if (wetnessAt(weather, l) === 0) { (out[l - 1] ||= []).push(tx("Vuelta {0}: la pista ya está seca.", l)); break; }
+    }
+  } else {
+    (out[c - 1] ||= []).push((weather.peak ?? 1) < 0.6 ? tx("Vuelta {0}: empieza a lloviznar.", c) : tx("Vuelta {0}: empieza a llover.", c));
+  }
+  return out;
 }
 
 /**
  * Corre, vuelta a vuelta, la carrera de los pilotos de la IA: decide el
- * modo y las entradas a boxes con lo que ve en pista, suma el tiempo que
- * gana o pierde (igual que los tuyos) y sortea su abandono.
+ * modo y las entradas a boxes con lo que ve en pista — incluidos tus
+ * pilotos (players[id] = { D, crashLap }) —, suma el tiempo que gana o
+ * pierde (igual que los tuyos) y sortea su abandono. Con la misma
+ * semilla y lo mismo de tus pilotos sale siempre lo mismo: así se puede
+ * volver a calcular cada vez que cambias algo, sin tocar lo ya corrido.
  * `frames` son los fotogramas base (diferencias con el líder por vuelta).
- * riders[id] = { front, rear, liveRisk } solo de la IA.
- * Devuelve adjust[id] = { D, crashLap, cause, tyres } y eventos por fotograma.
+ * riders[id] = { front, rear, wF0, wR0, srcF, srcR, liveRisk, stock } solo de la IA.
  */
-export function planAiRace({ results, frames, riders, ctx, isSprint }) {
+export function planAiRace({ results, frames, riders, ctx, isSprint, seed, players = {} }) {
   const { laps } = ctx;
   const gaps = {};
   frames.forEach((f, lap) => f.order.forEach((r) => { (gaps[r.id] ||= [])[lap] = r.gap; }));
@@ -494,20 +749,18 @@ export function planAiRace({ results, frames, riders, ctx, isSprint }) {
   Object.entries(riders).forEach(([id, rd]) => {
     if (!gaps[id]) return;
     const r = byId[id];
-    const aggr = Math.max(-1, Math.min(1, ((r?.adelantamientos ?? 60) - (r?.mental ?? 60)) / 30 + (Math.random() * 0.6 - 0.3)));
-    st[id] = { ...newRideState(rd), aggr, mode: "neutral", out: null, told: {}, rd };
+    const noise = seededRandom(seed, id, "aggr") * 0.6 - 0.3;
+    const aggr = Math.max(-1, Math.min(1, ((r?.adelantamientos ?? 60) - (r?.mental ?? 60)) / 30 + noise));
+    st[id] = { ...newRideState(rd), aggr, mode: "neutral", out: null, told: {}, rd, stock: stockAfter(rd.stock, rd), lastBehind: null };
   });
   const pointsPlaces = isSprint ? 9 : 15;
-  const events = {};
-  const push = (frameIdx, text) => { (events[frameIdx] ||= []).push(text); };
-  const wText = weatherEventText(ctx.weather);
-  if (wText && ctx.weather.changeLap <= laps) push(ctx.weather.changeLap - 1, wText);
+  const events = weatherEvents(ctx.weather, laps);
+  const push = (frameIdx, ev) => { (events[frameIdx] ||= []).push(ev); };
   const out = new Set();
   for (let l = 1; l <= laps; l++) {
-    const cond = conditionAt(ctx.weather, l);
     const alive = results
-      .filter((r) => gaps[r.id] && !out.has(r.id))
-      .map((r) => ({ id: r.id, g: gaps[r.id][l - 1] + (st[r.id]?.D[l - 1] ?? 0) }))
+      .filter((r) => gaps[r.id] && !out.has(r.id) && !(players[r.id]?.crashLap != null && players[r.id].crashLap <= l - 1))
+      .map((r) => ({ id: r.id, g: gaps[r.id][l - 1] + (st[r.id]?.D[l - 1] ?? players[r.id]?.D?.[l - 1] ?? 0) }))
       .sort((a, b) => a.g - b.g);
     const lastPointsGap = alive[Math.min(pointsPlaces, alive.length) - 1]?.g ?? Infinity;
     alive.forEach((x, i) => {
@@ -515,27 +768,64 @@ export function planAiRace({ results, frames, riders, ctx, isSprint }) {
       if (!s) return;
       const pos = i + 1;
       const name = byId[x.id]?.name;
-      const pitTo = aiPitDecision(s, ctx, l, cond);
-      if (pitTo && pos <= 8) push(l - 1, { text: pitEventText(l, name, pitTo), riderId: x.id, kind: "pit", lap: l });
-      if (pitTo) { s.tyre = pitTo; s.w = 0; } // para decidir el modo con la goma nueva
+      const pitTo = aiPitDecision(s, ctx, l, seed, x.id);
+      if (pitTo) {
+        s.stock = stockAfter(s.stock, pitTo);
+        if (pos <= 8) push(l - 1, { text: pitEventText(l, name, pitTo), riderId: x.id, kind: "pit", lap: l });
+      }
       const ahead = i > 0 ? x.g - alive[i - 1].g : Infinity;
       const behind = i < alive.length - 1 ? alive[i + 1].g - x.g : Infinity;
       const farFromPoints = pos > pointsPlaces + 2 && x.g - lastPointsGap > 6 && l / laps > 0.4;
-      const { mode, why } = aiLapMode({ s, ctx, cond, pos, ahead, behind, l, isSprint, farFromPoints });
+      const probe = pitTo ? { ...s, tyre: pitTo, wF: pitTo.wF0, wR: pitTo.wR0 } : s;
+      const { mode, why } = aiLapMode({ s: probe, ctx, pos, ahead, behind, l, isSprint, farFromPoints });
+      s.lastBehind = behind;
       // En el directo solo se cuentan los cambios de los de delante
       if (pos <= 6 && mode !== s.mode) {
-        if (why === "attack" && !s.told.attack) { push(l - 1, tx("Vuelta {0}: {1} aprieta el ritmo.", l, name)); s.told.attack = true; }
-        if (why === "tyres" && !s.told.tyres) { push(l - 1, tx("Vuelta {0}: {1} levanta el pie para cuidar los neumáticos.", l, name)); s.told.tyres = true; }
+        if ((why === "attack" || why === "defend") && !s.told.attack) {
+          push(l - 1, tx("Vuelta {0}: {1} aprieta el ritmo.", l, name));
+          s.told.attack = true;
+        }
+        if (why === "tyres" && !s.told.tyres) {
+          push(l - 1, tx("Vuelta {0}: {1} levanta el pie para cuidar los neumáticos.", l, name));
+          s.told.tyres = true;
+        }
       }
       s.mode = mode;
       const ch = lapStep(s, ctx, l, mode, pitTo, s.rd.liveRisk);
-      const cause = rollLap(ch);
+      const cause = rollLap(ch, seededRandom(seed, x.id, l, "fail"), seededRandom(seed, x.id, l, "cause"));
       if (cause) { s.out = { crashLap: l, cause }; out.add(x.id); }
     });
   }
   const adjust = {};
   Object.entries(st).forEach(([id, s]) => {
-    adjust[id] = { D: s.D, crashLap: s.out?.crashLap ?? null, cause: s.out?.cause ?? null, tyres: s.tyre };
+    const proj = { D: s.D, tyreAt: s.tyreAt, pitLaps: s.pitLaps, state: s };
+    adjust[id] = {
+      D: s.D, crashLap: s.out?.crashLap ?? null, cause: s.out?.cause ?? null, tyres: s.tyre,
+      pitLaps: s.pitLaps, sets: setsUsed(proj, s.out?.crashLap ?? null),
+    };
   });
   return { adjust, events };
+}
+
+/**
+ * Vuelta rápida de la carrera, vuelta a vuelta: el ritmo de cada piloto
+ * (su tirada de vuelta rápida de siempre) más lo que gana o pierde en
+ * cada vuelta por modo, neumáticos y agua. No cuentan la primera vuelta
+ * ni las vueltas en que entra a boxes.
+ * byRider[id] = { D, crashLap, pitLaps }
+ */
+export function fastestLapOf({ results, ctx, byRider, refLap = 100 }) {
+  let best = null;
+  results.forEach((r) => {
+    const a = byRider[r.id];
+    if (!a?.D || r.crashed) return;
+    const last = a.crashLap ? a.crashLap - 1 : ctx.laps;
+    const roll = Number.isFinite(r.bestLapRoll) ? r.bestLapRoll : 0;
+    for (let l = 2; l <= last; l++) {
+      if (a.pitLaps?.includes(l)) continue;
+      const t = refLap * (1 + 0.08 * wetnessAt(ctx.weather, l)) + (a.D[l] - a.D[l - 1]) - 0.04 * roll;
+      if (!best || t < best.t) best = { id: r.id, t };
+    }
+  });
+  return best?.id ?? null;
 }
