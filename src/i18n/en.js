@@ -1435,4 +1435,7 @@ export const EN = {
   "Todavía no ha corrido en ninguna categoría del Mundial.": "Hasn't raced in any World Championship class yet.",
   "Sprints": "Sprints",
   "Temporadas": "Seasons",
+  "No es posible deshacer esta acción porque ya habéis fichado a otro piloto probador.": "This can't be undone because you've already signed another test rider.",
+  "{0} deja de ser piloto probador de {1}": "{0} is no longer {1}'s test rider",
+  "{0} ficha por {1} como piloto probador": "{0} joins {1} as test rider",
 };

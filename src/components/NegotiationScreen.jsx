@@ -90,7 +90,7 @@ export function NegotiationScreen({
   // when the team doesn't already have a probador on the books, since
   // there's only ever one test rider seat to fill.
   const isMotoGpFactory = effectivePlayerCategoryKey === "motogp" && !isRestrictedMotoGpSatellite(playerTeam, effectivePlayerCategoryKey, motogpSeatTiers);
-  const canOfferTestRiderRole = isMotoGpFactory && !isRenewal && !playerTeam.testRider && playerTeam.riders.length >= 2;
+  const canOfferTestRiderRole = isMotoGpFactory && !isRenewal && (!playerTeam.testRider || playerTeam.testRider.releasedAtSeasonEnd) && playerTeam.riders.length >= 2;
   const [offeredRole, setOfferedRole] = useState("titular");
 
   const [result, setResult] = useState(null); // { kind: "sent" | "favorable" | "dudoso" | "frio", line }
@@ -105,7 +105,9 @@ export function NegotiationScreen({
   // y los años que prefiere. Lo que pide te llega en una horquilla: más
   // estrecha cuanto mejor es tu director deportivo y si le has ojeado;
   // con tus propios pilotos lo sabes con exactitud.
-  const offeredRoleEff = canOfferTestRiderRole ? offeredRole : "titular";
+  // Renovar a tu probador: sigue siendo probador
+  const isOwnTestRider = isRenewal && playerTeam?.testRider?.id === rider.id;
+  const offeredRoleEff = canOfferTestRiderRole ? offeredRole : isOwnTestRider ? "probador" : "titular";
   const brief = useMemo(() => agentBriefing(rider, playerTeam, effectivePlayerCategoryKey || categoryKey, {
     fromCategoryKey: rider._fromCategoryKey || categoryKey,
     bikeAvgOffered: effectivePlayerBikeAvg,

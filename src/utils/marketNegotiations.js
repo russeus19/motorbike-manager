@@ -897,13 +897,29 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
   const strandedRiders = [];
   const strandedNegotiationIds = [];
 
+  // También desde la plaza de probador: si no, el probador fichado por
+  // otro equipo seguiría a la vez en el suyo
+  function takeTestRider(t, riderId) {
+    if (t.testRider?.id !== riderId) return null;
+    const rider = t.testRider;
+    t.testRider = null;
+    return { rider, fromTeamName: teamDisplayName(t), fromTeamObj: t };
+  }
+
   function removeFromEverywhere(riderId, categoryKey) {
     if (categoryKey === category) {
       const ownIdx = nextPlayerRiders.findIndex((r) => r.id === riderId);
       if (ownIdx >= 0) return { rider: nextPlayerRiders.splice(ownIdx, 1)[0], fromTeamName: teamDisplayName(playerTeam), fromTeamObj: playerTeam };
+      if (nextPlayerTestRider?.id === riderId) {
+        const rider = nextPlayerTestRider;
+        nextPlayerTestRider = null;
+        return { rider, fromTeamName: teamDisplayName(playerTeam), fromTeamObj: playerTeam };
+      }
       for (const t of nextRivals) {
         const idx = t.riders.findIndex((r) => r.id === riderId);
         if (idx >= 0) return { rider: t.riders.splice(idx, 1)[0], fromTeamName: teamDisplayName(t), fromTeamObj: t };
+        const tr = takeTestRider(t, riderId);
+        if (tr) return tr;
       }
       return removeFromPool(riderId);
     }
@@ -912,6 +928,8 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
       for (const t of catState.teams) {
         const idx = t.riders.findIndex((r) => r.id === riderId);
         if (idx >= 0) return { rider: t.riders.splice(idx, 1)[0], fromTeamName: teamDisplayName(t), fromTeamObj: t };
+        const tr = takeTestRider(t, riderId);
+        if (tr) return tr;
       }
     }
     return removeFromPool(riderId);
@@ -961,6 +979,7 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
     const destCat = neg.toTeamId === "player" ? category : neg.categoryKey;
     const signedRider = {
       ...rider,
+      role: neg.riderTerms?.role === "probador" ? "probador" : "titular",
       contractYears: neg.riderTerms?.years ?? 2,
       salary: neg.riderTerms?.salary ?? rider.salary,
       isNewTeamThisSeason: true,
@@ -1002,8 +1021,8 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
       // AI side offers this role yet, so nextRivals/nextOther below
       // never need this same branch.
       if (neg.riderTerms?.role === "probador") {
-        nextPlayerTestRider = signedRider;
-        placed = true;
+        if (!nextPlayerTestRider) { nextPlayerTestRider = signedRider; placed = true; }
+        else strandedRiders.push(finalizeStrandedHistory(signedRider, standingsByCategory, neg.categoryKey, neg.createdSeason));
       } else if (nextPlayerRiders.length < 2) { nextPlayerRiders.push(signedRider); placed = true; }
       else strandedRiders.push(finalizeStrandedHistory(signedRider, standingsByCategory, neg.categoryKey, neg.createdSeason));
     } else {

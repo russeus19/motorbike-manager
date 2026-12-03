@@ -118,7 +118,7 @@ import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatien
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
 import { generateRookieClass, instantiateTeams, seedLegendFreeAgents } from "./utils/riderGeneration.js";
-import { seedMotoGpTestRiders } from "./utils/testRiders.js";
+import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
 import { computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
@@ -1495,6 +1495,15 @@ export default function MotorbikeManager() {
     return due ? { ...team, budget: (team.budget || 0) + due } : team;
   }
 
+  /* La plaza de probador está ocupada (o ya prometida): un probador con
+     contrato que no se marcha, o un fichaje de probador cerrado o en
+     curso. Una sola plaza, un solo probador. */
+  function testRiderSlotTaken() {
+    if (playerTeam?.testRider && !playerTeam.testRider.releasedAtSeasonEnd) return true;
+    return (marketNegotiations || []).some((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.riderTerms?.role === "probador"
+      && !["failed", "withdrawn", "applied"].includes(n.status));
+  }
+
   function createPlayerOffer(rider, categoryKey, teamOfferAmount, riderTerms, extra = null) {
     if (!playerTeam) return false;
     const fromTeam = findTeamOwningRider(rider.id, categoryKey);
@@ -1511,14 +1520,17 @@ export default function MotorbikeManager() {
     // to do with those 2 seats. Only the titular count still blocks a
     // TITULAR offer; a probador offer only ever needs the test-rider
     // slot itself to be free.
-    const offeringTestRiderRole = riderTerms?.role === "probador";
-    if (!offeringTestRiderRole && nextSeasonPlayerRiderCount() >= 2) {
+    // Renovar a tu propio probador no ocupa plaza de titular ni la de
+    // probador (ya es suya)
+    const renewingTestRider = isRenewal && playerTeam.testRider?.id === rider.id;
+    const offeringTestRiderRole = riderTerms?.role === "probador" && !renewingTestRider;
+    if (!offeringTestRiderRole && !renewingTestRider && nextSeasonPlayerRiderCount() >= 2) {
       pushNotifications([{ type: "market", category: categoryKey, text: isRenewal
         ? tx("No podéis renovar a {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name)
         : tx("No podéis ofertar por {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
       return false;
     }
-    if (offeringTestRiderRole && playerTeam.testRider) {
+    if (offeringTestRiderRole && testRiderSlotTaken()) {
       pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis ofertar por {0} como piloto probador: ya tenéis uno.", rider.name) }]);
       return false;
     }
@@ -1594,6 +1606,7 @@ export default function MotorbikeManager() {
       seasonsUnsigned: rider.seasonsUnsigned || 0,
       isRenewal,
       years: riderTerms.years,
+      offeredRole: riderTerms.role,
     };
     // El destino es la categoría de tu equipo (antes se usaba la del
     // piloto, y un ascenso o un descenso no contaba)
@@ -1607,7 +1620,15 @@ export default function MotorbikeManager() {
     // próximo GP, comparada con las demás ofertas que tenga. Solo se
     // resuelve en el acto al completar la plantilla (no hay GP por
     // delante) o al ofrecer el puesto de probador.
-    const instant = phase === "complete-roster" || riderTerms.role === "probador";
+    // Probador: firma en el acto solo un agente libre; a quien tiene contrato con otro equipo se le ficha para
+    // la temporada que viene, como a cualquiera — si no, su equipo se
+    // quedaría con un solo piloto a mitad de año
+    const renewingTestRider = isRenewal && playerTeam.testRider?.id === rider.id;
+    if (riderTerms.role === "probador" && !renewingTestRider && testRiderSlotTaken()) {
+      pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis ofertar por {0} como piloto probador: ya tenéis uno.", rider.name) }]);
+      return "frio";
+    }
+    const instant = phase === "complete-roster" || (riderTerms.role === "probador" && !fromTeam && !playerTeam.testRider);
     if (!instant) {
       let extra = null;
       if (precontract) {
@@ -1686,7 +1707,7 @@ export default function MotorbikeManager() {
         // from the free-agent pool) and places them directly into
         // playerTeam.testRider, right here, mid-season.
         setGame((g) => {
-          if (!g || !g.playerTeam) return g;
+          if (!g || !g.playerTeam || g.playerTeam.testRider) return g;
           const signedRider = { ...rider, role: "probador", contractYears: riderTerms.years, salary: riderTerms.salary, isNewTeamThisSeason: true };
           const nextFreeAgents = (g.freeAgents || []).filter((r) => r.id !== rider.id);
           if (!fromTeam) {
@@ -1834,7 +1855,7 @@ export default function MotorbikeManager() {
     // DESTINATION team has an open test-rider slot only ever depends on
     // the destination (the player's own team), never on wherever this
     // particular rider happens to have come from.
-    const hasOpenTestRiderSlot = category === "motogp" && playerTeam && !playerTeam.testRider && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers);
+    const hasOpenTestRiderSlot = category === "motogp" && playerTeam && !testRiderSlotTaken() && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers);
     if (!isRenewal && !hasOpenTestRiderSlot && nextSeasonPlayerRiderCount() >= 2) {
       pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis negociar con {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
       return;
@@ -2149,6 +2170,9 @@ export default function MotorbikeManager() {
     // Doesn't apply to the test rider seat at all — that's a completely
     // separate slot from the 2-titular roster this check protects.
     if (!isTestRider && !released && nextSeasonPlayerRiderCount() >= 2) return;
+    // Su propia plaza, en cambio, sí puede estar ya prometida a otro probador
+    if (isTestRider && !released && (marketNegotiations || []).some((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.riderTerms?.role === "probador"
+      && !["failed", "withdrawn", "applied"].includes(n.status))) return;
     const cost = computeReleaseAtSeasonEndCost(rider, scale);
     if (released && cost > budget) return;
     logMoneyMovement(released ? tx("Rescisión de contrato: {0}", rider.name) : tx("Anulación de rescisión: {0}", rider.name), released ? -cost : cost);
@@ -3760,7 +3784,12 @@ export default function MotorbikeManager() {
         const ctx = {};
         t.riders.forEach((r) => { ctx[r.id] = { seasonPoints: catState.riderStandings[r.id]?.points ?? 0, wins: catState.riderWins[r.id] ?? 0, fieldAvg: avg, teamBikeAvgVal: bAvg, scale: catScale }; });
         const { riders } = evolveRoster(t.riders, ctx);
-        return { ...t, riders };
+        // El probador también cumple años y gasta contrato (antes solo en
+        // la categoría que juegas)
+        const testRider = t.testRider
+          ? evolveRoster([t.testRider], { [t.testRider.id]: { seasonPoints: catState.riderStandings[t.testRider.id]?.points ?? 0, wins: catState.riderWins[t.testRider.id] ?? 0, fieldAvg: avg, teamBikeAvgVal: bAvg, scale: catScale } }).riders[0]
+          : t.testRider;
+        return { ...t, riders, testRider };
       });
       const evolvedForCat = applyTeamPrestigeEvolution(
         recordSeasonHistory(evolvedTeams, catState.riderStandings, key, catState.seasonNumber),
@@ -3827,6 +3856,12 @@ export default function MotorbikeManager() {
       catTeams[ck] = released.teams;
       poolFreeAgents = released.pool;
     });
+    // Probadores de la IA sin contrato: al mercado, como cualquiera
+    if (catTeams.motogp) {
+      const freed = releaseExpiredAiTestRiders(catTeams.motogp, poolFreeAgents, marketLog.motogp, CATEGORY_DATA.motogp.label);
+      catTeams.motogp = freed.teams;
+      poolFreeAgents = freed.pool;
+    }
 
     // The season's fresh rookie class — 20 genuine prospects (15 male
     // The whole season-end market — continuity/renewal, then every
@@ -3841,6 +3876,12 @@ export default function MotorbikeManager() {
     CATEGORY_ORDER.forEach((ck) => { catTeams[ck] = marketResult.teamsByCategory[ck]; });
     poolFreeAgents = marketResult.pool;
     if (marketResult.retiredRiders?.length) setRetiredRiders([...retiredRiders, ...marketResult.retiredRiders]);
+    // Las fábricas de MotoGP sin probador fichan a uno de los que quedan libres
+    if (catTeams.motogp) {
+      const filled = aiSignTestRiders(catTeams.motogp, poolFreeAgents, CATEGORY_DATA.motogp.scale, retiredIds, marketLog.motogp, CATEGORY_DATA.motogp.label);
+      catTeams.motogp = filled.teams;
+      poolFreeAgents = filled.pool;
+    }
 
     // Anyone left unsigned in the shared pool ages a season of
     // unemployment (nudging them toward retirement) and keeps evolving —
@@ -4337,7 +4378,7 @@ export default function MotorbikeManager() {
         marketNegotiations={marketNegotiations}
         canStartNewOffer={
           phase === "season"
-            ? nextSeasonPlayerRiderCount() < 2 || (category === "motogp" && playerTeam && !playerTeam.testRider && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers))
+            ? nextSeasonPlayerRiderCount() < 2 || (category === "motogp" && playerTeam && !testRiderSlotTaken() && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers))
             : phase === "complete-roster" && playerTeam && playerTeam.riders.length < 2
         }
         onMarkReleaseAtSeasonEnd={markReleaseAtSeasonEnd}

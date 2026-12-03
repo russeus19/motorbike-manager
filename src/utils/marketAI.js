@@ -440,7 +440,8 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // realistically weighing "a real role at a factory team" against
   // "nobody's calling for a race seat anymore" rather than against a
   // seat they'd actually rather have.
-  if (ctx.offeredRole === "probador") {
+  // Renovar a quien ya es probador no le quita nada: ya aceptó ese papel
+  if (ctx.offeredRole === "probador" && !ctx.isRenewal) {
     let testPenalty = 0.32;
     if (personality === "Ambicioso") testPenalty += 0.12;
     if (rider.age >= 33) testPenalty -= 0.15;
@@ -545,7 +546,7 @@ function joinReasons(rider, team, categoryKey, ctx) {
   if (!ctx.isRenewal && (tier === "baja" || tier === "muy_baja")) out.push({ key: "wants_change", w: 0.1 });
   if (ctx.isRenewal) out.push({ key: "stays_home", w: 0.16 });
   if (ctx.isUnemployed) out.push({ key: "needs_seat", w: 0.25 });
-  if (ctx.offeredRole === "probador") out.push({ key: "test_role", w: -0.32 });
+  if (ctx.offeredRole === "probador" && !ctx.isRenewal) out.push({ key: "test_role", w: -0.32 });
   const p = riderPersonality(rider);
   if (p === "Trabajador" && team.riders?.length) {
     const top = Math.max(...team.riders.map(overallRating));
