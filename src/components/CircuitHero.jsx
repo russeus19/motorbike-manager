@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { ChevronDown, ChevronUp, MapPin } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { CircuitDetailContent } from "./CircuitInfo.jsx";
@@ -20,10 +21,11 @@ const CIRCUIT_ASSET_BASE = "/assets/circuits";
  * used internally everywhere else in the game — the +1 happens right
  * here, nowhere else needs to know about it. */
 function CircuitBackgroundPhoto({ ladder, index }) {
-  const src = `${CIRCUIT_ASSET_BASE}/${ladder}/${index + 1}/bg.jpg`;
+  const original = `${CIRCUIT_ASSET_BASE}/${ladder}/${index + 1}/bg.jpg`;
+  const [src, setSrc] = useState(webpOf(original));
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => { setFailed(false); setLoaded(false); }, [src]);
+  useEffect(() => { setSrc(webpOf(original)); setFailed(false); setLoaded(false); }, [original]);
   if (failed) {
     return <div className="absolute inset-0" style={{ background: "linear-gradient(135deg, #1a1d24, #0e1014)" }} />;
   }
@@ -48,7 +50,7 @@ function CircuitBackgroundPhoto({ ladder, index }) {
       className="absolute inset-0 w-full h-full object-cover"
       style={{ opacity: loaded ? 1 : 0, transition: "opacity 0.35s ease-out" }}
       onLoad={() => setLoaded(true)}
-      onError={() => setFailed(true)} />
+      onError={() => { if (!retryOriginal(src, original, setSrc)) setFailed(true); }} />
   );
 }
 

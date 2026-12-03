@@ -6,10 +6,11 @@ import { tx } from "../i18n/index.js";
 
 /* Hero photo for the home screen. Drop the image file at this path in the
    project's `public` folder (already included at public/assets/hero-bike.png). */
-const HERO_IMAGE_URL = "/assets/hero-bike.png";
-const QUICK_CARD_IMAGE_URL = "/assets/quick-bg.png";
-const CAREER_CARD_IMAGE_URL = "/assets/career-bg.png";
-const LOAD_CARD_IMAGE_URL = "/assets/load-bg.png";
+// Versiones .webp ligeras (scripts/optimizar_imagenes.py); las .png originales siguen en la carpeta
+const HERO_IMAGE_URL = "/assets/hero-bike.webp";
+const QUICK_CARD_IMAGE_URL = "/assets/quick-bg.webp";
+const CAREER_CARD_IMAGE_URL = "/assets/career-bg.webp";
+const LOAD_CARD_IMAGE_URL = "/assets/load-bg.webp";
 
 function HomeCard({ icon: Icon, title, description, onClick, delay, imageUrl, focalPosition }) {
   return (
@@ -124,7 +125,7 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk, onChangeLangu
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 -mt-16 relative z-10">
           <HomeCard icon={Zap} title={tx("Partida rápida")} description={tx("Compite inmediatamente eligiendo categoría y escudería.")} onClick={onQuick} delay={80} imageUrl={QUICK_CARD_IMAGE_URL} focalPosition="center 42%" />
           <HomeCard icon={Rocket} title={tx("Modo carrera")} description={tx("Empieza desde Moto3 y construye una leyenda.")} onClick={onCareer} delay={180} imageUrl={CAREER_CARD_IMAGE_URL} focalPosition="center 20%" />
-          <HomeCard icon={FolderOpen} title={tx("Cargar partida")} description={tx("Continúa cualquiera de tus tres partidas guardadas.")} onClick={onLoad} delay={280} imageUrl={LOAD_CARD_IMAGE_URL} focalPosition="center 35%" />
+          <HomeCard icon={FolderOpen} title={tx("Cargar partida")} description={tx("Continúa cualquiera de tus partidas guardadas.")} onClick={onLoad} delay={280} imageUrl={LOAD_CARD_IMAGE_URL} focalPosition="center 35%" />
         </div>
 
         {/* STATS */}

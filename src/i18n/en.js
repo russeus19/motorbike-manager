@@ -205,7 +205,7 @@ export const EN = {
   "Continuar a la Race 2": "Continue to Race 2",
   "Continuar a la Superpole Race": "Continue to the Superpole Race",
   "Continuar al Sprint": "Continue to the Sprint",
-  "Continúa cualquiera de tus tres partidas guardadas.": "Continue any of your three saved games.",
+  "Continúa cualquiera de tus partidas guardadas.": "Continue any of your saved games.",
   "Contraoferta recibida": "Counter-offer received",
   "Contraofertar": "Counter-offer",
   "Contraofertas": "Counter-offers",

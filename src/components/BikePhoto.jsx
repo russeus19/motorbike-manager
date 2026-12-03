@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { Bike } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { bikePhotoIdFor } from "../data/bikePhotoIds.js";
@@ -60,12 +61,13 @@ const BIKE_BASE = "/assets/bikes";
 export function BikePhoto({ team, logoId, categoryKey, accent = COLORS.gold, size = 200, sizeClassName, objectFit = "contain", objectPosition = "center", className = "", alt, loading = "lazy" }) {
   const baseId = logoId || team?.logoId || null;
   const resolvedId = bikePhotoIdFor(baseId, categoryKey);
-  const initialSrc = resolvedId ? `${BIKE_BASE}/${resolvedId}.png` : null;
+  const original = resolvedId ? `${BIKE_BASE}/${resolvedId}.png` : null;
+  const initialSrc = webpOf(original);
   const [src, setSrc] = useState(initialSrc);
   const [failed, setFailed] = useState(!initialSrc);
 
   useEffect(() => {
-    const next = resolvedId ? `${BIKE_BASE}/${resolvedId}.png` : null;
+    const next = resolvedId ? webpOf(`${BIKE_BASE}/${resolvedId}.png`) : null;
     setSrc(next);
     setFailed(!next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -90,7 +92,7 @@ export function BikePhoto({ team, logoId, categoryKey, accent = COLORS.gold, siz
       decoding="async"
       className={`${sizeClassName || ""} ${className}`}
       style={sizeClassName ? { objectFit, objectPosition, flexShrink: 0 } : { width: size, height: "auto", maxHeight: size * 1.5, objectFit, objectPosition, flexShrink: 0 }}
-      onError={() => setFailed(true)}
+      onError={() => { if (!retryOriginal(src, original, setSrc)) setFailed(true); }}
     />
   );
 }

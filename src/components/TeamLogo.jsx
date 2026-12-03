@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx } from "../i18n/index.js";
 
@@ -30,13 +31,14 @@ const DEFAULT_LOGO = `${LOGO_BASE}/default.png`;
  */
 export function TeamLogo({ team, logoId, size = 48, sizeClassName, className = "", alt }) {
   const resolvedId = logoId || team?.logoId || null;
-  const initialSrc = resolvedId ? `${LOGO_BASE}/${resolvedId}.png` : DEFAULT_LOGO;
+  const original = resolvedId ? `${LOGO_BASE}/${resolvedId}.png` : null;
+  const initialSrc = original ? webpOf(original) : DEFAULT_LOGO;
   const [src, setSrc] = useState(initialSrc);
 
   // If the team/logoId changes (e.g. switching teams in career mode),
   // re-resolve the source instead of getting stuck on a stale fallback.
   useEffect(() => {
-    setSrc(resolvedId ? `${LOGO_BASE}/${resolvedId}.png` : DEFAULT_LOGO);
+    setSrc(resolvedId ? webpOf(`${LOGO_BASE}/${resolvedId}.png`) : DEFAULT_LOGO);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedId]);
 
@@ -50,6 +52,7 @@ export function TeamLogo({ team, logoId, size = 48, sizeClassName, className = "
       className={`${sizeClassName || ""} ${className}`}
       style={sizeClassName ? { objectFit: "contain", flexShrink: 0 } : { width: size, height: size, objectFit: "contain", flexShrink: 0 }}
       onError={() => {
+        if (retryOriginal(src, original, setSrc)) return;
         // Avoid an infinite loop if default.png itself is ever missing.
         if (src !== DEFAULT_LOGO) setSrc(DEFAULT_LOGO);
       }}
