@@ -389,12 +389,14 @@ export const RIDE_MODES = [
 /**
  * Límites de pista (reglamento de MotoGP): no cuentan en la primera
  * vuelta; a las 3 infracciones llega un aviso y a las 5, una vuelta
- * larga de penalización (o el tiempo equivalente si ya no quedan vueltas).
+ * larga de penalización, que hay que cumplir en las 3 vueltas
+ * siguientes (si quedan menos, se cambia por el tiempo equivalente).
  * `limits` de cada modo es la probabilidad de pisar fuera en una vuelta.
  */
 export const LIMITS_WARNING = 3;
 export const LIMITS_PENALTY = 5;
 export const LONG_LAP_SECONDS = 2.5;
+export const LONG_LAP_WINDOW = 3;
 export function limitsChance(modeKey, w, lap) {
   if (lap < 2) return 0;
   return (RIDE_MODE_BY_KEY[modeKey] || RIDE_MODE_BY_KEY.neutral).limits * (1 + 0.3 * w);
@@ -476,7 +478,7 @@ function newRideState(rider) {
   return {
     tyre, wF: tyre.wF0, wR: tyre.wR0, onSet: 0, grow: 0, fitKey: null, fit: null,
     D: [0], wearF: [0], wearR: [0], tyreAt: [tyre], chances: [null], pitLaps: [], sets: [],
-    limits: 0, limitLaps: [], longLapDue: false, longLapLaps: [],
+    limits: 0, limitLaps: [], longLapDue: null, longLapLaps: [], longLapTimeLap: null,
   };
 }
 
@@ -491,7 +493,7 @@ function closeSet(s, keep) {
  * Guarda el tiempo acumulado respecto al ritmo base (D, + = más lento),
  * el desgaste y la probabilidad de abandono de la vuelta.
  */
-function lapStep(s, ctx, l, modeKey, pitTo, liveRisk, limitHit = false) {
+function lapStep(s, ctx, l, modeKey, pitTo, liveRisk, limitHit = false, serveLongLap = false) {
   const w = wetnessAt(ctx.weather, l);
   let pitTime = 0;
   if (pitTo) {
@@ -529,15 +531,22 @@ function lapStep(s, ctx, l, modeKey, pitTo, liveRisk, limitHit = false) {
   s.grow += kindGrow(kind, w);
   // Vuelta larga pendiente: se cumple en esta vuelta
   let penalty = 0;
-  if (s.longLapDue) { penalty += LONG_LAP_SECONDS; s.longLapDue = false; s.longLapLaps.push(l); }
+  // Vuelta larga pendiente: se cumple cuando se pide o, como tarde, en
+  // la última vuelta del plazo
+  if (s.longLapDue && (serveLongLap || l >= s.longLapDue.deadline)) {
+    penalty += LONG_LAP_SECONDS;
+    s.longLapDue = null;
+    s.longLapLaps.push(l);
+  }
   if (limitHit) {
     s.limits += 1;
     s.limitLaps.push(l);
     if (s.limits === LIMITS_PENALTY) {
-      if (l < ctx.laps) s.longLapDue = true;
-      else { penalty += LONG_LAP_SECONDS; s.longLapLaps.push(l); } // sin vueltas: tiempo equivalente
+      if (ctx.laps - l >= LONG_LAP_WINDOW) s.longLapDue = { issued: l, deadline: l + LONG_LAP_WINDOW };
+      else s.longLapTimeLap = l; // sin vueltas suficientes: tiempo equivalente al final
     }
   }
+  if (s.longLapTimeLap != null && l === ctx.laps) penalty += LONG_LAP_SECONDS;
   s.D[l] = s.D[l - 1] + m.pace + extraWear + s.fit.perLap + typeLoss + pitTime + penalty;
   s.wearF[l] = wearPercent(rf, s.wF);
   s.wearR[l] = wearPercent(rr, s.wR);
@@ -564,11 +573,18 @@ export function projectRide(rider, ctx, plan) {
   const s = newRideState(rider);
   for (let l = 1; l <= ctx.laps; l++) {
     const pit = (plan.pits || []).find((p) => p.lap === l) || null;
-    lapStep(s, ctx, l, modes[l], pit, rider.liveRisk, (plan.limits || []).includes(l));
+    const due = s.longLapDue;
+    lapStep(s, ctx, l, modes[l], pit, rider.liveRisk, (plan.limits || []).includes(l), plan.longLapAt === l);
+    if (due && !s.longLapDue) s.longLapServed = { ...due, lap: l };
   }
+  // Vuelta larga: cuándo se impuso, plazo y en qué vuelta se cumple
+  const issued = s.limitLaps[LIMITS_PENALTY - 1] ?? null;
+  const longLap = issued == null ? null
+    : s.longLapTimeLap != null ? { issued, timePenalty: true }
+      : { issued, deadline: issued + LONG_LAP_WINDOW, servedLap: s.longLapLaps[0] ?? null };
   return {
     modes, D: s.D, wearF: s.wearF, wearR: s.wearR, tyreAt: s.tyreAt, chances: s.chances, pitLaps: s.pitLaps,
-    limitLaps: s.limitLaps, longLapLaps: s.longLapLaps, state: s,
+    limitLaps: s.limitLaps, longLapLaps: s.longLapLaps, longLap, state: s,
   };
 }
 
@@ -617,11 +633,12 @@ export function stockAfter(stock, start, pits = []) {
  * `rolledUpTo` + 1 con su plan (para "Saltar al resultado" o si el
  * directo no llegó a decidirla). Devuelve { crashLap, cause }.
  */
-export function finishRide(rider, ctx, plan, rolledUpTo = 0) {
+export function finishRide(rider, ctx, plan, rolledUpTo = 0, battleLaps = null) {
   const p = projectRide(rider, ctx, plan);
   const limits = [...(plan.limits || [])];
   for (let l = rolledUpTo + 1; l <= ctx.laps; l++) {
-    const cause = rollLap(p.chances[l]);
+    const ch = battleLaps?.has(l) ? { ...p.chances[l], crash: p.chances[l].crash * TEAMMATE_BATTLE_CRASH } : p.chances[l];
+    const cause = rollLap(ch);
     if (cause) return { crashLap: l, cause, limits };
     if (Math.random() < p.chances[l].limits) limits.push(l);
   }
@@ -740,6 +757,13 @@ export function tyreKindPhrase(kind) {
   return (KIND_SHORT[kind] || KIND_SHORT.dry)();
 }
 
+/** Línea de Dirección de carrera al imponerse la vuelta larga. */
+export function longLapIssuedText(lap, name, laps) {
+  return laps - lap >= LONG_LAP_WINDOW
+    ? tx("Vuelta {0}: vuelta larga para {1} por límites de pista; debe cumplirla antes del final de la vuelta {2}.", lap, name, lap + LONG_LAP_WINDOW)
+    : tx("Vuelta {0}: {1} recibe {2} s de penalización por límites de pista.", lap, name, LONG_LAP_SECONDS.toLocaleString());
+}
+
 /** Línea de Dirección de carrera para una entrada a boxes. */
 export function pitEventText(lap, name, tyre) {
   return tx("Vuelta {0}: {1} entra a boxes y sale con {2}.", lap, name, tyreKindPhrase(kindOf(tyre)));
@@ -824,10 +848,13 @@ export function planAiRace({ results, frames, riders, ctx, isSprint, seed, playe
       s.mode = mode;
       const hit = seededRandom(seed, x.id, l, "limits") < limitsChance(mode, wetnessAt(ctx.weather, l), l);
       const warnBefore = s.limits;
-      const ch = lapStep(s, ctx, l, mode, pitTo, s.rd.liveRisk, hit);
+      // La IA cumple la vuelta larga cuando tiene hueco detrás (o al final del plazo)
+      const serve = !!s.longLapDue && behind > LONG_LAP_SECONDS + 0.3;
+      const ch = lapStep(s, ctx, l, mode, pitTo, s.rd.liveRisk, hit, serve);
       if (pos <= 8 && hit && s.limits === LIMITS_WARNING && warnBefore < LIMITS_WARNING) {
         push(l, { text: tx("Vuelta {0}: aviso por límites de pista a {1}.", l, name), riderId: x.id, kind: "lap", lap: l });
       }
+      if (pos <= 8 && hit && s.limits === LIMITS_PENALTY) push(l, { text: longLapIssuedText(l, name, ctx.laps), riderId: x.id, kind: "lap", lap: l });
       if (pos <= 8 && s.longLapLaps.includes(l)) {
         push(l, { text: tx("Vuelta {0}: {1} cumple la vuelta larga por límites de pista.", l, name), riderId: x.id, kind: "lap", lap: l });
       }
@@ -868,3 +895,97 @@ export function fastestLapOf({ results, ctx, byRider, refLap = 100 }) {
   });
   return best?.id ?? null;
 }
+
+/* ------------------------------------------------------------------ */
+/* Órdenes de equipo (tus dos pilotos)                                 */
+/* ------------------------------------------------------------------ */
+
+const ORDER_GAP = 0.3; // décimas a las que se queda el que no puede pasar
+const SWAP_RANGE = 2; // el de detrás tiene que estar a menos de esto para el intercambio
+
+/**
+ * Aplica las órdenes de equipo a la carrera de tus dos pilotos.
+ * orders = [{ fromLap, mode: "free" | "hold" | "swap" }]; el orden entre
+ * ellos se toma al final de la vuelta anterior a la orden.
+ * - hold: el de detrás no puede adelantar; se queda a unas décimas y el
+ *   tiempo que pierde no lo recupera.
+ * - swap: cuando el de detrás llega a menos de 2 s, el de delante le deja
+ *   pasar; después, posiciones mantenidas.
+ * gaps[id][lap]: diferencia base (fotogramas); D[id]: tiempo de su plan;
+ * crash[id]: vuelta de abandono o null.
+ * Devuelve el tiempo extra de cada uno (acumulado por vuelta), los
+ * eventos y la "factura" en moral (yielded: cedió; heldFaster: retenido
+ * siendo más rápido).
+ */
+export function applyTeamOrders({ ids, gaps, D, crash, orders, laps, names }) {
+  const [a, b] = ids;
+  const extra = { [a]: [0], [b]: [0] };
+  const out = { extra, events: {}, yielded: null, heldFaster: null, swappedLap: null };
+  if (!a || !b || !orders?.length) {
+    for (let l = 1; l <= laps; l++) { extra[a] && extra[a].push(0); extra[b] && extra[b].push(0); }
+    return out;
+  }
+  const g = (id, l, ex) => (gaps[id]?.[l] ?? 0) + (D[id]?.[l] ?? 0) + ex;
+  const orderAt = (l) => {
+    let o = null;
+    orders.forEach((x) => { if (x.fromLap <= l) o = x; });
+    return o && o.mode !== "free" ? o : null;
+  };
+  let carry = { [a]: 0, [b]: 0 };
+  let front = null;
+  let swapDone = false;
+  let lastOrder = null;
+  let heldLoss = 0;
+  for (let l = 1; l <= laps; l++) {
+    const o = orderAt(l);
+    const alive = (id) => crash[id] == null || l < crash[id];
+    if (o !== lastOrder) {
+      // Nueva orden: quién va delante al final de la vuelta anterior
+      lastOrder = o;
+      swapDone = false;
+      if (o) front = g(a, l - 1, carry[a]) <= g(b, l - 1, carry[b]) ? a : b;
+    }
+    if (o && alive(a) && alive(b)) {
+      const rear = front === a ? b : a;
+      if (o.mode === "swap" && !swapDone) {
+        const gf = g(front, l, carry[front]);
+        const gr = g(rear, l, carry[rear]);
+        if (gr - gf < SWAP_RANGE) {
+          // El de delante levanta y deja pasar
+          carry[front] = Math.max(carry[front], gr + ORDER_GAP - (gaps[front]?.[l] ?? 0) - (D[front]?.[l] ?? 0));
+          swapDone = true;
+          out.yielded = front;
+          out.swappedLap = l;
+          (out.events[l] ||= []).push(tx("Vuelta {0}: orden de equipo — {1} deja pasar a {2}.", l, names?.[front] ?? "", names?.[rear] ?? ""));
+          front = rear;
+        }
+      } else {
+        // Mantener posiciones: el de detrás no pasa
+        const rearId = front === a ? b : a;
+        const need = g(front, l, carry[front]) + ORDER_GAP - (gaps[rearId]?.[l] ?? 0) - (D[rearId]?.[l] ?? 0);
+        if (need > carry[rearId]) { heldLoss += need - carry[rearId]; carry[rearId] = need; }
+        if (heldLoss > 1) out.heldFaster = rearId;
+      }
+    }
+    extra[a].push(carry[a]);
+    extra[b].push(carry[b]);
+  }
+  return out;
+}
+
+/** Vueltas en que tus dos pilotos van pegados (menos de medio segundo) con libertad para luchar. */
+export function teammateBattleLaps({ ids, gaps, D, extra, orders, laps }) {
+  const [a, b] = ids;
+  const close = new Set();
+  if (!a || !b) return close;
+  for (let l = 2; l <= laps; l++) {
+    let o = null;
+    (orders || []).forEach((x) => { if (x.fromLap <= l) o = x; });
+    if (o && o.mode !== "free") continue;
+    const ga = (gaps[a]?.[l - 1] ?? 0) + (D[a]?.[l - 1] ?? 0) + (extra?.[a]?.[l - 1] ?? 0);
+    const gb = (gaps[b]?.[l - 1] ?? 0) + (D[b]?.[l - 1] ?? 0) + (extra?.[b]?.[l - 1] ?? 0);
+    if (Math.abs(ga - gb) < 0.5) close.add(l);
+  }
+  return close;
+}
+export const TEAMMATE_BATTLE_CRASH = 1.3;
