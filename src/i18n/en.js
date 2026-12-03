@@ -1276,4 +1276,6 @@ export const EN = {
   "Con libertad, si van pegados aumenta algo el riesgo de caída entre ellos": "Free to race: when they're close, the risk of a crash between them rises slightly",
   "Órdenes de equipo": "Team orders",
   "Desde la vuelta {0}": "From lap {0}",
+  "No queda espacio para guardar en este navegador. Borra alguna partida que no uses y vuelve a intentarlo.": "There's no space left to save in this browser. Delete a save you don't use and try again.",
+  "No se pudo guardar la partida. Prueba de nuevo en unos segundos.": "The game couldn't be saved. Try again in a few seconds.",
 };

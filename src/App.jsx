@@ -1235,7 +1235,10 @@ export default function MotorbikeManager() {
       setSaving(false);
       return true;
     } catch (e) {
-      setSaveError(tx("No se pudo guardar la partida. Probá de nuevo en unos segundos."));
+      const full = e?.name === "QuotaExceededError" || /quota/i.test(String(e?.message || ""));
+      setSaveError(full
+        ? tx("No queda espacio para guardar en este navegador. Borra alguna partida que no uses y vuelve a intentarlo.")
+        : tx("No se pudo guardar la partida. Prueba de nuevo en unos segundos."));
       setSaving(false);
       return false;
     }
@@ -3141,7 +3144,9 @@ export default function MotorbikeManager() {
       pendingWorldSbkRace1ForHistory: null,
       pendingSuperpoleRaceForHistory: null,
       pendingLiveRace: strat?.skipLive ? null : { kind: "race", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
-      gpHistory: [...(g.gpHistory || []), gpHistoryEntry],
+      // Solo se consulta el de la temporada en curso: se guardan esta y la
+      // anterior para que la partida no crezca sin límite
+      gpHistory: [...(g.gpHistory || []).filter((e) => (e.seasonNumber ?? seasonNumber) >= seasonNumber - 1), gpHistoryEntry],
       marketRumors: marketTick.marketRumors,
       marketNegotiations: marketTick.marketNegotiations,
     } : g));
