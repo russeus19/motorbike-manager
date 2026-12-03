@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, FastForward, Flag } from "lucide-react";
+import { ChevronRight, FastForward, Flag, Maximize2 } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { tx, txj } from "../i18n/index.js";
@@ -135,6 +135,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
   const gpName = tx(String(circuitName || "").split("—")[0].trim());
 
   const [speed, setSpeed] = useState(1);
+  const [focusId, setFocusId] = useState(null);
   const [state, setState] = useState(() => raceStateAt(model, timeline, 0));
   const [board, setBoard] = useState(state);
   const [ticker, setTicker] = useState([]);
@@ -225,8 +226,13 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
       <div>
         <div>
           <RaceTrackMap track={track} model={model} rows={state.rows} leaderId={leaderId}
-            playerRiderIds={playerRiderIds} accent={accent} isWet={isWet}
-            header={<TrackMapHeader gpName={String(circuitName || "").split("—")[1]?.trim() || gpName} lap={state.leaderLap} laps={laps} isWet={isWet} finished={finished} accent={accent} progress={raceProgress} />} />
+            playerRiderIds={playerRiderIds} accent={accent} isWet={isWet} focusId={focusId}
+            header={(
+              <>
+                <TrackMapHeader gpName={String(circuitName || "").split("—")[1]?.trim() || gpName} lap={state.leaderLap} laps={laps} isWet={isWet} finished={finished} accent={accent} progress={raceProgress} />
+                <CameraSelector riders={timeline.riders.filter((r) => playerRiderIds.includes(r.id))} focusId={focusId} onChange={setFocusId} accent={accent} />
+              </>
+            )} />
 
           <div className="mt-4 mb-4 rounded-lg overflow-hidden" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
             <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: COLORS.muted, borderBottom: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
@@ -251,6 +257,33 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, track }) {
 
         <LiveStandings board={board} accent={accent} />
       </div>
+    </div>
+  );
+}
+
+/** Cámara del mapa: plano general o zoom siguiendo a uno de tus pilotos. */
+function CameraSelector({ riders, focusId, onChange, accent }) {
+  if (!riders.length) return null;
+  const btn = (active) => ({
+    background: active ? `${accent}26` : "transparent",
+    border: `1px solid ${active ? accent : COLORS.rule}`,
+    color: active ? COLORS.text : COLORS.muted,
+    fontFamily: "Rajdhani, sans-serif",
+  });
+  return (
+    <div className="flex items-center gap-2 px-3 py-2 overflow-x-auto" style={{ borderBottom: `1px solid ${COLORS.rule}`, background: "#101318" }}>
+      <button onClick={() => onChange(null)} className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide px-2.5 py-1 rounded flex-shrink-0" style={btn(focusId == null)} title={tx("Plano general")} aria-label={tx("Plano general")}>
+        <Maximize2 size={13} /> <span className="hidden sm:inline">{tx("Plano general")}</span>
+      </button>
+      {riders.map((r) => {
+        const surname = String(r.info.name || "").trim().split(/\s+/).slice(1).join(" ") || r.info.name;
+        return (
+          <button key={r.id} onClick={() => onChange(r.id)} className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide pl-1 pr-2.5 py-1 rounded flex-shrink-0" style={btn(focusId === r.id)}>
+            <TeamNumberBadge color={r.info.teamColor} number={r.info.number} riderId={r.info.photoId ?? r.id} size={24} />
+            {surname}
+          </button>
+        );
+      })}
     </div>
   );
 }

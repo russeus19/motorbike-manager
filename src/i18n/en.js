@@ -1167,4 +1167,5 @@ export const EN = {
   "Clasificación en directo": "Live timing",
   "Dirección de carrera": "Race control",
   "Int.": "Int.",
+  "Plano general": "Wide shot",
 };

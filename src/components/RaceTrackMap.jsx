@@ -12,7 +12,11 @@ import { tx } from "../i18n/index.js";
  *
  * Solo dibuja: las posiciones llegan ya calculadas (utils/trackModel.js).
  */
-export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = [], accent, isWet, header }) {
+const CAMERA_ZOOM_DESKTOP = 3.2;
+const CAMERA_ZOOM_MOBILE = 2.6;
+const CAMERA_TRANSITION_MS = 650;
+
+export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = [], accent, isWet, header, focusId = null }) {
   const wrapRef = useRef(null);
   const [pxWidth, setPxWidth] = useState(720);
 
@@ -25,9 +29,50 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
   }, []);
 
   const [, , vbW, vbH] = track.viewBox;
-  const u = vbW / Math.max(240, pxWidth); // unidades del dibujo por píxel en pantalla
-  const pad = 18 * u;
-  const markerR = (pxWidth >= 520 ? 8.5 : 7) * u;
+  const u0 = vbW / Math.max(240, pxWidth); // unidades del dibujo por píxel, en plano general
+  const pad = 18 * u0;
+  const full = { x: -pad, y: -pad, w: vbW + 2 * pad, h: vbH + 2 * pad };
+
+  // Cámara: plano general o zoom siguiendo a un piloto, con transición suave
+  const focusRow = focusId ? rows.find((r) => r.id === focusId) : null;
+  const targetZoom = focusRow ? (pxWidth >= 520 ? CAMERA_ZOOM_DESKTOP : CAMERA_ZOOM_MOBILE) : 1;
+  const target = focusRow ? { x: focusRow.x, y: focusRow.y } : { x: full.x + full.w / 2, y: full.y + full.h / 2 };
+  // Al cambiar de plano se hace una transición corta desde donde estaba
+  // la cámara; después sigue al piloto sin retraso.
+  const camRef = useRef({ ...target, zoom: targetZoom });
+  const transRef = useRef(null);
+  const lastFocusRef = useRef(focusId);
+  const [, setCamTick] = useState(0);
+  const camRafRef = useRef(null);
+  const now = typeof performance !== "undefined" ? performance.now() : 0;
+  if (lastFocusRef.current !== focusId) {
+    lastFocusRef.current = focusId;
+    transRef.current = { from: { ...camRef.current }, t0: now };
+  }
+  let transitioning = false;
+  if (transRef.current) {
+    const k = Math.min(1, (now - transRef.current.t0) / CAMERA_TRANSITION_MS);
+    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const f = transRef.current.from;
+    camRef.current = { x: f.x + (target.x - f.x) * e, y: f.y + (target.y - f.y) * e, zoom: f.zoom + (targetZoom - f.zoom) * e };
+    if (k >= 1) transRef.current = null; else transitioning = true;
+  } else {
+    camRef.current = { ...target, zoom: targetZoom };
+  }
+  const cam = camRef.current;
+  const vw = full.w / cam.zoom;
+  const vh = full.h / cam.zoom;
+  const vx = Math.min(full.x + full.w - vw, Math.max(full.x, cam.x - vw / 2));
+  const vy = Math.min(full.y + full.h - vh, Math.max(full.y, cam.y - vh / 2));
+  useEffect(() => {
+    if (!transitioning || camRafRef.current) return;
+    camRafRef.current = requestAnimationFrame(() => { camRafRef.current = null; setCamTick((t) => t + 1); });
+  });
+  useEffect(() => () => camRafRef.current && cancelAnimationFrame(camRafRef.current), []);
+
+  const u = u0 / cam.zoom; // tamaños en pantalla constantes (marcadores, textos)
+  const ut = u0 / Math.sqrt(cam.zoom); // el trazado se ensancha algo al acercar
+  const markerR = (pxWidth >= 520 ? 8.5 : 7) * (1 + (cam.zoom - 1) * 0.14) * u; // algo más grandes en zoom
   const uid = track.id;
 
   const pathD = useMemo(() => {
@@ -78,7 +123,7 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
     <div ref={wrapRef} className="relative w-full overflow-hidden"
       style={{ borderRadius: 10, background: "#0C0F13", border: `1px solid ${COLORS.rule}`, boxShadow: "0 10px 30px rgba(0,0,0,0.35)" }}>
       {header}
-      <svg viewBox={`${-pad} ${-pad} ${vbW + 2 * pad} ${vbH + 2 * pad}`} className="w-full h-auto block" style={{ maxHeight: "56vh" }}>
+      <svg viewBox={`${vx} ${vy} ${vw} ${vh}`} className="w-full h-auto block" style={{ maxHeight: "56vh" }}>
         <defs>
           <pattern id={`dots-${uid}`} width={22 * u} height={22 * u} patternUnits="userSpaceOnUse">
             <circle cx={11 * u} cy={11 * u} r={0.9 * u} fill="#FFFFFF" opacity="0.05" />
@@ -87,13 +132,13 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
             <stop offset="0%" stopColor="#1A2029" stopOpacity="0.9" />
             <stop offset="100%" stopColor="#0C0F13" stopOpacity="0" />
           </radialGradient>
-          <pattern id={`checker-${uid}`} width={4 * u} height={4 * u} patternUnits="userSpaceOnUse">
-            <rect width={4 * u} height={4 * u} fill="#0B0D11" />
-            <rect width={2 * u} height={2 * u} fill="#F2F2F2" />
-            <rect x={2 * u} y={2 * u} width={2 * u} height={2 * u} fill="#F2F2F2" />
+          <pattern id={`checker-${uid}`} width={4 * ut} height={4 * ut} patternUnits="userSpaceOnUse">
+            <rect width={4 * ut} height={4 * ut} fill="#0B0D11" />
+            <rect width={2 * ut} height={2 * ut} fill="#F2F2F2" />
+            <rect x={2 * ut} y={2 * ut} width={2 * ut} height={2 * ut} fill="#F2F2F2" />
           </pattern>
           <filter id={`glow-${uid}`} x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation={6 * u} />
+            <feGaussianBlur stdDeviation={6 * ut} />
           </filter>
           <filter id={`shadow-${uid}`} x="-50%" y="-50%" width="200%" height="200%">
             <feDropShadow dx="0" dy={1.2 * u} stdDeviation={1.4 * u} floodColor="#000" floodOpacity="0.7" />
@@ -101,31 +146,31 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
         </defs>
 
         {/* fondo */}
-        <rect x={-pad} y={-pad} width={vbW + 2 * pad} height={vbH + 2 * pad} fill={`url(#vignette-${uid})`} />
-        <rect x={-pad} y={-pad} width={vbW + 2 * pad} height={vbH + 2 * pad} fill={`url(#dots-${uid})`} />
+        <rect x={full.x} y={full.y} width={full.w} height={full.h} fill={`url(#vignette-${uid})`} />
+        <rect x={full.x} y={full.y} width={full.w} height={full.h} fill={`url(#dots-${uid})`} />
 
         {/* trazado: resplandor, borde, piano, asfalto y brillo central */}
-        <path d={pathD} fill="none" stroke={isWet ? "#5FA8D3" : "#FFFFFF"} strokeOpacity={isWet ? 0.12 : 0.06} strokeWidth={26 * u} strokeLinejoin="round" filter={`url(#glow-${uid})`} />
-        <path d={pathD} fill="none" stroke="#06080B" strokeWidth={17 * u} strokeLinejoin="round" />
-        <path d={pathD} fill="none" stroke={edge} strokeWidth={13.5 * u} strokeLinejoin="round" />
-        <path d={pathD} fill="none" stroke={asphalt} strokeWidth={10.5 * u} strokeLinejoin="round" />
-        <path d={pathD} fill="none" stroke="#FFFFFF" strokeOpacity="0.05" strokeWidth={2 * u} strokeLinejoin="round" />
+        <path d={pathD} fill="none" stroke={isWet ? "#5FA8D3" : "#FFFFFF"} strokeOpacity={isWet ? 0.12 : 0.06} strokeWidth={26 * ut} strokeLinejoin="round" filter={`url(#glow-${uid})`} />
+        <path d={pathD} fill="none" stroke="#06080B" strokeWidth={17 * ut} strokeLinejoin="round" />
+        <path d={pathD} fill="none" stroke={edge} strokeWidth={13.5 * ut} strokeLinejoin="round" />
+        <path d={pathD} fill="none" stroke={asphalt} strokeWidth={10.5 * ut} strokeLinejoin="round" />
+        <path d={pathD} fill="none" stroke="#FFFFFF" strokeOpacity="0.05" strokeWidth={2 * ut} strokeLinejoin="round" />
 
         {/* sectores */}
         {sectors.map((s) => (
           <g key={s.label}>
-            <line x1={s.x - s.nx * 8 * u} y1={s.y - s.ny * 8 * u} x2={s.x + s.nx * 8 * u} y2={s.y + s.ny * 8 * u}
+            <line x1={s.x - s.nx * 8 * ut} y1={s.y - s.ny * 8 * ut} x2={s.x + s.nx * 8 * ut} y2={s.y + s.ny * 8 * ut}
               stroke={COLORS.gold} strokeOpacity="0.8" strokeWidth={1.6 * u} />
-            <text x={s.x + s.nx * 17 * u} y={s.y + s.ny * 17 * u} textAnchor="middle" dominantBaseline="central"
+            <text x={s.x + s.nx * (9 * ut + 8 * u)} y={s.y + s.ny * (9 * ut + 8 * u)} textAnchor="middle" dominantBaseline="central"
               fontSize={9 * u} fontWeight={700} fill={COLORS.muted} style={{ fontFamily: "Rajdhani, sans-serif", letterSpacing: "0.08em" }}>{s.label}</text>
           </g>
         ))}
 
         {/* meta a cuadros y sentido de carrera */}
         <g transform={`translate(${start.x} ${start.y}) rotate(${start.ang})`}>
-          <rect x={-8 * u} y={-3 * u} width={16 * u} height={6 * u} fill={`url(#checker-${uid})`} stroke="#0B0D11" strokeWidth={0.8 * u} />
+          <rect x={-8 * ut} y={-3 * ut} width={16 * ut} height={6 * ut} fill={`url(#checker-${uid})`} stroke="#0B0D11" strokeWidth={0.8 * u} />
         </g>
-        <text x={start.x - start.nx * 18 * u} y={start.y - start.ny * 18 * u} textAnchor="middle" dominantBaseline="central"
+        <text x={start.x - start.nx * (9 * ut + 9 * u)} y={start.y - start.ny * (9 * ut + 9 * u)} textAnchor="middle" dominantBaseline="central"
           fontSize={9 * u} fontWeight={700} fill={COLORS.muted} style={{ fontFamily: "Rajdhani, sans-serif", letterSpacing: "0.08em" }}>S1</text>
         {chevrons.map((c, i) => (
           <path key={i} d="M-2.5 -3.5 L1.5 0 L-2.5 3.5" fill="none" stroke={accent} strokeOpacity={0.35 + i * 0.25}
