@@ -4,41 +4,29 @@ import { RIDER_EXPECTATION_TIERS } from "./teamExpectations.js";
 import { tx } from "../i18n/index.js";
 
 /**
- * Rider morale — a temporary emotional state, recalculated after every
- * Grand Prix, that nudges race-simulation performance up or down without
- * ever touching a rider's permanent attributes.
+ * Moral del piloto: un estado de ánimo que se recalcula tras cada GP y
+ * multiplica su rendimiento en carrera (nunca sus atributos). Es la única
+ * moral del juego: `rider.morale` (0-100, lo que usan el mercado, la
+ * evolución y la retirada) es siempre la misma puntuación que
+ * `rider.moraleState.score`.
  *
- * Philosophy: morale represents sporting CONFIDENCE first and foremost —
- * how a rider is actually competing lately — not merely whether they're
- * meeting a pre-season expectation. A title contender who's winning races
- * should feel great about themselves regardless of whether winning was
- * "expected"; expectations only ever nudge the result up or down a little
- * afterward, they never drive it. Four independently-weighted factors,
- * each its own small function, so new ones (teammate relationships,
- * rivalries, press statements, team-boss confidence, injuries, repeated
- * mechanical trouble, pole streaks, podium streaks...) can be added later
- * as one more weighted term in updateRiderMorale without touching
- * anything else that depends on this module:
- *
- *   1. recentFormScore          (60%) — last up to 3 results, on their
- *                                        own merits (wins/podiums/top5/
- *                                        top10/points/DNFs), recency-
- *                                        weighted so a fading run drags
- *                                        harder than an old one recovers.
- *   2. seasonTrendScore         (20%) — championship position, win/podium
- *                                        tally, gap to the leader.
- *   3. expectationCorrectionScore (15%) — purely corrective: meeting the
- *                                        season expectation is neutral
- *                                        (never a penalty), only clearly
- *                                        over- or under-shooting it moves
- *                                        the needle.
- *   4. contractStabilityScore   (5%)  — contract length + fair salary,
- *                                        always minor, never decisive.
- *
- * IMPORTANT: this is a completely separate concept from the existing
- * numeric `rider.morale` field (0-100) used elsewhere for season-long
- * attribute evolution and market value — that field is untouched by this
- * system. This one lives at `rider.moraleState = { score, tier }`.
+ * Seis factores, cada uno su propia función:
+ *   1. Forma reciente     (50%) — los últimos resultados comparados con
+ *                                 lo que se esperaba de él ESE día (su
+ *                                 puesto por ritmo: piloto, moto, circuito
+ *                                 y parrilla), más un extra por ganar o
+ *                                 subir al podio. Las sprints cuentan la
+ *                                 mitad. Una caída pesa más que una avería.
+ *   2. Campeonato         (10%) — pelear por el título, victorias y podios.
+ *   3. Expectativas       (15%) — su puesto en el campeonato frente a lo
+ *                                 que se espera de él esta temporada.
+ *   4. Compañero          (10%) — si le gana o le pierde los duelos.
+ *   5. Confianza equipo   (10%) — averías y decisiones del muro que le
+ *                                 cuestan (órdenes de equipo, mala
+ *                                 estrategia, hacerle ir al ataque y
+ *                                 caerse, frenarle cuando podía más).
+ *                                 Se recupera sola con el tiempo.
+ *   6. Contrato           (5%)  — años de contrato y sueldo justo.
  */
 
 /* The only five states a rider's morale may ever be in. `modifier` is a
@@ -52,6 +40,27 @@ export const MORALE_TIERS = [
   { key: "baja", label: tx("Baja"), color: "#E08E45", modifier: 0.97 },
   { key: "muy_baja", label: tx("Muy baja"), color: "#D64545", modifier: 0.94 },
 ];
+
+/* Nombres de cada factor (desglose en la ficha del piloto). */
+export const MORALE_PART_LABELS = {
+  form: tx("Forma"),
+  trend: tx("Campeonato"),
+  expectation: tx("Expectativas"),
+  teammate: tx("Compañero"),
+  team: tx("Equipo"),
+  contract: tx("Contrato"),
+};
+
+/* Lo que un piloto puede reprocharle al muro tras un GP gestionado. */
+export const BLAME_LABELS = {
+  mechanical: tx("una avería le dejó fuera"),
+  attack_crash: tx("le pediste atacar y se cayó"),
+  conservative_cost: tx("ir conservador le costó un puesto"),
+  conservative_win: tx("ir conservador le costó la victoria"),
+  bad_pit: tx("se quedó fuera con el neumático equivocado"),
+  order_yield: tx("tuvo que ceder la posición"),
+  order_held: tx("no le dejaste adelantar a su compañero"),
+};
 
 export function moraleTierInfo(tierKey) {
   return MORALE_TIERS.find((t) => t.key === tierKey) || MORALE_TIERS[2];
@@ -78,69 +87,93 @@ const TIER_POSITION_BAND = {
   [RIDER_EXPECTATION_TIERS[4]]: { min: 20, max: 999 },
 };
 
-/* Internal points-style scale for a single result, independent of any
-   expectation — a win is a win. Roughly matches the reference scale
-   given in the design (win +15, podium +10, top5 +6, top10 +3, scoring
-   finish +1, finishing outside the points -4, any DNF -8), tuned so
-   three race wins in a row lands at the scale's own ceiling. */
-function positionScore(r) {
-  if (r.crashed) return -8; // caída or avería — same weight, both are a DNF
-  if (r.position === 1) return 15;
-  if (r.position <= 3) return 10;
-  if (r.position <= 5) return 6;
-  if (r.position <= 10) return 3;
-  if (r.points > 0) return 1;
-  return -4;
+/* Puntuación de un resultado (aprox. -8..+13,5): lo bien o mal que lo
+   hizo respecto al puesto que le tocaba por ritmo, más un extra por
+   ganar o hacer podio. Una caída resta más que una avería (la avería no
+   es culpa suya: le cuesta confianza en el equipo, no en sí mismo). */
+function resultScore(r) {
+  if (r.crashed) {
+    const cause = r.cause ?? "crash";
+    if (cause !== "crash") return -3;
+    return (r.blame || []).includes("attack_crash") ? -5 : -8;
+  }
+  const abs = r.position === 1 ? 6 : r.position <= 3 ? 4 : r.position <= 5 ? 2 : 0;
+  if (!Number.isFinite(r.expected)) {
+    // Resultados guardados antes de que existiera el puesto esperado
+    if (r.position <= 10) return abs + 2;
+    return r.points > 0 ? 0 : -3;
+  }
+  const scale = Math.max(3, (r.field || 20) * 0.15);
+  // Acabar mal nunca pesa tanto como caerse
+  const rel = clamp((r.expected - r.position) / scale, -1.2, 1.5);
+  return rel * 5 + abs;
 }
 
-/* 1. RECENT FORM (60%) — the dominant factor. Recency-weighted average
-   of up to the last 3 results (newest counts for half the total weight),
-   so a sequence that's trending worse drags the score down harder than
-   a stale good result props it up, directly capturing "tendencia" as its
-   own signal rather than needing a separate calculation. Normalized
-   against 15 (a single win) so three wins in a row saturates the scale. */
+/* Peso de cada resultado reciente: el último pesa más y las sprints la mitad. */
+function recentWeights(recent) {
+  const n = recent.length;
+  return recent.map((r, i) => Math.pow(0.75, n - 1 - i) * (r.sprint ? 0.5 : 1));
+}
+
+/* 1. FORMA RECIENTE (50%) — los últimos resultados (hasta 6, con sprints). */
 function recentFormScore(rider) {
   const recent = rider.recentResults || [];
   if (!recent.length) return 0;
-  const weightsByLength = { 1: [1], 2: [0.4, 0.6], 3: [0.2, 0.3, 0.5] };
-  const weights = weightsByLength[recent.length];
-  const weighted = recent.reduce((s, r, i) => s + positionScore(r) * weights[i], 0);
-  return clamp(weighted / 15, -1, 1);
+  const w = recentWeights(recent);
+  const total = w.reduce((a, b) => a + b, 0);
+  const weighted = recent.reduce((s, r, i) => s + resultScore(r) * w[i], 0) / total;
+  return clamp(weighted / 10, -1, 1);
 }
 
-/* Three wins in a row (or three straight DNFs) is called out explicitly
-   in the design as a case that should "almost always" produce the most
-   extreme tier directly, bypassing the usual one-step-per-race limit —
-   a genuinely exceptional run earns a bigger jump than routine inertia
-   would otherwise allow. */
+/* Racha excepcional (tres carreras largas seguidas ganadas o tres caídas
+   seguidas): salta directamente al extremo, sin la inercia de un paso por GP. */
 function exceptionalRecentRun(rider) {
-  const recent = rider.recentResults || [];
-  if (recent.length < 3) return null;
-  if (recent.every((r) => !r.crashed && r.position === 1)) return "hot";
-  if (recent.every((r) => r.crashed)) return "cold";
+  const races = (rider.recentResults || []).filter((r) => !r.sprint).slice(-3);
+  if (races.length < 3) return null;
+  if (races.every((r) => !r.crashed && r.position === 1)) return "hot";
+  if (races.every((r) => r.crashed && (r.cause ?? "crash") === "crash")) return "cold";
   return null;
 }
 
-/* 2. SEASON TREND (20%) — the bigger picture behind the last 3 races:
-   where they sit in the championship, how many wins/podiums they've
-   banked THIS season, and how far back they are from the man leading
-   it. A points leader still gets real credit here even through a rough
-   patch. */
+/* 4. COMPAÑERO (10%) — media de los últimos duelos con el compañero. */
+function teammateScore(rider) {
+  const recent = rider.recentResults || [];
+  const w = recentWeights(recent);
+  let sum = 0;
+  let total = 0;
+  recent.forEach((r, i) => {
+    if (r.teammate == null) return;
+    sum += r.teammate * w[i];
+    total += w[i];
+  });
+  return total ? clamp(sum / total, -1, 1) : 0;
+}
+
+/* 5. CONFIANZA EN EL EQUIPO (10%) — se acumula al apuntar cada resultado. */
+function teamTrustScore(rider) {
+  const legacy = clamp((rider.teamOrderGrievance || 0) * 0.1, 0, 0.3);
+  return clamp((rider.teamTrust || 0) - legacy, -1, 1);
+}
+
+/* 2. CAMPEONATO (10%) — luchar por el título anima; ir en mitad de la
+   tabla no resta (eso ya lo miden las expectativas). Victorias y podios
+   de la temporada suman; quedarse lejos del líder siendo de los de
+   arriba, resta un poco. */
 function seasonTrendScore(rider, riderRankMap, riderStandings, totalRiders, riderWins, riderPodiums) {
   const rank = riderRankMap[rider.id];
   if (!Number.isFinite(rank) || !totalRiders) return 0;
-  const rankScore = totalRiders > 1 ? ((totalRiders - rank) / (totalRiders - 1)) * 2 - 1 : 1; // -1 (last) .. +1 (first)
-
+  const rankScore = rank === 1 ? 0.5 : rank <= 3 ? 0.3 : rank <= 5 ? 0.1 : 0;
   const wins = riderWins?.[rider.id] || 0;
   const podiums = riderPodiums?.[rider.id] || 0;
   const formBonus = clamp(wins * 0.12 + podiums * 0.04, 0, 0.6);
-
-  const rows = Object.values(riderStandings || {});
-  const leaderPoints = rows.length ? Math.max(...rows.map((r) => r.points || 0)) : 0;
-  const myPoints = riderStandings?.[rider.id]?.points || 0;
-  const gapPenalty = leaderPoints > 0 ? clamp(-((leaderPoints - myPoints) / leaderPoints), -0.5, 0) : 0;
-
-  return clamp(rankScore * 0.5 + formBonus + gapPenalty, -1, 1);
+  let gapPenalty = 0;
+  if (rank > 1 && rank <= 5) {
+    const rows = Object.values(riderStandings || {});
+    const leaderPoints = rows.length ? Math.max(...rows.map((r) => r.points || 0)) : 0;
+    const myPoints = riderStandings?.[rider.id]?.points || 0;
+    gapPenalty = leaderPoints > 0 ? clamp(-((leaderPoints - myPoints) / leaderPoints), -0.4, 0) : 0;
+  }
+  return clamp(rankScore + formBonus + gapPenalty, -1, 1);
 }
 
 /* 3. EXPECTATION CORRECTION (15%) — purely corrective, never the driver.
@@ -168,33 +201,41 @@ function contractStabilityScore(rider, scale) {
   return clamp((yearsFactor - 0.5) * 0.6 + salaryFactor * 0.6, -1, 1);
 }
 
-/**
- * Recomputes a rider's morale after a Grand Prix. Psychological inertia:
- * normally the tier can only move one step per race in either direction
- * (win a single race, at most climb from "baja" to "normal" — never
- * straight to "muy alta"), so a single bad or brilliant weekend can
- * never flip a rider from one extreme to the other on its own. The one
- * exception is an exceptional run — three wins or three DNFs in a row —
- * which is allowed to set the tier directly, per the design's own "casi
- * siempre" rule for that specific case. Returns the rider with a new
- * `moraleState: { score, tier }`; nothing else is touched, and base
- * attributes are never modified.
- */
-export function updateRiderMorale(rider, { riderRankMap, riderStandings, totalRiders, riderWins, riderPodiums, team, teamRankMap, scale }) {
-  const recent = recentFormScore(rider) * 0.60;
-  const trend = seasonTrendScore(rider, riderRankMap || {}, riderStandings, totalRiders, riderWins, riderPodiums) * 0.20;
-  const correction = expectationCorrectionScore(rider, riderRankMap || {}) * 0.15;
-  const stability = contractStabilityScore(rider, scale) * 0.05;
+/** Tramo de moral que corresponde a una puntuación 0-100. */
+export function moraleTierForScore(score) {
+  return MORALE_TIERS[tierIndexForScore(score)].key;
+}
 
-  // Órdenes de equipo: haber tenido que ceder la posición (2) o quedarse
-  // detrás del compañero siendo más rápido (1) resta confianza; se va
-  // olvidando un punto por GP.
-  const grievance = clamp((rider.teamOrderGrievance || 0) * 0.1, 0, 0.3);
-  const rawSignal = clamp(recent + trend + correction + stability - grievance, -1, 1);
+/** Pone la moral de un piloto en una puntuación concreta (fin de
+ * temporada, ascenso bloqueado...), con su tramo. */
+export function setRiderMorale(rider, score) {
+  const s = Math.round(clamp(score, 0, 100));
+  return { ...rider, morale: s, moraleState: { ...(rider.moraleState || {}), score: s, tier: moraleTierForScore(s) } };
+}
+
+const PART_WEIGHTS = { form: 0.5, trend: 0.1, expectation: 0.15, teammate: 0.1, team: 0.1, contract: 0.05 };
+
+/**
+ * Recalcula la moral tras un GP. Inercia: el tramo solo se mueve un paso
+ * por GP (salvo racha excepcional) y la puntuación es la media de la
+ * anterior y la nueva. Guarda el desglose en `moraleState.parts` (lo que
+ * aporta cada factor) y deja `rider.morale` con la misma puntuación.
+ */
+export function updateRiderMorale(rider, { riderRankMap, riderStandings, totalRiders, riderWins, riderPodiums, scale }) {
+  const raw = {
+    form: recentFormScore(rider),
+    trend: seasonTrendScore(rider, riderRankMap || {}, riderStandings, totalRiders, riderWins, riderPodiums),
+    expectation: expectationCorrectionScore(rider, riderRankMap || {}),
+    teammate: teammateScore(rider),
+    team: teamTrustScore(rider),
+    contract: contractStabilityScore(rider, scale),
+  };
+  const parts = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Math.round(v * PART_WEIGHTS[k] * 100) / 100]));
+  const rawSignal = clamp(Object.entries(raw).reduce((s, [k, v]) => s + v * PART_WEIGHTS[k], 0), -1, 1);
   const rawScore = clamp(50 + rawSignal * 50, 0, 100);
   const rawTierIdx = tierIndexForScore(rawScore);
 
-  const prevTierIdx = rider.moraleState ? MORALE_TIERS.findIndex((t) => t.key === rider.moraleState.tier) : 2;
+  const prevTierIdx = rider.moraleState ? MORALE_TIERS.findIndex((t) => t.key === rider.moraleState.tier) : tierIndexForScore(rider.morale ?? 50);
   const safPrevTierIdx = prevTierIdx < 0 ? 2 : prevTierIdx;
 
   const exceptional = exceptionalRecentRun(rider);
@@ -203,12 +244,22 @@ export function updateRiderMorale(rider, { riderRankMap, riderStandings, totalRi
   else if (exceptional === "cold") nextTierIdx = 4;
   else nextTierIdx = clamp(rawTierIdx, safPrevTierIdx - 1, safPrevTierIdx + 1);
 
-  const tier = MORALE_TIERS[nextTierIdx];
-  const prevScore = rider.moraleState?.score ?? 50;
-  const nextScore = clamp(prevScore * 0.5 + rawScore * 0.5, 0, 100);
+  // La puntuación de partida es `morale` (por si algo la cambió fuera de
+  // los GP: fin de temporada, un ascenso bloqueado...)
+  const prevScore = rider.morale ?? rider.moraleState?.score ?? 50;
+  const nextScore = Math.round(clamp(prevScore * 0.5 + rawScore * 0.5, 0, 100));
 
-  const next = { ...rider, moraleState: { score: Math.round(nextScore), tier: tier.key } };
-  if (rider.teamOrderGrievance) next.teamOrderGrievance = Math.max(0, rider.teamOrderGrievance - 1);
+  const next = {
+    ...rider,
+    morale: nextScore,
+    moraleState: { score: nextScore, tier: MORALE_TIERS[nextTierIdx].key, parts },
+    teamTrust: Math.round((rider.teamTrust || 0) * 0.7 * 100) / 100 || 0,
+  };
+  // Partidas antiguas: el agravio por órdenes de equipo pasa a la confianza
+  if (rider.teamOrderGrievance) {
+    next.teamTrust = clamp(next.teamTrust - rider.teamOrderGrievance * 0.1, -1, 1);
+    delete next.teamOrderGrievance;
+  }
   return next;
 }
 

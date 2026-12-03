@@ -103,7 +103,7 @@ import { acceptPendingPackage, aiResolvePrototypes, applyFacilityDowngrade, appl
 import { BikePackageModal } from "./components/BikePackageModal.jsx";
 import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderIntegrity } from "./utils/careerValidation.js";
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
-import { buildClassificationDisplay, buildEntries, bumpCareerStats, findInTeamRoster, rollInjury, simulateFullGridRound, simulateQualifying, simulateRound, estimateLaps } from "./utils/raceSimulation.js";
+import { annotateTeammates, buildClassificationDisplay, buildEntries, bumpCareerStats, findInTeamRoster, rollInjury, simulateFullGridRound, simulateQualifying, simulateRound, estimateLaps } from "./utils/raceSimulation.js";
 import { buildGpHistoryEntry } from "./utils/raceHistory.js";
 import { acceptCounterOffer, applyConfirmedNegotiations, applyReleasedAtSeasonEnd, applyRenewalsToTeam, buildMarketSummaryByCategory, createNegotiation, modifyOffer, needsTeamCompensation, nextSeasonCommittedRiderCount, resolvePendingNegotiations, tickMarket, withdrawOffer } from "./utils/marketNegotiations.js";
 import { processTeamAfterRace, processTeamWeeklyProgress } from "./utils/raceWeekend.js";
@@ -118,7 +118,7 @@ import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
 import { generateRookieClass, instantiateTeams, seedLegendFreeAgents } from "./utils/riderGeneration.js";
 import { seedMotoGpTestRiders } from "./utils/testRiders.js";
-import { applyMoraleToCategoryTeams } from "./utils/riderMorale.js";
+import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
 import { computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
@@ -2123,12 +2123,12 @@ export default function MotorbikeManager() {
       Object.entries(substitutes).forEach(([ownerId, sub]) => {
         if (injuriesById[sub.id]) substitutes[ownerId] = { ...sub, injury: injuriesById[sub.id] };
         const subResult = teamResults.find((x) => x.id === sub.id);
-        if (subResult) substitutes[ownerId] = bumpCareerStats(substitutes[ownerId], categoryKey, subResult.position, subResult.crashed, subResult.points, isSprintStyle);
+        if (subResult) substitutes[ownerId] = bumpCareerStats(substitutes[ownerId], categoryKey, subResult.position, subResult.crashed, subResult.points, isSprintStyle, subResult);
       });
 
       riders = riders.map((r) => {
         const res = teamResults.find((x) => x.id === r.id);
-        return res ? bumpCareerStats(r, categoryKey, res.position, res.crashed, res.points, isSprintStyle) : r;
+        return res ? bumpCareerStats(r, categoryKey, res.position, res.crashed, res.points, isSprintStyle, res) : r;
       });
 
       return { ...t, riders, substitutes, warehouse };
@@ -2577,11 +2577,14 @@ export default function MotorbikeManager() {
     });
     adjusted.sort((a, b) => b.perf - a.perf);
     let pointsIdx = 0;
-    const results = adjusted.map((r, i) => {
+    const ranked = annotateTeammates(adjusted.map((r, i) => {
       let points = 0;
       if (!r.crashed && pointsIdx < pointsTable.length) { points = pointsTable[pointsIdx]; pointsIdx++; }
       return { ...r, position: i + 1, points };
-    });
+    }));
+    // Lo que tus pilotos achacan al muro (pesa en su confianza en el equipo)
+    const blame = managedBlame({ ids, riders, ctx, outcome, projs, players, team, results: ranked });
+    const results = ranked.map((r) => (blame[r.id]?.length ? { ...r, blame: blame[r.id] } : r));
     const fastestLapRiderId = fastestLapOf({ results: results.map((r) => ({ ...r, bestLapRoll: base.results.find((b) => b.id === r.id)?.bestLapRoll })), ctx, byRider: all });
 
     // Juegos gastados en esta carrera
@@ -2596,20 +2599,45 @@ export default function MotorbikeManager() {
       return { ...g, weekendTyres: { ...g.weekendTyres, byRider } };
     });
     SESSION_RUNNERS[sessionKey]({ isWet, tyreCtx: { preset: { results, poleRiderId: base.poleRiderId, fastestLapRiderId } }, skipLive: true });
+  }
 
-    // Órdenes de equipo: ceder la posición (o quedarse detrás siendo más
-    // rápido) pesa en la moral del piloto en los próximos GP
-    const grievance = {};
-    if (team.yielded) grievance[team.yielded] = 2;
-    if (team.heldFaster) grievance[team.heldFaster] = (grievance[team.heldFaster] || 0) + 1;
-    if (Object.keys(grievance).length) {
-      setGame((g) => {
-        if (!g?.playerTeam) return g;
-        const bump = (r) => (grievance[r.id] ? { ...r, teamOrderGrievance: (r.teamOrderGrievance || 0) + grievance[r.id] } : r);
-        const subs = Object.fromEntries(Object.entries(g.playerTeam.substitutes || {}).map(([k, v]) => [k, bump(v)]));
-        return { ...g, playerTeam: { ...g.playerTeam, riders: g.playerTeam.riders.map(bump), substitutes: subs } };
-      });
-    }
+  /* Decisiones del muro que un piloto te reprocha tras un GP gestionado:
+     caerse yendo al ataque que le pediste, perder un puesto (o la
+     victoria) por hacerle ir conservador, quedarse fuera con el neumático
+     equivocado, y las órdenes de equipo. */
+  function managedBlame({ ids, riders, ctx, outcome, projs, players, team, results }) {
+    const out = {};
+    const add = (id, b) => { (out[id] ||= []).push(b); };
+    ids.forEach((id) => {
+      const proj = projs[id];
+      const { crashLap, cause } = players[id];
+      if (crashLap && cause === "crash" && ["attack1", "attack2"].includes(proj.modes[crashLap])) add(id, "attack_crash");
+      if (!crashLap && proj.modes.some((m) => m === "save1" || m === "save2")) {
+        // Lo que costó el plan de modos frente a ir neutral todo el rato
+        const plan = outcome?.[id]?.plan ?? { changes: [], pits: [] };
+        const neutral = projectRide(riders[id], ctx, { ...plan, changes: [] });
+        const cost = proj.D[ctx.laps] - neutral.D[ctx.laps];
+        const idx = results.findIndex((r) => r.id === id);
+        const ahead = results.slice(0, idx).reverse().find((r) => !r.crashed);
+        if (ahead && !ids.includes(ahead.id)) {
+          const gap = (ahead.perf - results[idx].perf) * 0.18;
+          if (cost > gap + 0.2) add(id, results[idx].position === 2 ? "conservative_win" : "conservative_cost");
+        }
+      }
+      // Vueltas con el neumático equivocado más allá de la primera de cada
+      // cambio de pista (la que no da tiempo a reaccionar)
+      let wrong = 0;
+      let streak = 0;
+      const last = crashLap ?? ctx.laps;
+      for (let l = 1; l <= last; l++) {
+        const loss = proj.chances[l]?.typeLoss ?? 0;
+        if (loss >= 2) { if (streak > 0 || l === 1) wrong += loss; streak += 1; } else streak = 0;
+      }
+      if (wrong > 12) add(id, "bad_pit");
+    });
+    if (team.yielded) add(team.yielded, "order_yield");
+    if (team.heldFaster) add(team.heldFaster, "order_held");
+    return out;
   }
 
   function tyreCurvesFrom(tyreCtx) {
@@ -3469,7 +3497,7 @@ export default function MotorbikeManager() {
         }
       });
       resolvedPlayerRiders = resolvedPlayerRiders.map((r) =>
-        departures[r.id] && !departures[r.id].success ? { ...r, morale: clamp(r.morale - 15, 0, 100) } : r
+        departures[r.id] && !departures[r.id].success ? setRiderMorale(r, (r.morale ?? 50) - 15) : r
       );
     }
     // A rider whose promotion attempt actually succeeds leaves the roster

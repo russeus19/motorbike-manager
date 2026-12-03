@@ -2,6 +2,7 @@ import { ATTRS, PHYSICAL_ATTRS } from "../data/attributes.js";
 import { clamp, randInt } from "./random.js";
 import { computeMarketValue, computeSalary } from "./riders.js";
 import { tx } from "../i18n/index.js";
+import { moraleTierForScore } from "./riderMorale.js";
 
 export function ageBandRate(age, kind) {
   if (age <= 20) return kind === "physical" ? 4 : 3.5;
@@ -74,7 +75,7 @@ export function evolveRider(r, ctx) {
 
   let normalDelta = clamp(Math.round((perf + env + moraleFactor + stagnation + noise) * idleMultiplier), -3, 3);
   let eventDelta = 0;
-  let moraleDelta = Math.round(perf * 4) + Math.round((60 - r.morale) * 0.1);
+  let moraleDelta = Math.round(perf * 4) + Math.round((50 - r.morale) * 0.1);
   let fisicoHit = 0;
   let ritmoHit = 0;
 
@@ -121,7 +122,11 @@ export function evolveRider(r, ctx) {
   const moraleMult = 0.7 + (newMorale / 100) * 0.6;
 
   const before = {};
-  const next = { ...r, age: r.age + 1, seasonPoints: 0, pa: newPA, morale: newMorale };
+  // La moral de fin de temporada es la de partida del año siguiente
+  const next = {
+    ...r, age: r.age + 1, seasonPoints: 0, pa: newPA, morale: newMorale,
+    moraleState: { ...(r.moraleState || {}), score: newMorale, tier: moraleTierForScore(newMorale) },
+  };
   ATTRS.forEach((attr) => {
     before[attr.key] = r[attr.key];
     const kind = PHYSICAL_ATTRS.includes(attr.key) ? "physical" : "experience";

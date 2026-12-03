@@ -381,15 +381,21 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     // chasing a win they don't get, or on a late charge after a bad
     // start). Never rolled for anyone who didn't finish.
     const bestLapRoll = crashed ? -Infinity : skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + Math.random() * 20;
-    return { ...r, perf, crashed, dnfCause, injuryResult, bestLapRoll, ...(tyre ? { tyres: { front: tyre.front, rear: tyre.rear } } : {}), ...(liveRisk ? { liveRisk } : {}) };
+    return { ...r, perf, preRoll, crashed, dnfCause, injuryResult, bestLapRoll, ...(tyre ? { tyres: { front: tyre.front, rear: tyre.rear } } : {}), ...(liveRisk ? { liveRisk } : {}) };
   });
+  // Puesto "esperado" de cada uno: el que le tocaría por su ritmo real
+  // (piloto, moto, circuito y parrilla) antes del azar de la carrera.
+  // La moral compara el resultado con esto, no solo el puesto absoluto.
+  const byPace = [...results].sort((a, b) => b.preRoll - a.preRoll);
+  const expectedById = Object.fromEntries(byPace.map((r, i) => [r.id, i + 1]));
   results.sort((a, b) => b.perf - a.perf);
   let pointsIdx = 0;
-  const withPoints = results.map((r, i) => {
+  const withPoints = annotateTeammates(results.map((r, i) => {
     let points = 0;
     if (!r.crashed && pointsIdx < pointsTable.length) { points = pointsTable[pointsIdx]; pointsIdx++; }
-    return { ...r, position: i + 1, points };
-  });
+    const { preRoll: _p, ...rest } = r;
+    return { ...rest, position: i + 1, points, expectedPos: expectedById[r.id], fieldSize: results.length };
+  }));
   const fastestLapEntry = withPoints.reduce((best, r) => (
     !r.crashed && r.bestLapRoll > (best?.bestLapRoll ?? -Infinity) ? r : best
   ), null);
@@ -406,15 +412,66 @@ export function simulateFullGridRound(teams, circuit, isWet, roundsLeftInSeason,
   return simulateEntries(buildEntries(teams), circuit, isWet, roundsLeftInSeason, gridPositionById, pointsTable, dnfScale, isSprint, tyreCtx);
 }
 
+/**
+ * Duelo con el compañero de equipo en una carrera (para la moral):
+ * +1 si acaba por delante, -1 si por detrás o si se cae él; null si no
+ * hay compañero o el duelo no cuenta (avería de uno de los dos, o el
+ * compañero se cae).
+ */
+export function annotateTeammates(results) {
+  const byTeam = {};
+  results.forEach((r) => { (byTeam[r.teamId] ||= []).push(r); });
+  return results.map((r) => {
+    const mate = (byTeam[r.teamId] || []).find((x) => x.id !== r.id);
+    if (!mate) return { ...r, teammateDelta: null };
+    const mechanical = (x) => x.crashed && x.dnfCause && x.dnfCause !== "crash";
+    if (mechanical(r) || mechanical(mate)) return { ...r, teammateDelta: null };
+    if (r.crashed) return { ...r, teammateDelta: -1 };
+    if (mate.crashed) return { ...r, teammateDelta: null };
+    return { ...r, teammateDelta: r.position < mate.position ? 1 : -1 };
+  });
+}
+
+/* Confianza en el equipo: lo que resta cada cosa que el piloto achaca al
+   equipo (averías y decisiones del muro). Se va recuperando sola. */
+const TRUST_HIT = {
+  mechanical: -0.25,
+  attack_crash: -0.3,
+  conservative_cost: -0.2,
+  conservative_win: -0.3,
+  bad_pit: -0.2,
+  order_yield: -0.3,
+  order_held: -0.15,
+};
+
+/** Apunta un resultado en la forma reciente del piloto (últimos 6) y,
+ * si toca, en su confianza en el equipo. `res` es el resultado completo
+ * de la simulación (puesto esperado, causa del abandono, duelo con el
+ * compañero y lo que se achaca al muro). */
+function recordRecentResult(rider, position, points, crashed, isSprint, res) {
+  const entry = {
+    position, points: points ?? 0, crashed: !!crashed, sprint: !!isSprint,
+    cause: crashed ? (res?.dnfCause ?? "crash") : null,
+    expected: res?.expectedPos ?? null, field: res?.fieldSize ?? null,
+    teammate: res?.teammateDelta ?? null, blame: res?.blame ?? null,
+  };
+  const recentResults = [...(rider.recentResults || []), entry].slice(-6);
+  let trust = rider.teamTrust || 0;
+  if (crashed && entry.cause && entry.cause !== "crash") trust += TRUST_HIT.mechanical;
+  (entry.blame || []).forEach((b) => { trust += TRUST_HIT[b] ?? 0; });
+  return { recentResults, teamTrust: Math.max(-1, Math.min(1, trust)) };
+}
+
 /* Increment career wins/podiums for a given category based on a race result */
 
 
-export function bumpCareerStats(rider, categoryKey, position, crashed, points, isSprint = false) {
+export function bumpCareerStats(rider, categoryKey, position, crashed, points, isSprint = false, res = null) {
+  const recent = recordRecentResult(rider, position, points, crashed, isSprint, res);
   if (isSprint) {
-    if (crashed || position > 3) return rider;
+    if (crashed || position > 3) return { ...rider, ...recent };
     const careerSprintPodiums = { ...rider.careerSprintPodiums, [categoryKey]: (rider.careerSprintPodiums?.[categoryKey] || 0) + 1 };
     const careerSprintWins = position === 1 ? { ...rider.careerSprintWins, [categoryKey]: (rider.careerSprintWins?.[categoryKey] || 0) + 1 } : rider.careerSprintWins;
-    return { ...rider, careerSprintPodiums, careerSprintWins };
+    return { ...rider, ...recent, careerSprintPodiums, careerSprintWins };
   }
   // Every real (non-sprint) race counts here, win or crash alike — this
   // is "how many times have they actually lined up", the number the
@@ -429,12 +486,11 @@ export function bumpCareerStats(rider, categoryKey, position, crashed, points, i
   // history entry, since standings alone only ever carry points, never
   // a race count.
   const seasonRaceStarts = (rider.seasonRaceStarts || 0) + 1;
-  const recentResults = [...(rider.recentResults || []), { position, points: points ?? 0, crashed: !!crashed }].slice(-3);
-  if (crashed) return { ...rider, careerRaces, seasonRaceStarts, crashesThisSeason: (rider.crashesThisSeason || 0) + 1, recentResults };
-  if (position > 3) return { ...rider, careerRaces, seasonRaceStarts, recentResults };
+  if (crashed) return { ...rider, ...recent, careerRaces, seasonRaceStarts, crashesThisSeason: (rider.crashesThisSeason || 0) + 1 };
+  if (position > 3) return { ...rider, ...recent, careerRaces, seasonRaceStarts };
   const careerPodiums = { ...rider.careerPodiums, [categoryKey]: (rider.careerPodiums?.[categoryKey] || 0) + 1 };
   const careerWins = position === 1 ? { ...rider.careerWins, [categoryKey]: (rider.careerWins?.[categoryKey] || 0) + 1 } : rider.careerWins;
-  return { ...rider, careerRaces, seasonRaceStarts, careerPodiums, careerWins, recentResults };
+  return { ...rider, ...recent, careerRaces, seasonRaceStarts, careerPodiums, careerWins };
 }
 
 /* Record each rider's final championship position (and title badge, if any)

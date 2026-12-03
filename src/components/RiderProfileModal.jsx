@@ -11,7 +11,7 @@ import { COLORS } from "../data/colors.js";
 import { badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeSalary, fireRiderCost, isFreeAgentEligibleForCategory, overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { nextSeasonCommittedRiderCount } from "../utils/marketNegotiations.js";
-import { moraleTierInfo } from "../utils/riderMorale.js";
+import { moraleTierInfo, MORALE_PART_LABELS, BLAME_LABELS } from "../utils/riderMorale.js";
 import { canStartScoutMission, SCOUT_OUT_OF_CATEGORY_COST } from "../utils/scouting.js";
 import { clamp } from "../utils/random.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
@@ -70,6 +70,30 @@ function tagDescription(tag) {
   if (tag.type === "comeback") return tx("Cuanto peor sale de parrilla, mejor remonta: hasta +5% de rendimiento en carrera si sale muy atrás. Sin efecto si sale entre las 3 primeras posiciones.");
   if (tag.type === "regularidad") return tx("-4% de probabilidad de caída cuando su moral esté Normal, Alta o Muy alta. Sin efecto con la moral en Baja o Muy baja.");
   return tag.description || tx("Aporta una ventaja concreta en una situación determinada.");
+}
+
+/* Qué sube y qué baja la moral de tu piloto, y lo último que le reprocha al muro. */
+function MoraleBreakdown({ rider }) {
+  const parts = rider.moraleState.parts;
+  const last = (rider.recentResults || []).slice(-1)[0];
+  const blame = [...new Set([...(last?.crashed && last.cause && last.cause !== "crash" ? ["mechanical"] : []), ...(last?.blame || [])])];
+  return (
+    <div className="text-xs mb-1" style={{ color: COLORS.muted }}>
+      <div className="flex flex-wrap gap-x-2.5 gap-y-0.5">
+        {Object.entries(MORALE_PART_LABELS).map(([k, label]) => {
+          const v = parts[k] ?? 0;
+          const up = v > 0.02;
+          const down = v < -0.02;
+          return (
+            <span key={k}>{label} <span style={{ color: up ? COLORS.success : down ? COLORS.danger : COLORS.muted, fontWeight: 700 }}>{up ? "▲" : down ? "▼" : "="}</span></span>
+          );
+        })}
+      </div>
+      {blame.length > 0 && (
+        <div className="mt-0.5" style={{ color: COLORS.danger }}>{tx("Reprocha al muro:")} {blame.map((b) => BLAME_LABELS[b] ?? b).join(", ")}</div>
+      )}
+    </div>
+  );
 }
 
 export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTop = true }) {
@@ -269,6 +293,7 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
                 ? <span style={{ color: moraleTierInfo(rider.moraleState?.tier).color, fontWeight: 600 }}>{moraleTierInfo(rider.moraleState?.tier).label}</span>
                 : <span style={{ color: COLORS.muted }}>?</span>}
             </div>
+            {isOwnRider && rider.moraleState?.parts && <MoraleBreakdown rider={rider} />}
             <div className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("Prestigio:")} <span style={{ color: COLORS.text, fontWeight: 600 }}>{Number.isFinite(rider.prestige) ? `${rider.prestige} / ${PRESTIGE_SCALE_MAX}` : "—"}</span>
             </div>
 

@@ -126,7 +126,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     const subResult = teamResults.find((x) => x.seatOwnerId === ownerId);
     let sub = subOriginal;
     if (subResult) {
-      sub = bumpCareerStats(sub, categoryKey, subResult.position, subResult.crashed, subResult.points);
+      sub = bumpCareerStats(sub, categoryKey, subResult.position, subResult.crashed, subResult.points, false, subResult);
       // A substitute can get hurt too — this used to go completely
       // unrecorded (only their career stats were updated), so a
       // substitute who crashed hard mid-stint kept "racing" every
@@ -191,7 +191,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     let next = r;
 
     if (ownResult) {
-      next = bumpCareerStats(next, categoryKey, ownResult.position, ownResult.crashed, ownResult.points);
+      next = bumpCareerStats(next, categoryKey, ownResult.position, ownResult.crashed, ownResult.points, false, ownResult);
       if (ownResult.crashed && ownResult.dnfCause === "mechanical") {
         notifQueue.push({ type: "dev", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} ({1}) se retira por avería mecánica.", next.name, teamDisplayName(team)) });
       }
