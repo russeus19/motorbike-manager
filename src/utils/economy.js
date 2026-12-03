@@ -147,6 +147,14 @@ function clamp01(v) {
 const MAIN_LADDER_ROUNDS = 22;
 const SBK_CALENDAR_ROUNDS = 12;
 
+/** Dinero que un equipo de la IA guarda siempre (unos GP de estructura y
+ * parte de los sueldos) antes de invertir en I+D o instalaciones: sin
+ * esto lo gastaba todo y se quedaba sin margen para fichar. */
+export function aiSpendingReserve(team, scale, categoryKey = null) {
+  const salaries = (team.riders || []).reduce((sum, r) => sum + (r.salary || 0), 0);
+  return Math.round(teamRunningCost(scale, team.tier, categoryKey) * 6 + salaries * 0.35);
+}
+
 export function seasonRoundCount(categoryKey) {
   return (categoryKey === "superbikes" || categoryKey === "supersport" || categoryKey === "sportbike") ? SBK_CALENDAR_ROUNDS : MAIN_LADDER_ROUNDS;
 }

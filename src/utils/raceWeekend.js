@@ -69,7 +69,7 @@ export function processTeamWeeklyProgress(team, categoryKey, ctx, notifQueue) {
 
   const afterRD = aiConsiderProject(afterFacilities, { ...ctx, categoryKey, isMotoGpSatellite: isRestrictedMotoGpSatellite(afterFacilities, categoryKey) });
   const afterDistressCheck = aiConsiderFacilityDowngrade(afterRD, ctx.scale, notifQueue, categoryKey);
-  const afterFacilityInvestment = aiConsiderFacilityUpgrade(afterDistressCheck, ctx.scale);
+  const afterFacilityInvestment = aiConsiderFacilityUpgrade(afterDistressCheck, ctx.scale, categoryKey);
   return { team: { ...afterFacilityInvestment, budget: Math.max(0, afterFacilityInvestment.budget) }, projectArrivals, facilityArrivals };
 }
 
