@@ -4,14 +4,13 @@ import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { RiderNumber } from "./RiderNumber.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
-import { RiderRadarChart } from "./RiderRadarChart.jsx";
-import { AttrGrid, RiderActionButton } from "./UIPrimitives.jsx";
+import { AttributesBlock, FormStrip, HeadlineStats, MoralePanel, ObjectiveRow } from "./RiderProfileStats.jsx";
+import { RiderActionButton } from "./UIPrimitives.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeSalary, fireRiderCost, isFreeAgentEligibleForCategory, overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { nextSeasonCommittedRiderCount } from "../utils/marketNegotiations.js";
-import { moraleTierInfo, MORALE_PART_LABELS, BLAME_LABELS } from "../utils/riderMorale.js";
 import { precontractBreakFee, riderMarketStatus } from "../utils/marketStatus.js";
 import { canStartScoutMission, SCOUT_OUT_OF_CATEGORY_COST } from "../utils/scouting.js";
 import { clamp } from "../utils/random.js";
@@ -73,31 +72,7 @@ function tagDescription(tag) {
   return tag.description || tx("Aporta una ventaja concreta en una situación determinada.");
 }
 
-/* Qué sube y qué baja la moral de tu piloto, y lo último que le reprocha al muro. */
-function MoraleBreakdown({ rider }) {
-  const parts = rider.moraleState.parts;
-  const last = (rider.recentResults || []).slice(-1)[0];
-  const blame = [...new Set([...(last?.crashed && last.cause && last.cause !== "crash" ? ["mechanical"] : []), ...(last?.blame || [])])];
-  return (
-    <div className="text-xs mb-1" style={{ color: COLORS.muted }}>
-      <div className="flex flex-wrap gap-x-2.5 gap-y-0.5">
-        {Object.entries(MORALE_PART_LABELS).map(([k, label]) => {
-          const v = parts[k] ?? 0;
-          const up = v > 0.02;
-          const down = v < -0.02;
-          return (
-            <span key={k}>{label} <span style={{ color: up ? COLORS.success : down ? COLORS.danger : COLORS.muted, fontWeight: 700 }}>{up ? "▲" : down ? "▼" : "="}</span></span>
-          );
-        })}
-      </div>
-      {blame.length > 0 && (
-        <div className="mt-0.5" style={{ color: COLORS.danger }}>{tx("Reprocha al muro:")} {blame.map((b) => BLAME_LABELS[b] ?? b).join(", ")}</div>
-      )}
-    </div>
-  );
-}
-
-export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTop = true }) {
+export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTop = true }) {
   const [confirmFire, setConfirmFire] = useState(false);
   const [teamOfferAmount, setTeamOfferAmount] = useState(0);
   const [offerSalary, setOfferSalary] = useState(0);
@@ -256,7 +231,7 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
               <RiderNumber rider={rider} size={56} className="-mt-1" plain categoryKey={categoryKey} />
             </div>
             <div className="min-w-0">
-              <h3 className="text-2xl font-bold flex items-center gap-2 truncate" style={{ fontFamily: "Rajdhani, sans-serif" }}>
+              <h3 className="text-xl sm:text-2xl font-bold flex items-center gap-2 leading-tight" style={{ fontFamily: "Rajdhani, sans-serif" }}>
                 {rider.nat && <CountryFlag nat={rider.nat} width={24} />} {rider.name}
               </h3>
               <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} {1} · {2} años {3}", tx(teamName) || tx("Sin equipo"), categoryKey ? `· ${CATEGORY_DATA[categoryKey]?.label}` : "", rider.age, rider.personality ? `· ${tx(rider.personality)}` : "")}</div>
@@ -293,57 +268,39 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
 
         {profileTab === "personal" && (
           <>
-            <div className="flex gap-6 mb-4">
-              <div>
-                <div className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Media (CA)")}</div>
-                <div className="text-3xl font-bold" style={{ color: accent, fontFamily: "Rajdhani, sans-serif" }}>{overall}</div>
-              </div>
-              <div>
-                <div className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Potencial (PA)")}</div>
-                {knowsPotential ? (
-                  <div className="text-3xl font-bold" style={{ color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>{isOwnRider ? rider.pa : `${scoutReport.potentialRange[0]}–${scoutReport.potentialRange[1]}`}</div>
-                ) : (
-                  <div className="text-3xl font-bold" style={{ color: COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>?</div>
-                )}
-              </div>
-            </div>
-
-            {rider.expectation && (
-              <div className="text-xs mb-1" style={{ color: COLORS.muted }}>{tx("Expectativa temporada:")} <span style={{ color: COLORS.text }}>{tx(rider.expectation)}</span>
-              </div>
-            )}
-            <div className="text-xs mb-1" style={{ color: COLORS.muted }}>{tx("Moral:")} {knowsMorale
-                ? <span style={{ color: moraleTierInfo(rider.moraleState?.tier).color, fontWeight: 600 }}>{moraleTierInfo(rider.moraleState?.tier).label}</span>
-                : <span style={{ color: COLORS.muted }}>?</span>}
-            </div>
-            {isOwnRider && rider.moraleState?.parts && <MoraleBreakdown rider={rider} />}
-            <div className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("Prestigio:")} <span style={{ color: COLORS.text, fontWeight: 600 }}>{Number.isFinite(rider.prestige) ? `${rider.prestige} / ${PRESTIGE_SCALE_MAX}` : "—"}</span>
-            </div>
+            <HeadlineStats rider={rider} overall={overall} knowsPotential={knowsPotential} isOwnRider={isOwnRider} scoutReport={scoutReport} accent={accent} />
+            <ObjectiveRow rider={rider} standings={standings} />
+            <MoralePanel rider={rider} knowsMorale={knowsMorale} isOwnRider={isOwnRider} />
+            <FormStrip rider={rider} />
 
             {rider.injury && rider.injury.gpRemaining > 0 && (
               <div className="mb-4 rounded-md p-2.5 text-xs flex items-center gap-2" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>
                 <AlertTriangle size={14} />{txj("Lesión {0} ({1}) · {2} GP restante{3}{4}", rider.injury.severityLabel, rider.injury.name, rider.injury.gpRemaining, rider.injury.gpRemaining === 1 ? "" : "s", rider.injury.sidelined ? "" : tx(" · sigue compitiendo con el rendimiento mermado"))}</div>
             )}
 
-            <AttrGrid rider={rider} accent={accent} />
+            <AttributesBlock rider={rider} accent={accent} />
 
             {rider.tags && rider.tags.length > 0 && (
               <div className="mt-4">
-                <div className="text-xs uppercase tracking-wider mb-2 flex items-center gap-1" style={{ color: COLORS.muted }}>{tx("Habilidades especiales")} <Info size={11} />
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {rider.tags.map((tag, i) => {
-                    const isRisk = tag.type === "mentalLimit" || tag.type === "glassBody";
-                    const tagColor = isRisk ? COLORS.danger : accent;
-                    return (
-                      <button key={i} onClick={() => setExpandedTag(expandedTag === i ? null : i)}
-                        className="text-xs px-2.5 py-1 rounded-full font-semibold transition-opacity"
-                        style={{ background: expandedTag === i ? tagColor : `${tagColor}24`, border: `1px solid ${tagColor}`, color: expandedTag === i ? COLORS.bg : tagColor }}>
-                        {tagLabel(tag)}
-                      </button>
-                    );
-                  })}
-                </div>
+                {[["good", tx("Ventajas")], ["risk", tx("Riesgos")]].map(([group, title]) => {
+                  const items = rider.tags.map((tag, i) => ({ tag, i })).filter(({ tag }) => ((tag.type === "mentalLimit" || tag.type === "glassBody") ? "risk" : "good") === group);
+                  if (!items.length) return null;
+                  const tagColor = group === "risk" ? COLORS.danger : accent;
+                  return (
+                    <div key={group} className="mb-2.5">
+                      <h4 className="text-sm font-bold mb-1.5" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{title}</h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {items.map(({ tag, i }) => (
+                          <button key={i} onClick={() => setExpandedTag(expandedTag === i ? null : i)}
+                            className="text-xs px-2.5 py-1 rounded-full font-semibold transition-opacity"
+                            style={{ background: expandedTag === i ? tagColor : `${tagColor}24`, border: `1px solid ${tagColor}`, color: expandedTag === i ? COLORS.bg : tagColor }}>
+                            {tagLabel(tag)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
                 {expandedTag !== null && rider.tags[expandedTag] && (
                   <div className="mt-2 rounded-md p-2.5 text-xs flex items-start gap-2" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
                     <Info size={13} style={{ color: (rider.tags[expandedTag].type === "mentalLimit" || rider.tags[expandedTag].type === "glassBody") ? COLORS.danger : accent, flexShrink: 0, marginTop: 1 }} />
@@ -353,17 +310,6 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
               </div>
             )}
 
-            {/* Moved here from the "Mis pilotos" panel — as a small
-                inline hexagon next to a whole roster of riders it read
-                as too large for what it added; the same chart at a
-                bigger, more legible size fits naturally here instead,
-                as a quick visual summary right below the attribute
-                bars already shown above. */}
-            <div className="mt-4 flex justify-center">
-              <div style={{ maxWidth: 240 }}>
-                <RiderRadarChart rider={rider} accent={accent} size={220} />
-              </div>
-            </div>
           </>
         )}
 

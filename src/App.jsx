@@ -4323,6 +4323,7 @@ export default function MotorbikeManager() {
         />
       )}
       <RiderProfileModal
+        standings={profileTarget ? ((profileTarget.categoryKey ?? category) === category ? riderStandings : otherCategories?.[profileTarget.categoryKey]?.riderStandings) || {} : {}}
         target={resolveLiveProfileTarget()}
         onClose={() => setProfileTarget(null)}
         isOwnRider={!!(playerTeam && profileTarget && (playerTeam.riders.some((r) => r.id === profileTarget.rider.id) || playerTeam.testRider?.id === profileTarget.rider.id) && (phase === "season" || phase === "complete-roster"))}

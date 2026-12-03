@@ -79,6 +79,11 @@ function tierIndexForScore(score) {
    assign the tiers in the first place (see teamExpectations.js), reused
    here rather than duplicated so both systems always agree on what each
    tier actually means. */
+/** Puestos del campeonato que se esperan de un piloto según su objetivo. */
+export function expectationBand(expectation) {
+  return TIER_POSITION_BAND[expectation] || null;
+}
+
 const TIER_POSITION_BAND = {
   [RIDER_EXPECTATION_TIERS[0]]: { min: 1, max: 3 },
   [RIDER_EXPECTATION_TIERS[1]]: { min: 4, max: 7 },
