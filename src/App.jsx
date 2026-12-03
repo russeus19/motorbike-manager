@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { LogOut, Save } from "lucide-react";
 import { POINTS, SPRINT_POINTS } from "./data/pointsSystem.js";
 import { ensureIdCounterAbovePersistedIds } from "./utils/idGenerator.js";
@@ -103,7 +103,7 @@ import { acceptPendingPackage, aiResolvePrototypes, applyFacilityDowngrade, appl
 import { BikePackageModal } from "./components/BikePackageModal.jsx";
 import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderIntegrity } from "./utils/careerValidation.js";
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
-import { buildClassificationDisplay, buildEntries, bumpCareerStats, findInTeamRoster, simulateFullGridRound, simulateQualifying, simulateRound } from "./utils/raceSimulation.js";
+import { buildClassificationDisplay, buildEntries, bumpCareerStats, findInTeamRoster, rollInjury, simulateFullGridRound, simulateQualifying, simulateRound, estimateLaps } from "./utils/raceSimulation.js";
 import { buildGpHistoryEntry } from "./utils/raceHistory.js";
 import { acceptCounterOffer, applyConfirmedNegotiations, applyReleasedAtSeasonEnd, applyRenewalsToTeam, buildMarketSummaryByCategory, createNegotiation, modifyOffer, needsTeamCompensation, nextSeasonCommittedRiderCount, resolvePendingNegotiations, tickMarket, withdrawOffer } from "./utils/marketNegotiations.js";
 import { processTeamAfterRace, processTeamWeeklyProgress } from "./utils/raceWeekend.js";
@@ -128,10 +128,12 @@ import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
 import { buildSeasonArchiveEntry } from "./utils/seasonArchive.js";
-import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
+import { applyLiveAdjustments, buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
 import { consumeWarehouseForResult, initWarehouse, queueWarehouseProduction, urgentWarehouseProduction, warehouseCost } from "./utils/warehouseEngine.js";
+import { aiStartChoice, buildSessionForecast, conditionAt, finishRide, planAiRace, resolveSessionWeather, wetLapCount } from "./utils/tyreStrategy.js";
+import { TyreStrategyScreen } from "./pages/TyreStrategy.jsx";
 import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 
 /**
@@ -198,7 +200,7 @@ export default function MotorbikeManager() {
   const [preseasonState, setPreseasonState] = useState(null);
 
   const storageOk = typeof window !== "undefined" && window.storage;
-  const inGame = phase === "season" || phase === "qualifying" || phase === "sprint" || phase === "result" || phase === "seasonend" || phase === "market" || phase === "career-offers" || phase === "market-summary" || phase === "substitute-select" || phase === "preseason" || phase === "live-race" || phase === "worldsbk-race1" || phase === "worldsbk-superpole";
+  const inGame = phase === "season" || phase === "qualifying" || phase === "tyres" || phase === "sprint" || phase === "result" || phase === "seasonend" || phase === "market" || phase === "career-offers" || phase === "market-summary" || phase === "substitute-select" || phase === "preseason" || phase === "live-race" || phase === "worldsbk-race1" || phase === "worldsbk-superpole";
 
   // Derived reads from `game` (used by all the gameplay logic below,
   // exactly like the individual useState values they replace).
@@ -232,6 +234,7 @@ export default function MotorbikeManager() {
   const notifications = game?.notifications ?? emptyNotifications();
   const pendingSubstitution = game?.pendingSubstitution ?? null;
   const pendingQualifying = game?.pendingQualifying ?? null;
+  const pendingTyreSession = game?.pendingTyreSession ?? null;
   const pendingSprintResult = game?.pendingSprintResult ?? null;
   const pendingSprintForHistory = game?.pendingSprintForHistory ?? null;
   const pendingWorldSbkRace1 = game?.pendingWorldSbkRace1 ?? null;
@@ -1247,6 +1250,20 @@ export default function MotorbikeManager() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // GP gestionado: guardar al empezar el directo y según avanza (al
+  // momento si se ha sorteado un abandono; si no, como mucho cada 3 s).
+  useEffect(() => {
+    if (phase !== "live-race" || !game?.pendingLiveRace?.managed) return;
+    const st = liveSaveRef.current;
+    const now = Date.now();
+    if (!game.pendingLiveRace.managedLive || st.pending === "now" || (st.pending && now - st.at > 3000)) {
+      st.pending = false;
+      st.at = now;
+      doSave();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, game?.pendingLiveRace]);
+
   useEffect(() => {
     if (phase === "season" || phase === "result") doSave();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2071,9 +2088,9 @@ export default function MotorbikeManager() {
     }
   }
 
-  function simulateSprintForTeams(teams, circuitProfile, isWet, gridPositionById, categoryKey, notifQueue, pointsTable = SPRINT_POINTS, dnfScale = 0.6, isSprintStyle = true, roundsLeftOverride = null) {
+  function simulateSprintForTeams(teams, circuitProfile, isWet, gridPositionById, categoryKey, notifQueue, pointsTable = SPRINT_POINTS, dnfScale = 0.6, isSprintStyle = true, roundsLeftOverride = null, tyreCtx = null, sessionName = null) {
     const roundsLeft = roundsLeftOverride ?? (CIRCUITS.length - round);
-    const { results } = simulateFullGridRound(teams, circuitProfile, isWet, roundsLeft, gridPositionById, pointsTable, dnfScale, isSprintStyle);
+    const { results } = simulateFullGridRound(teams, circuitProfile, isWet, roundsLeft, gridPositionById, pointsTable, dnfScale, isSprintStyle, tyreCtx);
     const resultsByTeam = {};
     results.forEach((r) => { (resultsByTeam[r.teamId] ||= []).push(r); });
 
@@ -2118,7 +2135,7 @@ export default function MotorbikeManager() {
       if (r.injuryResult) {
         notifQueue.push({
           type: "injury", category: categoryKey, riderId: photoIdFor(r),
-          text: tx("{0} sufre una caída en el Sprint y se diagnostica {1} (lesión {2}). No podrá disputar la carrera.", r.name, r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel),
+          text: tx("{0} sufre una caída en {1} y se diagnostica {2} (lesión {3}). No podrá seguir corriendo este fin de semana.", r.name, sessionName ?? tx("el Sprint"), r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel),
         });
       }
     });
@@ -2307,15 +2324,17 @@ export default function MotorbikeManager() {
     if (nextRound >= CIRCUITS.length) setPhase("seasonend");
   }
 
-  function startWeekend() {
+  // managed = true → "Gestionar GP": antes de cada carrera del fin de
+  // semana se elige la estrategia de neumáticos. false → simular como siempre.
+  function startWeekend(managed = false) {
     if (isSbkCalendarCategory(category) && !isCategoryRaceWeek(category, round)) {
       advanceRestWeek();
     } else {
-      runQualifying();
+      runQualifying(managed === true);
     }
   }
 
-  function runQualifying() {
+  function runQualifying(managed = false) {
     const mainCircuitProfile = CIRCUIT_PROFILES[round];
     const circuitName = isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]] : CIRCUITS[round];
     const circuitProfile = isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]] : mainCircuitProfile;
@@ -2379,7 +2398,7 @@ export default function MotorbikeManager() {
       rivalTeams: newRivalTeams,
       otherCategories: nextOtherCategories,
       notifications: mergeNotificationItems(g.notifications, notifQueue, category),
-      pendingQualifying: { isWet, gridByCategory, resultByCategory, circuitName, circuitProfile },
+      pendingQualifying: { isWet, gridByCategory, resultByCategory, circuitName, circuitProfile, managed },
       // Bug fixed (feature): only the played category's own grid used
       // to be kept — but resultByCategory (built just above, in the
       // very same loop) already has every category's grid, played or
@@ -2392,14 +2411,170 @@ export default function MotorbikeManager() {
     setPhase("qualifying");
   }
 
-  function runSprint() {
+  /* ---- Estrategia de neumáticos (GP gestionado) ---- */
+  const SESSION_RUNNERS = {
+    sprint: (st) => runSprint(st),
+    "worldsbk-race1": (st) => runSuperbikesRace1(st),
+    "worldsbk-superpole": (st) => runSuperpoleRace(st),
+    race: (st) => runRace(st),
+  };
+
+  // Siguiente carrera del fin de semana: en un GP gestionado se pasa
+  // antes por la elección de neumáticos; si no, se simula directamente.
+  function goToSession(sessionKey) {
+    if (!pendingQualifying?.managed) { SESSION_RUNNERS[sessionKey](null); return; }
+    const circuitProfile = pendingQualifying.circuitProfile;
+    const fullLaps = estimateLaps(circuitProfile, category);
+    const halfLaps = Math.max(3, Math.round(fullLaps / 2));
+    const laps = sessionKey === "sprint" || sessionKey === "worldsbk-superpole" ? halfLaps : fullLaps;
+    const forecast = buildSessionForecast({
+      circuitName: pendingQualifying.circuitName, circuit: circuitProfile, qualiWet: pendingQualifying.isWet,
+      categoryKey: category, sessionKey, laps,
+    });
+    setGame((g) => (g ? { ...g, pendingTyreSession: { sessionKey, forecast } } : g));
+    setPhase("tyres");
+  }
+
+  // Puntos, factor de abandonos y formato de cada carrera del fin de
+  // semana (los mismos que usa cada runner).
+  const MANAGED_SESSION = {
+    sprint: { points: SPRINT_POINTS, dnfScale: 0.6, isSprint: true },
+    "worldsbk-race1": { points: POINTS, dnfScale: 1, isSprint: false },
+    "worldsbk-superpole": { points: SPRINT_POINTS, dnfScale: 0.6, isSprint: true },
+    race: { points: POINTS, dnfScale: 1, isSprint: false },
+  };
+
+  // GP gestionado: la simulación de siempre da el ritmo base de cada
+  // piloto (sin neumáticos ni abandonos); encima, vuelta a vuelta, van
+  // el clima (que puede cambiar), los neumáticos, las entradas a boxes,
+  // los modos y los abandonos. La IA se corre aquí; tus pilotos, en el
+  // directo, según lo que les pidas.
+  function confirmTyreStrategy(playerChoices) {
+    if (!pendingTyreSession || !pendingQualifying) return;
+    const { sessionKey, forecast } = pendingTyreSession;
+    const weather = resolveSessionWeather(forecast);
+    const teams = [playerTeam, ...rivalTeams];
+    const entries = buildEntries(teams);
+    const playerIds = entries.filter((e) => e.teamId === "player").map((e) => e.id);
+    const cfg = MANAGED_SESSION[sessionKey];
+    const { circuitProfile, circuitName } = pendingQualifying;
+    const roundsLeft = sessionKey === "sprint" ? CIRCUITS.length - round : roundsLeftForCategory(category, round);
+    const laps = forecast.laps;
+    const ctx = { laps, weather, abrasion: forecast.abrasion, allocation: forecast.allocation, pitSeconds: forecast.pitSeconds ?? 30 };
+    const wetLaps = wetLapCount(weather, laps);
+    const isWet = wetLaps > laps / 2;
+
+    // Ritmo base: en seco y/o en mojado según las vueltas de cada cosa
+    const simFor = (wet) => simulateFullGridRound(
+      teams, circuitProfile, wet, roundsLeft, pendingQualifying.gridByCategory?.[category],
+      cfg.points, cfg.dnfScale, cfg.isSprint, { liveIds: entries.map((e) => e.id) }
+    );
+    const startSim = simFor(weather.startWet);
+    const otherSim = weather.changeLap != null ? simFor(!weather.startWet) : null;
+    const otherById = Object.fromEntries((otherSim?.results || []).map((r) => [r.id, r]));
+    const fWet = wetLaps / laps;
+    const merged = startSim.results.map((r) => {
+      const o = otherById[r.id];
+      const dry = weather.startWet ? o : r;
+      const wet = weather.startWet ? r : o;
+      const perf = o ? (dry.perf * (1 - fWet) + wet.perf * fWet) : r.perf;
+      return { ...r, perf, liveRisk: { dry: (dry ?? r).liveRisk, wet: (wet ?? r).liveRisk } };
+    }).sort((x, y) => y.perf - x.perf).map((r, i) => ({ ...r, position: i + 1 }));
+    const base = { ...startSim, results: merged };
+
+    // Neumáticos de salida: los tuyos y los de cada equipo de la IA
+    const aiByTeam = {};
+    const riders = {};
+    base.results.forEach((r) => {
+      let tyre = playerChoices?.[r.id];
+      if (!tyre) tyre = aiByTeam[r.teamId] ||= aiStartChoice(forecast, ctx);
+      riders[r.id] = { front: tyre.front, rear: tyre.rear, liveRisk: r.liveRisk };
+    });
+
+    const classification = buildClassificationDisplay(base.results, circuitProfile, null, category, cfg.isSprint);
+    const liveLaps = classification[0]?.laps ?? laps;
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, playerIds);
+
+    // Carrera de la IA: modos, entradas a boxes y abandonos
+    const aiRiders = Object.fromEntries(Object.entries(riders).filter(([id]) => !playerIds.includes(id)));
+    const ai = planAiRace({ results: base.results, frames: liveSim.frames, riders: aiRiders, ctx: { ...ctx, laps: liveLaps }, isSprint: cfg.isSprint });
+    const aiCauses = {};
+    const presetResults = base.results.map((r) => {
+      const { liveRisk, ...rest } = r;
+      const a = ai.adjust[r.id];
+      if (!a) return { ...rest, tyres: { front: riders[r.id].front, rear: riders[r.id].rear } };
+      if (a.crashLap) {
+        aiCauses[r.id] = a.cause;
+        return {
+          ...rest, tyres: a.tyres, crashed: true, dnfCause: a.cause, crashLap: a.crashLap, perf: r.perf - 999, bestLapRoll: -Infinity,
+          injuryResult: a.cause === "crash" ? rollInjury(r, circuitProfile, conditionAt(weather, a.crashLap) === "wet", roundsLeft ?? 22) : null,
+        };
+      }
+      return { ...rest, tyres: a.tyres, perf: r.perf - a.D[liveLaps] / 0.18 };
+    });
+    const frames = applyLiveAdjustments(liveSim.frames, liveLaps, playerIds, ai.adjust, { events: ai.events });
+
+    const managed = {
+      sessionKey, isWet, weather, roundsLeft, ctx: { ...ctx, laps: liveLaps },
+      riders: Object.fromEntries(playerIds.filter((id) => riders[id]).map((id) => [id, riders[id]])),
+      preset: { ...base, results: presetResults }, aiCauses, aiEvents: ai.events,
+    };
+    setGame((g) => (g ? {
+      ...g,
+      pendingTyreSession: null,
+      pendingLiveRace: { kind: sessionKey, ...liveSim, frames, circuitName, isWet: weather.startWet, lapSeconds: referenceLapSeconds(circuitProfile, category), managed },
+    } : g));
+    setPhase("live-race");
+  }
+
+  // Al terminar el directo de un GP gestionado: el tiempo ganado o
+  // perdido y los abandonos de tus pilotos rehacen la clasificación, y
+  // el runner de la sesión la aplica como siempre.
+  function applyManagedOutcome(managed, outcome) {
+    const { sessionKey, preset, isWet, weather, roundsLeft, riders, ctx } = managed;
+    const circuitProfile = pendingQualifying?.circuitProfile;
+    const pointsTable = MANAGED_SESSION[sessionKey].points;
+    const adjusted = preset.results.map((r) => {
+      const info = riders[r.id];
+      if (!info) return r;
+      const o = outcome?.[r.id] ?? finishRide(info, ctx, { changes: [], pits: [] });
+      const tyres = o.tyres ?? r.tyres;
+      if (o.crashLap) {
+        return {
+          ...r, tyres, crashed: true, dnfCause: o.cause, crashLap: o.crashLap, perf: r.perf - 999, bestLapRoll: -Infinity,
+          injuryResult: o.cause === "crash" ? rollInjury(r, circuitProfile, conditionAt(weather, o.crashLap) === "wet", roundsLeft ?? 22) : null,
+        };
+      }
+      return { ...r, tyres, perf: r.perf - (o.D ?? 0) / 0.18 };
+    });
+    adjusted.sort((a, b) => b.perf - a.perf);
+    let pointsIdx = 0;
+    const results = adjusted.map((r, i) => {
+      let points = 0;
+      if (!r.crashed && pointsIdx < pointsTable.length) { points = pointsTable[pointsIdx]; pointsIdx++; }
+      return { ...r, position: i + 1, points };
+    });
+    const fastest = results.reduce((best, r) => (!r.crashed && r.bestLapRoll > (best?.bestLapRoll ?? -Infinity) ? r : best), null);
+    SESSION_RUNNERS[sessionKey]({ isWet, tyreCtx: { preset: { results, poleRiderId: preset.poleRiderId, fastestLapRiderId: fastest?.id ?? null } }, skipLive: true });
+  }
+
+  function tyreCurvesFrom(tyreCtx) {
+    if (!tyreCtx?.byRider) return null;
+    const curves = {};
+    Object.entries(tyreCtx.byRider).forEach(([id, t]) => { if (t.curve) curves[id] = t.curve; });
+    return curves;
+  }
+
+  function runSprint(strategy = null) {
+    const strat = strategy?.tyreCtx ? strategy : null;
     const circuitProfile = pendingQualifying?.circuitProfile ?? CIRCUIT_PROFILES[round];
-    const isWet = pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct);
+    const isWet = strat ? strat.isWet : (pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct));
     const gridByCategory = pendingQualifying?.gridByCategory ?? {};
     const notifQueue = [];
 
     const { teams: sprintTeams, results: sprintResults } = simulateSprintForTeams(
-      [playerTeam, ...rivalTeams], circuitProfile, isWet, gridByCategory[category], category, notifQueue
+      [playerTeam, ...rivalTeams], circuitProfile, isWet, gridByCategory[category], category, notifQueue,
+      undefined, undefined, undefined, undefined, strat?.tyreCtx
     );
     const [newPlayerTeam, ...newRivalTeams] = sprintTeams;
 
@@ -2422,7 +2597,7 @@ export default function MotorbikeManager() {
 
     const classification = buildClassificationDisplay(sprintResults, circuitProfile, null, category, true);
     const liveLaps = classification[0]?.laps ?? Math.round((circuitProfile.records?.[category]?.laps ?? 20) / 2);
-    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id));
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx));
 
     setGame((g) => (g ? {
       ...g,
@@ -2438,12 +2613,25 @@ export default function MotorbikeManager() {
         results: { [category]: sprintResults }, classificationByCategory: { [category]: classification }, arrivals: [],
       },
       pendingSprintForHistory: sprintResults,
-      pendingLiveRace: { kind: "sprint", ...liveSim, circuitName: CIRCUITS[round], isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
+      pendingLiveRace: strat?.skipLive ? null : { kind: "sprint", ...liveSim, circuitName: CIRCUITS[round], isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
     } : g));
-    setPhase("live-race");
+    setPhase(strat?.skipLive ? "sprint" : "live-race");
   }
 
-  function finishLiveRace() {
+  // Progreso del directo de un GP gestionado (modos, paradas, sorteos y
+  // momento de la carrera): se guarda en la partida para que recargar no
+  // vuelva a sortear nada.
+  const liveSaveRef = useRef({ at: 0, pending: false });
+  function saveManagedLive(live, important) {
+    setGame((g) => (g?.pendingLiveRace?.managed ? { ...g, pendingLiveRace: { ...g.pendingLiveRace, managedLive: live } } : g));
+    liveSaveRef.current.pending = important || liveSaveRef.current.pending === "now" ? "now" : "soon";
+  }
+
+  function finishLiveRace(outcome) {
+    if (pendingLiveRace?.managed) {
+      applyManagedOutcome(pendingLiveRace.managed, outcome?.byRider ?? null);
+      return;
+    }
     const kind = pendingLiveRace?.kind;
     setGame((g) => (g ? { ...g, pendingLiveRace: null } : g));
     if (kind === "sprint") setPhase("sprint");
@@ -2462,9 +2650,10 @@ export default function MotorbikeManager() {
    * happens once, at the very end of Race 2 (the existing runRace,
    * reused unchanged for both categories).
    */
-  function runSuperbikesRace1() {
+  function runSuperbikesRace1(strategy = null) {
+    const strat = strategy?.tyreCtx ? strategy : null;
     const circuitProfile = pendingQualifying?.circuitProfile ?? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]];
-    const isWet = pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct);
+    const isWet = strat ? strat.isWet : (pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct));
     const gridByCategory = pendingQualifying?.gridByCategory ?? {};
     const circuitName = pendingQualifying?.circuitName ?? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]];
     const superbikesRoundsLeft = roundsLeftForCategory(category, round);
@@ -2472,7 +2661,7 @@ export default function MotorbikeManager() {
 
     const { teams: raceTeams, results: raceResults } = simulateSprintForTeams(
       [playerTeam, ...rivalTeams], circuitProfile, isWet, gridByCategory[category], category, notifQueue,
-      POINTS, 1, false, superbikesRoundsLeft
+      POINTS, 1, false, superbikesRoundsLeft, strat?.tyreCtx, tx("la Race 1")
     );
     const [newPlayerTeam, ...newRivalTeams] = raceTeams;
 
@@ -2495,7 +2684,7 @@ export default function MotorbikeManager() {
 
     const classification = buildClassificationDisplay(raceResults, circuitProfile, null, category, false);
     const liveLaps = classification[0]?.laps ?? (circuitProfile.records?.[category]?.laps ?? 20);
-    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id));
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx));
 
     setGame((g) => (g ? {
       ...g,
@@ -2511,9 +2700,9 @@ export default function MotorbikeManager() {
         results: { [category]: raceResults }, classificationByCategory: { [category]: classification }, arrivals: [],
       },
       pendingWorldSbkRace1ForHistory: raceResults,
-      pendingLiveRace: { kind: "worldsbk-race1", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
+      pendingLiveRace: strat?.skipLive ? null : { kind: "worldsbk-race1", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
     } : g));
-    setPhase("live-race");
+    setPhase(strat?.skipLive ? "worldsbk-race1" : "live-race");
   }
 
   /**
@@ -2521,9 +2710,10 @@ export default function MotorbikeManager() {
    * (half points, same reduced-lap mechanics), same Superpole grid.
    * Chains to Race 2 (the existing runRace).
    */
-  function runSuperpoleRace() {
+  function runSuperpoleRace(strategy = null) {
+    const strat = strategy?.tyreCtx ? strategy : null;
     const circuitProfile = pendingQualifying?.circuitProfile ?? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]];
-    const isWet = pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct);
+    const isWet = strat ? strat.isWet : (pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct));
     const gridByCategory = pendingQualifying?.gridByCategory ?? {};
     const circuitName = pendingQualifying?.circuitName ?? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]];
     const superbikesRoundsLeft = roundsLeftForCategory(category, round);
@@ -2531,7 +2721,7 @@ export default function MotorbikeManager() {
 
     const { teams: sprintTeams, results: sprintResults } = simulateSprintForTeams(
       [playerTeam, ...rivalTeams], circuitProfile, isWet, gridByCategory[category], category, notifQueue,
-      SPRINT_POINTS, 0.6, true, superbikesRoundsLeft
+      SPRINT_POINTS, 0.6, true, superbikesRoundsLeft, strat?.tyreCtx, tx("la Superpole Race")
     );
     const [newPlayerTeam, ...newRivalTeams] = sprintTeams;
 
@@ -2554,7 +2744,7 @@ export default function MotorbikeManager() {
 
     const classification = buildClassificationDisplay(sprintResults, circuitProfile, null, category, true);
     const liveLaps = classification[0]?.laps ?? Math.round((circuitProfile.records?.[category]?.laps ?? 20) / 2);
-    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id));
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx));
 
     setGame((g) => (g ? {
       ...g,
@@ -2570,23 +2760,24 @@ export default function MotorbikeManager() {
         results: { [category]: sprintResults }, classificationByCategory: { [category]: classification }, arrivals: [],
       },
       pendingSuperpoleRaceForHistory: sprintResults,
-      pendingLiveRace: { kind: "worldsbk-superpole", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
+      pendingLiveRace: strat?.skipLive ? null : { kind: "worldsbk-superpole", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
     } : g));
-    setPhase("live-race");
+    setPhase(strat?.skipLive ? "worldsbk-superpole" : "live-race");
   }
 
-  function runRace() {
+  function runRace(strategy = null) {
+    const strat = strategy?.tyreCtx ? strategy : null;
     const mainCircuitProfile = CIRCUIT_PROFILES[round];
     const circuitProfile = pendingQualifying?.circuitProfile ?? mainCircuitProfile;
     const circuitName = pendingQualifying?.circuitName ?? (isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]] : CIRCUITS[round]);
-    const isWet = pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct);
+    const isWet = strat ? strat.isWet : (pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct));
     const gridByCategory = pendingQualifying?.gridByCategory ?? {};
     const roundsLeft = roundsLeftForCategory(category, round);
     const notifQueue = [];
     const poolRef = { pool: [...freeAgents] };
 
     // --- Played category: player + rivals ---
-    const { results, poleRiderId, fastestLapRiderId } = simulateRound(playerTeam, rivalTeams, circuitProfile, isWet, roundsLeft, gridByCategory[category]);
+    const { results, poleRiderId, fastestLapRiderId } = simulateRound(playerTeam, rivalTeams, circuitProfile, isWet, roundsLeft, gridByCategory[category], undefined, undefined, false, strat?.tyreCtx);
 
     let newPendingSub = pendingSubstitution;
     const playerCtx = { isPlayer: true, scale, marketNegotiations, setPendingSub: (info) => { newPendingSub = info; } };
@@ -2708,7 +2899,7 @@ export default function MotorbikeManager() {
       // call right after this block, same as it is for every other
       // category.
       if (key === "superbikes" || key === "supersport" || key === "sportbike" || key === "worldwcr") {
-        const race1Outcome = simulateSprintForTeams(catState.teams, catCircuit, isWet, gridByCategory[key], key, notifQueue, POINTS, 1, false, catRoundsLeft);
+        const race1Outcome = simulateSprintForTeams(catState.teams, catCircuit, isWet, gridByCategory[key], key, notifQueue, POINTS, 1, false, catRoundsLeft, null, tx("la Race 1"));
         raceTeams = race1Outcome.teams;
         otherRace1ByCat[key] = race1Outcome.results;
         race1Outcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points }; });
@@ -2716,7 +2907,7 @@ export default function MotorbikeManager() {
       }
 
       if (key === "superbikes") {
-        const superpoleOutcome = simulateSprintForTeams(raceTeams, catCircuit, isWet, gridByCategory[key], key, notifQueue, SPRINT_POINTS, 0.6, true, catRoundsLeft);
+        const superpoleOutcome = simulateSprintForTeams(raceTeams, catCircuit, isWet, gridByCategory[key], key, notifQueue, SPRINT_POINTS, 0.6, true, catRoundsLeft, null, tx("la Superpole Race"));
         raceTeams = superpoleOutcome.teams;
         otherSuperpoleByCat[key] = superpoleOutcome.results;
         superpoleOutcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points }; });
@@ -2839,7 +3030,7 @@ export default function MotorbikeManager() {
 
     const playedClassification = classificationByCategory[category] || [];
     const liveLaps = playedClassification[0]?.laps ?? (CIRCUIT_PROFILES[round].records?.[category]?.laps ?? 22);
-    const liveSim = buildLiveRaceSimulation(playedClassification, liveLaps, playerTeamAfterSponsors.riders.map((r) => r.id));
+    const liveSim = buildLiveRaceSimulation(playedClassification, liveLaps, playerTeamAfterSponsors.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx));
 
     const salaryCost = teamSalaryCost(playerTeamAfterSponsors, category);
     const sponsorBreakCompensation = brokenSponsorSlots.reduce((s, b) => s + (b.compensation || 0), 0);
@@ -2890,13 +3081,13 @@ export default function MotorbikeManager() {
       pendingSprintForHistory: null,
       pendingWorldSbkRace1ForHistory: null,
       pendingSuperpoleRaceForHistory: null,
-      pendingLiveRace: { kind: "race", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
+      pendingLiveRace: strat?.skipLive ? null : { kind: "race", ...liveSim, circuitName, isWet, lapSeconds: referenceLapSeconds(circuitProfile, category) },
       gpHistory: [...(g.gpHistory || []), gpHistoryEntry],
       marketRumors: marketTick.marketRumors,
       marketNegotiations: marketTick.marketNegotiations,
     } : g));
 
-    setPhase("live-race");
+    setPhase(strat?.skipLive ? "result" : "live-race");
   }
 
   /* Opening the center marks every notification (all three categories) as
@@ -3875,19 +4066,23 @@ export default function MotorbikeManager() {
         />
       )}
       {phase === "qualifying" && pendingQualifying && playerTeam && (
-        <QualifyingScreen pendingQualifying={pendingQualifying} accent={playerTeam.color} category={category} onContinue={category === "motogp" ? runSprint : isSbkCalendarCategory(category) ? runSuperbikesRace1 : runRace} />
+        <QualifyingScreen pendingQualifying={pendingQualifying} accent={playerTeam.color} category={category} onContinue={() => goToSession(category === "motogp" ? "sprint" : isSbkCalendarCategory(category) ? "worldsbk-race1" : "race")} />
+      )}
+      {phase === "tyres" && pendingTyreSession && playerTeam && (
+        <TyreStrategyScreen session={pendingTyreSession} playerTeam={playerTeam} category={category}
+          circuitName={pendingQualifying?.circuitName} accent={playerTeam.color} onConfirm={confirmTyreStrategy} />
       )}
       {phase === "live-race" && pendingLiveRace && playerTeam && (
-        <LiveRaceScreen pendingLiveRace={pendingLiveRace} accent={playerTeam.color} onFinish={finishLiveRace} />
+        <LiveRaceScreen pendingLiveRace={pendingLiveRace} accent={playerTeam.color} onFinish={finishLiveRace} onProgress={saveManagedLive} />
       )}
       {phase === "sprint" && pendingSprintResult && playerTeam && (
-        <ResultScreen lastResult={pendingSprintResult} accent={playerTeam.color} continueAfterResult={runRace} isLastRound={false} category={category} sprintMode />
+        <ResultScreen lastResult={pendingSprintResult} accent={playerTeam.color} continueAfterResult={() => goToSession("race")} isLastRound={false} category={category} sprintMode />
       )}
       {phase === "worldsbk-race1" && pendingWorldSbkRace1 && playerTeam && (
-        <ResultScreen lastResult={pendingWorldSbkRace1} accent={playerTeam.color} continueAfterResult={category === "superbikes" ? runSuperpoleRace : runRace} isLastRound={false} category={category} sessionLabel="race1" />
+        <ResultScreen lastResult={pendingWorldSbkRace1} accent={playerTeam.color} continueAfterResult={() => goToSession(category === "superbikes" ? "worldsbk-superpole" : "race")} isLastRound={false} category={category} sessionLabel="race1" />
       )}
       {phase === "worldsbk-superpole" && pendingSuperpoleRace && playerTeam && (
-        <ResultScreen lastResult={pendingSuperpoleRace} accent={playerTeam.color} continueAfterResult={runRace} isLastRound={false} category={category} sessionLabel="superpole" />
+        <ResultScreen lastResult={pendingSuperpoleRace} accent={playerTeam.color} continueAfterResult={() => goToSession("race")} isLastRound={false} category={category} sessionLabel="superpole" />
       )}
       {phase === "result" && lastResult && playerTeam && (
         <ResultScreen lastResult={lastResult} accent={playerTeam.color} continueAfterResult={continueAfterResult} isLastRound={round >= CIRCUITS.length - 1} category={category} />
