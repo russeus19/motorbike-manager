@@ -109,37 +109,35 @@ export function buildTrackModel(track) {
 }
 
 /**
- * Calle de boxes esquemática: paralela a la recta de meta, desde unos
- * 300 m antes de la línea hasta unos 250 m después, en el lado que deja
- * más sitio (los trazados no traen el pit lane real).
+ * Calle de boxes esquemática: paralela a la recta de meta, solo por el
+ * tramo recto (hasta unos 300 m antes de la línea y 250 m después, sin
+ * meterse en las curvas). Los trazados no traen el pit lane real; el
+ * lado lo elige el mapa según el sitio que haya.
  */
 const PIT_ENTRY_M = 300;
 const PIT_EXIT_M = 250;
+const PIT_MIN_M = 90;
+const PIT_MAX_TURN = (14 * Math.PI) / 180;
 function buildPitLane(model) {
-  const { n, pts, normals, lengthM } = model;
-  const entry = -PIT_ENTRY_M / lengthM;
-  const exit = PIT_EXIT_M / lengthM;
-  const test = 18; // unidades del dibujo
-  const skip = Math.ceil(n * (exit - entry)) + Math.round(n * 0.04);
-  const room = (side) => {
-    let min = Infinity;
-    for (let k = 0; k <= 20; k++) {
-      const f = entry + ((exit - entry) * k) / 20;
-      const i = Math.round((((f % 1) + 1) % 1) * n) % n;
-      const x = pts[i][0] + normals[i][0] * side * test;
-      const y = pts[i][1] + normals[i][1] * side * test;
-      for (let j = 0; j < n; j++) {
-        const d = Math.min(Math.abs(j - i), n - Math.abs(j - i));
-        if (d < skip) continue;
-        min = Math.min(min, Math.hypot(pts[j][0] - x, pts[j][1] - y));
-      }
-    }
-    return min;
+  const { n, pts, lengthM } = model;
+  const heading = (i) => {
+    const a = pts[(i - 2 + n) % n], b = pts[(i + 2) % n];
+    return Math.atan2(b[1] - a[1], b[0] - a[0]);
   };
-  return { entry, exit, side: room(1) >= room(-1) ? 1 : -1 };
+  const h0 = heading(0);
+  const turn = (i) => Math.abs(Math.atan2(Math.sin(heading(i) - h0), Math.cos(heading(i) - h0)));
+  const stepM = lengthM / n;
+  const extent = (dir, maxM) => {
+    let m = 0;
+    for (let k = 1; k * stepM <= maxM; k++) {
+      if (turn((dir * k + n * 4) % n) > PIT_MAX_TURN) break;
+      m = k * stepM;
+    }
+    return Math.max(PIT_MIN_M, m);
+  };
+  return { entry: -extent(-1, PIT_ENTRY_M) / lengthM, exit: extent(1, PIT_EXIT_M) / lengthM, side: 1 };
 }
 
-/** Punto (x, y) a una fracción 0..1 de la vuelta, más un desplazamiento lateral en metros. */
 export function pointAt(model, frac, lateralM = 0) {
   const { n, pts, normals, metersPerUnit } = model;
   const f = ((frac % 1) + 1) % 1;
