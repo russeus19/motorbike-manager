@@ -929,15 +929,13 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
     return (nextOther[categoryKey]?.teams || []).find((t) => t.id === teamId) || null;
   }
 
+  // 1) Todos los que cambian de equipo salen primero de donde estén…
+  const moves = [];
   confirmed.forEach((neg) => {
     if (processedRiderIds.has(neg.riderId)) {
-      // A duplicate confirmed negotiation for a rider already placed by
-      // an earlier one in this pass — this one never took effect
-      // either, exactly like a stranded one.
       strandedNegotiationIds.push(neg.id);
       return;
     }
-    // El piloto sale de su categoría de origen; si no está ahí, de donde esté
     const originCat = neg.fromCategoryKey ?? (neg.fromTeamId === "player" ? category : neg.categoryKey);
     let found = removeFromEverywhere(neg.riderId, originCat);
     let riderOriginCat = originCat;
@@ -948,13 +946,19 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
         if (found.rider) { riderOriginCat = ck; break; }
       }
     }
-    const { rider, fromTeamName, fromTeamObj } = found;
-    const destCat = neg.toTeamId === "player" ? category : neg.categoryKey;
-    if (!rider) {
+    if (!found.rider) {
       strandedNegotiationIds.push(neg.id);
       return;
     }
     processedRiderIds.add(neg.riderId);
+    moves.push({ neg, found, riderOriginCat });
+  });
+
+  // 2) …y después llegan a su nuevo equipo (así nadie se encuentra una
+  // plantilla todavía llena con alguien que también se marcha)
+  moves.forEach(({ neg, found, riderOriginCat }) => {
+    const { rider, fromTeamName, fromTeamObj } = found;
+    const destCat = neg.toTeamId === "player" ? category : neg.categoryKey;
     const signedRider = {
       ...rider,
       contractYears: neg.riderTerms?.years ?? 2,
@@ -1028,7 +1032,9 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
         // the two current riders gets bumped to make room instead — the
         // confirmed signing always goes through, exactly like the
         // negotiation screen already promised.
-        const bumpIdx = destTeam.riders[0] && destTeam.riders[1]
+        // Sale antes quien acaba contrato; si no, el de menos nivel
+        const expiringIdx = destTeam.riders.findIndex((r) => (r.contractYears ?? 0) <= 1);
+        const bumpIdx = expiringIdx >= 0 ? expiringIdx : destTeam.riders[0] && destTeam.riders[1]
           ? (overallRating(destTeam.riders[0]) <= overallRating(destTeam.riders[1]) ? 0 : 1)
           : 0;
         const bumped = destTeam.riders.splice(bumpIdx, 1)[0];

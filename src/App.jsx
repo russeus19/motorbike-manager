@@ -3600,6 +3600,18 @@ export default function MotorbikeManager() {
     // --- Live transfer market resolution (utils/marketNegotiations.js):
     // riders who agreed to join a new team, and riders the player marked
     // to be let go at season's end, actually change hands right here. ---
+    // Fichajes cerrados para vuestro equipo: los pilotos que acaban
+    // contrato y no se han renovado dejan su plaza a los que llegan (antes
+    // de colocarlos, para que ningún fichaje se quede sin sitio)
+    const incomingSignings = (marketNegotiations || []).filter((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.status === "confirmed" && n.riderTerms?.role !== "probador").length;
+    const outgoingIds = new Set((marketNegotiations || []).filter((n) => n.fromTeamId === "player" && n.status === "confirmed").map((n) => n.riderId));
+    const stayingNow = resolvedPlayerRiders.filter((r) => !r.releasedAtSeasonEnd && !outgoingIds.has(r.id));
+    let overflow = stayingNow.length + incomingSignings - 2;
+    if (overflow > 0) {
+      const expiring = stayingNow.filter((r) => (r.contractYears ?? 0) <= 1).sort((a, b) => overallRating(a) - overallRating(b));
+      const outIds = new Set(expiring.slice(0, overflow).map((r) => r.id));
+      resolvedPlayerRiders = resolvedPlayerRiders.map((r) => (outIds.has(r.id) ? { ...r, releasedAtSeasonEnd: true } : r));
+    }
     const playerTeamBeforeMarket = { ...ctxPlayerTeam, riders: resolvedPlayerRiders };
     const { released: releasedAtEnd } = applyReleasedAtSeasonEnd(playerTeamBeforeMarket);
     const playerTeamAfterReleases = {
