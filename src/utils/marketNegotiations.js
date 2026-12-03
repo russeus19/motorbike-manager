@@ -5,7 +5,8 @@ import { perceivedRiderForAI } from "./scouting.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { moraleTierInfo } from "./riderMorale.js";
 import { riderPrestigeInterest, teamPrestigeAppeal } from "./prestige.js";
-import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, scoreCandidateForTeam } from "./marketAI.js";
+import { computeContinuityScore, computeJoinScore, continuityToRenewalProbability, proposedContractYears, scoreCandidateForTeam } from "./marketAI.js";
+import { thermometerZone } from "./negotiationDialogue.js";
 import { teamDisplayName } from "./teamNaming.js";
 import { buildSeasonHistoryEntry, teamExpectationTier } from "./seasonHistory.js";
 import { evaluateSeasonVsExpectation } from "./teamExpectations.js";
@@ -264,62 +265,53 @@ export function scoreTeamOfferAcceptance(rider, fromTeam, offerAmount, scale, ri
 }
 
 /**
- * A rider's response to a personal contract offer from a prospective
- * team. Weighs salary and duration against the offering team's bike
- * quality, the rider's own morale, their career stage (age), and — per
- * the design's "ascensos naturales" — a real bonus for a genuine
- * category promotion (Moto3→Moto2, Moto2→MotoGP).
+ * Respuesta del piloto a una oferta de contrato. Usa exactamente el mismo
+ * criterio que el termómetro de la pantalla de negociación
+ * (computeJoinScore: prestigio, sueldo frente al actual, moto, salto de
+ * categoría, moral, años de contrato, personalidad...), para que lo que
+ * ve el jugador y lo que decide la IA sean lo mismo. Encima, los
+ * incentivos por victoria/título y el impulso de la negociación.
+ *   favorable → acepta · dudoso → pide el sueldo que le haría aceptar ·
+ *   frío → rechaza.
+ * ctx: { fromCategoryKey, toCategoryKey, currentTeam, negotiation }
  */
 export function scoreRiderOfferAcceptance(rider, toTeam, terms, ctx) {
-  const { scale, currentTeamBikeAvg, negotiation } = ctx;
-  const fairSalary = computeSalary(rider, scale);
-  const salaryScore = fairSalary > 0 ? clamp((terms.salary / fairSalary - 1) * 1.2, -1, 1) : 0;
-  const durationScore = clamp((terms.years - 1) / 2, -0.3, 0.4);
-  const bonusScore = clamp(((terms.winBonus || 0) + (terms.titleBonus || 0)) / Math.max(1, fairSalary) * 0.5, 0, 0.2);
-
-  const bikeAvgOffered = toTeam?.bike
-    ? Object.values(toTeam.bike).reduce((s, v) => s + v, 0) / Object.values(toTeam.bike).length
-    : 60;
-  const bikeDelta = currentTeamBikeAvg != null ? (bikeAvgOffered - currentTeamBikeAvg) / 40 : 0;
-  const bikeQualityScore = clamp(bikeDelta, -0.5, 0.5);
-  // A team's own paddock reputation matters to a rider independently of
-  // how good the bike itself is — a prestigious team can win over a
-  // rider even offering slightly less (section "Ejemplo 4"), one factor
-  // among several here, never decisive by itself.
-  const prestigeAppealScore = clamp(teamPrestigeAppeal(toTeam?.prestige, rider.prestige) / 12, -1, 1);
-
-  const moraleBonus = (moraleTierInfo(rider.moraleState?.tier).modifier - 1) * 4; // roughly -0.24..+0.24
-  const ageFactor = rider.age <= 23 ? 0.15 : rider.age >= 33 ? -0.1 : 0;
-  // Bug fixed: this used to be a flat +0.35 "isPromotion" bonus that was
-  // ALWAYS passed as false by both callers, meaning it never actually
-  // fired — there was no real category-awareness here at all. A rider
-  // having a great season in Superbikes would accept an offer from a
-  // WorldWCR team exactly as readily as one from another Superbikes
-  // squad, since nothing here ever checked how far down that actually
-  // is. categoryRankDelta (shared with wouldRiderJoin, so the two can't
-  // drift apart again) gives the real size of the jump; the resistance
-  // to a big drop scales with the rider's own prestige — someone
-  // currently thriving holds out for something as good or better,
-  // someone struggling is far more open to stepping down.
-  const fromCategoryKey = rider._fromCategoryKey || negotiation?.categoryKey;
-  const catDelta = negotiation?.categoryKey ? categoryRankDelta(negotiation.categoryKey, fromCategoryKey) : 0;
-  const riderPrestige = rider.prestige ?? 60;
-  let categoryMoveScore = 0;
-  if (catDelta > 0) {
-    categoryMoveScore = clamp(catDelta * 0.2, 0, 0.45);
-  } else if (catDelta < 0) {
-    const doingWell = clamp((riderPrestige - 55) / 45, 0, 1);
-    categoryMoveScore = -clamp(Math.abs(catDelta) * (0.3 + doingWell * 0.5), 0, 1.2);
+  const { fromCategoryKey, toCategoryKey, currentTeam = null, negotiation } = ctx;
+  const isRenewal = negotiation?.kind === "renewal" || (currentTeam && toTeam && currentTeam.id === toTeam.id);
+  const offeredBike = toTeam?.bike ? bikeAvg(toTeam.bike) : 60;
+  const joinCtx = {
+    fromCategoryKey: fromCategoryKey ?? toCategoryKey,
+    bikeAvgOffered: offeredBike,
+    currentBikeAvg: currentTeam?.bike ? bikeAvg(currentTeam.bike) : offeredBike,
+    isUnemployed: !currentTeam,
+    seasonsUnsigned: rider.seasonsUnsigned || 0,
+    isRenewal: !!isRenewal,
+    years: terms.years,
+    offeredRole: terms.role,
+  };
+  const team = toTeam || { prestige: 60, riders: [] };
+  const extra = (salary) => {
+    const ref = Math.max(1, salary);
+    const bonus = clamp(((terms.winBonus || 0) + (terms.titleBonus || 0)) / ref * 0.25, 0, 0.1);
+    return bonus + (negotiation ? negotiationLeverage(negotiation, "rider") * 0.5 : 0);
+  };
+  const scoreAt = (salary) => clamp(computeJoinScore(rider, team, toCategoryKey, salary, joinCtx) + extra(salary), 0.03, 0.95);
+  const score = scoreAt(terms.salary);
+  const zone = thermometerZone(score);
+  if (zone === "favorable") return { accept: true, counterTerms: null, score };
+  if (zone === "dudoso") {
+    // Pide el sueldo mínimo con el que sí aceptaría (hasta el doble de lo ofrecido)
+    let lo = terms.salary;
+    let hi = terms.salary * 2;
+    if (thermometerZone(scoreAt(hi)) !== "favorable") return { accept: false, counterTerms: null, score };
+    for (let k = 0; k < 12; k++) {
+      const mid = (lo + hi) / 2;
+      if (thermometerZone(scoreAt(mid)) === "favorable") hi = mid; else lo = mid;
+    }
+    const ask = Math.round(hi * 1.02 / 1000) * 1000;
+    return { accept: false, counterTerms: { ...terms, salary: Math.max(ask, terms.salary + 1000) }, score };
   }
-  const leverage = negotiation ? negotiationLeverage(negotiation, "rider") : 0;
-
-  const total = clamp(salaryScore * 0.35 + durationScore * 0.15 + bonusScore + bikeQualityScore * 0.25 + prestigeAppealScore * 0.2 + moraleBonus * 0.1 + ageFactor + categoryMoveScore + leverage, -1, 1);
-
-  if (total >= 0.15) return { accept: true, counterTerms: null, score: total };
-  if (total >= -0.2) {
-    return { accept: false, counterTerms: { ...terms, salary: Math.round(terms.salary * 1.2) }, score: total };
-  }
-  return { accept: false, counterTerms: null, score: total };
+  return { accept: false, counterTerms: null, score };
 }
 
 /**
@@ -407,6 +399,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
     // the heat gate and every quality/budget filter below are
     // unchanged, so this doesn't loosen WHO can move, only how many
     // teams get a chance to try in the first place.
+    const catScale = CATEGORY_DATA[categoryKey]?.scale ?? scale;
     teams.forEach((buyer) => {
       if (Math.random() > heat * 0.42) return;
 
@@ -481,10 +474,10 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
     const alreadyNegotiating = [...marketNegotiations, ...created].some((n) => n.riderId === rider.id && n.toTeamId === buyer.id && n.kind !== "renewal" && !["failed", "withdrawn"].includes(n.status));
     if (alreadyNegotiating) return;
 
-    const marketValue = computeMarketValue(rider, scale);
+    const marketValue = computeMarketValue(rider, catScale);
     const needsComp = needsTeamCompensation(rider, fromTeam?.id ?? null, buyer.id);
     const teamOfferAmount = needsComp ? Math.round(marketValue * (0.85 + Math.random() * 0.35)) : null;
-    const fairSalary = computeSalary(rider, scale);
+    const fairSalary = computeSalary(rider, catScale);
     const riderTerms = {
       salary: Math.round(fairSalary * (0.95 + Math.random() * 0.25)),
       years: 1 + Math.round(Math.random() * 2),
@@ -527,6 +520,17 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
  * rider is about to be available", starting the hunt for a replacement
  * immediately rather than waiting for the season to end.
  */
+const RENEWAL_MAX_TRIES = 3;
+const RENEWAL_COOLDOWN = 2; // GP de espera tras un no
+
+/* Número 0-1 fijo para una combinación (piloto, equipo, temporada). */
+function stableRoll(...parts) {
+  let h = 2166136261;
+  const str = parts.join("|");
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return (h % 100000) / 100000;
+}
+
 export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStandings, round, totalRounds, seasonNumber, scale, marketNegotiations) {
   if (round / Math.max(1, totalRounds - 1) < 0.5) return [];
 
@@ -561,6 +565,16 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
       // redundant second renewal attempt from this same team is refused.
       const alreadyNegotiating = [...marketNegotiations, ...created].some((n) => n.riderId === r.id && n.toTeamId === t.id && !["failed", "withdrawn"].includes(n.status));
       if (alreadyNegotiating) return;
+      // Intentos de renovación de este equipo con este piloto esta
+      // temporada: si dijo que no, se espera unos GP y se mejora la
+      // oferta; a los 3 intentos fallidos se da por perdido.
+      const tries = marketNegotiations.filter((n) => n.kind === "renewal" && n.riderId === r.id && n.toTeamId === t.id && n.createdSeason === seasonNumber);
+      if (tries.length >= RENEWAL_MAX_TRIES) return;
+      const lastTry = tries[tries.length - 1];
+      if (lastTry) {
+        const lastRound = Math.max(lastTry.createdRound ?? 0, ...(lastTry.history || []).map((h) => h.round ?? 0));
+        if (round - lastRound < RENEWAL_COOLDOWN) return;
+      }
 
       const teammatePts = isThisTestRider ? 0 : (r.id === r1?.id ? (riderStandings?.[r2?.id]?.points || 0) : (riderStandings?.[r1?.id]?.points || 0));
       const points = riderStandings?.[r.id]?.points || 0;
@@ -571,11 +585,15 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
         points, teammatePoints: teammatePts, tier, riderExpectationVerdict, teamExpectationVerdict: null,
         crashes: r.crashesThisSeason || 0, injuriesThisSeason: r.injuriesThisSeason || 0,
       });
-      if (Math.random() > continuityToRenewalProbability(continuity)) return;
+      // La decisión de querer renovarle es estable durante la temporada
+      // (antes se volvía a tirar el dado cada GP y casi siempre acababa
+      // saliendo que sí): solo cambia si cambia su rendimiento.
+      if (stableRoll(r.id, t.id, seasonNumber) > continuityToRenewalProbability(continuity, false)) return;
 
       const fairSalary = computeSalary(r, scale);
+      const lastSalary = lastTry?.riderTerms?.salary ?? 0;
       const riderTerms = {
-        salary: Math.round(fairSalary * (1 + Math.random() * 0.15)),
+        salary: Math.max(Math.round(fairSalary * (1 + Math.random() * 0.15)), Math.round(lastSalary * 1.1)),
         years: proposedContractYears(r),
         winBonus: 0,
         titleBonus: 0,
@@ -1196,7 +1214,13 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
     if (neg.resolveAtRound > round) return neg;
     if (["confirmed", "failed", "withdrawn", "applied"].includes(neg.status)) return neg;
 
-    const { findTeam, findRider, riderStandings, scale } = resolveCtx;
+    const { findTeam, findRider } = resolveCtx;
+    // Cada negociación con la escala de sueldos de la categoría a la que
+    // va el piloto y la clasificación de la categoría de la que sale
+    const destCat = resolveCtx.destCategoryFor ? resolveCtx.destCategoryFor(neg) : neg.categoryKey;
+    const originCat = resolveCtx.originCategoryFor ? resolveCtx.originCategoryFor(neg) : neg.categoryKey;
+    const scale = CATEGORY_DATA[destCat]?.scale ?? resolveCtx.scale;
+    const riderStandings = resolveCtx.standingsByCategory?.[originCat] ?? resolveCtx.riderStandings;
     const rider = findRider(neg.riderId, neg.categoryKey);
     if (!rider) return { ...neg, status: "failed", log: [...neg.log, { round, text: tx("El piloto ya no está disponible.") }] };
     if (alreadyTakenRiderIds.has(neg.riderId)) {
@@ -1217,7 +1241,7 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
     negotiationLog(`(${neg.id}) tick — status=${status}, rider=${neg.riderName}, buyer=${neg.toTeamName}, rounds=${roundsUsed}`);
 
     if (status === "pending_team" && teamOfferAmount != null && neg.fromTeamId !== "player") {
-      const fromTeam = findTeam(neg.fromTeamId, neg.categoryKey);
+      const fromTeam = findTeam(neg.fromTeamId, originCat);
       const result = fromTeam ? scoreTeamOfferAcceptance(rider, fromTeam, teamOfferAmount, scale, riderStandings, neg) : { accept: true, counterAmount: null };
       if (result.accept) {
         status = "pending_rider";
@@ -1244,7 +1268,7 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
       // selling team just countered — it must respond exactly like the
       // player would (accept / counter again / withdraw), never just
       // sit on it.
-      const buyerTeam = findTeam(neg.toTeamId, neg.categoryKey);
+      const buyerTeam = findTeam(neg.toTeamId, destCat);
       const result = buyerTeam ? aiEvaluateTeamCounter(rider, buyerTeam, teamOfferAmount, scale, roundsUsed) : { decision: "accept" };
       negotiationLog(tx("({0}) IA compradora evalúa contraoferta del equipo (€{1}) -> {2}", neg.id, teamOfferAmount, result.decision));
       if (result.decision === "accept") {
@@ -1268,12 +1292,9 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
     }
 
     if (status === "pending_rider") {
-      const toTeam = findTeam(neg.toTeamId, neg.categoryKey);
-      const currentTeam = findTeam(neg.fromTeamId, neg.categoryKey);
-      const currentTeamBikeAvg = currentTeam?.bike
-        ? Object.values(currentTeam.bike).reduce((s, v) => s + v, 0) / Object.values(currentTeam.bike).length
-        : null;
-      const result = scoreRiderOfferAcceptance(rider, toTeam, riderTerms, { scale, isPromotion: false, currentTeamBikeAvg, negotiation: neg });
+      const toTeam = findTeam(neg.toTeamId, destCat);
+      const currentTeam = neg.fromTeamId ? findTeam(neg.fromTeamId, originCat) : null;
+      const result = scoreRiderOfferAcceptance(rider, toTeam, riderTerms, { fromCategoryKey: originCat, toCategoryKey: destCat, currentTeam, negotiation: neg });
       if (result.accept) {
         // Don't confirm yet — a rival negotiation for this SAME rider
         // might reach this exact point in this exact same round too.
@@ -1302,7 +1323,7 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
       // The other missing transition: the AI is buying and the RIDER
       // countered — same idea, automated equivalent of the player's own
       // accept/modify/withdraw.
-      const buyerTeam = findTeam(neg.toTeamId, neg.categoryKey);
+      const buyerTeam = findTeam(neg.toTeamId, destCat);
       const result = buyerTeam ? aiEvaluateRiderCounter(rider, buyerTeam, riderTerms, scale, roundsUsed) : { decision: "accept" };
       negotiationLog(tx("({0}) IA compradora evalúa contraoferta del piloto (€{1}) -> {2}", neg.id, riderTerms?.salary, result.decision));
       if (result.decision === "accept") {
@@ -1311,7 +1332,7 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
         // still prefer a DIFFERENT team's offer that's also ready this
         // same round.
         status = "rider_deciding";
-        const scored = scoreRiderOfferAcceptance(rider, buyerTeam, riderTerms, { scale, isPromotion: false, currentTeamBikeAvg: null, negotiation: neg });
+        const scored = scoreRiderOfferAcceptance(rider, buyerTeam, riderTerms, { fromCategoryKey: originCat, toCategoryKey: destCat, currentTeam: neg.fromTeamId ? findTeam(neg.fromTeamId, originCat) : null, negotiation: neg });
         riderDecisionScore = scored.score;
         logAdd.push({ round, text: tx("{0} acepta las condiciones de {1}.", neg.toTeamName, neg.riderName) });
         historyAdd.push({ round, actor: "buyer", type: "accept", riderTerms });
@@ -1512,7 +1533,18 @@ export function tickMarket({ marketRumors, marketNegotiations }, { playerTeam, r
     ),
   ];
 
-  const firstPass = resolvePendingNegotiations(marketNegotiations, round, { findTeam, findRider, riderStandings, scale });
+  // Categoría de origen y de destino de cada negociación (las de tu
+  // equipo se guardan con la categoría del piloto; tu equipo está en `category`)
+  const riderStandingsByCategory = {
+    [category]: riderStandings,
+    ...Object.fromEntries(CATEGORY_ORDER.filter((k) => k !== category).map((k) => [k, otherCategories[k]?.riderStandings || {}])),
+  };
+  const resolveCtx = {
+    findTeam, findRider, riderStandings, scale, standingsByCategory: riderStandingsByCategory,
+    destCategoryFor: (n) => (n.toTeamId === "player" ? category : n.categoryKey),
+    originCategoryFor: (n) => (n.fromTeamId === "player" ? category : n.categoryKey),
+  };
+  const firstPass = resolvePendingNegotiations(marketNegotiations, round, resolveCtx);
   const notifications = firstPass.notifications;
   let justConfirmedRenewals = firstPass.justConfirmedRenewals;
 
@@ -1530,13 +1562,9 @@ export function tickMarket({ marketRumors, marketNegotiations }, { playerTeam, r
   withIncoming = [...withIncoming, ...aiNegotiations];
 
   // Proactive AI renewals — every category, using that category's own
-  // (mid-season, provisional) standings to judge each rider.
-  const riderStandingsByCategory = {
-    [category]: riderStandings,
-    ...Object.fromEntries(CATEGORY_ORDER.filter((k) => k !== category).map((k) => [k, otherCategories[k]?.riderStandings || {}])),
-  };
+  // (mid-season, provisional) standings and salary scale.
   CATEGORY_ORDER.forEach((ck) => {
-    const renewals = maybeGenerateAIRenewalNegotiations(teamsByCategory[ck] || [], ck, riderStandingsByCategory[ck], round, totalRounds, seasonNumber, scale, withIncoming);
+    const renewals = maybeGenerateAIRenewalNegotiations(teamsByCategory[ck] || [], ck, riderStandingsByCategory[ck], round, totalRounds, seasonNumber, CATEGORY_DATA[ck]?.scale ?? scale, withIncoming);
     withIncoming = [...withIncoming, ...renewals];
   });
 
@@ -1554,7 +1582,7 @@ export function tickMarket({ marketRumors, marketNegotiations }, { playerTeam, r
     let iterations = 0;
     while (withIncoming.some((n) => !TERMINAL.includes(n.status)) && iterations < 12) {
       const forced = withIncoming.map((n) => (TERMINAL.includes(n.status) ? n : { ...n, resolveAtRound: round }));
-      const pass = resolvePendingNegotiations(forced, round, { findTeam, findRider, riderStandings, scale });
+      const pass = resolvePendingNegotiations(forced, round, resolveCtx);
       withIncoming = pass.negotiations;
       notifications.push(...pass.notifications);
       justConfirmedRenewals = [...justConfirmedRenewals, ...pass.justConfirmedRenewals];

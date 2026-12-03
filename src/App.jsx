@@ -515,17 +515,31 @@ export default function MotorbikeManager() {
      whether that category is the one currently being played. */
   function findTeamById(teamId, catKey) {
     if (!teamId) return null;
+    if (playerTeam && playerTeam.id === teamId) return playerTeam;
     if (catKey === category) {
-      if (playerTeam && playerTeam.id === teamId) return playerTeam;
-      return rivalTeams.find((t) => t.id === teamId) || null;
+      const own = rivalTeams.find((t) => t.id === teamId);
+      if (own) return own;
+    } else {
+      const there = (otherCategories[catKey]?.teams || []).find((t) => t.id === teamId);
+      if (there) return there;
     }
-    return (otherCategories[catKey]?.teams || []).find((t) => t.id === teamId) || null;
+    // Si no está en esa categoría (una negociación entre categorías), en cualquiera
+    return rivalTeams.find((t) => t.id === teamId)
+      || Object.values(otherCategories || {}).flatMap((c) => c?.teams || []).find((t) => t.id === teamId) || null;
   }
 
   function findRiderById(riderId, catKey) {
     const found = findRiderInCategory(catKey, riderId);
     if (found) return found.rider;
-    return freeAgents.find((r) => r.id === riderId) || null;
+    const free = freeAgents.find((r) => r.id === riderId);
+    if (free) return free;
+    // Un piloto que negocia con otra categoría sigue en la suya
+    for (const ck of [category, ...Object.keys(otherCategories || {})]) {
+      if (ck === catKey) continue;
+      const elsewhere = findRiderInCategory(ck, riderId);
+      if (elsewhere) return elsewhere.rider;
+    }
+    return null;
   }
 
   // Sporting Director upgrades and scouting missions both tick forward

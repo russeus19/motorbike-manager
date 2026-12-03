@@ -145,7 +145,7 @@ export function computeContinuityScore(rider, team, ctx) {
 /** Fase 2 — probabilidad de renovación a partir de la puntuación de
  * continuidad, con las bandas indicadas y un pequeño componente
  * aleatorio para que dos temporadas idénticas nunca se resuelvan igual. */
-export function continuityToRenewalProbability(score) {
+export function continuityToRenewalProbability(score, noisy = true) {
   let base;
   if (score >= 90) base = 0.94;
   else if (score >= 80) base = 0.85;
@@ -155,7 +155,7 @@ export function continuityToRenewalProbability(score) {
   else if (score >= 40) base = 0.27;
   else if (score >= 30) base = 0.15;
   else base = 0.05;
-  const noise = (Math.random() - 0.5) * 0.12;
+  const noise = noisy ? (Math.random() - 0.5) * 0.12 : 0;
   return clamp(base + noise, 0.02, 0.97);
 }
 
@@ -382,10 +382,12 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
 
   // Moral y situación actual — una mala racha empuja a aceptar salidas
   // que en un buen momento se rechazarían.
+  // Para renovar es al revés: con la moral por los suelos o sin
+  // confianza en el equipo, quedarse apetece menos.
   const moraleTier = rider.moraleState?.tier ?? "normal";
-  if (moraleTier === "muy_baja") score += 0.18;
-  else if (moraleTier === "baja") score += 0.08;
-  else if (moraleTier === "muy_alta") score -= 0.05;
+  const moraleShift = { muy_baja: 0.18, baja: 0.08, normal: 0, alta: -0.02, muy_alta: -0.05 }[moraleTier] ?? 0;
+  if (isRenewal) score -= moraleShift * 0.8 - clamp(rider.teamTrust || 0, -1, 0) * 0.15;
+  else score += moraleShift;
 
   // Sin equipo: cuanto más tiempo lleva sin encontrar sitio, más
   // dispuesto está a aceptar cualquier oferta razonable — nadie se
