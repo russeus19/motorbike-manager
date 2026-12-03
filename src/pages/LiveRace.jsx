@@ -7,7 +7,7 @@ import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { buildRaceTimeline, buildTrackModel, raceStateAt } from "../utils/trackModel.js";
 import { RaceTrackMap, TrackMapHeader } from "../components/RaceTrackMap.jsx";
 import { applyLiveAdjustments } from "../utils/liveRace.js";
-import { LIMITS_PENALTY, LIMITS_WARNING, RIDE_MODES, RIDE_MODE_BY_KEY, finishRide, kindLoss, kindOf, pickTyre, pitEventText, planAiRace, projectRide, rollLap, stockAfter, tyreKindPhrase, wetnessAt } from "../utils/tyreStrategy.js";
+import { LIMITS_PENALTY, LIMITS_WARNING, LONG_LAP_SECONDS, RIDE_MODES, TEAMMATE_BATTLE_CRASH, applyTeamOrders, longLapIssuedText, teammateBattleLaps, RIDE_MODE_BY_KEY, finishRide, kindLoss, kindOf, pickTyre, pitEventText, planAiRace, projectRide, rollLap, stockAfter, tyreKindPhrase, wetnessAt } from "../utils/tyreStrategy.js";
 import { TYRE_KIND_LABEL } from "../data/tyres.js";
 import { TyreDot } from "./TyreStrategy.jsx";
 
@@ -149,23 +149,46 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
   }, [managed, managedIds, plans, laps]);
   const projRef = useRef(projections);
   projRef.current = projections;
+  // Órdenes de equipo entre tus dos pilotos
+  const [orders, setOrders] = useState(() => savedRef.current?.orders ?? []);
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
+  const baseGaps = useMemo(() => {
+    const g = {};
+    baseFrames.forEach((f, lap) => f.order.forEach((r) => { (g[r.id] ||= [])[lap] = r.gap; }));
+    return g;
+  }, [baseFrames]);
+  const riderNames = useMemo(() => Object.fromEntries((baseFrames[0]?.order || []).map((r) => [r.id, r.name])), [baseFrames]);
+  const team = useMemo(() => {
+    if (!managed) return null;
+    const D = Object.fromEntries(managedIds.map((id) => [id, projections[id].proj.D]));
+    const crash = Object.fromEntries(managedIds.map((id) => [id, plans[id].failure?.crashLap ?? null]));
+    const res = applyTeamOrders({ ids: managedIds, gaps: baseGaps, D, crash, orders, laps, names: riderNames });
+    const playerD = Object.fromEntries(managedIds.map((id) => [id, D[id].map((d, l) => d + (res.extra[id]?.[l] ?? 0))]));
+    const battle = teammateBattleLaps({ ids: managedIds, gaps: baseGaps, D, extra: res.extra, orders, laps });
+    return { ...res, playerD, battle };
+  }, [managed, managedIds, projections, plans, orders, baseGaps, laps, riderNames]);
+  const teamRef = useRef(team);
+  teamRef.current = team;
+
   // La IA se vuelve a calcular cada vez que cambia algo de tus pilotos
-  // (modo, parada, abandono): con la misma semilla, lo ya corrido no
-  // cambia y desde ahí reacciona a lo que haces.
+  // (modo, parada, orden, abandono): con la misma semilla, lo ya corrido
+  // no cambia y desde ahí reacciona a lo que haces.
   const ai = useMemo(() => {
     if (!managed) return null;
     const players = {};
-    managedIds.forEach((id) => { players[id] = { D: projections[id].proj.D, crashLap: plans[id].failure?.crashLap ?? null }; });
+    managedIds.forEach((id) => { players[id] = { D: team.playerD[id], crashLap: plans[id].failure?.crashLap ?? null }; });
     return planAiRace({ results: managed.base.results, frames: baseFrames, riders: managed.aiRiders, ctx: managed.ctx, isSprint: managed.isSprint, seed: managed.seed, players });
-  }, [managed, managedIds, baseFrames, projections, plans]);
+  }, [managed, managedIds, baseFrames, team, plans]);
   const frames = useMemo(() => {
     if (!managed) return baseFrames;
     const adjust = { ...ai.adjust };
     const events = {};
     Object.entries(ai.events || {}).forEach(([k, v]) => { events[k] = [...v]; });
+    Object.entries(team.events || {}).forEach(([k, v]) => { (events[k] ||= []).push(...v); });
     managedIds.forEach((id) => {
       const f = plans[id].failure;
-      adjust[id] = { D: projections[id].proj.D, crashLap: f?.crashLap ?? null, cause: f?.cause ?? null };
+      adjust[id] = { D: team.playerD[id], crashLap: f?.crashLap ?? null, cause: f?.cause ?? null };
       const name = baseFrames[0]?.order.find((r) => r.id === id)?.name;
       plans[id].pits.forEach((p) => {
         if (f && p.lap > f.crashLap) return;
@@ -176,13 +199,17 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
       if (warnLap && !(f && warnLap >= f.crashLap)) {
         (events[warnLap] ||= []).push({ text: tx("Vuelta {0}: aviso por límites de pista a {1}.", warnLap, name), riderId: id, kind: "lap", lap: warnLap });
       }
+      const ll = projections[id].proj.longLap;
+      if (ll && !(f && ll.issued >= f.crashLap)) {
+        (events[ll.issued] ||= []).push({ text: longLapIssuedText(ll.issued, name, laps), riderId: id, kind: "lap", lap: ll.issued });
+      }
       longLapLaps.forEach((l) => {
         if (f && l >= f.crashLap) return;
         (events[l] ||= []).push({ text: tx("Vuelta {0}: {1} cumple la vuelta larga por límites de pista.", l, name), riderId: id, kind: "lap", lap: l });
       });
     });
     return applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjust, { events });
-  }, [managed, managedIds, baseFrames, laps, playerRiderIds, plans, projections, ai]);
+  }, [managed, managedIds, baseFrames, laps, playerRiderIds, plans, projections, ai, team]);
   const framesRef = useRef(frames);
   framesRef.current = frames;
 
@@ -251,7 +278,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
 
   const report = (important = false) => {
     if (!managed || !onProgress) return;
-    onProgress({ plans: plansRef.current, rolled: { ...rolledRef.current }, t: timeRef.current, skipped: skipRef.current }, important);
+    onProgress({ plans: plansRef.current, orders: ordersRef.current, rolled: { ...rolledRef.current }, t: timeRef.current, skipped: skipRef.current }, important);
   };
   const skipRef = useRef(!!savedRef.current?.skipped);
 
@@ -277,7 +304,8 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
       let fail = null;
       const hits = [];
       for (let l = done + 1; l <= currentLap && !fail; l++) {
-        const cause = rollLap(proj.chances[l]);
+        const ch = teamRef.current?.battle?.has(l) ? { ...proj.chances[l], crash: proj.chances[l].crash * TEAMMATE_BATTLE_CRASH } : proj.chances[l];
+        const cause = rollLap(ch);
         if (cause) fail = { crashLap: l, cause };
         else if (Math.random() < proj.chances[l].limits) hits.push(l);
       }
@@ -310,6 +338,29 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
 
   // Entrada a boxes al final de la vuelta que está corriendo (sale con
   // la mejor combinación del tipo pedido); `kind` null la anula.
+  // Vuelta larga: cumplirla en la vuelta siguiente (o anular la petición)
+  const setLongLap = (id, lap) => {
+    const plan = plansRef.current[id];
+    const next = { ...plansRef.current, [id]: { ...plan, longLapAt: lap } };
+    plansRef.current = next;
+    setPlans(next);
+    report();
+  };
+
+  // Orden de equipo desde la vuelta siguiente del que va más atrás
+  const setTeamOrder = (mode) => {
+    const done = managedIds.map((id) => {
+      const row = stateRef.current.rows.find((r) => r.id === id);
+      return !row || row.status === "grid" ? -1 : Math.floor(Math.max(0, row.progress));
+    });
+    const fromLap = Math.min(...done) + 2;
+    if (fromLap > laps) return;
+    const next = [...ordersRef.current.filter((o) => o.fromLap < fromLap), { fromLap, mode }];
+    ordersRef.current = next;
+    setOrders(next);
+    report();
+  };
+
   const setPit = (id, kind) => {
     const row = stateRef.current.rows.find((r) => r.id === id);
     if (!row || row.status !== "running") return;
@@ -365,7 +416,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
       managedIds.forEach((id) => {
         const plan = next[id];
         if (plan.failure) return;
-        const r = finishRide(managed.riders[id], managed.ctx, plan, rolledRef.current[id] || 0);
+        const r = finishRide(managed.riders[id], managed.ctx, plan, rolledRef.current[id] || 0, teamRef.current?.battle);
         rolledRef.current[id] = laps;
         next[id] = { ...plan, limits: r.limits, ...(r.crashLap ? { failure: { crashLap: r.crashLap, cause: r.cause } } : {}) };
       });
@@ -395,7 +446,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
       const f = plansRef.current[id].failure;
       byRider[id] = { plan: plansRef.current[id], crashLap: f?.crashLap ?? null, cause: f?.cause ?? null };
     });
-    onFinish({ byRider });
+    onFinish({ byRider, orders: ordersRef.current });
   };
 
   const finished = state.finished;
@@ -436,7 +487,8 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
 
           {managed && (
             <PitWall riders={managedIds.map((id) => ({ id, info: timeline.riders.find((r) => r.id === id)?.info, data: managed.riders[id] })).filter((r) => r.info)}
-              board={board} plans={plans} projections={projections} laps={laps} onMode={setMode} onPit={setPit}
+              board={board} plans={plans} projections={projections} laps={laps} onMode={setMode} onPit={setPit} onLongLap={setLongLap}
+              orders={orders} onOrder={setTeamOrder} team={team} names={riderNames}
               ctx={managed.ctx} weather={managed.weather} accent={accent} />
           )}
 
@@ -541,7 +593,7 @@ function wearAt(arr, row, laps) {
   return a + (b - a) * (p - i);
 }
 
-function PitWall({ riders, board, plans, projections, laps, onMode, onPit, ctx, weather, accent }) {
+function PitWall({ riders, board, plans, projections, laps, onMode, onPit, onLongLap, orders, onOrder, team, names, ctx, weather, accent }) {
   const { allocation, pitSeconds } = ctx;
   if (!riders.length) return null;
   const running = board.order.filter((r) => r.status !== "crashed");
@@ -550,6 +602,7 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, ctx, 
       <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: COLORS.muted, borderBottom: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
         {tx("Muro de boxes")}
       </div>
+      <TeamOrdersBar riders={riders} board={board} plans={plans} laps={laps} orders={orders} onOrder={onOrder} team={team} names={names} accent={accent} />
       <div className="grid gap-px sm:grid-cols-2" style={{ background: COLORS.rule }}>
         {riders.map((r) => {
           const row = board.rows.find((x) => x.id === r.id);
@@ -632,6 +685,9 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, ctx, 
                 </div>
               )}
 
+              <LongLapBox longLap={proj.longLap} currentLap={currentLap} done={done} requested={plan.longLapAt}
+                onServe={(lap) => onLongLap(r.id, lap)} accent={accent} />
+
               <div className="grid grid-cols-5 gap-1">
                 {RIDE_MODES.map((mode) => {
                   const active = requested.mode === mode.key;
@@ -656,7 +712,7 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, ctx, 
                 {(plan.limits?.length ?? 0) > 0 && (
                   <div className="font-semibold" style={{ color: plan.limits.length >= LIMITS_PENALTY ? COLORS.danger : plan.limits.length >= LIMITS_WARNING ? COLORS.gold : COLORS.muted }}>
                     {txj("Límites de pista: {0}/{1}", Math.min(plan.limits.length, LIMITS_PENALTY), LIMITS_PENALTY)}
-                    {proj.longLapLaps.some((l) => l >= currentLap) ? ` · ${tx("vuelta larga pendiente")}` : plan.limits.length >= LIMITS_PENALTY ? ` · ${tx("vuelta larga cumplida")}` : plan.limits.length >= LIMITS_WARNING ? ` · ${tx("avisado")}` : ""}
+                    {plan.limits.length >= LIMITS_WARNING && plan.limits.length < LIMITS_PENALTY ? ` · ${tx("avisado")}` : ""}
                   </div>
                 )}
                 {!done && (
@@ -710,5 +766,86 @@ function SpeedControls({ speed, onSpeed, paused, onPause, finished, accent }) {
         </button>
       ))}
     </>
+  );
+}
+
+/** Vuelta larga pendiente: plazo y botón para cumplirla en la vuelta siguiente. */
+function LongLapBox({ longLap, currentLap, done, requested, onServe, accent }) {
+  if (!longLap || done || longLap.issued >= currentLap) return null;
+  if (longLap.timePenalty) {
+    return (
+      <div className="mb-3 text-[11px] font-semibold" style={{ color: COLORS.danger }}>
+        {txj("Penalización de {0} s al final por límites de pista", LONG_LAP_SECONDS.toLocaleString())}
+      </div>
+    );
+  }
+  if (longLap.servedLap != null && longLap.servedLap < currentLap) return null;
+  const next = currentLap + 1;
+  const asked = requested != null && requested >= currentLap;
+  return (
+    <div className="mb-3 rounded-md p-2 flex items-center gap-2 flex-wrap" style={{ background: COLORS.panel2, border: `1px solid ${asked ? accent : COLORS.danger}` }}>
+      <span className="text-xs flex-1 min-w-0" style={{ color: COLORS.text }}>
+        {asked
+          ? txj("La cumple en la vuelta {0} (plazo: vuelta {1})", requested, longLap.deadline)
+          : txj("Vuelta larga pendiente · plazo: vuelta {0} · si no, se cumple sola entonces", longLap.deadline)}
+      </span>
+      {asked ? (
+        <button onClick={() => onServe(null)} className="text-xs px-2 py-1 rounded flex-shrink-0" style={{ border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx("Anular")}</button>
+      ) : next <= longLap.deadline && (
+        <button onClick={() => onServe(next)} className="text-xs font-bold px-2.5 py-1 rounded flex-shrink-0"
+          style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>
+          {txj("Cumplirla en la vuelta {0}", next)}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const ORDER_LABEL = {
+  free: () => tx("Libertad"),
+  hold: () => tx("Mantened posiciones"),
+  swap: () => tx("Intercambiad posiciones"),
+};
+
+/** Órdenes de equipo entre tus dos pilotos. */
+function TeamOrdersBar({ riders, board, plans, laps, orders, onOrder, team, names, accent }) {
+  if (riders.length < 2) return null;
+  const rows = riders.map((r) => board.rows.find((x) => x.id === r.id));
+  const out = riders.some((r) => plans[r.id].failure && board.rows.find((x) => x.id === r.id)?.status === "crashed");
+  const finished = rows.every((row) => row?.status === "finished");
+  if (out || finished) return null;
+  const minLap = Math.min(...rows.map((row) => (!row || row.status === "grid" ? 1 : Math.floor(Math.max(0, row.progress)) + 1)));
+  const current = [...orders].reverse().find((o) => o.fromLap <= minLap)?.mode ?? "free";
+  const upcoming = orders.length ? orders[orders.length - 1] : null;
+  const pending = upcoming && upcoming.fromLap > minLap;
+  const surname = (id) => String(names?.[id] || "").trim().split(/\s+/).slice(1).join(" ") || names?.[id] || "";
+  let status = null;
+  if (current === "swap") {
+    status = team?.swappedLap != null
+      ? txj("{0} ya ha dejado pasar a su compañero", surname(team.yielded))
+      : txj("El de delante dejará pasar a su compañero cuando esté a menos de {0} s", 2);
+  } else if (current === "hold") status = tx("El de detrás no adelantará a su compañero");
+  else if (team?.battle?.size) status = tx("Con libertad, si van pegados aumenta algo el riesgo de caída entre ellos");
+  return (
+    <div className="px-3 py-2" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
+      <div className="flex items-center gap-1.5 flex-wrap">
+        <span className="text-[11px] uppercase tracking-wide mr-1" style={{ color: COLORS.muted }}>{tx("Órdenes de equipo")}</span>
+        {["free", "hold", "swap"].map((k) => {
+          const active = (pending ? upcoming.mode : current) === k;
+          return (
+            <button key={k} onClick={() => onOrder(k)}
+              className="text-[11px] font-bold px-2 py-1 rounded"
+              style={{ background: active ? `${accent}26` : COLORS.panel2, border: `1px solid ${active ? accent : COLORS.rule}`, color: active ? COLORS.text : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>
+              {ORDER_LABEL[k]()}
+            </button>
+          );
+        })}
+      </div>
+      {(status || pending) && (
+        <div className="mt-1 text-[11px]" style={{ color: COLORS.muted }}>
+          {pending ? txj("Desde la vuelta {0}", upcoming.fromLap) : status}
+        </div>
+      )}
+    </div>
   );
 }

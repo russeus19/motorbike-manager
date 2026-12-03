@@ -186,7 +186,11 @@ export function updateRiderMorale(rider, { riderRankMap, riderStandings, totalRi
   const correction = expectationCorrectionScore(rider, riderRankMap || {}) * 0.15;
   const stability = contractStabilityScore(rider, scale) * 0.05;
 
-  const rawSignal = clamp(recent + trend + correction + stability, -1, 1);
+  // Órdenes de equipo: haber tenido que ceder la posición (2) o quedarse
+  // detrás del compañero siendo más rápido (1) resta confianza; se va
+  // olvidando un punto por GP.
+  const grievance = clamp((rider.teamOrderGrievance || 0) * 0.1, 0, 0.3);
+  const rawSignal = clamp(recent + trend + correction + stability - grievance, -1, 1);
   const rawScore = clamp(50 + rawSignal * 50, 0, 100);
   const rawTierIdx = tierIndexForScore(rawScore);
 
@@ -203,7 +207,9 @@ export function updateRiderMorale(rider, { riderRankMap, riderStandings, totalRi
   const prevScore = rider.moraleState?.score ?? 50;
   const nextScore = clamp(prevScore * 0.5 + rawScore * 0.5, 0, 100);
 
-  return { ...rider, moraleState: { score: Math.round(nextScore), tier: tier.key } };
+  const next = { ...rider, moraleState: { score: Math.round(nextScore), tier: tier.key } };
+  if (rider.teamOrderGrievance) next.teamOrderGrievance = Math.max(0, rider.teamOrderGrievance - 1);
+  return next;
 }
 
 /** Applies updateRiderMorale to every rider (titular and substitute) on

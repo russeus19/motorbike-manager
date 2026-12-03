@@ -132,7 +132,7 @@ import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.j
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
 import { consumeWarehouseForResult, initWarehouse, queueWarehouseProduction, urgentWarehouseProduction, warehouseCost } from "./utils/warehouseEngine.js";
-import { aiStartChoice, buildSessionForecast, conditionAt, consumeSets, fastestLapOf, finishRide, initialStock, meanWetness, planAiRace, projectRide, resolveSessionWeather, setsUsed } from "./utils/tyreStrategy.js";
+import { aiStartChoice, applyTeamOrders, buildSessionForecast, conditionAt, consumeSets, fastestLapOf, finishRide, initialStock, meanWetness, planAiRace, projectRide, resolveSessionWeather, setsUsed } from "./utils/tyreStrategy.js";
 import { TyreStrategyScreen } from "./pages/TyreStrategy.jsx";
 import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 
@@ -2536,16 +2536,27 @@ export default function MotorbikeManager() {
 
     // Tus pilotos: lo decidido en el directo (o, si no llegó, neutral hasta el final)
     const players = {};
+    const projs = {};
     Object.entries(riders).forEach(([id, rd]) => {
       let plan = outcome?.[id]?.plan ?? { changes: [], pits: [] };
       const fail = outcome?.[id] ? outcome[id] : finishRide(rd, ctx, plan);
       if (!outcome?.[id]) plan = { ...plan, limits: fail.limits };
       const proj = projectRide(rd, ctx, plan);
+      projs[id] = proj;
       players[id] = {
         D: proj.D, crashLap: fail.crashLap ?? null, cause: fail.cause ?? null, pitLaps: proj.pitLaps, longLapLaps: proj.longLapLaps,
         tyres: proj.tyreAt[fail.crashLap ?? ctx.laps], sets: setsUsed(proj, fail.crashLap ?? null),
       };
     });
+    // Órdenes de equipo: el tiempo que pierde quien cede o se queda detrás
+    const ids = Object.keys(riders);
+    const gaps = {};
+    baseFrames.forEach((f, lap) => f.order.forEach((r) => { (gaps[r.id] ||= [])[lap] = r.gap; }));
+    const team = applyTeamOrders({
+      ids, gaps, D: Object.fromEntries(ids.map((id) => [id, players[id].D])),
+      crash: Object.fromEntries(ids.map((id) => [id, players[id].crashLap])), orders: outcome?.orders ?? [], laps: ctx.laps,
+    });
+    ids.forEach((id) => { players[id].D = players[id].D.map((d, l) => d + (team.extra[id]?.[l] ?? 0)); });
     // La IA, con la misma semilla y lo que hicieron tus pilotos: lo mismo que se vio en el directo
     const ai = planAiRace({ results: base.results, frames: baseFrames, riders: aiRiders, ctx, isSprint, seed, players });
     const all = { ...ai.adjust, ...players };
@@ -2582,6 +2593,20 @@ export default function MotorbikeManager() {
       return { ...g, weekendTyres: { ...g.weekendTyres, byRider } };
     });
     SESSION_RUNNERS[sessionKey]({ isWet, tyreCtx: { preset: { results, poleRiderId: base.poleRiderId, fastestLapRiderId } }, skipLive: true });
+
+    // Órdenes de equipo: ceder la posición (o quedarse detrás siendo más
+    // rápido) pesa en la moral del piloto en los próximos GP
+    const grievance = {};
+    if (team.yielded) grievance[team.yielded] = 2;
+    if (team.heldFaster) grievance[team.heldFaster] = (grievance[team.heldFaster] || 0) + 1;
+    if (Object.keys(grievance).length) {
+      setGame((g) => {
+        if (!g?.playerTeam) return g;
+        const bump = (r) => (grievance[r.id] ? { ...r, teamOrderGrievance: (r.teamOrderGrievance || 0) + grievance[r.id] } : r);
+        const subs = Object.fromEntries(Object.entries(g.playerTeam.substitutes || {}).map(([k, v]) => [k, bump(v)]));
+        return { ...g, playerTeam: { ...g.playerTeam, riders: g.playerTeam.riders.map(bump), substitutes: subs } };
+      });
+    }
   }
 
   function tyreCurvesFrom(tyreCtx) {
