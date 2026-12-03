@@ -4012,7 +4012,7 @@ export default function MotorbikeManager() {
     // (sourced from playerAfterSponsorSeasonEnd above), so this spread
     // no longer needs to re-attach them by hand.
     let finalPlayerTeamWithExpectation;
-    [finalPlayerTeamWithExpectation, ...evolvedRivals] = assignSeasonExpectations([{ ...rolledPlayerTeam, riders: finalRosterValidated, substitutes: {} }, ...evolvedRivals], true);
+    [finalPlayerTeamWithExpectation, ...evolvedRivals] = assignSeasonExpectations([{ ...rolledPlayerTeam, riders: finalRosterValidated, substitutes: {}, testRider: repairedPlayerTeam.testRider ?? null }, ...evolvedRivals], true);
     Object.keys(nextOther).forEach((key) => {
       nextOther[key] = { ...nextOther[key], teams: assignSeasonExpectations(nextOther[key].teams, true) };
     });
