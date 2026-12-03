@@ -643,6 +643,7 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
       // redundant second renewal attempt from this same team is refused.
       const alreadyNegotiating = [...marketNegotiations, ...created].some((n) => n.riderId === r.id && n.toTeamId === t.id && !["failed", "withdrawn"].includes(n.status));
       if (alreadyNegotiating) return;
+      if (marketNegotiations.some((n) => n.riderId === r.id && n.kind !== "renewal" && n.status === "confirmed")) return; // ya ha firmado por otro
       // Intentos de renovación de este equipo con este piloto esta
       // temporada: si dijo que no, se espera unos GP y se mejora la
       // oferta; a los 3 intentos fallidos se da por perdido.
@@ -708,6 +709,7 @@ export function maybeGenerateIncomingOffer(playerTeam, rivalTeams, category, rou
     const eligibleByCategory = {};
     candidateCats.forEach((ck) => {
       const candidates = playerTeam.riders.filter((r) => (r.contractYears ?? 0) > 0 && !(r.injury && r.injury.sidelined)
+        && !(marketNegotiations || []).some((n) => n.riderId === r.id && n.kind !== "renewal" && n.status === "confirmed")
         && isPlausibleCrossoverSuitor(r, category, ck, seasonNumber)
         && !(marketNegotiations || []).some((n) => n.riderId === r.id && n.categoryKey === ck && !["failed", "withdrawn"].includes(n.status)));
       if (candidates.length) eligibleByCategory[ck] = candidates;
@@ -747,7 +749,8 @@ export function maybeGenerateIncomingOffer(playerTeam, rivalTeams, category, rou
   const suitors = rivalTeams.map((t) => ({ t, plan: nextSeasonPlan(t, marketNegotiations || [], standingsByCategory[category] || {}, posById, seasonNumber, round, totalRounds) }));
   const { t: suitor, plan } = weightedPickFromArray(suitors, ({ plan: p }) => (p.freeSeats > 0 ? 3 : 1));
   const weakest = plan.freeSeats > 0 ? -Infinity : Math.min(...plan.kept.map((r) => scoreCandidateForTeam(r, suitor, { categoryKey: category, teamBudget: suitor.budget })));
-  const candidates = playerTeam.riders.filter((r) => (r.contractYears ?? 0) > 0 && !(r.injury && r.injury.sidelined)
+  const signedAway = new Set((marketNegotiations || []).filter((n) => n.kind !== "renewal" && n.status === "confirmed").map((n) => n.riderId));
+  const candidates = playerTeam.riders.filter((r) => (r.contractYears ?? 0) > 0 && !(r.injury && r.injury.sidelined) && !signedAway.has(r.id)
     && !(marketNegotiations || []).some((n) => n.riderId === r.id && n.toTeamId === suitor.id && n.kind !== "renewal" && !["failed", "withdrawn"].includes(n.status))
     && scoreCandidateForTeam(perceivedRiderForAI(r, suitor), suitor, { categoryKey: category, teamBudget: suitor.budget }) > weakest + 15);
   if (!candidates.length) return null;

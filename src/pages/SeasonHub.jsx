@@ -11,6 +11,7 @@ import { ManufacturerLogo } from "../components/ManufacturerLogo.jsx";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
 import { MyRidersPanel } from "../components/MyRidersPanel.jsx";
 import { RumorsPanel, OffersPanel } from "../components/MarketPanels.jsx";
+import { NextSeasonGrid } from "../components/NextSeasonGrid.jsx";
 import { FactoryPanel } from "../components/FactoryPanel.jsx";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { StaffPanel } from "../components/StaffPanel.jsx";
@@ -287,13 +288,14 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
             <MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />
           </div>
 
+          <NextSeasonGrid category={category} playerTeam={playerTeam} rivalTeams={rivalTeams} otherCategories={otherCategories} marketNegotiations={marketNegotiations} accent={accent} onOpenRiderProfileById={onOpenRiderProfileById} onOpenTeamProfileById={onOpenTeamProfileById} />
           <RumorsPanel marketRumors={marketRumors} accent={accent} category={category} onOpenRiderProfileById={onOpenRiderProfileById} onOpenTeamProfileById={onOpenTeamProfileById} />
           <div id="pilotos-ofertas">
           <OffersPanel marketNegotiations={marketNegotiations.filter((n) => n.toTeamId === "player" || n.fromTeamId === "player")} accent={accent} onRespondToIncomingOffer={onRespondToIncomingOffer} onOpenNegotiation={onOpenNegotiation} playerTeam={playerTeam} rivalTeams={rivalTeams} otherCategories={otherCategories} freeAgents={freeAgents} budget={budget} />
           </div>
 
-          <FreeAgentsPanel freeAgents={freeAgents} playerTeam={playerTeam} category={category} accent={accent} openProfile={openProfile} />
-          <AdvancedFreeAgentSearch freeAgents={freeAgents} playerTeam={playerTeam} rivalTeams={rivalTeams} otherCategories={otherCategories} category={category} accent={accent} openProfile={openProfile} />
+          <FreeAgentsPanel freeAgents={freeAgents} playerTeam={playerTeam} category={category} accent={accent} openProfile={openProfile} marketNegotiations={marketNegotiations} />
+          <AdvancedFreeAgentSearch freeAgents={freeAgents} playerTeam={playerTeam} rivalTeams={rivalTeams} otherCategories={otherCategories} category={category} accent={accent} openProfile={openProfile} marketNegotiations={marketNegotiations} />
         </div>
       )}
 

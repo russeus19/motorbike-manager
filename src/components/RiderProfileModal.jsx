@@ -12,6 +12,7 @@ import { badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeS
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { nextSeasonCommittedRiderCount } from "../utils/marketNegotiations.js";
 import { moraleTierInfo, MORALE_PART_LABELS, BLAME_LABELS } from "../utils/riderMorale.js";
+import { precontractBreakFee, riderMarketStatus } from "../utils/marketStatus.js";
 import { canStartScoutMission, SCOUT_OUT_OF_CATEGORY_COST } from "../utils/scouting.js";
 import { clamp } from "../utils/random.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
@@ -187,7 +188,14 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
   // negotiation blocks it too, exactly like createPlayerOffer already
   // enforces — now visibly, not just silently.
   const blocksNewOffer = signedNegotiation && (signedNegotiation.kind !== "renewal" || isSignedWithPlayer);
-  const offerEligible = !existingNegotiation && !blocksNewOffer && isFreeAgentEligibleForCategory(rider, category)
+  // Precontrato con otro equipo para el año que viene (solo si ya no le
+  // ata nada más: último año o agente libre): se puede intentar romper
+  // pagando a ese equipo una cantidad alta, si el piloto prefiere venir.
+  const futureStatus = riderMarketStatus(rider.id, marketNegotiations);
+  const canBreakPrecontract = !!(playerTeam && signedNegotiation && signedNegotiation.status === "confirmed" && signedNegotiation.kind !== "renewal"
+    && !isSignedWithPlayer && (rider.contractYears ?? 0) <= 1);
+  const breakFee = canBreakPrecontract ? precontractBreakFee(rider, signedNegotiation, category) : 0;
+  const offerEligible = !existingNegotiation && (!blocksNewOffer || (canBreakPrecontract && breakFee <= (budget ?? 0))) && isFreeAgentEligibleForCategory(rider, category)
     && (isOwnRider ? !rider.releasedAtSeasonEnd : canStartNewOffer);
   // Once both of next season's seats are already committed through firm
   // contracts (staying riders + confirmed incoming signings), undoing a
@@ -246,6 +254,15 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
                 {rider.nat && <CountryFlag nat={rider.nat} width={24} />} {rider.name}
               </h3>
               <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} {1} · {2} años {3}", tx(teamName) || tx("Sin equipo"), categoryKey ? `· ${CATEGORY_DATA[categoryKey]?.label}` : "", rider.age, rider.personality ? `· ${tx(rider.personality)}` : "")}</div>
+              {futureStatus.kind && (
+                <div className="text-xs mt-1 font-semibold" style={{ color: futureStatus.kind === "signed" ? "#D4A72C" : futureStatus.kind === "renewed" ? "#3F9142" : "#E08E45" }}>
+                  {futureStatus.kind === "signed"
+                    ? (futureStatus.teamId === "player" ? tx("Próxima temporada: firmado con tu equipo") : txj("Próxima temporada: firmado con {0}", futureStatus.teamName))
+                    : futureStatus.kind === "renewed"
+                      ? txj("Renovado con {0}", futureStatus.teamName)
+                      : futureStatus.count > 1 ? txj("En negociación con {0} equipos", futureStatus.count) : txj("En negociación con {0}", futureStatus.teamName)}
+                </div>
+              )}
             </div>
           </div>
           <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0 relative transition-transform active:scale-90" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
@@ -406,6 +423,13 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
                 {signedNegotiation.kind === "renewal"
                   ? tx("Este piloto ya ha renovado con {0} para la próxima temporada.", signedNegotiation.toTeamName)
                   : tx("Este piloto ya ha firmado con {0} para la próxima temporada.", signedNegotiation.toTeamName)}
+                {canBreakPrecontract && (
+                  <div className="mt-1.5" style={{ color: breakFee <= (budget ?? 0) ? "#D4A72C" : COLORS.danger }}>
+                    {breakFee <= (budget ?? 0)
+                      ? txj("Puedes intentar ficharle igualmente: si prefiere vuestra oferta, pagaréis €{0} a {1} por romper el precontrato. Tendrá que ser una oferta claramente mejor.", breakFee.toLocaleString(), signedNegotiation.toTeamName)
+                      : txj("Romper su precontrato costaría €{0}: no tenéis presupuesto.", breakFee.toLocaleString())}
+                  </div>
+                )}
               </div>
             )}
             {!signedNegotiation && rivalNegotiation && (
@@ -447,13 +471,13 @@ export function RiderProfileModal({ target, onClose, isOwnRider, budget, onFireR
                     <button onClick={() => onWithdrawOffer(existingNegotiation.id)} className="flex-1 py-1.5 rounded" style={{ background: COLORS.panel, color: COLORS.danger }}>{tx("Retirar")}</button>
                   )}
                 </div>
-                <p style={{ color: COLORS.muted }}>{tx("Si modificás la oferta, la respuesta llegará tras el próximo Gran Premio.")}</p>
+                <p style={{ color: COLORS.muted }}>{tx("Si modificas la oferta, la respuesta llegará tras el próximo Gran Premio.")}</p>
               </div>
             )}
 
             {offerEligible && !existingNegotiation && onOpenNegotiation && (
               <RiderActionButton tone="green" onClick={() => onOpenNegotiation(rider, categoryKey)}>
-                {isOwnRider ? tx("Iniciar renovación de contrato") : tx("Iniciar negociación para su fichaje")}
+                {canBreakPrecontract ? txj("Intentar ficharle (ruptura: €{0})", breakFee.toLocaleString()) : isOwnRider ? tx("Iniciar renovación de contrato") : tx("Iniciar negociación para su fichaje")}
               </RiderActionButton>
             )}
 

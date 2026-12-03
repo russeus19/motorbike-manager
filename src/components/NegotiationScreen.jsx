@@ -33,7 +33,7 @@ const ZONE_LABEL = { frio: tx("Frío"), dudoso: tx("Dudoso"), favorable: tx("Fav
 export function NegotiationScreen({
   rider, categoryKey, playerTeam, currentTeamName, isUnemployed, contractYearsLeft, isRenewal,
   playerBikeAvg, currentTeamBikeAvg, releaseFee, scale, onSendOffer, onClose,
-  motogpSeatTiers, manufacturerPreviousBikes, playerCategoryKey,
+  motogpSeatTiers, manufacturerPreviousBikes, playerCategoryKey, breakDeal = null,
 }) {
   const personality = riderPersonality(rider);
   const patience = negotiationPatience(rider);
@@ -127,7 +127,7 @@ export function NegotiationScreen({
   // send. Both now read from the same bikeAvg values the parent
   // screen already computed, so the preview and the real outcome can
   // never drift apart from each other.
-  const liveScore = useMemo(() => computeJoinScore(rider, playerTeam, categoryKey, salary, {
+  const liveScore = useMemo(() => computeJoinScore(rider, playerTeam, effectivePlayerCategoryKey || categoryKey, salary, {
     fromCategoryKey: rider._fromCategoryKey || categoryKey,
     bikeAvgOffered: effectivePlayerBikeAvg,
     currentBikeAvg: isUnemployed ? effectivePlayerBikeAvg : currentTeamBikeAvg,
@@ -136,7 +136,7 @@ export function NegotiationScreen({
     isRenewal,
     years,
     offeredRole: canOfferTestRiderRole ? offeredRole : "titular",
-  }), [rider, playerTeam, categoryKey, salary, isUnemployed, effectivePlayerBikeAvg, currentTeamBikeAvg, isRenewal, years, canOfferTestRiderRole, offeredRole]);
+  }), [rider, playerTeam, categoryKey, effectivePlayerCategoryKey, salary, isUnemployed, effectivePlayerBikeAvg, currentTeamBikeAvg, isRenewal, years, canOfferTestRiderRole, offeredRole]);
   // Lo que lee tu director deportivo: exacto con tus propios pilotos; con
   // los demás, una lectura aproximada (más fina cuanto mejor es tu
   // director y si le has ojeado). El piloto decide con su valor real.
@@ -205,6 +205,11 @@ export function NegotiationScreen({
         </div>
 
         <div className="overflow-y-auto px-5 py-4 space-y-4">
+          {breakDeal && (
+            <div className="rounded-xl p-3 text-xs" style={{ background: "rgba(212,167,44,0.1)", border: "1px solid #D4A72C", color: "#D4A72C" }}>
+              {txj("Tiene precontrato con {0}. Solo lo romperá por una oferta claramente mejor; si acepta, pagaréis €{1} a {0}.", breakDeal.teamName, breakDeal.fee.toLocaleString())}
+            </div>
+          )}
           {/* Termómetro y diálogo */}
           <div>
             <div className="flex items-center justify-between text-xs mb-1.5" style={{ color: COLORS.muted }}>
