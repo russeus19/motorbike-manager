@@ -67,8 +67,8 @@ export function SetupScreen({ managerName, setManagerName, category, pickCategor
       </div>
 
       <div>
-        <label className="text-xs uppercase tracking-wider block mb-2" style={{ color: COLORS.muted }}>{tx("Elegí tu escudería")}</label>
-        {!canPick && <p className="text-sm mb-3" style={{ color: COLORS.danger }}>{tx("Escribí tu nombre de mánager para poder elegir equipo.")}</p>}
+        <label className="text-xs uppercase tracking-wider block mb-2" style={{ color: COLORS.muted }}>{tx("Elige tu escudería")}</label>
+        {!canPick && <p className="text-sm mb-3" style={{ color: COLORS.danger }}>{tx("Escribe tu nombre de mánager para poder elegir equipo.")}</p>}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {teams.map((t, idx) => (
             <TeamPickCard

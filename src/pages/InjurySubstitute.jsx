@@ -23,7 +23,7 @@ export function SubstituteScreen({ playerTeam, pendingSubstitution, freeAgents, 
       <h2 className="text-3xl font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Seleccionar piloto sustituto")}</h2>
       {injuredRider && (
         <p className="text-sm mb-2" style={{ color: COLORS.muted }}>
-          <strong style={{ color: COLORS.text }}>{injuredRider.name}</strong> {txj("se perderá {0} Gran{1} Premio{2} por una lesión {3} ({4}). Elegí un piloto libre para cubrir su asiento hasta que se recupere — al volver, el sustituto regresará automáticamente al mercado de libres.", injuredRider.injury?.gpRemaining, injuredRider.injury?.gpRemaining === 1 ? "" : "es", injuredRider.injury?.gpRemaining === 1 ? "" : "s", injuredRider.injury?.severityLabel, injuredRider.injury?.name?.toLowerCase())}</p>
+          <strong style={{ color: COLORS.text }}>{injuredRider.name}</strong> {txj("se perderá {0} Gran{1} Premio{2} por una lesión {3} ({4}). Elige un piloto libre para cubrir su asiento hasta que se recupere — al volver, el sustituto regresará automáticamente al mercado de libres.", injuredRider.injury?.gpRemaining, injuredRider.injury?.gpRemaining === 1 ? "" : "es", injuredRider.injury?.gpRemaining === 1 ? "" : "s", injuredRider.injury?.severityLabel, injuredRider.injury?.name?.toLowerCase())}</p>
       )}
       {ageRuleApplies && (
         <p className="text-xs mb-6" style={{ color: COLORS.muted }}>{txj("Solo se muestran agentes libres de 26 años o menos: {0} no ficha veteranos como sustitutos.", CATEGORY_DATA[category].label)}</p>

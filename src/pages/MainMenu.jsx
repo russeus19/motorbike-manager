@@ -80,7 +80,7 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk, onChangeLangu
 
       {!storageOk && (
         <div className="max-w-[1240px] mx-auto px-6 md:px-10 pt-4">
-          <div className="text-xs rounded-xl px-3 py-2.5" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>{tx("El guardado persistente no está disponible ahora mismo. Podés jugar igual, pero no vas a poder guardar ni cargar partidas hasta que vuelva a estar disponible.")}</div>
+          <div className="text-xs rounded-xl px-3 py-2.5" style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}`, color: COLORS.danger }}>{tx("El guardado persistente no está disponible ahora mismo. Puedes jugar igual, pero no podrás guardar ni cargar partidas hasta que vuelva a estar disponible.")}</div>
         </div>
       )}
 

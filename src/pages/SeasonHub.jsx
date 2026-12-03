@@ -210,7 +210,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           </div>
 
           {!canRace && (
-            <p className="text-xs mb-3" style={{ color: COLORS.danger }}>{txj("No podés disputar el Gran Premio: faltan {0}. Fabricá (o fabricá con urgencia) desde Escudería → Almacén.", missingParts.map((p) => WAREHOUSE_LABELS[p].toLowerCase()).join(", "))}</p>
+            <p className="text-xs mb-3" style={{ color: COLORS.danger }}>{txj("No puedes disputar el Gran Premio: faltan {0}. Fabrícalas (o encárgalas con urgencia) desde Escudería → Almacén.", missingParts.map((p) => WAREHOUSE_LABELS[p].toLowerCase()).join(", "))}</p>
           )}
 
           {circuit && (

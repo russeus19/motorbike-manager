@@ -68,7 +68,7 @@ export function CareerOffersScreen({ offers, category, onAccept, onDecline }) {
         <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("Nadie te ha ofrecido asiento esta temporada. Seguís con tu equipo actual.")}</p>
       )}
       {offers.length > 0 && (
-        <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("Estos equipos quieren contar contigo como mánager. Si aceptás, heredás su plantilla actual — tus pilotos de ahora se quedan en tu antiguo equipo.")}</p>
+        <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("Estos equipos quieren contar contigo como mánager. Si aceptas, heredas su plantilla actual — tus pilotos de ahora se quedan en tu antiguo equipo.")}</p>
       )}
       <div className="grid sm:grid-cols-2 gap-4 mb-6">
         {offers.map((o, i) => (
