@@ -71,9 +71,9 @@ const TIER_SUPPORT_FACTOR = {
 };
 
 /** Ayuda fija del organizador a un equipo por GP. */
-// WorldSSP y WorldSBK: parrillas con sueldos altos para lo que ingresan;
+// WorldSSP, WorldSPB y WorldSBK: parrillas con sueldos altos (o sin apenas patrocinio) para lo que ingresan;
 // el promotor las apoya algo más para que la mitad baja no se hunda.
-const CATEGORY_SUPPORT_FACTOR = { supersport: 1.5, superbikes: 1.2 };
+const CATEGORY_SUPPORT_FACTOR = { supersport: 1.6, superbikes: 1.2, sportbike: 1.15 };
 
 export function organizerSupport(scale, tier, categoryKey = null) {
   return Math.round(BASE_ORGANIZER_SUPPORT * (scale || 0) * (TIER_SUPPORT_FACTOR[tier] ?? 0.8) * (CATEGORY_SUPPORT_FACTOR[categoryKey] ?? 1));
