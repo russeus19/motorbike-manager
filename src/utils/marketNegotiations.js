@@ -411,6 +411,7 @@ export function scoreRiderOfferAcceptance(rider, toTeam, terms, ctx) {
     isRenewal: !!isRenewal,
     years: terms.years,
     offeredRole: terms.role,
+    persuasionBonus: terms.persuasion?.bonus || 0,
   };
   const team = toTeam || { prestige: 60, riders: [] };
   const extra = (salary) => {

@@ -13,7 +13,7 @@ const CATEGORY_ORDER_FOR_RUMORS = ["motogp", "moto2", "moto3", "superbikes", "su
 
 const RUMOR_KIND_LABEL = {
   interest: tx("Interés"), renewal: tx("Renovación"), departure: tx("Posible salida"),
-  interest_multiple: tx("Interés"), free_agent_interest: tx("Agente libre"), free_agent_search: tx("Agente libre"), agreement: tx("Acuerdo"), official: tx("Oficial"), statement: tx("Declaraciones"),
+  interest_multiple: tx("Interés"), free_agent_interest: tx("Agente libre"), free_agent_search: tx("Agente libre"), agreement: tx("Acuerdo"), official: tx("Oficial"), statement: tx("Declaraciones"), press: tx("Rueda de prensa"),
 };
 
 /** A small circular progress ring showing a rumor's probability —
@@ -77,7 +77,7 @@ function RumorCard({ rumor, accent, onOpenRiderProfileById, onOpenTeamProfileByI
         {rumor.riderNat && <CountryFlag nat={rumor.riderNat} width={14} className="flex-shrink-0" />}
       </div>
       <div className="text-[10px] uppercase tracking-wide" style={{ color: COLORS.muted }}>{RUMOR_KIND_LABEL[rumor.kind] || tx("Rumor")}</div>
-      {rumor.kind === "statement" ? (
+      {rumor.kind === "statement" || rumor.kind === "press" ? (
         <p className="text-[11px] text-center leading-snug" style={{ color: COLORS.text }}>{rumor.text}</p>
       ) : (
         <div className="flex items-center gap-1.5">

@@ -5,6 +5,7 @@ import { COLORS } from "../data/colors.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
 import { MORALE_TIERS, MORALE_PART_LABELS, BLAME_LABELS, moraleTierInfo, expectationBand } from "../utils/riderMorale.js";
 import { tx, txj } from "../i18n/index.js";
+import { TALK_KINDS, talkLabel, talkHint, reactionText, talkedThisGp, promiseStatusText } from "../utils/riderTalks.js";
 
 /*
  * Piezas visuales de la ficha del piloto (pestaña "Datos personales"):
@@ -279,6 +280,49 @@ export function AttributesBlock({ rider, accent }) {
         </>
       </div>
       <div className="flex justify-center"><Radar rider={rider} accent={accent} /></div>
+    </div>
+  );
+}
+
+
+/**
+ * Hablar con él (solo tus pilotos): una charla por GP. Lo que provoca
+ * depende de su carácter y de cómo le va frente a su objetivo.
+ */
+export function TalkPanel({ rider, season, round, onTalk, accent }) {
+  const done = talkedThisGp(rider, season, round);
+  const promises = (rider.promises || []).filter((p) => p.status === "open" || p.season >= season - 1);
+  const pColor = (st) => (st === "open" ? COLORS.ice : st === "kept" ? GOOD : BAD);
+  return (
+    <div className="mb-5">
+      <h4 className="text-base font-bold mb-2" style={{ ...DISPLAY, color: COLORS.text }}>{tx("Hablar con él")}</h4>
+      {done ? (
+        <div className="rounded-lg p-3" style={{ background: COLORS.panel2, borderLeft: `3px solid ${(rider.lastTalk.delta ?? 0) > 0 ? GOOD : (rider.lastTalk.delta ?? 0) < 0 ? BAD : COLORS.muted}` }}>
+          <div className="text-sm font-semibold" style={{ color: COLORS.text }}>{talkLabel(rider.lastTalk.kind)}</div>
+          <div className="text-sm leading-snug mt-0.5" style={{ color: COLORS.muted }}>{reactionText(rider.lastTalk.reaction)}</div>
+          <div className="text-xs mt-1.5" style={{ color: COLORS.muted }}>{tx("Podréis volver a hablar en el próximo GP.")}</div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          {TALK_KINDS.map((k) => (
+            <button key={k} onClick={() => onTalk(k)}
+              className="text-left rounded-lg px-3 py-2.5 transition hover:brightness-125"
+              style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+              <div className="text-sm font-bold" style={{ ...DISPLAY, color: accent }}>{talkLabel(k)}</div>
+              <div className="text-xs leading-snug" style={{ color: COLORS.muted }}>{talkHint(k)}</div>
+            </button>
+          ))}
+        </div>
+      )}
+      {promises.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-2.5">
+          {promises.map((p, i) => (
+            <span key={i} className="text-xs font-semibold px-2.5 py-1 rounded-full" style={{ background: `${pColor(p.status)}1F`, color: pColor(p.status), border: `1px solid ${pColor(p.status)}66` }}>
+              {tx("Promesa")}: {promiseStatusText(p)}
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

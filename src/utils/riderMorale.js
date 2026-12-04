@@ -60,6 +60,7 @@ export const BLAME_LABELS = {
   bad_pit: tx("se quedó fuera con el neumático equivocado"),
   order_yield: tx("tuvo que ceder la posición"),
   order_held: tx("no le dejaste adelantar a su compañero"),
+  promise_first: tx("le prometiste ser el primer piloto"),
 };
 
 export function moraleTierInfo(tierKey) {
@@ -121,7 +122,7 @@ function recentWeights(recent) {
 }
 
 /* 1. FORMA RECIENTE (50%) — los últimos resultados (hasta 6, con sprints). */
-function recentFormScore(rider) {
+export function recentFormScore(rider) {
   const recent = rider.recentResults || [];
   if (!recent.length) return 0;
   const w = recentWeights(recent);

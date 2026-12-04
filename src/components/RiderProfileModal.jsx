@@ -4,7 +4,7 @@ import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
 import { TeamNumberBadge } from "./TeamNumberBadge.jsx";
-import { AttributesBlock, FormStrip, HeadlineStats, MoralePanel, ObjectiveRow } from "./RiderProfileStats.jsx";
+import { AttributesBlock, FormStrip, HeadlineStats, MoralePanel, ObjectiveRow, TalkPanel } from "./RiderProfileStats.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeSalary, fireRiderCost, isFreeAgentEligibleForCategory, overallRating } from "../utils/riders.js";
@@ -71,7 +71,7 @@ function tagDescription(tag) {
   return tag.description || tx("Aporta una ventaja concreta en una situación determinada.");
 }
 
-export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTop = true }) {
+export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTalkToRider, seasonNumber, round, onTop = true }) {
   const [confirmFire, setConfirmFire] = useState(false);
   // Cabecera: foto y columna de texto a la misma altura; algo menor en móvil
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches);
@@ -295,6 +295,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
             <HeadlineStats rider={rider} overall={overall} knowsPotential={knowsPotential} isOwnRider={isOwnRider} scoutReport={scoutReport} accent={accent} />
             <ObjectiveRow rider={rider} standings={standings} />
             <MoralePanel rider={rider} knowsMorale={knowsMorale} isOwnRider={isOwnRider} />
+            {isOwnRider && onTalkToRider && <TalkPanel rider={rider} season={seasonNumber} round={round} accent={accent} onTalk={(k) => onTalkToRider(rider.id, k)} />}
             <FormStrip rider={rider} />
 
             {rider.injury && rider.injury.gpRemaining > 0 && (
