@@ -38,7 +38,7 @@ import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
 import { tx, txj } from "../i18n/index.js";
 
-export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive }) {
+export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer }) {
   const accent = playerTeam.color;
   // Lifted out of EconomyPanel itself so the "Presupuesto" tap target
   // in the Escudería summary card (below) can open it directly —
@@ -109,7 +109,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   const missingParts = isRestWeek ? [] : WAREHOUSE_PARTS.filter((p) => warehouse[p].stock < ridersNeeded);
   const canRace = missingParts.length === 0;
   const priorityAlerts = buildPriorityAlerts({
-    playerTeam, marketNegotiations, staffOffers,
+    playerTeam, marketNegotiations, staffOffers, brandOffer,
     lowStockLabel: lowStockParts.length ? lowStockParts.map((p) => WAREHOUSE_LABELS[p].toLowerCase()).join(", ") : null,
   });
   // Same target → tab mapping handleAlertClick already uses below — the
@@ -118,7 +118,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // disappears on its own the moment the underlying alert does (package
   // reviewed, contract renewed, offer decided...), same as the alerts
   // themselves already do.
-  const navBadgeTabs = [...new Set(priorityAlerts.map((a) => (a.target === "warehouse" || a.target === "package" || a.target === "staff" || a.target === "sporting" ? "escuderia" : "pilotos")))];
+  const navBadgeTabs = [...new Set(priorityAlerts.map((a) => (a.target === "warehouse" || a.target === "package" || a.target === "staff" || a.target === "sporting" || a.target === "brand" ? "escuderia" : "pilotos")))];
   // El aviso de "contrato por vencer" vive ahora en Pilotos, justo
   // encima de Mis pilotos — es la pantalla a la que ya te llevaba al
   // tocarlo, así que directamente se muestra ahí en vez de en Inicio.
@@ -130,12 +130,12 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       onOpenPackageReview?.(alert.packageId);
       return;
     }
-    const targetTab = alert.target === "warehouse" || alert.target === "staff" || alert.target === "sporting" ? "escuderia" : "pilotos";
+    const targetTab = alert.target === "warehouse" || alert.target === "staff" || alert.target === "sporting" || alert.target === "brand" ? "escuderia" : "pilotos";
     setSeasonTab(targetTab);
     if (alert.target === "warehouse") setWarehouseExpanded(true);
     if (alert.target === "staff") setStaffExpanded(true);
     if (alert.target === "sporting") setSportingExpanded(true);
-    const scrollId = alert.target === "roster" ? "pilotos-mis-pilotos" : alert.target === "offers" ? "pilotos-ofertas" : alert.target === "warehouse" ? "warehouse-panel" : alert.target === "staff" ? "staff-panel" : alert.target === "sporting" ? "sporting-panel" : null;
+    const scrollId = alert.target === "roster" ? "pilotos-mis-pilotos" : alert.target === "offers" ? "pilotos-ofertas" : alert.target === "warehouse" ? "warehouse-panel" : alert.target === "staff" ? "staff-panel" : alert.target === "sporting" ? "sporting-panel" : alert.target === "brand" ? "brand-offer" : null;
     if (scrollId) {
       setTimeout(() => document.getElementById(scrollId)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     }
@@ -371,6 +371,34 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
                 </div>
                 <ChevronRight size={18} style={{ color: COLORS.muted }} className="flex-shrink-0" />
               </button>
+            )}
+
+            {(playerTeam.concessions?.seasonsLeft ?? 0) > 0 && (
+              <div className="mt-4 rounded-lg px-3.5 py-2.5 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
+                <span className="font-semibold" style={{ color: COLORS.text }}>{tx("Concesiones")}</span>
+                {" · "}{txj("Proyectos de I+D con más rendimiento y más dinero de la marca hasta alcanzar a la media de la parrilla (como mucho {0} temporada/s más).", playerTeam.concessions.seasonsLeft)}
+              </div>
+            )}
+
+            {brandOffer && onRespondBrandOffer && (
+              <div id="brand-offer" className="mt-4 rounded-xl p-3.5" style={{ background: `${COLORS.gold}12`, border: `1px solid ${COLORS.gold}66` }}>
+                <div className="flex items-center gap-3 mb-2">
+                  <ManufacturerLogo name={brandOffer.brand} accent={accent} size={40} className="flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-base font-bold leading-tight" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{txj("{0} quiere volver a MotoGP con vosotros", brandOffer.brand)}</div>
+                    <div className="text-xs" style={{ color: COLORS.muted }}>{txj("Seríais su equipo oficial desde la temporada {0}.", (brandOffer.season ?? seasonNumber) + 1)}</div>
+                  </div>
+                </div>
+                <ul className="text-xs mb-3 space-y-1 list-disc pl-4" style={{ color: COLORS.muted }}>
+                  <li>{tx("Pasáis a ser equipo de fábrica: vuestra propia I+D y la aportación de la marca.")}</li>
+                  <li>{tx("Su moto empieza por detrás del resto, pero con concesiones hasta alcanzarlo.")}</li>
+                  <li>{txj("Dejáis de ser cliente de {0}.", playerTeam.manufacturer)}</li>
+                </ul>
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={() => onRespondBrandOffer(true)} className="rounded-xl py-2.5 text-sm font-bold text-white" style={{ fontFamily: "Rajdhani, sans-serif", background: "#3F9142" }}>{tx("Aceptar")}</button>
+                  <button onClick={() => onRespondBrandOffer(false)} className="rounded-xl py-2.5 text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}80`, color: COLORS.danger }}>{tx("Rechazar")}</button>
+                </div>
+              </div>
             )}
           </Panel>
           <BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={openSponsorsPanel} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />

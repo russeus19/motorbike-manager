@@ -24,13 +24,15 @@ import { tx } from "../i18n/index.js";
 // decide whether an incoming offer alert is still current.
 const ACTIVE_NEGOTIATION_STATUSES = ["pending_team", "team_countered", "pending_rider", "rider_countered"];
 
-export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLabel, staffOffers }) {
+export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLabel, staffOffers, brandOffer = null }) {
   const alerts = [];
   const negotiations = marketNegotiations || [];
 
   // Personal técnico: un rival tienta a alguien tuyo (decide antes del
   // próximo GP), puestos vacíos y contratos que terminan este año.
   const staff = playerTeam?.staffMembers || [];
+  // Una marca que vuelve a MotoGP quiere tu equipo como oficial
+  if (brandOffer) alerts.push({ id: `brand-offer-${brandOffer.brand}`, priority: 1, iconKey: "mail", text: tx("📨 {0} quiere que seáis su equipo oficial en MotoGP. Decide antes de que acabe la temporada.", brandOffer.brand), target: "brand" });
   (staffOffers || []).forEach((o) => {
     const m = staff.find((x) => x.id === o.memberId);
     if (!m) return;

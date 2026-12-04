@@ -88,7 +88,10 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   const people = team ? rdStaffFactors(team, area) : { quality: 40, speed: 40, safety: 40 };
 
   const moneyMult = 1 + difficulty * 11;
-  const money = Math.round(cfg.money * moneyMult * scale);
+  // Concesiones de una marca recién llegada a MotoGP (utils/manufacturerEntries.js):
+  // más rendimiento y algo más baratos los proyectos hasta que alcanza al resto
+  const concessions = (team?.concessions?.seasonsLeft ?? 0) > 0;
+  const money = Math.round(cfg.money * moneyMult * scale * (concessions ? 0.85 : 1));
 
   const gpBase = clamp(Math.round(2 + difficulty * 7), 2, 9);
   const gp = clamp(gpBase - Math.round(people.speed / 35), 1, 9);
@@ -101,7 +104,7 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   const gainBase = kind === "dev"
     ? clamp(Math.round(7 * (1 - difficulty)) + 1, 1, 8)
     : clamp(Math.round(6 * (1 - difficulty)) + 1, 1, 7);
-  const gain = Math.max(1, Math.round(gainBase * clamp(1 + (people.quality - 55) * 0.008, 0.75, 1.35)));
+  const gain = Math.max(1, Math.round(gainBase * clamp(1 + (people.quality - 55) * 0.008, 0.75, 1.35) * (concessions ? 1.35 : 1)));
 
   const prestige = team?.facilitiesRating ?? 60;
   const failChance = clamp(

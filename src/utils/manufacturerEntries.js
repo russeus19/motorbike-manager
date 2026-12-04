@@ -1,0 +1,345 @@
+/**
+ * MARCAS QUE ENTRAN Y SALEN DE MOTOGP
+ *
+ * La parrilla de MotoGP nunca ha tenido siempre las mismas marcas:
+ * Suzuki, Kawasaki, BMW o MV Agusta han estado (o han querido estar).
+ *
+ * Entradas
+ *   - Hacia mitad de temporada (GP ENTRY_ROLL_ROUND) hay una probabilidad
+ *     baja (ENTRY_CHANCE) de que una marca ausente prepare su llegada:
+ *     sale el rumor y entra en la temporada siguiente.
+ *   - De dos formas: convierte un equipo satélite o independiente en su
+ *     equipo oficial (como Aprilia con Gresini) o monta un equipo nuevo
+ *     (hasta MAX_MOTOGP_TEAMS equipos).
+ *   - Si tu equipo es satélite o independiente en MotoGP, la marca puede
+ *     ofrecértelo a ti: decides antes de que acabe la temporada.
+ *   - Concesiones: la marca nueva empieza por detrás, pero sus proyectos
+ *     de I+D rinden más y la marca pone más dinero, hasta que alcanza a
+ *     la media de la parrilla (como máximo CONCESSION_SEASONS temporadas).
+ *
+ * Salidas
+ *   - Una marca cuyo equipo oficial acaba entre los tres últimos
+ *     EXIT_POOR_SEASONS temporadas seguidas puede irse (EXIT_CHANCE), si
+ *     quedan al menos MIN_BRANDS marcas. Su equipo oficial desaparece si
+ *     la parrilla tiene más de BASE_MOTOGP_TEAMS equipos; si no, y sus
+ *     clientes, pasan a llevar otra marca.
+ *
+ * Estado en la partida: g.motogpBrands = {
+ *   pendingEntry: { brand, mode: "takeover"|"new", targetTeamId,
+ *                   playerOffer: "pending"|"accepted"|"declined"|null, season } | null,
+ *   rolledSeason, poorSeasons: { [marca]: n }, history: [{ season, brand, kind, teamName }]
+ * }
+ */
+import { CATEGORY_DATA } from "../data/categories.js";
+import { MANUFACTURERS } from "../data/manufacturers.js";
+import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
+import { bikeAvg, categoryBikeBaseline } from "./bikeDevelopment.js";
+import { instantiateTeamFromData } from "./riderGeneration.js";
+import { overallRating, computeSalary, assignUniqueNumber } from "./riders.js";
+import { clamp, pick } from "./random.js";
+import { teamDisplayName } from "./teamNaming.js";
+import { tx } from "../i18n/index.js";
+
+export const ENTRY_CANDIDATES = ["Suzuki", "Kawasaki", "BMW", "MV Agusta"];
+export const ENTRY_CHANCE = 0.12;
+export const ENTRY_ROLL_ROUND = 12;
+export const BASE_MOTOGP_TEAMS = 11;
+export const MAX_MOTOGP_TEAMS = 12;
+export const PLAYER_OFFER_CHANCE = 0.35;
+export const CONCESSION_SEASONS = 3;
+export const EXIT_POOR_SEASONS = 3;
+export const EXIT_CHANCE = 0.35;
+export const MIN_BRANDS = 4;
+/** Lo que empieza por detrás la moto nueva (puntos por área bajo la media). */
+const ENTRY_BIKE_GAP = 6;
+
+/** Cómo se presenta cada marca si monta un equipo nuevo. */
+export const BRAND_ENTRY_INFO = {
+  Suzuki: { name: "Team Suzuki MotoGP", nameTemplate: "{sponsor} Team Suzuki MotoGP", color: "#1F4AA8" },
+  Kawasaki: { name: "Kawasaki Racing Team MotoGP", nameTemplate: "{sponsor} Kawasaki Racing Team MotoGP", color: "#3AAA35" },
+  BMW: { name: "BMW M Motorsport MotoGP", nameTemplate: "{sponsor} BMW M Motorsport MotoGP", color: "#1C69D4" },
+  "MV Agusta": { name: "MV Agusta Reparto Corse", nameTemplate: "{sponsor} MV Agusta Reparto Corse", color: "#9E1B32" },
+};
+
+function brandInfo(brand) {
+  return BRAND_ENTRY_INFO[brand] || { name: `${brand} MotoGP Team`, nameTemplate: `{sponsor} ${brand} MotoGP Team`, color: "#888888" };
+}
+
+export function emptyBrandState() {
+  return { pendingEntry: null, rolledSeason: null, poorSeasons: {}, history: [] };
+}
+
+/** Los equipos de MotoGP de la partida, estén donde estén. */
+export function motogpTeamsOfGame(g) {
+  if (g.category === "motogp") return [g.playerTeam, ...(g.rivalTeams || [])].filter(Boolean);
+  return g.otherCategories?.motogp?.teams || [];
+}
+
+export function brandsInMotoGP(teams) {
+  return [...new Set((teams || []).map((t) => t.manufacturer).filter(Boolean))];
+}
+
+/** Marcas que podrían entrar: las candidatas y las que se fueron, que no estén ya. */
+export function entryCandidates(teams, state) {
+  const present = new Set(brandsInMotoGP(teams));
+  const exited = (state?.history || []).filter((h) => h.kind === "exit").map((h) => h.brand);
+  return [...new Set([...ENTRY_CANDIDATES, ...exited])].filter((b) => MANUFACTURERS[b] && !present.has(b));
+}
+
+const isConvertible = (t) => t && t.tier !== "Fábrica";
+
+/* ---------------------------------------------------------------------
+   Durante la temporada: rumor y, a veces, oferta al jugador
+   --------------------------------------------------------------------- */
+/** Se llama tras cada GP. Devuelve { state, notes, offerToPlayer }. */
+export function rollBrandEntry(g) {
+  const state = g.motogpBrands || emptyBrandState();
+  const season = g.seasonNumber ?? 1;
+  if ((g.round ?? 0) < ENTRY_ROLL_ROUND || state.rolledSeason === season || state.pendingEntry) return { state, notes: [] };
+  const rolled = { ...state, rolledSeason: season };
+  const teams = motogpTeamsOfGame(g);
+  const candidates = entryCandidates(teams, state);
+  if (!teams.length || !candidates.length || Math.random() >= ENTRY_CHANCE) return { state: rolled, notes: [] };
+  const brand = pick(candidates);
+  const convertible = teams.filter(isConvertible);
+  const room = teams.length < MAX_MOTOGP_TEAMS;
+  const mode = !convertible.length || (room && Math.random() < 0.5) ? "new" : "takeover";
+  if (mode === "new" && !room) return { state: rolled, notes: [] };
+  let targetTeamId = null;
+  let playerOffer = null;
+  if (mode === "takeover") {
+    const playerEligible = g.category === "motogp" && isConvertible(g.playerTeam);
+    if (playerEligible && Math.random() < PLAYER_OFFER_CHANCE) {
+      targetTeamId = "player";
+      playerOffer = "pending";
+    } else {
+      const ai = convertible.filter((t) => t.id !== "player");
+      if (!ai.length) return { state: rolled, notes: [] };
+      targetTeamId = pick(ai).id;
+    }
+  }
+  const pendingEntry = { brand, mode, targetTeamId, playerOffer, season };
+  const notes = [tx("Rumor en el paddock: {0} prepara su regreso a MotoGP para la próxima temporada.", brand)];
+  if (playerOffer === "pending") notes.push(tx("{0} quiere que tu equipo sea su equipo oficial en MotoGP desde la próxima temporada. Decide en Escudería antes de que acabe el año.", brand));
+  return { state: { ...rolled, pendingEntry }, notes };
+}
+
+/** Respuesta del jugador a la oferta. Si dice que no, la marca busca
+ * otro equipo (o monta uno nuevo si hay sitio). */
+export function respondBrandOffer(g, accept) {
+  const state = g.motogpBrands || emptyBrandState();
+  const p = state.pendingEntry;
+  if (!p || p.playerOffer !== "pending") return state;
+  if (accept) return { ...state, pendingEntry: { ...p, playerOffer: "accepted" } };
+  const teams = motogpTeamsOfGame(g);
+  const ai = teams.filter((t) => isConvertible(t) && t.id !== "player");
+  if (ai.length) return { ...state, pendingEntry: { ...p, playerOffer: "declined", targetTeamId: pick(ai).id } };
+  return { ...state, pendingEntry: teams.length < MAX_MOTOGP_TEAMS ? { ...p, playerOffer: "declined", mode: "new", targetTeamId: null } : null };
+}
+
+/* ---------------------------------------------------------------------
+   Concesiones
+   --------------------------------------------------------------------- */
+export function hasConcessions(team) {
+  return (team?.concessions?.seasonsLeft ?? 0) > 0;
+}
+
+/** Moto de una marca que llega: por detrás de la media de la parrilla. */
+function entryBike(teams) {
+  const n = teams.length || 1;
+  const bike = {};
+  BIKE_AREA_KEYS.forEach((k) => {
+    const avg = teams.reduce((s, t) => s + (t.bike?.[k] ?? 80), 0) / n;
+    bike[k] = clamp(Math.round(avg - ENTRY_BIKE_GAP), 1, 99);
+  });
+  return bike;
+}
+
+/* ---------------------------------------------------------------------
+   Fin de temporada
+   --------------------------------------------------------------------- */
+/** Equipo oficial de una marca (el de fábrica). */
+function worksTeamOf(teams, brand) {
+  return teams.find((t) => t.manufacturer === brand && t.tier === "Fábrica") || null;
+}
+
+/** Marca a la que pasa un equipo cuyo fabricante se va: la que menos
+ * equipos tiene entre las que se quedan. */
+function fallbackBrand(teams, leaving) {
+  const counts = {};
+  teams.forEach((t) => { if (t.manufacturer && t.manufacturer !== leaving && t.tier === "Fábrica") counts[t.manufacturer] = 0; });
+  teams.forEach((t) => { if (counts[t.manufacturer] != null) counts[t.manufacturer] += 1; });
+  return Object.entries(counts).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
+}
+
+/** Dos pilotos para un equipo nuevo, de los libres: los mejores con
+ * experiencia (sin novatos de la nueva hornada). */
+function pickEntryRiders(freeAgents, seasonNumber) {
+  const eligible = (freeAgents || [])
+    .filter((r) => !r._rookieClassSeason && (r.age ?? 30) <= 37 && r.gender !== "F")
+    .sort((a, b) => overallRating(b) - overallRating(a));
+  return eligible.slice(0, 2);
+}
+
+function buildNewTeam(brand, teams, freeAgents, seasonNumber) {
+  const riders = pickEntryRiders(freeAgents, seasonNumber);
+  if (riders.length < 2) return null;
+  const info = brandInfo(brand);
+  const scale = CATEGORY_DATA.motogp.scale;
+  const bike = entryBike(teams);
+  const id = `motogp-team-${String(brand).toLowerCase().replace(/[^a-z0-9]+/g, "")}-${seasonNumber + 1}`;
+  const base = instantiateTeamFromData({
+    name: info.name, nameTemplate: info.nameTemplate, logoId: `motogp_new_${MANUFACTURERS[brand]?.id || "team"}`,
+    tier: "Fábrica", slots: 2, manufacturer: brand, color: info.color, bike, budget: 3500000, riders: [],
+  }, "motogp", id);
+  const taken = teams.flatMap((t) => (t.riders || []).map((r) => r.number)).filter(Boolean);
+  const signed = riders.map((r) => {
+    const { _fromCategoryKey, _fromBikeAvg, ...clean } = r;
+    const number = taken.includes(clean.number) ? assignUniqueNumber(taken) : clean.number;
+    taken.push(number);
+    return { ...clean, number, contractYears: 2, salary: computeSalary(clean, scale), isNewTeamThisSeason: true, seasonsUnsigned: 0, releasedAtSeasonEnd: false };
+  });
+  return { team: { ...base, riders: signed, concessions: { seasonsLeft: CONCESSION_SEASONS } }, riderIds: new Set(signed.map((r) => r.id)) };
+}
+
+/** Convierte un equipo existente en el oficial de una marca nueva. */
+function convertToWorksTeam(team, brand, teams) {
+  const bike = entryBike(teams.filter((t) => t.id !== team.id));
+  return {
+    ...team,
+    manufacturer: brand,
+    tier: "Fábrica",
+    bike,
+    techBase: { ...bike },
+    manufacturerContract: null,
+    pendingManufacturerSwitch: null,
+    pendingManufacturerOffer: null,
+    concessions: { seasonsLeft: CONCESSION_SEASONS },
+  };
+}
+
+/**
+ * Todo lo que pasa con las marcas al cerrar la temporada. Recibe los
+ * equipos de MotoGP ya resueltos para la temporada que empieza y
+ * devuelve los cambios. Las salidas de equipos cliente se hacen con el
+ * cambio de marca normal (pendingManufacturerSwitch), que se aplica
+ * después en App.jsx.
+ *
+ * @returns { teams, freeAgents, tiers, state, notes, removedStaff }
+ */
+export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStandings, state: state0, seasonNumber }) {
+  let state = { ...emptyBrandState(), ...(state0 || {}) };
+  let list = [...teams];
+  let pool = [...(freeAgents || [])];
+  let tiersMap = { ...(tiers || {}) };
+  const notes = [];
+  const removedStaff = [];
+  const history = [...(state.history || [])];
+
+  // 1) Temporadas seguidas del equipo oficial de cada marca entre los tres últimos
+  const order = Object.entries(teamStandings || {}).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([id]) => id);
+  const bottom = new Set(order.slice(-3));
+  const poorSeasons = {};
+  brandsInMotoGP(list).forEach((brand) => {
+    const works = worksTeamOf(list, brand);
+    if (!works) return;
+    poorSeasons[brand] = bottom.has(works.id) ? (state.poorSeasons?.[brand] || 0) + 1 : 0;
+  });
+
+  // 2) Salida (como mucho una por temporada)
+  const brands = brandsInMotoGP(list);
+  const leaving = brands.length > MIN_BRANDS
+    ? brands.find((b) => (poorSeasons[b] || 0) >= EXIT_POOR_SEASONS && !hasConcessions(worksTeamOf(list, b)) && state.pendingEntry?.brand !== b && Math.random() < EXIT_CHANCE)
+    : null;
+  if (leaving) {
+    const newBrand = fallbackBrand(list, leaving);
+    const next = [];
+    list.forEach((t) => {
+      if (t.manufacturer !== leaving) { next.push(t); return; }
+      const isWorks = t.tier === "Fábrica";
+      if (isWorks && t.id !== "player" && list.length > BASE_MOTOGP_TEAMS) {
+        pool = [...pool, ...(t.riders || []).map((r) => ({ ...r, contractYears: 0, isNewTeamThisSeason: false, _fromCategoryKey: "motogp", _fromBikeAvg: bikeAvg(t.bike) }))];
+        if (t.testRider) pool.push({ ...t.testRider, role: "titular", contractYears: 0 });
+        removedStaff.push(...(t.staffMembers || []));
+        delete tiersMap[t.name];
+        notes.push(tx("{0} desaparece de la parrilla de MotoGP tras la salida de {1}. Sus pilotos quedan libres.", teamDisplayName(t), leaving));
+        return;
+      }
+      if (!newBrand) { next.push(t); return; }
+      if (isWorks) {
+        // El antiguo equipo oficial sigue como equipo cliente de otra marca,
+        // con nombre nuevo (ya no puede llamarse como la marca que se va)
+        let name = `${newBrand} Racing Team`;
+        for (let n = 2; list.some((x) => x.name === name) || next.some((x) => x.name === name); n++) name = `${newBrand} Racing Team ${n}`;
+        delete tiersMap[t.name];
+        next.push({ ...t, name, nameTemplate: "{sponsor} {manufacturer} Racing Team", logoId: null, tier: "Satélite", pendingManufacturerSwitch: newBrand, concessions: null });
+      } else {
+        next.push({ ...t, pendingManufacturerSwitch: newBrand, concessions: null });
+      }
+      notes.push(t.id === "player"
+        ? tx("{0} deja MotoGP: tu equipo pasa a ser cliente de {1} la próxima temporada.", leaving, newBrand)
+        : tx("{0} pasa a llevar motos {1} tras la salida de {2}.", teamDisplayName(t), newBrand, leaving));
+    });
+    list = next;
+    history.push({ season: seasonNumber, brand: leaving, kind: "exit" });
+    notes.unshift(tx("{0} anuncia que deja MotoGP al final de la temporada.", leaving));
+    delete poorSeasons[leaving];
+  }
+
+  // 3) Entrada anunciada esta temporada
+  const p = state.pendingEntry;
+  if (p && p.season === seasonNumber && !brandsInMotoGP(list).includes(p.brand)) {
+    let done = false;
+    if (p.mode === "new" && list.length < MAX_MOTOGP_TEAMS) {
+      const built = buildNewTeam(p.brand, list, pool, seasonNumber);
+      if (built) {
+        list = [...list, built.team];
+        pool = pool.filter((r) => !built.riderIds.has(r.id));
+        tiersMap[built.team.name] = ["factory", "factory"];
+        notes.push(tx("{0} vuelve a MotoGP con equipo propio: {1}, con {2} y {3}.", p.brand, teamDisplayName(built.team), built.team.riders[0].name, built.team.riders[1].name));
+        history.push({ season: seasonNumber, brand: p.brand, kind: "entry", teamName: built.team.name });
+        done = true;
+      }
+    }
+    if (!done) {
+      // Conversión: el equipo elegido (o, si ya no vale, otro satélite de la IA)
+      const wantsPlayer = p.targetTeamId === "player" && p.playerOffer === "accepted";
+      let target = list.find((t) => t.id === p.targetTeamId && isConvertible(t) && (t.id !== "player" || wantsPlayer));
+      if (!target) target = pick(list.filter((t) => isConvertible(t) && t.id !== "player")) || null;
+      if (target) {
+        const converted = convertToWorksTeam(target, p.brand, list);
+        list = list.map((t) => (t.id === target.id ? converted : t));
+        tiersMap[target.name] = (target.riders || []).map(() => "factory");
+        if (tiersMap[target.name].length < 2) tiersMap[target.name] = ["factory", "factory"];
+        notes.push(target.id === "player"
+          ? tx("Tu equipo es desde ahora el equipo oficial de {0} en MotoGP. Empezáis por detrás, pero con concesiones: más rendimiento en I+D y más dinero de la marca hasta alcanzar a los demás.", p.brand)
+          : tx("{0} vuelve a MotoGP: {1} pasa a ser su equipo oficial.", p.brand, teamDisplayName(target)));
+        history.push({ season: seasonNumber, brand: p.brand, kind: "entry", teamName: target.name });
+      }
+    }
+    state = { ...state, pendingEntry: null };
+  } else if (p && p.season < seasonNumber) {
+    state = { ...state, pendingEntry: null };
+  }
+
+  // 4) Concesiones: se acaban al alcanzar la media de la parrilla o al agotar sus temporadas
+  const baseline = categoryBikeBaseline(CATEGORY_DATA.motogp.teams);
+  const mean = list.length ? list.reduce((s, t) => s + bikeAvg(t.bike), 0) / list.length : baseline;
+  list = list.map((t) => {
+    if (!hasConcessions(t)) return t;
+    const justEntered = history.some((h) => h.season === seasonNumber && h.kind === "entry" && h.brand === t.manufacturer);
+    if (justEntered) return t;
+    const left = t.concessions.seasonsLeft - 1;
+    if (bikeAvg(t.bike) >= (mean ?? 0) - 1) {
+      notes.push(tx("{0} pierde las concesiones: ya está al nivel del resto.", teamDisplayName(t)));
+      return { ...t, concessions: null };
+    }
+    if (left <= 0) {
+      notes.push(tx("Se acaban las concesiones de {0}.", teamDisplayName(t)));
+      return { ...t, concessions: null };
+    }
+    return { ...t, concessions: { seasonsLeft: left } };
+  });
+
+  return { teams: list, freeAgents: pool, tiers: tiersMap, state: { ...state, poorSeasons, history }, notes, removedStaff };
+}

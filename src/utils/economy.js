@@ -104,9 +104,10 @@ const BASE_BRAND_TARGET = 170000;
 const BRAND_MIN_SHARE = 0.25;
 const CATEGORY_BRAND_FACTOR = { superbikes: 1.2, supersport: 0.6 };
 
-export function manufacturerSupport(scale, tier, categoryKey = null, sponsorFlatPerGp = 0) {
+export function manufacturerSupport(scale, tier, categoryKey = null, sponsorFlatPerGp = 0, concessions = false) {
   if (tier !== "Fábrica") return 0;
-  const target = BASE_BRAND_TARGET * (scale || 0) * (CATEGORY_BRAND_FACTOR[categoryKey] ?? 1);
+  // Una marca con concesiones (recién llegada a MotoGP) pone un 50 % más
+  const target = BASE_BRAND_TARGET * (scale || 0) * (CATEGORY_BRAND_FACTOR[categoryKey] ?? 1) * (concessions ? 1.5 : 1);
   return Math.round(Math.max(target * BRAND_MIN_SHARE, target - (sponsorFlatPerGp || 0)));
 }
 

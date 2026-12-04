@@ -338,8 +338,13 @@ export function manufacturerBikeOffer(interestScore, remainingCapacity = MOTOGP_
  * never actually succeed either way. Showing it anyway lets the
  * player see and feel that rejection instead of the option quietly
  * not existing at all. */
-export function otherManufacturerCandidates(currentManufacturer) {
-  return Object.keys(MANUFACTURERS).filter((m) => m !== currentManufacturer && ["Ducati", "Aprilia", "Yamaha", "KTM", "Honda"].includes(m));
+export function otherManufacturerCandidates(currentManufacturer, allTeams = null) {
+  // Las marcas que hay en MotoGP ahora mismo (con equipo oficial que
+  // pueda dar motos); sin la parrilla, las cinco de partida
+  const present = Array.isArray(allTeams) && allTeams.length
+    ? [...new Set(allTeams.filter((t) => t.tier === "Fábrica" && t.manufacturer).map((t) => t.manufacturer))]
+    : ["Ducati", "Aprilia", "Yamaha", "KTM", "Honda"];
+  return Object.keys(MANUFACTURERS).filter((m) => m !== currentManufacturer && present.includes(m));
 }
 
 /** Applies whatever a successful ("favorable") outcome for this

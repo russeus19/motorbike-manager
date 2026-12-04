@@ -153,7 +153,7 @@ export function ManufacturerNegotiationScreen({ team, categoryKey, riderStanding
           ) : awaitingTargetPick ? (
             <div className="space-y-2">
               <p className="text-sm mb-1" style={{ color: COLORS.muted }}>{txj("¿A qué fabricante os acercáis primero? Cada uno os juzgará por vuestros propios méritos — {0} no tiene voz aquí.", team.manufacturer)}</p>
-              {otherManufacturerCandidates(team.manufacturer).map((mfr) => (
+              {otherManufacturerCandidates(team.manufacturer, allMotoGpTeams).map((mfr) => (
                 <button key={mfr} onClick={() => setTargetManufacturer(mfr)}
                   className="w-full flex items-center gap-3 text-left rounded-xl p-3" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
                   <ManufacturerLogo name={mfr} accent={accent} size={36} />

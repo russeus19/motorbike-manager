@@ -12,16 +12,16 @@ import { initialRiderPrestige, initialTeamPrestige } from "./prestige.js";
 import { initWarehouse } from "./warehouseEngine.js";
 import { generateTeamStaff } from "./staff.js";
 
-export function instantiateTeams(categoryKey) {
-  const data = CATEGORY_DATA[categoryKey].teams;
-  const scale = CATEGORY_DATA[categoryKey].scale;
-  const teams = data.map((t, i) => {
+/** Un equipo de la partida a partir de sus datos (los de data/teams*.js
+ * o los de un equipo nuevo, como una marca que llega a MotoGP). Sin
+ * personal técnico: eso lo añade quien lo llama (ver instantiateTeams). */
+function buildTeamFromData(t, i, categoryKey, scale, forcedId = null) {
     const isBig = t.tier === "Fábrica" || t.tier === "Puntero";
     const techBase = {};
     // Misma escala que la moto (ver bikeDevelopment.js#rolloverBike)
     BIKE_AREA_KEYS.forEach((k) => { techBase[k] = clamp(Math.round(t.bike[k]), 1, 99); });
     return {
-      id: `${categoryKey}-team-${i}`,
+      id: forcedId || `${categoryKey}-team-${i}`,
       logoId: t.logoId || null,
       name: t.name,
       nameTemplate: t.nameTemplate || null,
@@ -50,7 +50,19 @@ export function instantiateTeams(categoryKey) {
         return { ...finalized, prestige };
       }),
     };
-  });
+}
+
+/** Equipo nuevo suelto (con su personal técnico), con un id fijo. */
+export function instantiateTeamFromData(t, categoryKey, id) {
+  const scale = CATEGORY_DATA[categoryKey].scale;
+  const team = buildTeamFromData(t, 0, categoryKey, scale, id);
+  return { ...team, sdVersion: 2, staffMembers: generateTeamStaff(team, categoryKey) };
+}
+
+export function instantiateTeams(categoryKey) {
+  const data = CATEGORY_DATA[categoryKey].teams;
+  const scale = CATEGORY_DATA[categoryKey].scale;
+  const teams = data.map((t, i) => buildTeamFromData(t, i, categoryKey, scale));
 
   // Dedupe across the WHOLE category (not just within one team) — the
   // static data is curated to already be unique, but this keeps things

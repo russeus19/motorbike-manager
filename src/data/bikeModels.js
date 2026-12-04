@@ -27,6 +27,9 @@ export const BIKE_MODEL_NAMES = {
     Honda: "RC213V ",
     KTM: "RC16 ",
     Yamaha: "YZR-M1 ",
+    // Marcas que pueden volver a MotoGP (utils/manufacturerEntries.js)
+    Suzuki: "GSX-RR ",
+    Kawasaki: "ZX-RR ",
   },
 };
 
