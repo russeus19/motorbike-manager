@@ -4359,7 +4359,7 @@ export default function MotorbikeManager() {
 
   return (
     <div className="min-h-screen w-full relative" style={{ background: COLORS.bg, color: COLORS.text, fontFamily: "Inter, sans-serif" }}>
-      {inGame && phase !== "season" && phase !== "result" && phase !== "qualifying" && phase !== "sprint" && phase !== "preseason" && phase !== "live-race" && phase !== "worldsbk-race1" && phase !== "worldsbk-superpole" && (
+      {inGame && phase !== "season" && phase !== "result" && phase !== "qualifying" && phase !== "sprint" && phase !== "preseason" && phase !== "live-race" && phase !== "press" && phase !== "worldsbk-race1" && phase !== "worldsbk-superpole" && (
         <div className="fixed top-4 right-4 z-40 flex items-center gap-2">
           {saveOk && <span className="text-xs" style={{ color: COLORS.gold }}>{tx("Guardado ✓")}</span>}
           <button onClick={() => openSaveModal(false)}

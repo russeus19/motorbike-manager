@@ -126,12 +126,12 @@ export function PressConferenceScreen({ session, playerTeam, circuitName, accent
 function PressBackdrop({ team }) {
   const color = team.color || COLORS.panel2;
   const sponsors = [team.sponsors?.main, team.sponsors?.secondary].filter((sp) => sp?.name);
-  const ROWS = 4;
-  const PER_ROW = 8;
+  const ROWS = 6;
+  const PER_ROW = 16;
   const cell = (row, i) => {
-    if (!sponsors.length) return <TeamLogo team={team} size={34} className="opacity-80" />;
+    if (!sponsors.length) return <TeamLogo team={team} size={28} className="opacity-80" />;
     const sp = sponsors[(row + i) % sponsors.length];
-    return <SponsorLogo name={sp.name} height={26} className="opacity-85" />;
+    return <SponsorLogo name={sp.name} height={22} className="opacity-85" />;
   };
   return (
     <div className="relative w-full overflow-hidden select-none" aria-hidden="true">
@@ -143,13 +143,13 @@ function PressBackdrop({ team }) {
         ))}
       </div>
       {/* Photocall de patrocinadores */}
-      <div className="relative py-5 sm:py-6" style={{ background: "#171A20", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-        <div className="space-y-5 sm:space-y-6">
+      <div className="relative py-3 sm:py-4" style={{ background: "#171A20", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+        <div className="space-y-2.5 sm:space-y-3">
           {Array.from({ length: ROWS }).map((_, row) => (
-            <div key={row} className="flex items-center justify-center gap-10 sm:gap-16 whitespace-nowrap"
-              style={{ transform: row % 2 ? "translateX(-5%)" : "translateX(5%)" }}>
+            <div key={row} className="flex items-center justify-center gap-3 sm:gap-5 whitespace-nowrap"
+              style={{ transform: row % 2 ? "translateX(-41px)" : "translateX(0)" }}>
               {Array.from({ length: PER_ROW }).map((_, i) => (
-                <span key={i} className="flex-shrink-0 flex items-center justify-center" style={{ width: 96, height: 34 }}>{cell(row, i)}</span>
+                <span key={i} className="flex-shrink-0 flex items-center justify-center" style={{ width: 78, height: 28 }}>{cell(row, i)}</span>
               ))}
             </div>
           ))}
