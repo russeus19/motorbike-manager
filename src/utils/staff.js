@@ -217,7 +217,7 @@ export function scoutTarget(team, categoryKey) {
 export function generateSportingStaff(team, categoryKey, { baseOverride = null, scouts = null } = {}) {
   const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
   const base = baseOverride ?? ((TIER_BASE[team.tier] ?? 58) + (CATEGORY_ADJ[categoryKey] ?? 0));
-  const realDd = categoryKey === "motogp" ? REAL_SPORTING_DIRECTORS[team.name] : null;
+  const realDd = REAL_SPORTING_DIRECTORS[categoryKey]?.[team.name] || null;
   const members = [makeMember({ role: "dd", base, team, real: realDd })];
   const count = scouts ?? scoutTarget(team, categoryKey);
   const regions = [...SCOUT_REGIONS].sort(() => Math.random() - 0.5);
@@ -234,11 +234,11 @@ export function generateTeamStaff(team, categoryKey) {
   const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
   const base = (TIER_BASE[team.tier] ?? 58) + (CATEGORY_ADJ[categoryKey] ?? 0);
   const members = [];
-  const realTd = categoryKey === "motogp" ? REAL_TECH_DIRECTORS[team.name] : null;
+  const realTd = REAL_TECH_DIRECTORS[categoryKey]?.[team.name] || null;
   members.push(makeMember({ role: "td", base, team, real: realTd }));
   AREA_CHIEF_ROLES.forEach((role) => members.push(makeMember({ role, base, team })));
   (team.riders || []).slice(0, 2).forEach((r, i) => {
-    const real = (categoryKey === "motogp" || categoryKey === "superbikes") ? REAL_CREW_CHIEFS[r.name] : null;
+    const real = REAL_CREW_CHIEFS[r.name] || null;
     members.push({ ...makeMember({ role: "crew", slot: i, base, team, real }), riderId: r.id });
   });
   if ((team.riders || []).length < 2) {
