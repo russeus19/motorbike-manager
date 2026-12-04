@@ -22,20 +22,20 @@ export const REAL_TECH_DIRECTORS = {
 // Principal?» (febrero de 2026); Gresini y Pramac, confirmados por Dani.
 // Edad = 2026 − año de nacimiento (como los pilotos). Comprobadas en
 // Wikipedia: Dall'Igna (1966), Tardozzi (1959), Puig (1967), Nieto (1980),
-// Brivio (1964), Cecchinello (1969), Borsoi (1974). Sin fecha pública
-// encontrada (aproximadas): Ajo, Meregalli, Bonora, Goyon, Masini y los
-// directores técnicos Sterlacchini, Bartolini y Albesiano. Atributos del juego.
+// Brivio (1964), Cecchinello (1969), Borsoi (1974). Ajo, Meregalli,
+// Bonora, Goyon y Masini, edades que dio Dani. Aproximadas: los directores
+// técnicos Sterlacchini, Bartolini y Albesiano. Atributos del juego.
 export const REAL_SPORTING_DIRECTORS = {
   "Ducati Lenovo Team": { name: "Davide Tardozzi", nat: "🇮🇹", age: 67, attrs: { ojeo: 86, contactos: 90, negociacion: 88 } },
-  "Monster Energy Yamaha MotoGP": { name: "Massimo Meregalli", nat: "🇮🇹", age: 60, attrs: { ojeo: 78, contactos: 82, negociacion: 80 } },
+  "Monster Energy Yamaha MotoGP": { name: "Massimo Meregalli", nat: "🇮🇹", age: 55, attrs: { ojeo: 78, contactos: 82, negociacion: 80 } },
   "Honda HRC Castrol": { name: "Alberto Puig", nat: "🇪🇸", age: 59, attrs: { ojeo: 88, contactos: 90, negociacion: 84 } },
   "Red Bull KTM Factory Racing": { name: "Aki Ajo", nat: "🇫🇮", age: 58, attrs: { ojeo: 93, contactos: 88, negociacion: 84 } },
-  "Aprilia Racing": { name: "Paolo Bonora", nat: "🇮🇹", age: 55, attrs: { ojeo: 77, contactos: 79, negociacion: 78 } },
+  "Aprilia Racing": { name: "Paolo Bonora", nat: "🇮🇹", age: 48, attrs: { ojeo: 77, contactos: 79, negociacion: 78 } },
   "Pertamina Enduro VR46 Racing Team": { name: "Pablo Nieto", nat: "🇪🇸", age: 46, attrs: { ojeo: 85, contactos: 86, negociacion: 79 } },
   "Trackhouse MotoGP Team": { name: "Davide Brivio", nat: "🇮🇹", age: 62, attrs: { ojeo: 85, contactos: 91, negociacion: 90 } },
   "Honda LCR": { name: "Lucio Cecchinello", nat: "🇮🇹", age: 57, attrs: { ojeo: 80, contactos: 85, negociacion: 87 } },
-  "Red Bull KTM Tech3": { name: "Nicolas Goyon", nat: "🇫🇷", age: 42, attrs: { ojeo: 73, contactos: 76, negociacion: 74 } },
-  "BK8 Gresini Racing MotoGP": { name: "Michele Masini", nat: "🇮🇹", age: 53, attrs: { ojeo: 79, contactos: 81, negociacion: 78 } },
+  "Red Bull KTM Tech3": { name: "Nicolas Goyon", nat: "🇫🇷", age: 47, attrs: { ojeo: 73, contactos: 76, negociacion: 74 } },
+  "BK8 Gresini Racing MotoGP": { name: "Michele Masini", nat: "🇮🇹", age: 38, attrs: { ojeo: 79, contactos: 81, negociacion: 78 } },
   "Prima Pramac Yamaha MotoGP": { name: "Gino Borsoi", nat: "🇮🇹", age: 52, attrs: { ojeo: 81, contactos: 83, negociacion: 80 } },
 };
 
