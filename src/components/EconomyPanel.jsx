@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Panel } from "./UIPrimitives.jsx";
 import { COLORS } from "../data/colors.js";
+import { SUPERBIKES_RACE_MAIN_ROUNDS } from "../data/superbikesCalendar.js";
+import { WCR_RACE_MAIN_ROUNDS } from "../data/wcrCalendar.js";
 import { tx, txj } from "../i18n/index.js";
 
 const SEASON_ROUNDS = 22;
@@ -83,7 +85,7 @@ function StatRow({ label, value, muted }) {
  * pre-asignados por área (aquí no se reservan de antemano, así que se
  * muestra el gasto real acumulado en su lugar).
  */
-export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyLog, budget, accent, playerTeam, round, seasonNumber, expanded: expandedProp, onToggleExpanded }) {
+export function EconomyPanel({ category = null, lastEconomySummary, seasonEconomyTotals, economyLog, budget, accent, playerTeam, round, seasonNumber, expanded: expandedProp, onToggleExpanded }) {
   // Bug fixed (feature): expanded state used to be entirely internal,
   // with no way for another panel (see the new "Presupuesto" tap
   // target in the Escudería summary card) to open this one directly.
@@ -132,8 +134,14 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
   const secondaryIncome = sponsors.secondary ? (sponsors.secondary.payoutPerGp || 0) : 0;
   const sponsorGpTotal = mainIncome + secondaryIncome;
 
-  const roundsLeft = Math.max(0, SEASON_ROUNDS - round);
-  const netPerGp = round > 0 ? (seasonEconomyTotals?.net || 0) / round : 0;
+  // GP disputados y por disputar en el calendario de su categoría (la
+  // familia Superbike corre 12 de las 22 semanas y WorldWCR solo 6)
+  const raceWeeks = category === "worldwcr" ? WCR_RACE_MAIN_ROUNDS
+    : (category === "superbikes" || category === "supersport" || category === "sportbike") ? SUPERBIKES_RACE_MAIN_ROUNDS
+    : null;
+  const gpsPlayed = raceWeeks ? raceWeeks.filter((w) => w < round).length : round;
+  const roundsLeft = Math.max(0, (raceWeeks ? raceWeeks.length : SEASON_ROUNDS) - gpsPlayed);
+  const netPerGp = gpsPlayed > 0 ? (seasonEconomyTotals?.net || 0) / gpsPlayed : 0;
   const projectedEndOfSeason = (budget || 0) + netPerGp * roundsLeft;
 
   return (
