@@ -61,11 +61,19 @@ export function buildSessionForecast({ circuitName, circuit, qualiWet, categoryK
   const abrasion = circuitAbrasion(circuit);
   const hardEvent = base >= 46 || abrasion > 1.2;
   const wetPct = circuit?.wetPct ?? 15;
-  const startWet = Math.random() < (qualiWet ? 0.6 : (wetPct / 100) * 0.6);
+  // El % de lluvia del circuito es el de carreras con lluvia en algún
+  // momento: unas dos terceras partes salen ya en mojado y el tercio
+  // restante empieza en seco y le llega la lluvia a mitad. Con la
+  // clasificación en mojado, todo es más probable (mismo fin de semana).
+  const p = Math.min(0.9, Math.max(0, wetPct / 100));
+  const wetStartIfDryQuali = p / 15 / (1 - p);
+  const startWet = Math.random() < (qualiWet ? 0.6 : wetStartIfDryQuali);
   const startW = startWet ? Math.round((0.45 + Math.random() * 0.55) * 20) / 20 : 0;
+  const rainLater = p / 3 / (0.8 * p + (1 - p) * (1 - wetStartIfDryQuali));
+  const rainChance = qualiWet ? Math.min(0.6, rainLater * 2) : rainLater;
   const changePct = startWet
     ? 25 + Math.random() * 35
-    : Math.min(60, Math.max(0, wetPct * 0.7 + (qualiWet ? 20 : 0) + (Math.random() * 14 - 5)));
+    : Math.min(60, rainChance * 100 * (0.75 + Math.random() * 0.5));
   const center = Math.round(laps * (0.3 + Math.random() * 0.45));
   const half = Math.max(1, Math.round(laps * 0.15));
   const dryTemp = Math.round(base + (Math.random() * 8 - 4));
