@@ -1,4 +1,5 @@
 import { clamp } from "./random.js";
+import { crewChiefForRider, crewMoraleSignal } from "./staff.js";
 import { computeSalary } from "./riders.js";
 import { RIDER_EXPECTATION_TIERS } from "./teamExpectations.js";
 import { tx } from "../i18n/index.js";
@@ -227,7 +228,8 @@ const PART_WEIGHTS = { form: 0.5, trend: 0.1, expectation: 0.15, teammate: 0.1, 
  * anterior y la nueva. Guarda el desglose en `moraleState.parts` (lo que
  * aporta cada factor) y deja `rider.morale` con la misma puntuación.
  */
-export function updateRiderMorale(rider, { riderRankMap, riderStandings, totalRiders, riderWins, riderPodiums, scale }) {
+export function updateRiderMorale(rider, ctx) {
+  const { riderRankMap, riderStandings, totalRiders, riderWins, riderPodiums, scale } = ctx || {};
   const raw = {
     form: recentFormScore(rider),
     trend: seasonTrendScore(rider, riderRankMap || {}, riderStandings, totalRiders, riderWins, riderPodiums),
@@ -237,7 +239,9 @@ export function updateRiderMorale(rider, { riderRankMap, riderStandings, totalRi
     contract: contractStabilityScore(rider, scale),
   };
   const parts = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, Math.round(v * PART_WEIGHTS[k] * 100) / 100]));
-  const rawSignal = clamp(Object.entries(raw).reduce((s, [k, v]) => s + v * PART_WEIGHTS[k], 0), -1, 1);
+  // El trato de su jefe de mecánicos (comunicación) suma o resta un poco
+  const crewSignal = ctx?.team ? crewMoraleSignal(crewChiefForRider(ctx.team, rider.seatOwnerId || rider.id)) : 0;
+  const rawSignal = clamp(Object.entries(raw).reduce((s, [k, v]) => s + v * PART_WEIGHTS[k], 0) + crewSignal, -1, 1);
   const rawScore = clamp(50 + rawSignal * 50, 0, 100);
   const rawTierIdx = tierIndexForScore(rawScore);
 

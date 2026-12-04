@@ -3,6 +3,7 @@ import { AREA_BASE, AREA_PRIMARY_PAIR, AREA_SECONDARY_PAIR, BIKE_AREA_KEYS } fro
 import { WAREHOUSE_BASE_COST } from "../data/warehouseParts.js";
 import { clamp, pick, randInt } from "./random.js";
 import { urgentWarehouseProduction, warehouseCost } from "./warehouseEngine.js";
+import { rdStaffFactors, staffLevelOf } from "./staff.js";
 
 // One warehouse part per development area — reused everywhere a package
 // needs to know which physical stock it draws from.
@@ -40,11 +41,15 @@ export function ensureRD(team) {
   BIKE_AREA_KEYS.forEach((k) => {
     techBase[k] = rawTechBase[k] != null
       ? clamp(rawTechBase[k], 0, 99)
-      : clamp(Math.round((team.bike?.[k] ?? 60) * 0.85), 1, 99);
+      : clamp(Math.round((team.bike?.[k] ?? 60) * (team.rdVersion >= 2 ? 1 : 0.85)), 1, 99);
   });
   const isBig = team.tier === "Fábrica" || team.tier === "Puntero";
   const factory = team.factory || { level: isBig ? 55 : 35, upgrading: null };
-  const staff = team.staff || { level: isBig ? 50 : 35, upgrading: null };
+  // El nivel de Staff sale de las personas que lo forman (utils/staff.js);
+  // solo una partida sin personal todavía usa el nivel antiguo
+  const staff = Array.isArray(team.staffMembers) && team.staffMembers.length
+    ? { level: staffLevelOf(team), upgrading: null }
+    : (team.staff || { level: isBig ? 50 : 35, upgrading: null });
   return { techBase, factory, staff };
 }
 
@@ -77,24 +82,30 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   const cfg = AREA_BASE[area];
   const t = clamp(currentLevel, 0, 99) / 99;
   const difficulty = Math.pow(t, 2.3);
-  const { factory, staff } = team ? ensureRD(team) : { factory: { level: 40 }, staff: { level: 40 } };
+  const { factory } = team ? ensureRD(team) : { factory: { level: 40 } };
+  // El personal de esa área (jefe de área + director técnico) decide
+  // cuánto sale, lo rápido que sale y lo fiable que es
+  const people = team ? rdStaffFactors(team, area) : { quality: 40, speed: 40, safety: 40 };
 
   const moneyMult = 1 + difficulty * 11;
   const money = Math.round(cfg.money * moneyMult * scale);
 
   const gpBase = clamp(Math.round(2 + difficulty * 7), 2, 9);
-  const gp = clamp(gpBase - Math.round(staff.level / 35), 1, 9);
+  const gp = clamp(gpBase - Math.round(people.speed / 35), 1, 9);
 
   const capacity = kind === "dev" ? cfg.devCap : cfg.resCap;
 
+  // La investigación ya cuenta de verdad para la moto del año siguiente
+  // (rolloverBike parte de la Base Tecnológica), así que rinde parecido
+  // al desarrollo: más lenta de aprovechar, pero entera y permanente
   const gainBase = kind === "dev"
     ? clamp(Math.round(7 * (1 - difficulty)) + 1, 1, 8)
-    : clamp(Math.round(3 * (1 - difficulty)) + 1, 1, 4);
-  const gain = Math.round(gainBase * (1 + staff.level * 0.0025));
+    : clamp(Math.round(6 * (1 - difficulty)) + 1, 1, 7);
+  const gain = Math.max(1, Math.round(gainBase * clamp(1 + (people.quality - 55) * 0.008, 0.75, 1.35)));
 
   const prestige = team?.facilitiesRating ?? 60;
   const failChance = clamp(
-    0.05 + difficulty * 0.35 - staff.level * 0.0022 - factory.level * 0.0012 - clamp((prestige - 60) * 0.001, -0.05, 0.05),
+    0.05 + difficulty * 0.35 - people.safety * 0.0022 - factory.level * 0.0012 - clamp((prestige - 60) * 0.001, -0.05, 0.05),
     0.03, 0.5
   );
 
@@ -498,6 +509,8 @@ export function staffDowngradeSpec(team, scale) {
 }
 
 export function canStartFacilityDowngrade(team, kind, scale) {
+  // El Staff ya no se compra ni se vende por niveles: son personas
+  if (kind === "staff" && team.staffMembers) return null;
   const { factory, staff } = ensureRD(team);
   const facility = kind === "factory" ? factory : staff;
   if (facility.upgrading) return null; // don't tear down mid-build
@@ -514,6 +527,7 @@ export function applyFacilityDowngrade(team, kind, spec) {
 }
 
 export function canStartFacilityUpgrade(team, kind, budgetAvailable, scale) {
+  if (kind === "staff" && team.staffMembers) return null;
   const { factory, staff } = ensureRD(team);
   const facility = kind === "factory" ? factory : staff;
   if (facility.upgrading) return null;
@@ -564,7 +578,8 @@ export function aiConsiderFacilityUpgrade(team, scale, categoryKey = null) {
   const spare = (team.budget || 0) - aiSpendingReserve(team, scale, categoryKey);
   if (spare <= 0) return normalized;
   if (Math.random() > (spare > aiSpendingReserve(team, scale, categoryKey) ? 0.25 : 0.06)) return normalized;
-  const kind = factory.level <= staff.level ? "factory" : "staff";
+  // El Staff se mejora fichando personas (utils/staff.js); aquí solo la Fábrica
+  const kind = team.staffMembers ? "factory" : (factory.level <= staff.level ? "factory" : "staff");
   const spec = canStartFacilityUpgrade(normalized, kind, normalized.budget, scale);
   if (!spec || spec.money > spare) return normalized;
   const started = startFacilityUpgrade(normalized, kind, spec);
@@ -591,7 +606,7 @@ export function aiConsiderFacilityDowngrade(team, scale, notifQueue, categoryKey
   const normalized = { ...team, factory, staff };
   if ((normalized.budget || 0) > 0) return normalized; // not actually struggling this race
   if (Math.random() > 0.12) return normalized;
-  const kind = factory.level >= staff.level ? "factory" : "staff";
+  const kind = team.staffMembers ? "factory" : (factory.level >= staff.level ? "factory" : "staff");
   const spec = canStartFacilityDowngrade(normalized, kind, scale);
   if (!spec) return normalized;
   const downgraded = applyFacilityDowngrade(normalized, kind, spec);
@@ -698,115 +713,93 @@ export function riderPrototypeOpinion(rider, prototype) {
 }
 
 /* ======================================================================
-   NEW SEASON — the bike is rebuilt from the hidden Base Tecnológica plus
-   Factory/Staff quality and a small random variation (±1). The old
-   "55% current bike + 45% research" formula is gone entirely. Evolution
-   is smoothed so a team never swings wildly in one season: normally
-   -3 to +4 per area, with bigger jumps only when the Base Tecnológica has
-   pulled far enough ahead to justify it (i.e. an extraordinary season of
-   research). */
+   NEW SEASON — la moto del año siguiente sale de lo que el equipo sabe
+   de verdad, no de sus instalaciones.
+   ======================================================================
+   Revisado (la moto solo mejoraba): antes la moto nueva perseguía un
+   "objetivo" de 55 + Fábrica×0,15 + Staff×0,10 + inversión×20; como
+   Fábrica y Staff solo subían y la inversión se daba por completa con un
+   único proyecto (se comparaba lo gastado en toda la temporada con el
+   coste de una sola área y sin escalar por categoría), cualquier equipo
+   que mejorara instalaciones acababa pegado al 99 año tras año, mientras
+   la investigación de verdad (la Base Tecnológica) no se usaba aquí.
+
+   Ahora:
+     - Mitad de lo que tenía la moto al acabar (lo desarrollado en
+       temporada se aprovecha en parte) y mitad de su Base Tecnológica
+       (lo investigado, entero), más un pequeño ±2 de acierto.
+     - Fábrica y Staff no dan puntos directos: hacen la I+D más barata,
+       rápida, fiable y abundante (capacidad técnica, projectSpec...).
+     - La Fábrica envejece un poco cada invierno si no se renueva.
+     - Después, normalizeCategoryBikes reajusta toda la parrilla: el
+       resto también avanza, así que lo que cuenta es mejorar MÁS que
+       los rivales. */
 export function rolloverBike(team, categoryKey, devScaleOverride) {
   const { techBase, factory, staff } = ensureRD(team);
-  const researchInvested = team.researchSpendThisSeason || 0;
-  // WorldWCR is a genuine single-make series (identical Yamaha R7 for
-  // everyone) — every team starts at exactly the same bike average by
-  // design (see data/teamsWorldWCR.js), and development needs to stay
-  // that way in spirit: a small, real edge for good management is fine,
-  // a MotoGP-sized 20-30 point gap opening up between the best- and
-  // worst-run team over a few seasons is not, since the whole point of
-  // the category is that the rider decides races, not the machinery.
-  // Dampening how far the bike is allowed to MOVE toward its new,
-  // freshly-computed value (not the value itself) to 20% of normal
-  // keeps that same spirit intact indefinitely.
-  // A MotoGP customerTop/previous-tier team runs at devScale 0 (see
-  // data/motogpBikeTiers.js's own motoGpDevScaleFor) — its bike is
-  // meant to move only through installing (or declining) the
-  // manufacturer's own delayed packages, never through this seasonal
-  // formula at all, so it stays completely frozen here regardless of
-  // what the formula below would otherwise produce.
+  // WorldWCR es monomarca (misma Yamaha R7 para todos): un margen
+  // pequeño por buena gestión, nunca diferencias de MotoGP. Un satélite
+  // de MotoGP (customerTop/previous) va a 0: su moto solo cambia con los
+  // paquetes de la marca (ver data/motogpBikeTiers.js).
   const devScale = devScaleOverride ?? (categoryKey === "worldwcr" ? 0.2 : 1);
-
-  // Bug fixed (feature): the old formula chased a "target" built from
-  // techBase + a factory/staff bonus — and since factory/staff only
-  // ever climb over a save's lifetime (there's no real reason for the
-  // AI to downgrade either), that target crept upward every season
-  // until it pinned itself at the hard ceiling of 99. Once bike and
-  // target both sat at 99, the only thing that could ever pull an area
-  // back DOWN (rawDelta going negative) could never fire again — which
-  // is exactly how every AI-run team's bike quietly converged on 99
-  // over enough seasons, with no real spread left across the grid.
-  //
-  // Replaced with three explicit, transparent ingredients instead,
-  // each contributing a fixed share of next season's value:
-  //   - 60% BASE — last season's own value. The bike doesn't reset or
-  //     chase anything; most of what you had carries straight over,
-  //     so there's real inertia and no wild swings from one season to
-  //     the next.
-  //   - 40% RESEARCH — this season's own research quality: a +55
-  //     floor (every category's weakest bike is still a serious,
-  //     competitive machine — see this file's own comment right above
-  //     this loop), plus Factory level (15%, real infrastructure
-  //     ceiling), Staff level (10%, the people actually running the
-  //     campaign), and how much was genuinely invested in THIS area
-  //     relative to what a full campaign costs (20%, the one part
-  //     actually in the player's or AI's hands every season). A team
-  //     with strong facilities that also spends well scores near the
-  //     top of the range; a team with weak facilities or that skips
-  //     investment still lands in the low-to-mid 60s rather than
-  //     falling out of the competitive picture — bikes are only ever
-  //     compared within their own category anyway, never across
-  //     categories, so there's no realistic "barely functional"
-  //     machine to model.
-  //   - RISK — a flat ±8 random swing, added on top of the weighted
-  //     base+research figure rather than folded into either share, so
-  //     it can genuinely help or hurt ANY team regardless of how well
-  //     run they are — the "something worked out on track, or it
-  //     didn't" element the whole system was missing.
-  // This is a genuine weighted average (60%+40%=100% before risk), which
-  // is what actually stops the runaway convergence: research quality
-  // itself lives in a realistic ~25-95 range rather than an
-  // ever-climbing target, so a team's bike settles into an equilibrium
-  // around what its OWN infrastructure and investment can really
-  // sustain — elite, fully-funded factories genuinely cluster near 90+
-  // most seasons, honest mid-table efforts settle in the 50s-70s, and a
-  // team with weak facilities or inconsistent investment can keep
-  // drifting down into the 20s-30s — verified directly by simulating
-  // 15-season runs for elite/mid/weak profiles before this went in.
-  // Bug fixed: bike averages are only ever meaningful WITHIN a
-  // category — a MotoGP bike never races a Moto3 one, so "how good is
-  // this bike" really means "how good is it relative to the rest of
-  // its own grid", and every real grid's worst machine is still a
-  // serious, competitive prototype, not a barely-functional one. The
-  // weights below used to let researchScore (and therefore a team's
-  // long-run equilibrium) drift down into the 20s-30s for a
-  // consistently under-invested team — unrealistically low for ANY
-  // category. A flat +55 floor now anchors researchScore to roughly
-  // a 60-99 range across the whole formula: even a team with weak
-  // Factory/Staff and little investment settles somewhere in the low-
-  // to-mid 60s rather than falling out of the competitive picture
-  // entirely, while a fully-invested elite factory can still reach
-  // the high 90s the same way as before.
   const newBike = {};
   BIKE_AREA_KEYS.forEach((k) => {
-    const investmentRatio = clamp(researchInvested / (AREA_BASE[k].money * 3), 0, 1);
-    const researchScore = 55 + factory.level * 0.15 + staff.level * 0.10 + investmentRatio * 20;
-    const risk = randInt(-8, 8);
-    const rawNewValue = clamp(team.bike[k] * 0.6 + researchScore * 0.4 + risk, 1, 99);
-    // devScale blends toward this season's freshly-computed value
-    // rather than reaching it outright — devScale=1 (a normal factory
-    // team) arrives at rawNewValue exactly; devScale=0 (a MotoGP
-    // satellite) doesn't move at all; WorldWCR's 0.2 nudges gently
-    // toward it without ever opening a big gap.
-    const delta = (rawNewValue - team.bike[k]) * devScale;
-    newBike[k] = Math.round(clamp(team.bike[k] + delta, 1, 99));
+    const current = team.bike[k];
+    const rawNewValue = current * 0.5 + (techBase[k] ?? current) * 0.5 + randInt(-2, 2);
+    const delta = (rawNewValue - current) * devScale;
+    newBike[k] = Math.round(clamp(current + delta, 1, 99));
   });
+  // Las instalaciones envejecen: mantenerse arriba exige seguir invirtiendo
+  const factoryAging = factory.level > 80 ? 2 : factory.level > 60 ? 1 : 0;
   return {
     ...team,
     bike: newBike,
     techBase,
-    factory,
+    factory: { ...factory, level: clamp(factory.level - factoryAging, 1, 99) },
     staff,
     activeProjects: [],
     researchSpendThisSeason: 0,
   };
+}
+
+/** Nivel medio de partida de la parrilla de una categoría (sus datos
+ * reales): la referencia que normalizeCategoryBikes mantiene. */
+export function categoryBikeBaseline(staticTeams) {
+  const list = (staticTeams || []).filter((t) => t.bike);
+  if (!list.length) return null;
+  return list.reduce((s, t) => s + bikeAvg(t.bike), 0) / list.length;
+}
+
+/** El resto de la parrilla también avanza: tras el cambio de temporada,
+ * todas las motos de una categoría (y su Base Tecnológica) se desplazan
+ * lo mismo para que la media vuelva a su nivel de referencia. Así el
+ * número de la moto significa "cómo de buena es frente a sus rivales":
+ * quien mejora más que la media sube, quien mejora menos baja, aunque
+ * en términos absolutos haya mejorado. */
+export function normalizeCategoryBikes(teams, baseline) {
+  if (!Number.isFinite(baseline) || !teams?.length) return teams;
+  const mean = teams.reduce((s, t) => s + bikeAvg(t.bike), 0) / teams.length;
+  const shift = mean - baseline;
+  if (Math.abs(shift) < 0.05) return teams;
+  return teams.map((t) => {
+    const bike = { ...t.bike };
+    BIKE_AREA_KEYS.forEach((k) => { bike[k] = Math.round(clamp((bike[k] ?? 60) - shift, 1, 99)); });
+    const techBase = t.techBase ? { ...t.techBase } : null;
+    if (techBase) BIKE_AREA_KEYS.forEach((k) => { if (techBase[k] != null) techBase[k] = Math.round(clamp(techBase[k] - shift, 0, 99)); });
+    return { ...t, bike, ...(techBase ? { techBase } : {}) };
+  });
+}
+
+/** Partidas anteriores guardaban la Base Tecnológica al 85 % de la moto;
+ * ahora está en la misma escala que la moto. Se convierte una vez. */
+export function migrateTechBaseScale(team) {
+  if (!team || team.rdVersion >= 2) return team;
+  const techBase = {};
+  BIKE_AREA_KEYS.forEach((k) => {
+    const bikeVal = team.bike?.[k] ?? 60;
+    const old = team.techBase?.[k];
+    // Lo investigado por encima del 85 % de la moto se conserva
+    const extra = old != null ? Math.max(0, old - bikeVal * 0.85) : 0;
+    techBase[k] = clamp(Math.round(bikeVal + extra), 1, 99);
+  });
+  return { ...team, techBase, rdVersion: 2 };
 }

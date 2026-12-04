@@ -1,6 +1,7 @@
 import { INJURY_LABELS, INJURY_NAMES } from "../data/injuries.js";
 import { POINTS } from "../data/pointsSystem.js";
 import { bikeAvg } from "./bikeDevelopment.js";
+import { crewChiefForRider, crewPaceMod } from "./staff.js";
 import { circuitBikeFit, circuitRiderFit } from "./circuitFit.js";
 import { clamp, pick, randInt, weightedPick } from "./random.js";
 import { moraleSkillMultiplier } from "./riderMorale.js";
@@ -80,7 +81,11 @@ export function buildEntries(teamsList) {
   const entries = [];
   teamsList.forEach((t) => {
     const bAvg = bikeAvg(t.bike);
-    raceLineup(t).forEach((r) => entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: t.bike }));
+    raceLineup(t).forEach((r) => {
+      // Su jefe de mecánicos (el del puesto: un sustituto hereda el del titular)
+      const crew = crewChiefForRider(t, r.seatOwnerId || r.id);
+      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: t.bike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true) });
+    });
   });
   return entries;
 }
@@ -208,7 +213,7 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
       circuitMod = clamp(bikeFit * 0.55, -8, 8) + clamp(riderFit * 0.55, -8, 8);
     }
-    const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + Math.random() * 12;
+    const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + Math.random() * 12;
 
     let injuryResult = null;
     if (crashed) {
@@ -334,7 +339,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     }
 
     const gridBonus = gridPositionById ? computeGridBonus(gridPositionById[r.id]) : 0;
-    const preRoll = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod - leveInjuryPenalty + gridBonus;
+    const preRoll = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) - leveInjuryPenalty + gridBonus;
     if (preRoll > bestPreRoll) { bestPreRoll = preRoll; poleRiderId = r.id; }
 
     let dnfCause = null;

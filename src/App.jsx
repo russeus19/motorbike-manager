@@ -99,7 +99,7 @@ import { SeasonEndScreen } from "./pages/SeasonEnd.jsx";
 import { RosterCompletionScreen } from "./pages/RosterCompletion.jsx";
 import { SeasonScreen } from "./pages/SeasonHub.jsx";
 import { MarketSummaryScreen } from "./pages/TransferSummary.jsx";
-import { acceptPendingPackage, aiResolvePrototypes, applyFacilityDowngrade, applyPrototype, bikeAvg, canStartFacilityDowngrade, canStartFacilityUpgrade, canStartProject, completeAllPendingResearchAndFacilities, discardPendingPackage, discardPrototype, riderPrototypeOpinion, rolloverBike, startFacilityUpgrade, startProjectOnTeam, testPrototype } from "./utils/bikeDevelopment.js";
+import { acceptPendingPackage, aiResolvePrototypes, applyFacilityDowngrade, applyPrototype, bikeAvg, canStartFacilityDowngrade, canStartFacilityUpgrade, canStartProject, categoryBikeBaseline, completeAllPendingResearchAndFacilities, discardPendingPackage, normalizeCategoryBikes, discardPrototype, riderPrototypeOpinion, rolloverBike, startFacilityUpgrade, startProjectOnTeam, testPrototype } from "./utils/bikeDevelopment.js";
 import { BikePackageModal } from "./components/BikePackageModal.jsx";
 import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderIntegrity } from "./utils/careerValidation.js";
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
@@ -125,7 +125,8 @@ import { computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentIn
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
-import { organizerSupport, prizeForPosition, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
+import { factoryUpkeep, organizerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
+import { evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
 import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
@@ -336,6 +337,12 @@ export default function MotorbikeManager() {
      Moto2 or Moto3 news, and switching tabs never touches the others'
      history. Events are only ever appended when something actually
      happens (a race, a market resolution), never recomputed on render. */
+  // Bolsa de personal técnico libre: se crea la primera vez (partida
+  // nueva o guardada antes de que existiera)
+  useEffect(() => {
+    if (game && !Array.isArray(game.staffPool)) setGame((g) => (g && !Array.isArray(g.staffPool) ? { ...g, staffPool: topUpStaffPool([]), staffOffers: g.staffOffers || [] } : g));
+  }, [game]);
+
   function pushNotifications(items) {
     if (!items || !items.length) return;
     setNotifications((prev) => mergeNotificationItems(prev, items, category));
@@ -1355,6 +1362,74 @@ export default function MotorbikeManager() {
     if (!spec) return;
     logMoneyMovement(tx("Ampliación de Fábrica"), -spec.money);
     setPlayerTeam((t) => startFacilityUpgrade(t, "factory", spec));
+  }
+
+  // --- Personal técnico (utils/staff.js) ---
+  function staffOffersAfterGp(g) {
+    let next = g;
+    const notes = [];
+    (next.staffOffers || []).forEach((o) => {
+      if (o.round >= (next.round ?? 0) && o.seasonNumber === next.seasonNumber) return;
+      const member = (next.playerTeam?.staffMembers || []).find((m) => m.id === o.memberId);
+      // Sin respuesta: se va o se queda según lo leal que sea
+      const leaves = member && Math.random() < 0.75 - (member.loyalty ?? 50) / 200;
+      const res = resolveStaffOffer(next, o.id, leaves ? "release-silent" : "stay");
+      next = res.game;
+      if (member) notes.push(leaves
+        ? tx("{0} no ha esperado tu respuesta y se marcha a {1}.", member.name, o.teamName)
+        : tx("{0} rechaza la oferta de {1} y se queda en el equipo.", member.name, o.teamName));
+    });
+    const offer = rollStaffPoachOffer(next.playerTeam, next.category, allTeamsFlat(next), next.staffOffers);
+    if (offer) {
+      const member = (next.playerTeam?.staffMembers || []).find((m) => m.id === offer.memberId);
+      next = { ...next, staffOffers: [...(next.staffOffers || []), { ...offer, round: next.round, seasonNumber: next.seasonNumber }] };
+      notes.push(tx("{0} quiere a {1} ({2}): le ofrece €{3} al año. Decide en Escudería → Staff si igualas la oferta o le dejas ir.", offer.teamName, member?.name, roleLabel(member?.role), offer.salary.toLocaleString()));
+    }
+    if (!notes.length) return next;
+    return { ...next, notifications: mergeNotificationItems(next.notifications, notes.map((text) => ({ type: "market", category: next.category, text })), next.category) };
+  }
+
+  // La decisión (acepta o no) se toma aquí, con la partida actual, y
+  // devuelve el resultado a la pantalla; después se aplica.
+  function hireStaff({ memberId, role, slot = null, salary, years }) {
+    if (!game) return { ok: false };
+    const found = findStaffAnywhere(game, memberId);
+    if (!found || found.where === "player") return { ok: false };
+    const ask = staffAsk(found.member, {
+      scale, teamPrestige: teamAppeal(game.playerTeam),
+      currentTeamPrestige: found.team ? teamAppeal(found.team) : 55,
+      currentScale: found.team ? (CATEGORY_DATA[found.categoryKey]?.scale ?? 1) : null,
+    });
+    const nowKey = seasonNumber * 100 + round;
+    const blockedUntil = (game.staffCooldowns || {})[memberId];
+    if (blockedUntil && blockedUntil > nowKey) return { ok: false, reason: "cooldown" };
+    if (!staffAccepts(salary, ask)) {
+      setGame((g) => (g ? { ...g, staffCooldowns: { ...(g.staffCooldowns || {}), [memberId]: nowKey + 3 } } : g));
+      return { ok: false, reason: "rejected", ask };
+    }
+    setGame((g) => (g ? hireStaffIntoPlayer(g, { memberId, role, slot, salary, years }).game : g));
+    return { ok: true };
+  }
+
+  function fireStaff(memberId) {
+    setGame((g) => (g ? fireStaffFromPlayer(g, memberId) : g));
+  }
+
+  function renewStaff(memberId, salary, years) {
+    const m = (playerTeam?.staffMembers || []).find((x) => x.id === memberId);
+    if (!m) return { ok: false };
+    const ask = staffRenewAsk(m, scale);
+    if (!staffAccepts(salary, ask, { renewal: true, loyalty: m.loyalty })) return { ok: false, ask };
+    setGame((g) => (g ? renewPlayerStaff(g, memberId, salary, years) : g));
+    return { ok: true };
+  }
+
+  function respondStaffOffer(offerId, choice) {
+    setGame((g) => {
+      if (!g) return g;
+      const { game: next, text } = resolveStaffOffer(g, offerId, choice);
+      return text ? { ...next, notifications: mergeNotificationItems(next.notifications, [{ type: "market", category: g.category, text }], g.category) } : next;
+    });
   }
 
   function startStaffUpgrade() {
@@ -3376,13 +3451,16 @@ export default function MotorbikeManager() {
     const liveSim = buildLiveRaceSimulation(playedClassification, liveLaps, playerTeamAfterSponsors.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx));
 
     const salaryCost = teamSalaryCost(playerTeamAfterSponsors, category);
+    // Personal técnico y mantenimiento de la Fábrica
+    const staffSalaryCost = staffGpSalaryCost(playerTeamAfterSponsors, seasonRoundCount(category));
+    const upkeepCost = factoryUpkeep(playerTeamAfterSponsors, scale);
     const sponsorBreakCompensation = brokenSponsorSlots.reduce((s, b) => s + (b.compensation || 0), 0);
-    const netThisGp = prize + support + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost;
+    const netThisGp = prize + support + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost - staffSalaryCost - upkeepCost;
     const sponsorFlat = sponsorGpIncome(playerTeamAfterRenewals, 0);
     const lastEconomySummary = {
       circuitName, round,
       income: { prize, support, sponsorFlat, sponsorBonus: sponsorIncome - sponsorFlat, sponsorTotal: sponsorIncome },
-      expenses: { runningCost, salaries: salaryCost },
+      expenses: { runningCost, salaries: salaryCost, staffSalaries: staffSalaryCost, upkeep: upkeepCost },
       net: netThisGp,
     };
     const prevTotals = game?.seasonEconomyTotals || { prize: 0, sponsors: 0, runningCost: 0, salaries: 0, net: 0 };
@@ -3392,6 +3470,8 @@ export default function MotorbikeManager() {
       sponsors: prevTotals.sponsors + sponsorIncome,
       runningCost: prevTotals.runningCost + runningCost,
       salaries: prevTotals.salaries + salaryCost,
+      staffSalaries: (prevTotals.staffSalaries || 0) + staffSalaryCost,
+      upkeep: (prevTotals.upkeep || 0) + upkeepCost,
       net: prevTotals.net + netThisGp,
     };
 
@@ -3434,6 +3514,9 @@ export default function MotorbikeManager() {
       pressBets: betJudge.remaining,
       marketNegotiations: marketTick.marketNegotiations,
     } : g));
+    // Personal técnico: ofertas de rivales a los tuyos (las que dejaste
+    // sin contestar un GP las decide la persona) y, a veces, una nueva
+    setGame((g) => (g ? staffOffersAfterGp(g) : g));
 
     setPhase(strat?.skipLive ? "result" : "live-race");
   }
@@ -4120,7 +4203,7 @@ export default function MotorbikeManager() {
     // ending and the next starting for that work to actually finish.
     // Desarrollo (kind: "dev") is deliberately excluded — see
     // completeAllPendingResearchAndFacilities's own comment for why.
-    const { team: rolledPlayerTeam, arrivals: playerCaughtUpArrivals } = completeAllPendingResearchAndFacilities(rolledPlayerTeamBase);
+    let { team: rolledPlayerTeam, arrivals: playerCaughtUpArrivals } = completeAllPendingResearchAndFacilities(rolledPlayerTeamBase);
     if (playerCaughtUpArrivals.length) {
       const labels = { factory: tx("Fábrica"), staff: tx("Staff"), research: tx("Investigación") };
       pushNotifications(playerCaughtUpArrivals.map((a) => ({
@@ -4134,6 +4217,42 @@ export default function MotorbikeManager() {
     Object.keys(nextOther).forEach((key) => {
       nextOther[key] = { ...nextOther[key], teams: nextOther[key].teams.map((t) => completeAllPendingResearchAndFacilities(rolloverBike(aiResolvePrototypes(t), key, motoGpDevScaleFor(t, key, motogpSeatTiers))).team) };
     });
+
+    // --- El resto de la parrilla también avanza: cada categoría se
+    // reajusta para que su media vuelva a su nivel de referencia (ver
+    // bikeDevelopment.js#normalizeCategoryBikes). Lo que cuenta es
+    // mejorar más que los rivales. ---
+    {
+      const played = normalizeCategoryBikes([rolledPlayerTeam, ...evolvedRivals], categoryBikeBaseline(CATEGORY_DATA[ctxCategory].teams));
+      rolledPlayerTeam = played[0];
+      evolvedRivals = played.slice(1);
+      Object.keys(nextOther).forEach((key) => {
+        nextOther[key] = { ...nextOther[key], teams: normalizeCategoryBikes(nextOther[key].teams, categoryBikeBaseline(CATEGORY_DATA[key].teams)) };
+      });
+    }
+
+    // --- Personal técnico: un año más para todos, contratos, retiradas
+    // y vacantes. En tu equipo no se decide por ti: quien acaba contrato
+    // sin renovar se va (te avisamos). ---
+    {
+      let staffPoolNext = [...(game?.staffPool || [])];
+      const playerStaff = evolvePlayerStaff(rolledPlayerTeam, staffPoolNext);
+      staffPoolNext = playerStaff.pool;
+      rolledPlayerTeam = playerStaff.team;
+      if (playerStaff.notes.length) {
+        pushNotifications(playerStaff.notes.map(({ kind, member }) => ({
+          type: "market", category: ctxCategory,
+          text: kind === "retired"
+            ? tx("{0} ({1}) se retira. El puesto queda vacío: ficha a alguien en Escudería → Staff.", member.name, roleLabel(member.role))
+            : tx("{0} ({1}) termina contrato y deja el equipo. Ficha a alguien en Escudería → Staff.", member.name, roleLabel(member.role)),
+        })));
+      }
+      evolvedRivals = evolvedRivals.map((t) => { const r = evolveAiTeamStaff(t, staffPoolNext, ctxCategory); staffPoolNext = r.pool; return r.team; });
+      Object.keys(nextOther).forEach((key) => {
+        nextOther[key] = { ...nextOther[key], teams: nextOther[key].teams.map((t) => { const r = evolveAiTeamStaff(t, staffPoolNext, key); staffPoolNext = r.pool; return r.team; }) };
+      });
+      setGame((g) => (g ? { ...g, staffPool: evolveStaffPool(staffPoolNext), staffOffers: [], staffCooldowns: {} } : g));
+    }
 
     // --- Season-boundary validation: guarantees every team — the
     // player's included, now that its roster runs through the same
@@ -4438,6 +4557,12 @@ export default function MotorbikeManager() {
           onOpenTeamProfile={openTeamProfile}
           onStartFactoryUpgrade={startFactoryUpgrade}
           onStartStaffUpgrade={startStaffUpgrade}
+          staffOffers={game?.staffOffers || []}
+          staffMarket={(role) => (game ? staffMarketFor(game, role) : [])}
+          onHireStaff={hireStaff}
+          onFireStaff={fireStaff}
+          onRenewStaff={renewStaff}
+          onRespondStaffOffer={respondStaffOffer}
           onStartSportingDirectorUpgrade={startSportingDirectorUpgrade}
           onCancelScout={cancelScout}
           onStartFactoryDowngrade={startFactoryDowngrade}

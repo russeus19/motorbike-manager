@@ -24,9 +24,25 @@ import { tx } from "../i18n/index.js";
 // decide whether an incoming offer alert is still current.
 const ACTIVE_NEGOTIATION_STATUSES = ["pending_team", "team_countered", "pending_rider", "rider_countered"];
 
-export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLabel }) {
+export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLabel, staffOffers }) {
   const alerts = [];
   const negotiations = marketNegotiations || [];
+
+  // Personal técnico: un rival tienta a alguien tuyo (decide antes del
+  // próximo GP), puestos vacíos y contratos que terminan este año.
+  const staff = playerTeam?.staffMembers || [];
+  (staffOffers || []).forEach((o) => {
+    const m = staff.find((x) => x.id === o.memberId);
+    if (!m) return;
+    alerts.push({ id: `staff-offer-${o.id}`, priority: 1, iconKey: "mail", text: tx("📨 {0} quiere llevarse a {1}. Decide antes del próximo GP.", o.teamName, m.name), target: "staff" });
+  });
+  if (playerTeam?.staffMembers) {
+    const vacant = ["td", "motor", "chasis", "aero", "electronica"].filter((role) => !staff.some((m) => m.role === role)).length
+      + [0, 1].filter((slot) => !staff.some((m) => m.role === "crew" && m.slot === slot)).length;
+    if (vacant) alerts.push({ id: "staff-vacant", priority: 2, iconKey: "warning", text: vacant === 1 ? tx("⚠️ Tienes un puesto vacío en el Staff: lo cubre un interino.") : tx("⚠️ Tienes {0} puestos vacíos en el Staff: los cubren interinos.", vacant), target: "staff" });
+    const expiring = staff.filter((m) => (m.contractYears ?? 0) === 1);
+    if (expiring.length) alerts.push({ id: "staff-expiring", priority: 3, iconKey: "warning", text: expiring.length === 1 ? tx("⚠️ El contrato de {0} (Staff) termina esta temporada.", expiring[0].name) : tx("⚠️ {0} personas de tu Staff terminan contrato esta temporada.", expiring.length), target: "staff" });
+  }
 
   // Aviso: paquete de desarrollo listo para revisar — se muestra aquí en
   // vez de en la propia pantalla de Resultado, y desaparece solo en

@@ -119,12 +119,13 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
   const cumulative = (arr) => arr.reduce((acc, v, i) => { acc.push((acc[i - 1] || 0) - Math.min(0, v)); return acc; }, []);
 
   const totalIncome = (seasonEconomyTotals?.prize || 0) + (seasonEconomyTotals?.support || 0) + (seasonEconomyTotals?.sponsors || 0);
-  const totalRecurringExpense = (seasonEconomyTotals?.runningCost || 0) + (seasonEconomyTotals?.salaries || 0);
+  const totalRecurringExpense = (seasonEconomyTotals?.runningCost || 0) + (seasonEconomyTotals?.salaries || 0) + (seasonEconomyTotals?.staffSalaries || 0) + (seasonEconomyTotals?.upkeep || 0);
   const totalOneOffExpense = oneOffTotals.fichajes + oneOffTotals.desarrollo + oneOffTotals.investigacion + oneOffTotals.ojeo;
 
   const roster = [...(playerTeam?.riders || [])];
   const substitutes = Object.values(playerTeam?.substitutes || {});
-  const totalSalary = roster.reduce((s, r) => s + (r.salary || 0), 0) + substitutes.reduce((s, r) => s + (r.salary || 0), 0);
+  const staffSalaryTotal = (playerTeam?.staffMembers || []).reduce((s, m) => s + (m.salary || 0), 0);
+  const totalSalary = roster.reduce((s, r) => s + (r.salary || 0), 0) + substitutes.reduce((s, r) => s + (r.salary || 0), 0) + staffSalaryTotal;
 
   const sponsors = playerTeam?.sponsors || {};
   const mainIncome = sponsors.main ? (sponsors.main.payoutPerGp || 0) : 0;
@@ -225,6 +226,8 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
             </div>
             <StatRow label={tx("Coste de estructura")} value={-(seasonEconomyTotals?.runningCost || 0)} />
             <StatRow label={tx("Salarios de pilotos")} value={-(seasonEconomyTotals?.salaries || 0)} />
+            <StatRow label={tx("Sueldos del personal técnico")} value={-(seasonEconomyTotals?.staffSalaries || 0)} />
+            <StatRow label={tx("Mantenimiento de la Fábrica")} value={-(seasonEconomyTotals?.upkeep || 0)} />
             <StatRow label={tx("Gastos puntuales")} value={-totalOneOffExpense} />
           </Card>
 
@@ -240,6 +243,9 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
               {substitutes.map((r) => (
                 <StatRow key={r.id} label={tx("Sustituta · {0}", r.name)} value={-(r.salary || 0)} muted />
               ))}
+              {staffSalaryTotal > 0 && (
+                <StatRow label={txj("Personal técnico ({0})", (playerTeam?.staffMembers || []).length)} value={-staffSalaryTotal} muted />
+              )}
               {roster.length === 0 && substitutes.length === 0 && (
                 <p className="text-xs" style={{ color: COLORS.muted }}>{tx("Sin pilotos contratados todavía.")}</p>
               )}

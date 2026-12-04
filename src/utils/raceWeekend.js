@@ -1,6 +1,7 @@
 import { advanceFacilityUpgrades, advanceTeamProjects, aiConsiderFacilityDowngrade, aiConsiderFacilityUpgrade, aiConsiderProject, aiDecidePendingPackages, processApprovedPackages } from "./bikeDevelopment.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
-import { prizeForPosition, teamRunningCost, teamSalaryCost, organizerSupport } from "./economy.js";
+import { factoryUpkeep, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, organizerSupport } from "./economy.js";
+import { staffGpSalaryCost } from "./staff.js";
 import { bumpCareerStats } from "./raceSimulation.js";
 import { photoIdFor, substituteHireCost } from "./riders.js";
 import { applySponsorRaceResult, resolveAiSponsorOffers, sponsorGpIncome } from "./sponsors.js";
@@ -110,7 +111,10 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
         notifQueue.push({ type: "patrocinio", category: categoryKey, text: tx("{0} ficha como nuevo patrocinador {1} de {2} tras su buena racha de resultados.", signed.name, kind === "main" ? tx("principal") : tx("secundario"), teamDisplayName(team)) });
       }
     });
-    runningBudget = Math.max(0, runningBudget + prize + support + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost);
+    // Personal técnico y mantenimiento de la Fábrica (antes iban dentro del coste de estructura)
+    const staffCost = staffGpSalaryCost(team, seasonRoundCount(categoryKey));
+    const upkeep = factoryUpkeep(team, ctx.scale);
+    runningBudget = Math.max(0, runningBudget + prize + support + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost - staffCost - upkeep);
   }
 
   // Presupuesto de referencia de cada equipo de la IA (con el que empezó):

@@ -38,7 +38,7 @@ import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
 import { tx, txj } from "../i18n/index.js";
 
-export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive }) {
+export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive }) {
   const accent = playerTeam.color;
   // Lifted out of EconomyPanel itself so the "Presupuesto" tap target
   // in the Escudería summary card (below) can open it directly —
@@ -52,6 +52,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // Inicio and Escudería.
   const [sponsorsExpanded, setSponsorsExpanded] = useState(false);
   const [warehouseExpanded, setWarehouseExpanded] = useState(false);
+  const [staffExpanded, setStaffExpanded] = useState(false);
   const openSponsorsPanel = () => {
     setSeasonTab("escuderia");
     setSponsorsExpanded(true);
@@ -107,7 +108,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   const missingParts = isRestWeek ? [] : WAREHOUSE_PARTS.filter((p) => warehouse[p].stock < ridersNeeded);
   const canRace = missingParts.length === 0;
   const priorityAlerts = buildPriorityAlerts({
-    playerTeam, marketNegotiations,
+    playerTeam, marketNegotiations, staffOffers,
     lowStockLabel: lowStockParts.length ? lowStockParts.map((p) => WAREHOUSE_LABELS[p].toLowerCase()).join(", ") : null,
   });
   // Same target → tab mapping handleAlertClick already uses below — the
@@ -116,7 +117,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // disappears on its own the moment the underlying alert does (package
   // reviewed, contract renewed, offer decided...), same as the alerts
   // themselves already do.
-  const navBadgeTabs = [...new Set(priorityAlerts.map((a) => (a.target === "warehouse" || a.target === "package" ? "escuderia" : "pilotos")))];
+  const navBadgeTabs = [...new Set(priorityAlerts.map((a) => (a.target === "warehouse" || a.target === "package" || a.target === "staff" ? "escuderia" : "pilotos")))];
   // El aviso de "contrato por vencer" vive ahora en Pilotos, justo
   // encima de Mis pilotos — es la pantalla a la que ya te llevaba al
   // tocarlo, así que directamente se muestra ahí en vez de en Inicio.
@@ -128,10 +129,11 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       onOpenPackageReview?.(alert.packageId);
       return;
     }
-    const targetTab = alert.target === "warehouse" ? "escuderia" : "pilotos";
+    const targetTab = alert.target === "warehouse" || alert.target === "staff" ? "escuderia" : "pilotos";
     setSeasonTab(targetTab);
     if (alert.target === "warehouse") setWarehouseExpanded(true);
-    const scrollId = alert.target === "roster" ? "pilotos-mis-pilotos" : alert.target === "offers" ? "pilotos-ofertas" : alert.target === "warehouse" ? "warehouse-panel" : null;
+    if (alert.target === "staff") setStaffExpanded(true);
+    const scrollId = alert.target === "roster" ? "pilotos-mis-pilotos" : alert.target === "offers" ? "pilotos-ofertas" : alert.target === "warehouse" ? "warehouse-panel" : alert.target === "staff" ? "staff-panel" : null;
     if (scrollId) {
       setTimeout(() => document.getElementById(scrollId)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     }
@@ -377,7 +379,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
             <SponsorsPanel playerTeam={playerTeam} onChooseSponsorOffer={onChooseSponsorOffer} onSearchSponsor={onSearchSponsor} onCancelSearchSponsor={onCancelSearchSponsor} onCancelSponsorContract={onCancelSponsorContract} accent={accent} expanded={sponsorsExpanded} onToggleExpanded={setSponsorsExpanded} />
           </div>
           <FactoryPanel playerTeam={playerTeam} budget={budget} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} accent={accent} scale={scale} />
-          <StaffPanel playerTeam={playerTeam} budget={budget} onStartUpgrade={onStartStaffUpgrade} onStartDowngrade={onStartStaffDowngrade} accent={accent} scale={scale} />
+          <div id="staff-panel"><StaffPanel expanded={staffExpanded} onToggleExpanded={setStaffExpanded} playerTeam={playerTeam} budget={budget} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRespondStaffOffer={onRespondStaffOffer} /></div>
           <SportingDirectorPanel playerTeam={playerTeam} categoryKey={category} seasonNumber={seasonNumber} freeAgents={freeAgents} budget={budget} onStartUpgrade={onStartSportingDirectorUpgrade} onCancelScout={onCancelScout} onOpenRiderProfileById={onOpenRiderProfileById} accent={accent} scale={scale} />
           <WarehousePanel playerTeam={playerTeam} budget={budget} scale={scale} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} expanded={warehouseExpanded} onToggleExpanded={setWarehouseExpanded} />
         </div>

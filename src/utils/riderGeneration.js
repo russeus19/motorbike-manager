@@ -10,6 +10,7 @@ import { clamp, randInt } from "./random.js";
 import { finalizeRiderEconomics, initRiderPotentialFields, assignUniqueNumber, dedupeRiderNumbers } from "./riders.js";
 import { initialRiderPrestige, initialTeamPrestige } from "./prestige.js";
 import { initWarehouse } from "./warehouseEngine.js";
+import { generateTeamStaff } from "./staff.js";
 
 export function instantiateTeams(categoryKey) {
   const data = CATEGORY_DATA[categoryKey].teams;
@@ -17,7 +18,8 @@ export function instantiateTeams(categoryKey) {
   const teams = data.map((t, i) => {
     const isBig = t.tier === "Fábrica" || t.tier === "Puntero";
     const techBase = {};
-    BIKE_AREA_KEYS.forEach((k) => { techBase[k] = clamp(Math.round(t.bike[k] * 0.85), 1, 99); });
+    // Misma escala que la moto (ver bikeDevelopment.js#rolloverBike)
+    BIKE_AREA_KEYS.forEach((k) => { techBase[k] = clamp(Math.round(t.bike[k]), 1, 99); });
     return {
       id: `${categoryKey}-team-${i}`,
       logoId: t.logoId || null,
@@ -31,6 +33,7 @@ export function instantiateTeams(categoryKey) {
       baseBudget: t.budget,
       facilitiesRating: Math.round(bikeAvg(t.bike)),
       techBase,
+      rdVersion: 2,
       factory: { level: isBig ? 55 : 35, upgrading: null },
       staff: { level: isBig ? 50 : 35, upgrading: null },
       activeProjects: [],
@@ -58,7 +61,9 @@ export function instantiateTeams(categoryKey) {
   return teams.map((t, i) => {
     const riders = dedupedFlat.slice(cursor, cursor + flatRiderCount[i]);
     cursor += flatRiderCount[i];
-    return { ...t, riders };
+    // Personal técnico con nombre (utils/staff.js): reales en los puestos clave
+    const withRiders = { ...t, riders };
+    return { ...withRiders, staffMembers: generateTeamStaff(withRiders, categoryKey) };
   });
 }
 

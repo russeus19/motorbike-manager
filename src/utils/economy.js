@@ -53,7 +53,12 @@ const BASE_PRIZE_UNIT = 10000;
 // that can't back it up in results) is a salary-side problem, not a
 // prize-side one — see teamSalaryCost below.
 const BASE_FLOOR = 10000;
-const BASE_RUNNING_COST = 130000;
+// Revisado (personal con nombre y mantenimiento de fábrica): de los
+// 130.000 € de estructura por GP salen ahora aparte los sueldos del
+// personal técnico (utils/staff.js) y el mantenimiento de la Fábrica
+// (factoryUpkeep), que dependen de lo bueno que sea cada equipo; aquí
+// queda el resto (logística, mecánicos, viajes...).
+const BASE_RUNNING_COST = 75000;
 
 /* Revisado (equilibrio económico): los premios eran el 70 % de los
    ingresos y muy escalonados (el ganador cobraba 15 veces más que el
@@ -152,7 +157,9 @@ const SBK_CALENDAR_ROUNDS = 12;
  * esto lo gastaba todo y se quedaba sin margen para fichar. */
 export function aiSpendingReserve(team, scale, categoryKey = null) {
   const salaries = (team.riders || []).reduce((sum, r) => sum + (r.salary || 0), 0);
-  const minimum = teamRunningCost(scale, team.tier, categoryKey) * 6 + salaries * 0.35;
+  // Personal técnico y mantenimiento de la Fábrica también cuentan
+  const staffSalaries = (team.staffMembers || []).reduce((sum, m) => sum + (m.salary || 0), 0);
+  const minimum = (teamRunningCost(scale, team.tier, categoryKey) + factoryUpkeep(team, scale)) * 6 + (salaries + staffSalaries) * 0.35;
   // Como un equipo real: mantiene su presupuesto de partida y solo
   // invierte lo que gana por encima de él
   return Math.round(Math.max(minimum, (team.budgetTarget || 0) * 0.95));
@@ -169,4 +176,12 @@ export function teamSalaryCost(team, categoryKey) {
   const rounds = seasonRoundCount(categoryKey);
   const totalAnnual = (team.riders || []).reduce((s, r) => s + (r.salary || 0), 0);
   return Math.round(totalAnnual / rounds);
+}
+
+/** Mantenimiento por GP de la Fábrica (túnel de viento, bancos de
+ * pruebas, simuladores, fabricación): crece con el nivel, así que una
+ * fábrica puntera es un gasto continuo, no una compra única. */
+export function factoryUpkeep(team, scale) {
+  const level = clamp01((team?.factory?.level ?? 40) / 100) * 100;
+  return Math.round((scale || 0) * 300 * level * (0.6 + level / 100));
 }

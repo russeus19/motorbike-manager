@@ -1,7 +1,8 @@
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js";
 import { WAREHOUSE_PARTS } from "../data/warehouseParts.js";
-import { ensureRD } from "./bikeDevelopment.js";
+import { ensureRD, migrateTechBaseScale } from "./bikeDevelopment.js";
+import { ensureTeamStaff } from "./staff.js";
 import { makeRookie } from "./riderGeneration.js";
 import { initWarehouse } from "./warehouseEngine.js";
 import { tx } from "../i18n/index.js";
@@ -139,6 +140,15 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
   // level, stray upgrade object) after an interrupted save. ensureRD
   // already knows how to fill in sensible defaults for anything missing,
   // so repairing here is just "trust its output, always".
+  // Base Tecnológica en la escala de la moto (partidas antiguas: al 85 %)
+  if (!(repaired.rdVersion >= 2)) {
+    if (repaired.techBase) Object.assign(repaired, migrateTechBaseScale(repaired));
+    else repaired.rdVersion = 2;
+  }
+  // Personal técnico con nombre: una partida anterior lo recibe una vez
+  if (categoryKey && (!Array.isArray(repaired.staffMembers) || !repaired.staffMembers.length)) {
+    repaired.staffMembers = ensureTeamStaff(repaired, categoryKey).staffMembers;
+  }
   const { techBase, factory, staff } = ensureRD(repaired);
   const validTechBase = BIKE_AREA_KEYS.every((k) => Number.isFinite(team.techBase?.[k]));
   const validFactory = team.factory && Number.isFinite(team.factory.level);

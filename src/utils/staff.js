@@ -1,0 +1,601 @@
+/**
+ * PERSONAL TÉCNICO — personas con nombre, edad, atributos, sueldo y
+ * contrato. Cada equipo tiene:
+ *   - 1 director técnico ("td"): dirige toda la I+D.
+ *   - 4 jefes de área ("motor", "chasis", "aero", "electronica"; el de
+ *     electrónica lleva también los frenos): mandan en el desarrollo de
+ *     su área.
+ *   - 1 jefe de mecánicos por piloto ("crew", con `slot` 0/1 = posición
+ *     del piloto en team.riders): reglajes, estrategia y trato con el
+ *     piloto.
+ * El nivel de Staff del equipo (0-99) ya no se compra: sale de estas
+ * personas (ver staffLevelOf). Un puesto vacío lo cubre un interino.
+ *
+ * Se fichan, se renuevan y se despiden; los rivales intentan llevarse a
+ * los tuyos (te avisan y puedes igualar la oferta o dejarlos ir).
+ */
+import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
+import { CATEGORY_DATA } from "../data/categories.js";
+import { pickRookieNat, ROOKIE_NAME_POOLS } from "../data/rookieNames.js";
+import { REAL_CREW_CHIEFS, REAL_TECH_DIRECTORS } from "../data/staffRealNames.js";
+import { clamp, pick, randInt } from "./random.js";
+import { tx } from "../i18n/index.js";
+
+export const STAFF_ROLES = ["td", "motor", "chasis", "aero", "electronica", "crew"];
+export const AREA_CHIEF_ROLES = ["motor", "chasis", "aero", "electronica"];
+const TECH_ATTRS = ["conocimiento", "innovacion", "gestion"];
+const CREW_ATTRS = ["reglajes", "estrategia", "comunicacion"];
+export const INTERIM_RATING = 35;
+
+export function attrsForRole(role) {
+  return role === "crew" ? CREW_ATTRS : TECH_ATTRS;
+}
+
+export function roleLabel(role) {
+  return {
+    td: tx("Director técnico"),
+    motor: tx("Jefe de motor"),
+    chasis: tx("Jefe de chasis"),
+    aero: tx("Jefe de aerodinámica"),
+    electronica: tx("Jefe de electrónica y frenos"),
+    crew: tx("Jefe de mecánicos"),
+  }[role] || role;
+}
+
+export function attrLabel(key) {
+  return {
+    conocimiento: tx("Conocimiento"),
+    innovacion: tx("Innovación"),
+    gestion: tx("Gestión"),
+    reglajes: tx("Reglajes"),
+    estrategia: tx("Estrategia"),
+    comunicacion: tx("Comunicación"),
+  }[key] || key;
+}
+
+export function staffOverall(member) {
+  if (!member) return INTERIM_RATING;
+  const keys = attrsForRole(member.role);
+  return Math.round(keys.reduce((s, k) => s + (member.attrs?.[k] ?? INTERIM_RATING), 0) / keys.length);
+}
+
+/* ---------------------------------------------------------------------
+   Sueldos. `baseStaffSalary` es lo que vale la persona en MotoGP; en
+   otras categorías se escala igual que los sueldos de los pilotos.
+   --------------------------------------------------------------------- */
+const ROLE_SALARY_K = { td: 700000, motor: 300000, chasis: 300000, aero: 300000, electronica: 300000, crew: 240000 };
+
+export function baseStaffSalary(member) {
+  const ov = staffOverall(member);
+  const ageFactor = member.age >= 62 ? 0.85 : member.age <= 32 ? 0.9 : 1;
+  return Math.round(Math.pow(ov / 100, 3) * (ROLE_SALARY_K[member.role] || 300000) * ageFactor);
+}
+
+export function staffSalaryFor(member, scale) {
+  return Math.max(6000, Math.round(baseStaffSalary(member) * (scale || 1) / 1000) * 1000);
+}
+
+/* ---------------------------------------------------------------------
+   Generación
+   --------------------------------------------------------------------- */
+const FAMOUS_SURNAMES = new Set(["Márquez", "Rossi", "Bagnaia", "Bastianini", "Morbidelli", "Bezzecchi", "Marini", "Quartararo", "Zarco", "Espargaró", "Rins", "Bautista", "Stoner", "Lowes", "Vickers", "Crutchlow", "Redding", "Dixon", "Mackenzie", "Nakagami", "Ogura", "Pirro", "Vietti", "Foggia", "Antonelli", "Migno", "Fenati", "Canepa", "Danilo", "Baz", "Nagashima", "Aoki", "Okubo", "Halliday", "Roulstone", "Torres", "Ferrari", "Fernandez"]);
+
+let idSeq = 0;
+function newStaffId() {
+  idSeq += 1;
+  return `stf-${Date.now().toString(36)}-${idSeq.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`;
+}
+
+function pickStaffName(nat) {
+  const pool = ROOKIE_NAME_POOLS[nat] || ROOKIE_NAME_POOLS["🇮🇹"];
+  const lasts = pool.lasts.filter((l) => !FAMOUS_SURNAMES.has(l));
+  return `${pick(pool.firsts)} ${pick(lasts.length ? lasts : pool.lasts)}`;
+}
+
+// Las marcas japonesas y europeas tiran de ingenieros de casa
+const MANUFACTURER_NATS = { Honda: "🇯🇵", Yamaha: "🇯🇵", Kawasaki: "🇯🇵", Suzuki: "🇯🇵", Ducati: "🇮🇹", Aprilia: "🇮🇹", KTM: "🇦🇹", BMW: "🇩🇪", Triumph: "🇬🇧", MV: "🇮🇹" };
+function pickStaffNat(team) {
+  const home = MANUFACTURER_NATS[team?.manufacturer];
+  if (home && ROOKIE_NAME_POOLS[home] && Math.random() < 0.45) return home;
+  const r = Math.random();
+  if (r < 0.32) return "🇮🇹";
+  if (r < 0.52) return "🇪🇸";
+  return pickRookieNat();
+}
+
+const TIER_BASE = { "Fábrica": 72, "Puntero": 66, "Satélite": 61, "Independiente": 54 };
+const CATEGORY_ADJ = { motogp: 4, superbikes: 1, moto2: 0, supersport: -3, moto3: -2, sportbike: -6, worldwcr: -8 };
+
+function rollAttrs(role, base, spread = 9) {
+  const out = {};
+  attrsForRole(role).forEach((k) => { out[k] = clamp(base + randInt(-spread, spread), 25, 97); });
+  return out;
+}
+
+function ageForRole(role) {
+  if (role === "td") return randInt(42, 62);
+  return randInt(31, 58);
+}
+
+function makeMember({ role, slot = null, base, team, real = null, nat = null }) {
+  const memberNat = real?.nat || nat || pickStaffNat(team);
+  const attrs = real?.attrs ? { ...real.attrs } : rollAttrs(role, base + (real?.boost || 0) + (role === "td" ? 2 : 0));
+  const member = {
+    id: newStaffId(),
+    role,
+    slot,
+    name: real?.name || pickStaffName(memberNat),
+    nat: memberNat,
+    age: real?.age || ageForRole(role),
+    attrs,
+    loyalty: randInt(25, 90),
+    real: !!real,
+    contractYears: randInt(1, 3),
+  };
+  return member;
+}
+
+/** El personal completo de un equipo recién creado (o de una partida
+ * guardada antes de que existiera). Pone nombres reales donde los hay. */
+export function generateTeamStaff(team, categoryKey) {
+  const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
+  const base = (TIER_BASE[team.tier] ?? 58) + (CATEGORY_ADJ[categoryKey] ?? 0);
+  const members = [];
+  const realTd = categoryKey === "motogp" ? REAL_TECH_DIRECTORS[team.name] : null;
+  members.push(makeMember({ role: "td", base, team, real: realTd }));
+  AREA_CHIEF_ROLES.forEach((role) => members.push(makeMember({ role, base, team })));
+  (team.riders || []).slice(0, 2).forEach((r, i) => {
+    const real = (categoryKey === "motogp" || categoryKey === "superbikes") ? REAL_CREW_CHIEFS[r.name] : null;
+    members.push(makeMember({ role: "crew", slot: i, base, team, real }));
+  });
+  if ((team.riders || []).length < 2) {
+    for (let i = (team.riders || []).length; i < 2; i++) members.push(makeMember({ role: "crew", slot: i, base, team }));
+  }
+  return members.map((m) => ({ ...m, salary: staffSalaryFor(m, scale) }));
+}
+
+/** Bolsa de personal libre: gente de todos los niveles, más joven y
+ * barata en la parte baja. */
+export function generateStaffPoolMember(quality = null) {
+  const role = pick(["td", "motor", "chasis", "aero", "electronica", "crew", "crew", "motor", "aero"]);
+  const base = quality ?? randInt(40, 78);
+  const m = makeMember({ role, slot: null, base, team: null });
+  return { ...m, age: role === "td" ? randInt(38, 64) : randInt(27, 60), contractYears: 0 };
+}
+
+export function topUpStaffPool(pool, target = 70) {
+  const out = [...(pool || [])];
+  while (out.length < target) out.push(generateStaffPoolMember());
+  return out;
+}
+
+/* ---------------------------------------------------------------------
+   Lectura: quién ocupa cada puesto y nivel de Staff
+   --------------------------------------------------------------------- */
+export function staffMembersOf(team) {
+  return team?.staffMembers || [];
+}
+
+export function memberInRole(team, role, slot = null) {
+  return staffMembersOf(team).find((m) => m.role === role && (role !== "crew" || m.slot === slot)) || null;
+}
+
+/** El jefe de área que manda en un área de la moto (los frenos los
+ * lleva el de electrónica). */
+export function areaChiefRole(area) {
+  return area === "freno" ? "electronica" : area;
+}
+
+export function crewChiefForRider(team, riderId) {
+  const idx = (team?.riders || []).findIndex((r) => r.id === riderId);
+  if (idx < 0) return null;
+  return memberInRole(team, "crew", idx);
+}
+
+const LEVEL_WEIGHTS = { td: 0.3, motor: 0.125, chasis: 0.125, aero: 0.125, electronica: 0.125, crew: 0.1 };
+
+/** Nivel de Staff 0-99: media ponderada de las personas que lo forman
+ * (los puestos vacíos cuentan como un interino flojo). */
+export function staffLevelOf(team) {
+  let sum = 0;
+  ["td", ...AREA_CHIEF_ROLES].forEach((role) => { sum += staffOverall(memberInRole(team, role)) * LEVEL_WEIGHTS[role]; });
+  [0, 1].forEach((slot) => { sum += staffOverall(memberInRole(team, "crew", slot)) * LEVEL_WEIGHTS.crew; });
+  return clamp(Math.round(sum), 1, 99);
+}
+
+function attr(member, key) {
+  return member?.attrs?.[key] ?? INTERIM_RATING;
+}
+
+/** Qué aporta el personal a un proyecto de I+D en un área: calidad de lo
+ * que sale (innovación y conocimiento del jefe de área, más el
+ * conocimiento del director técnico), rapidez (gestión de ambos) y
+ * fiabilidad (conocimiento del jefe, gestión del director). Para un
+ * equipo sin personal todavía, todo sale del nivel de Staff antiguo. */
+export function rdStaffFactors(team, area) {
+  if (!team?.staffMembers) {
+    const lvl = team?.staff?.level ?? 40;
+    return { quality: lvl, speed: lvl, safety: lvl };
+  }
+  const chief = memberInRole(team, areaChiefRole(area));
+  const td = memberInRole(team, "td");
+  return {
+    quality: attr(chief, "innovacion") * 0.45 + attr(chief, "conocimiento") * 0.3 + attr(td, "conocimiento") * 0.25,
+    speed: attr(chief, "gestion") * 0.5 + attr(td, "gestion") * 0.5,
+    safety: attr(chief, "conocimiento") * 0.6 + attr(td, "gestion") * 0.4,
+  };
+}
+
+/** Ritmo que aporta el jefe de mecánicos de un piloto (en puntos del
+ * mismo orden que la moto×0,35): reglajes sobre todo, estrategia un
+ * poco, y más estrategia en mojado. */
+export function crewPaceMod(member, isWet = false) {
+  if (!member) return (INTERIM_RATING - 60) * 0.045;
+  const set = attr(member, "reglajes");
+  const strat = attr(member, "estrategia");
+  return (set - 60) * 0.035 + (strat - 60) * (isWet ? 0.03 : 0.012);
+}
+
+/** Cómo afecta el trato del jefe de mecánicos a la moral (−0,08..+0,08
+ * de señal, sobre la escala −1..1 de riderMorale). */
+export function crewMoraleSignal(member) {
+  return clamp((attr(member, "comunicacion") - 60) / 40, -1, 1) * 0.08;
+}
+
+/* ---------------------------------------------------------------------
+   Costes
+   --------------------------------------------------------------------- */
+export function staffAnnualSalaries(team) {
+  return staffMembersOf(team).reduce((s, m) => s + (m.salary || 0), 0);
+}
+
+export function staffGpSalaryCost(team, rounds) {
+  return Math.round(staffAnnualSalaries(team) / (rounds || 22));
+}
+
+/* ---------------------------------------------------------------------
+   Mercado
+   --------------------------------------------------------------------- */
+/** Lo que pide alguien por venir a tu equipo, en tu categoría. Un
+ * proyecto con menos prestigio que el suyo tiene que pagar más; uno
+ * mejor puede pagar algo menos. Si ya trabaja en otro equipo, pide
+ * además una subida sobre lo que cobra (ajustado a tu categoría). */
+export function staffAsk(member, { scale, teamPrestige = 80, currentTeamPrestige = null, currentScale = null }) {
+  const base = staffSalaryFor(member, scale);
+  const theirPrestige = currentTeamPrestige ?? 60;
+  const projectAdj = clamp((theirPrestige - teamPrestige) / 100 * 0.6, -0.2, 0.35);
+  let ask = base * (1 + projectAdj);
+  if (member.salary && currentScale) {
+    const currentInYourScale = member.salary * (scale / currentScale);
+    ask = Math.max(ask, currentInYourScale * 1.15);
+  }
+  return Math.round(ask / 1000) * 1000;
+}
+
+/** Indemnización a su equipo por llevarte a alguien con contrato. */
+export function staffReleaseFee(member) {
+  if (!member.contractYears || !member.salary) return 0;
+  return Math.round((member.salary * Math.min(member.contractYears, 2) * 0.5) / 1000) * 1000;
+}
+
+export function staffFireCost(member) {
+  if (!member.salary) return 0;
+  return Math.round(Math.max(member.salary * 0.25, member.salary * (member.contractYears || 0) * 0.5) / 1000) * 1000;
+}
+
+/** ¿Acepta? Con lo que pide o más, sí; hasta un 10 % por debajo, a
+ * veces (más si es leal a quien le ofrece renovar); menos, no. */
+export function staffAccepts(offer, ask, { renewal = false, loyalty = 50 } = {}) {
+  if (offer >= ask) return true;
+  if (offer < ask * 0.9) return false;
+  const chance = 0.35 + (renewal ? (loyalty - 50) / 100 : 0);
+  return Math.random() < clamp(chance, 0.1, 0.8);
+}
+
+/* ---------------------------------------------------------------------
+   Movimientos sobre un equipo
+   --------------------------------------------------------------------- */
+export function withMemberRemoved(team, memberId) {
+  return { ...team, staffMembers: staffMembersOf(team).filter((m) => m.id !== memberId) };
+}
+
+export function withMemberInRole(team, member, role, slot = null) {
+  const others = staffMembersOf(team).filter((m) => !(m.role === role && (role !== "crew" || m.slot === slot)) && m.id !== member.id);
+  return { ...team, staffMembers: [...others, { ...member, role, slot: role === "crew" ? slot : null }] };
+}
+
+/** Todos los equipos de la partida como lista plana {team, categoryKey}. */
+export function allTeamsFlat({ playerTeam, rivalTeams, otherCategories, category }) {
+  const out = [];
+  if (playerTeam) out.push({ team: playerTeam, categoryKey: category, isPlayer: true });
+  (rivalTeams || []).forEach((t) => out.push({ team: t, categoryKey: category, isPlayer: false }));
+  Object.entries(otherCategories || {}).forEach(([key, cat]) => (cat.teams || []).forEach((t) => out.push({ team: t, categoryKey: key, isPlayer: false })));
+  return out;
+}
+
+/* ---------------------------------------------------------------------
+   IA
+   --------------------------------------------------------------------- */
+/** Un equipo de la IA cubre sus puestos vacíos con lo mejor que pueda
+ * pagar de la bolsa. Devuelve { team, pool }. */
+export function aiFillStaffVacancies(team, pool, categoryKey) {
+  const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
+  let current = team;
+  let nextPool = [...(pool || [])];
+  const needs = [["td", null], ...AREA_CHIEF_ROLES.map((r) => [r, null]), ["crew", 0], ["crew", 1]];
+  const target = (TIER_BASE[team.tier] ?? 58) + (CATEGORY_ADJ[categoryKey] ?? 0);
+  needs.forEach(([role, slot]) => {
+    if (memberInRole(current, role, slot)) return;
+    // Busca alguien del puesto (o de un puesto técnico parecido) que encaje con su nivel
+    const candidates = nextPool
+      .filter((m) => (role === "crew" ? m.role === "crew" : m.role !== "crew"))
+      .map((m) => ({ m, fit: -Math.abs(staffOverall(m) - target) + (m.role === role ? 6 : 0) }))
+      .sort((a, b) => b.fit - a.fit);
+    const pickOne = candidates[0]?.m;
+    const hired = pickOne
+      ? { ...pickOne, salary: staffSalaryFor(pickOne, scale), contractYears: randInt(1, 3) }
+      : { ...makeMember({ role, slot, base: target - 4, team: current }), salary: 0 };
+    if (pickOne) nextPool = nextPool.filter((m) => m.id !== pickOne.id);
+    const withSalary = hired.salary ? hired : { ...hired, salary: staffSalaryFor(hired, scale) };
+    current = withMemberInRole(current, withSalary, role, slot);
+  });
+  return { team: current, pool: nextPool };
+}
+
+/** Atractivo de un equipo para el personal técnico: prestigio y la
+ * categoría en la que corre. */
+export function teamAppeal(team) {
+  return team?.prestige ?? 60;
+}
+
+/** Cada GP, alguno de los equipos rivales puede tentar a alguien de tu
+ * personal. Devuelve una oferta (o null) con lo que le ofrecen; la
+ * decisión es tuya (igualar o dejarle ir). */
+export function rollStaffPoachOffer(playerTeam, playerCategoryKey, flatTeams, existingOffers = []) {
+  const busy = new Set((existingOffers || []).map((o) => o.memberId));
+  const candidates = staffMembersOf(playerTeam).filter((m) => !busy.has(m.id) && staffOverall(m) >= 58);
+  if (!candidates.length || (existingOffers || []).length >= 2) return null;
+  for (const m of candidates) {
+    const ov = staffOverall(m);
+    const chance = 0.006 + Math.max(0, ov - 65) * 0.0009 + (60 - (m.loyalty ?? 50)) * 0.0001;
+    if (Math.random() > chance) continue;
+    // Equipos con mejor proyecto y alguien peor en ese puesto
+    const suitors = flatTeams.filter(({ team, isPlayer }) => {
+      if (isPlayer) return false;
+      if (teamAppeal(team) < teamAppeal(playerTeam) - 10) return false;
+      const theirs = memberInRole(team, m.role, m.role === "crew" ? 0 : null);
+      return staffOverall(theirs) < ov - 3;
+    });
+    if (!suitors.length) continue;
+    const suitor = pick(suitors);
+    const theirScale = CATEGORY_DATA[suitor.categoryKey]?.scale ?? 1;
+    const yourScale = CATEGORY_DATA[playerCategoryKey]?.scale ?? 1;
+    // Lo que le ofrecen, traducido a tu escala para que la comparación sea justa
+    const offeredInTheirScale = Math.max(staffSalaryFor(m, theirScale), (m.salary || 0) * (theirScale / yourScale)) * (1.2 + Math.random() * 0.35);
+    const matchSalary = Math.round((offeredInTheirScale * (yourScale / theirScale)) / 1000) * 1000;
+    return {
+      id: `poach-${m.id}-${Date.now().toString(36)}`,
+      memberId: m.id,
+      teamId: suitor.team.id,
+      teamName: suitor.team.name,
+      categoryKey: suitor.categoryKey,
+      salary: Math.round(offeredInTheirScale / 1000) * 1000,
+      matchSalary: Math.max(matchSalary, (m.salary || 0) + 5000),
+      years: randInt(2, 3),
+      compensation: staffReleaseFee(m),
+    };
+  }
+  return null;
+}
+
+/* ---------------------------------------------------------------------
+   Fin de temporada: edad, evolución, contratos, retiradas
+   --------------------------------------------------------------------- */
+function evolveAttrs(member) {
+  const a = member.age;
+  const [lo, hi] = a < 40 ? [0, 3] : a < 55 ? [-1, 2] : a < 62 ? [-2, 1] : [-3, 0];
+  const attrs = {};
+  attrsForRole(member.role).forEach((k) => { attrs[k] = clamp((member.attrs?.[k] ?? 50) + randInt(lo, hi), 20, 99); });
+  return attrs;
+}
+
+function retires(member) {
+  if (member.age >= 70) return true;
+  if (member.age >= 63) return Math.random() < 0.12 + (member.age - 63) * 0.06;
+  return false;
+}
+
+/** Envejece y evoluciona al personal de un equipo de la IA, renueva o
+ * suelta a quien acaba contrato y repone vacantes. Devuelve { team,
+ * pool, notes }. Para el jugador se usa evolvePlayerStaff. */
+export function evolveAiTeamStaff(team, pool, categoryKey) {
+  const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
+  let nextPool = [...(pool || [])];
+  const kept = [];
+  staffMembersOf(team).forEach((m0) => {
+    const m = { ...m0, age: (m0.age || 45) + 1, attrs: evolveAttrs(m0) };
+    if (retires(m)) return;
+    const years = (m.contractYears || 0) - 1;
+    if (years > 0) { kept.push({ ...m, contractYears: years }); return; }
+    // Fin de contrato: casi siempre renueva; a veces cambia de aires
+    if (Math.random() < 0.78) kept.push({ ...m, contractYears: randInt(1, 3), salary: staffSalaryFor(m, scale) });
+    else nextPool.push({ ...m, contractYears: 0, salary: 0, slot: null });
+  });
+  const filled = aiFillStaffVacancies({ ...team, staffMembers: kept }, nextPool, categoryKey);
+  return { team: filled.team, pool: filled.pool };
+}
+
+/** Lo mismo para tu equipo, pero sin decidir por ti: quien acaba
+ * contrato y no has renovado se va a la bolsa, y te lo contamos. */
+export function evolvePlayerStaff(team, pool) {
+  let nextPool = [...(pool || [])];
+  const kept = [];
+  const notes = [];
+  staffMembersOf(team).forEach((m0) => {
+    const m = { ...m0, age: (m0.age || 45) + 1, attrs: evolveAttrs(m0) };
+    if (retires(m)) { notes.push({ kind: "retired", member: m }); return; }
+    const years = (m.contractYears || 0) - 1;
+    if (years > 0) { kept.push({ ...m, contractYears: years }); return; }
+    notes.push({ kind: "left", member: m });
+    nextPool.push({ ...m, contractYears: 0, salary: 0, slot: null });
+  });
+  return { team: { ...team, staffMembers: kept }, pool: nextPool, notes };
+}
+
+/** Bolsa de personal libre: envejece, se retira y se repone con gente
+ * nueva. */
+export function evolveStaffPool(pool) {
+  const aged = (pool || [])
+    .map((m) => ({ ...m, age: (m.age || 45) + 1, attrs: evolveAttrs(m) }))
+    .filter((m) => !retires(m));
+  return topUpStaffPool(aged);
+}
+
+/** Los jefes de mecánicos siguen a su puesto: si cambian los pilotos,
+ * el slot 0/1 se queda; solo se reparan huecos o slots duplicados. */
+export function ensureTeamStaff(team, categoryKey) {
+  if (!team) return team;
+  if (!Array.isArray(team.staffMembers) || !team.staffMembers.length) {
+    return { ...team, staffMembers: generateTeamStaff(team, categoryKey) };
+  }
+  return team;
+}
+
+export function allStaffAreas() {
+  return BIKE_AREA_KEYS;
+}
+
+/* ---------------------------------------------------------------------
+   Operaciones sobre la partida completa (el objeto `game` de App.jsx).
+   El equipo del jugador tiene id "player" y corre en g.category; los
+   rivales de su categoría están en g.rivalTeams; el resto, en
+   g.otherCategories[clave].teams.
+   --------------------------------------------------------------------- */
+function logMoney(g, label, amount) {
+  if (!amount) return g;
+  return {
+    ...g,
+    budget: (g.budget || 0) + amount,
+    economyLog: [...(g.economyLog || []).slice(-99), { round: g.round, seasonNumber: g.seasonNumber, label, amount }],
+  };
+}
+
+export function findStaffAnywhere(g, memberId) {
+  const inPool = (g.staffPool || []).find((m) => m.id === memberId);
+  if (inPool) return { member: inPool, where: "pool" };
+  for (const { team, categoryKey, isPlayer } of allTeamsFlat(g)) {
+    const m = staffMembersOf(team).find((x) => x.id === memberId);
+    if (m) return { member: m, where: isPlayer ? "player" : "team", team, categoryKey };
+  }
+  return null;
+}
+
+function updateTeam(g, teamId, categoryKey, fn) {
+  if (teamId === "player" || teamId === g.playerTeam?.id) return { ...g, playerTeam: fn(g.playerTeam) };
+  if (categoryKey === g.category) return { ...g, rivalTeams: (g.rivalTeams || []).map((t) => (t.id === teamId ? fn(t) : t)) };
+  const cat = g.otherCategories?.[categoryKey];
+  if (!cat) return g;
+  return { ...g, otherCategories: { ...g.otherCategories, [categoryKey]: { ...cat, teams: cat.teams.map((t) => (t.id === teamId ? fn(t) : t)) } } };
+}
+
+/** Todo el personal fichable para un puesto: bolsa libre y el de otros
+ * equipos, con lo que pide cada uno y lo que habría que pagar a su
+ * equipo. Ordenado de mejor a peor. */
+export function staffMarketFor(g, role) {
+  const scale = CATEGORY_DATA[g.category]?.scale ?? 1;
+  const yourPrestige = teamAppeal(g.playerTeam);
+  const wantsCrew = role === "crew";
+  const out = [];
+  (g.staffPool || []).forEach((m) => {
+    if ((m.role === "crew") !== wantsCrew) return;
+    out.push({ member: m, team: null, categoryKey: null, ask: staffAsk(m, { scale, teamPrestige: yourPrestige, currentTeamPrestige: 55 }), fee: 0 });
+  });
+  allTeamsFlat(g).forEach(({ team, categoryKey, isPlayer }) => {
+    if (isPlayer) return;
+    staffMembersOf(team).forEach((m) => {
+      if ((m.role === "crew") !== wantsCrew) return;
+      const currentScale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
+      out.push({ member: m, team, categoryKey, ask: staffAsk(m, { scale, teamPrestige: yourPrestige, currentTeamPrestige: teamAppeal(team), currentScale }), fee: staffReleaseFee(m) });
+    });
+  });
+  return out.sort((a, b) => staffOverall(b.member) - staffOverall(a.member) || (a.member.role === role ? -1 : 1));
+}
+
+/** Ficha a alguien para un puesto de tu equipo. Si el puesto estaba
+ * ocupado, al anterior se le despide (con su indemnización). Si venía
+ * de otro equipo, se paga su cláusula y ese equipo cubre la baja. */
+export function hireStaffIntoPlayer(g, { memberId, role, slot = null, salary, years }) {
+  const found = findStaffAnywhere(g, memberId);
+  if (!found || found.where === "player") return { game: g, ok: false };
+  const { member } = found;
+  let next = g;
+  if (found.where === "pool") {
+    next = { ...next, staffPool: (next.staffPool || []).filter((m) => m.id !== memberId) };
+  } else {
+    const fee = staffReleaseFee(member);
+    next = logMoney(next, tx("Cláusula de {0} ({1})", member.name, found.team.name), -fee);
+    // Su equipo pierde a la persona y la sustituye con alguien de la bolsa
+    let pool = next.staffPool || [];
+    next = updateTeam(next, found.team.id, found.categoryKey, (t) => {
+      const filled = aiFillStaffVacancies(withMemberRemoved(t, memberId), pool, found.categoryKey);
+      pool = filled.pool;
+      return filled.team;
+    });
+    next = { ...next, staffPool: pool };
+  }
+  const occupant = memberInRole(next.playerTeam, role, slot);
+  if (occupant) {
+    next = logMoney(next, tx("Despido de {0}", occupant.name), -staffFireCost(occupant));
+    next = { ...next, staffPool: [...(next.staffPool || []), { ...occupant, contractYears: 0, salary: 0, slot: null }] };
+  }
+  const hired = { ...member, salary, contractYears: years };
+  next = { ...next, playerTeam: withMemberInRole(next.playerTeam, hired, role, slot) };
+  return { game: next, ok: true };
+}
+
+export function fireStaffFromPlayer(g, memberId) {
+  const member = staffMembersOf(g.playerTeam).find((m) => m.id === memberId);
+  if (!member) return g;
+  let next = logMoney(g, tx("Despido de {0}", member.name), -staffFireCost(member));
+  next = { ...next, playerTeam: withMemberRemoved(next.playerTeam, memberId), staffPool: [...(next.staffPool || []), { ...member, contractYears: 0, salary: 0, slot: null }] };
+  return next;
+}
+
+export function renewPlayerStaff(g, memberId, salary, years) {
+  return { ...g, playerTeam: { ...g.playerTeam, staffMembers: staffMembersOf(g.playerTeam).map((m) => (m.id === memberId ? { ...m, salary, contractYears: years } : m)) } };
+}
+
+/** Respuesta a un rival que tienta a alguien de tu personal: igualar su
+ * oferta (sube el sueldo y alarga el contrato) o dejarle ir (cobras su
+ * cláusula y el puesto queda vacío hasta que fiches). */
+export function resolveStaffOffer(g, offerId, choice) {
+  const offer = (g.staffOffers || []).find((o) => o.id === offerId);
+  const rest = (g.staffOffers || []).filter((o) => o.id !== offerId);
+  if (!offer) return { game: g, text: null };
+  const member = staffMembersOf(g.playerTeam).find((m) => m.id === offer.memberId);
+  if (!member) return { game: { ...g, staffOffers: rest }, text: null };
+  if (choice === "stay") return { game: { ...g, staffOffers: rest }, text: null };
+  if (choice === "match") {
+    const next = renewPlayerStaff({ ...g, staffOffers: rest }, member.id, offer.matchSalary, Math.max(member.contractYears || 0, offer.years));
+    return { game: next, text: tx("{0} se queda: igualas la oferta de {1}.", member.name, offer.teamName) };
+  }
+  let next = { ...g, staffOffers: rest, playerTeam: withMemberRemoved(g.playerTeam, member.id) };
+  next = logMoney(next, tx("Cláusula cobrada por {0}", member.name), offer.compensation || 0);
+  let pool = next.staffPool || [];
+  next = updateTeam(next, offer.teamId, offer.categoryKey, (t) => {
+    const slot = member.role === "crew"
+      ? ([0, 1].sort((a, b) => staffOverall(memberInRole(t, "crew", a)) - staffOverall(memberInRole(t, "crew", b)))[0])
+      : null;
+    const replaced = memberInRole(t, member.role, slot);
+    if (replaced) pool = [...pool, { ...replaced, contractYears: 0, salary: 0, slot: null }];
+    return withMemberInRole(t, { ...member, salary: offer.salary, contractYears: offer.years }, member.role, slot);
+  });
+  next = { ...next, staffPool: pool };
+  return { game: next, text: tx("{0} deja el equipo y se marcha a {1}.", member.name, offer.teamName) };
+}
+
+/** Lo que pide para renovar: su valor de mercado en tu categoría, y
+ * nunca menos de lo que ya cobra. */
+export function staffRenewAsk(member, scale) {
+  return Math.max(staffSalaryFor(member, scale), member.salary || 0);
+}
