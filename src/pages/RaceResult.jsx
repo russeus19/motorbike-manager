@@ -11,6 +11,7 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
   const { circuitName, isWet, results, arrivals, classificationByCategory } = lastResult;
   const [tab, setTab] = useState(category);
   const tabClassification = classificationByCategory?.[tab] || results[tab] || [];
+  const hasTyres = tabClassification.some((r) => r.tyres);
   const lapsForTab = tabClassification[0]?.laps;
   const injured = tabClassification.filter((r) => r.injuryResult);
 
@@ -100,31 +101,29 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
 
       <div className="rounded-lg border overflow-hidden" style={{ borderColor: COLORS.rule }}>
         {tabClassification.map((r, i) => (
-          <div key={r.id} className="flex items-start justify-between px-4 py-2.5 text-sm"
-            style={{ background: i % 2 === 0 ? COLORS.panel : COLORS.panel2, borderBottom: `1px solid ${COLORS.rule}` }}>
-            <div className="flex items-start gap-3 min-w-0">
-              <span className="w-6 text-right font-mono flex-shrink-0 pt-0.5" style={{ color: i < 3 ? COLORS.gold : COLORS.muted }}>{r.crashed ? "—" : r.position}</span>
-              <TeamNumberBadge color={r.teamColor} number={r.number} riderId={r.photoId ?? r.id} />
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate" style={{ fontWeight: r.teamId === "player" ? 700 : 400 }}>{r.name}</span>
-                  {r.crashed && <AlertTriangle size={13} style={{ color: COLORS.danger }} className="flex-shrink-0" />}
-                  {r.isFastestLap && <Zap size={13} style={{ color: COLORS.gold }} className="flex-shrink-0" />}
-                </div>
-                <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
+          // Columnas fijas: puesto, dorsal, piloto, neumáticos y puntos/tiempo.
+          // Así los neumáticos quedan alineados en todas las filas, aunque
+          // el ganador lleve el tiempo total (más ancho) o haya abandonos.
+          <div key={r.id} className="grid items-center gap-x-2.5 sm:gap-x-3 px-3 sm:px-4 py-2 text-sm"
+            style={{ gridTemplateColumns: `1.5rem auto minmax(0, 1fr) ${hasTyres ? "auto " : ""}4.75rem`, background: i % 2 === 0 ? COLORS.panel : COLORS.panel2, borderBottom: `1px solid ${COLORS.rule}` }}>
+            <span className="text-center font-bold" style={{ fontFamily: "Rajdhani, sans-serif", fontSize: 16, color: i < 3 && !r.crashed ? COLORS.gold : COLORS.muted }}>{r.crashed ? "—" : r.position}</span>
+            <TeamNumberBadge color={r.teamColor} number={r.number} riderId={r.photoId ?? r.id} size={40} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="truncate" style={{ fontWeight: r.teamId === "player" ? 700 : 400 }}>{r.name}</span>
+                {r.crashed && <AlertTriangle size={13} style={{ color: COLORS.danger }} className="flex-shrink-0" />}
+                {r.isFastestLap && <Zap size={13} style={{ color: COLORS.gold }} className="flex-shrink-0" />}
               </div>
+              <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
             </div>
-            <div className="flex items-start gap-3 flex-shrink-0">
-              {r.tyres && (
-                <div className="flex items-center gap-0.5 pt-0.5" title={tx("Neumáticos delantero / trasero")}>
-                  <TyreDot compound={r.tyres.front} size={20} />
-                  <TyreDot compound={r.tyres.rear} size={20} />
-                </div>
-              )}
-              <div className="text-right flex-shrink-0">
-                <div className="font-mono" style={{ color: r.points > 0 ? accent : COLORS.muted }}>{r.crashed ? tx("DNF") : `+${r.points}`}</div>
-                <div className="font-mono text-xs" style={{ color: COLORS.muted }}>{r.timeDisplay}</div>
+            {hasTyres && (
+              <div className="flex items-center gap-0.5" title={tx("Neumáticos delantero / trasero")}>
+                {r.tyres ? (<><TyreDot compound={r.tyres.front} size={20} /><TyreDot compound={r.tyres.rear} size={20} /></>) : <span style={{ width: 42 }} />}
               </div>
+            )}
+            <div className="text-right">
+              <div className="font-mono" style={{ color: r.points > 0 ? accent : COLORS.muted }}>{r.crashed ? tx("DNF") : `+${r.points}`}</div>
+              <div className="font-mono text-xs" style={{ color: COLORS.muted }}>{r.crashed ? "" : r.timeDisplay}</div>
             </div>
           </div>
         ))}
