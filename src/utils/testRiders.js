@@ -1,4 +1,6 @@
-import { finalizeRiderEconomics } from "./riders.js";
+import { finalizeRiderEconomics, isFreeAgentEligibleForCategory, overallRating, photoIdFor } from "./riders.js";
+import { teamDisplayName } from "./teamNaming.js";
+import { tx } from "../i18n/index.js";
 
 /** Which real-world test rider belongs to which MotoGP factory team,
  * matched by the team's own static NAME (see data/teamsMotoGP.js) —
@@ -58,4 +60,47 @@ export function seedMotoGpTestRiders(motogpTeams, freeAgents, scale = 1) {
     return { ...team, testRider: markAsTestRider(found, scale) };
   });
   return { teams, freeAgents: pool };
+}
+
+/**
+ * Probadores de la IA al acabar la temporada: el que se ha quedado sin
+ * contrato (no renovó) vuelve al mercado como un piloto más, en vez de
+ * quedarse en el equipo para siempre con 0 años.
+ */
+export function releaseExpiredAiTestRiders(teams, pool, log, categoryLabel) {
+  let nextPool = pool;
+  const out = (teams || []).map((t) => {
+    const tr = t.testRider;
+    if (!tr || (tr.contractYears ?? 0) > 0) return t;
+    nextPool = [...nextPool, { ...tr, role: "titular", contractYears: 0, isNewTeamThisSeason: false, releasedAtSeasonEnd: false }];
+    log?.push({ type: "salida", riderId: photoIdFor(tr), personId: tr.id, riderName: tr.name, text: tx("{0} deja de ser piloto probador de {1}", tr.name, teamDisplayName(t)), category: categoryLabel });
+    return { ...t, testRider: null };
+  });
+  return { teams: out, pool: nextPool };
+}
+
+/**
+ * Los equipos de fábrica de MotoGP sin probador fichan a uno entre los
+ * agentes libres que han quedado tras el mercado: un veterano de
+ * MotoGP, a ser posible, como en la realidad (Pirro, Savadori…).
+ */
+export function aiSignTestRiders(teams, pool, scale, retiredIds, log, categoryLabel) {
+  let nextPool = pool;
+  // Un piloto con nivel para ser titular en MotoGP no acepta ser probador:
+  // solo los que están por debajo de la media de la parrilla
+  const grid = (teams || []).flatMap((t) => t.riders || []).map(overallRating).sort((a, b) => a - b);
+  const gridMedian = grid.length ? grid[Math.floor(grid.length / 2)] : Infinity;
+  const out = (teams || []).map((t) => {
+    if (t.testRider || t.tier !== "Fábrica") return t;
+    const candidates = nextPool.filter((r) => !retiredIds?.has?.(r.id) && !r.retired
+      && (r.age ?? 0) >= 26 && (r.age ?? 0) <= 40 && overallRating(r) < gridMedian && isFreeAgentEligibleForCategory(r, "motogp"));
+    if (!candidates.length) return t;
+    const score = (r) => overallRating(r) + ((r.careerRaces?.motogp || 0) > 0 ? 5 : 0) + Math.random() * 4;
+    const pick = candidates.map((r) => ({ r, s: score(r) })).sort((a, b) => b.s - a.s)[0].r;
+    nextPool = nextPool.filter((r) => r.id !== pick.id);
+    const signed = markAsTestRider({ ...pick, isNewTeamThisSeason: true, seasonsUnsigned: 0, releasedAtSeasonEnd: false }, scale, 2);
+    log?.push({ type: "fichaje", riderId: photoIdFor(pick), personId: pick.id, riderName: pick.name, text: tx("{0} ficha por {1} como piloto probador", pick.name, teamDisplayName(t)), category: categoryLabel });
+    return { ...t, testRider: signed };
+  });
+  return { teams: out, pool: nextPool };
 }

@@ -184,7 +184,9 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   // otros dos atados para el año que viene, no se puede (salvo que él ya
   // tenga contrato para entonces y solo se alargue)
   const ownSeatTaken = (rider.contractYears ?? 0) > 1;
-  const renewalBlockedBySeats = isOwnRider && !ownSeatTaken && nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player") >= 2;
+  // El probador no ocupa plaza de titular: su renovación nunca la bloquean
+  const isOwnTestRider = isOwnRider && playerTeam?.testRider?.id === rider.id;
+  const renewalBlockedBySeats = isOwnRider && !isOwnTestRider && !ownSeatTaken && nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player") >= 2;
   const offerEligible = !existingNegotiation && (!blocksNewOffer || (canBreakPrecontract && breakFee <= (budget ?? 0))) && isFreeAgentEligibleForCategory(rider, category)
     && (isOwnRider ? !rider.releasedAtSeasonEnd && !renewalBlockedBySeats : canStartNewOffer);
   // Once both of next season's seats are already committed through firm
@@ -192,7 +194,10 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   // "designar para quedar libre" would over-commit the roster to 3
   // riders for 2 spots — the exact scenario this fix closes.
   const nextSeasonCommittedCount = nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player");
-  const rosterPlanningLocked = nextSeasonCommittedCount >= 2;
+  // Deshacer la salida del probador solo choca con otro probador ya fichado
+  const rosterPlanningLocked = isOwnTestRider
+    ? (marketNegotiations || []).some((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.riderTerms?.role === "probador" && !["failed", "withdrawn", "applied"].includes(n.status))
+    : nextSeasonCommittedCount >= 2;
 
   // Shared input fields for both a fresh offer and a counter-offer
   // revision — same parameters either way (section 1: "el jugador podrá
@@ -473,7 +478,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                     className="font-semibold flex-shrink-0 disabled:opacity-40 disabled:cursor-not-allowed" style={{ color: rosterPlanningLocked ? COLORS.muted : accent }}>{tx("Deshacer")}</button>
                 </div>
                 {rosterPlanningLocked && (
-                  <div className="mt-1.5 text-xs">{tx("No es posible deshacer esta acción porque la plantilla de la próxima temporada ya está completa.")}</div>
+                  <div className="mt-1.5 text-xs">{isOwnTestRider ? tx("No es posible deshacer esta acción porque ya habéis fichado a otro piloto probador.") : tx("No es posible deshacer esta acción porque la plantilla de la próxima temporada ya está completa.")}</div>
                 )}
               </div>
             )}
