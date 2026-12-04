@@ -1749,4 +1749,5 @@ export const EN = {
   "vueltas": "laps",
   "Notificaciones": "Notifications",
   "{0} · Temporada {1}": "{0} · Season {1}",
+  "I+D": "R&D",
 };
