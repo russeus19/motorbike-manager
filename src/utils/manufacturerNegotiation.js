@@ -83,12 +83,34 @@ export function availableManufacturerRequests(team, categoryKey, tiersMap) {
  * "how urgently does a manufacturer need to strengthen itself" — a
  * team with a historically modest expectation that's merely meeting
  * it can still be objectively weak. */
+/** Cuánto de la temporada se lleva disputado (0 al empezar, 1 hacia la
+ * mitad), según los puntos del líder del Mundial: a principio de
+ * temporada los puntos de este año dicen poco. */
+function seasonProgress(riderStandings) {
+  const leader = Math.max(0, ...Object.values(riderStandings || {}).map((v) => v?.points ?? 0));
+  return clamp(leader / 250, 0, 1);
+}
+
+/** Lo que hizo el equipo el año pasado (puesto final entre los equipos), en
+ * la misma escala que los puntos; la primera temporada, su expectativa. */
+function priorResultsScore(team) {
+  const rank = team.lastSeasonRank ?? team.expectation?.min;
+  if (!rank) return null;
+  const total = team.lastSeasonTeams ?? 11;
+  return clamp(0.35 * (1 - (rank - 1) / Math.max(1, total - 1)), 0, 0.35);
+}
+
 function objectivePerformance(team, riderStandings) {
   const riders = team.riders || [];
   const points = riders.reduce((s, r) => s + (riderStandings?.[r.id]?.points ?? 0), 0);
   const avgPrestige = riders.length ? riders.reduce((s, r) => s + (r.prestige ?? 0), 0) / riders.length : 0;
   let score = 0;
-  score += clamp(points / 260, 0, 0.35);
+  // Resultados: los de este año pesan más a medida que avanza la
+  // temporada; al principio, sobre todo lo que hizo el año pasado
+  const current = clamp(points / 260, 0, 0.35);
+  const prior = priorResultsScore(team);
+  const progress = seasonProgress(riderStandings);
+  score += prior == null ? current : progress * current + (1 - progress) * prior;
   score += clamp((avgPrestige - 150) / 220, -0.15, 0.2);
   score += clamp(((team.prestige ?? 0) - 150) / 320, -0.1, 0.15);
   return score;
@@ -102,7 +124,8 @@ function teamMeritScore(team, riderStandings) {
     if (!r.expectation) return;
     const expectedRank = { "Luchar por el campeonato": 2, "Entrar en el Top 5": 5.5, "Luchar por el Top 10": 10.5, "Estar regularmente en los puntos": 16.5, "Intentar puntuar": 22 }[r.expectation];
     const actualRank = ranked.findIndex(([id]) => id === r.id) + 1;
-    if (expectedRank && actualRank) score += clamp((expectedRank - actualRank) / 40, -0.1, 0.12);
+    // Al principio de temporada la clasificación aún dice poco
+    if (expectedRank && actualRank) score += clamp((expectedRank - actualRank) / 40, -0.1, 0.12) * seasonProgress(riderStandings);
   });
 
   return score;
@@ -325,7 +348,10 @@ export function brandOfferToSatellite(brand, team, teams, riderStandings, tiersM
   if (brand === team.manufacturer || !brandHasSatelliteRoom(brand, teams, team.name)) return null;
   const interest = computeOtherManufacturerInterest(team, riderStandings, brand, teams, tiersMap);
   if (interest < minInterest) return null;
-  const remaining = MOTOGP_CUSTOMER_TOP_CAPACITY - committedCustomerTopFor(brand, teams, team.name, tiersMap);
+  // La marca decide cada año quién lleva sus dos motos cliente-top: por un
+  // equipo que de verdad le interesa (interés ≥ 0,5) puede quitárselas a sus
+  // satélites actuales; si no, solo ofrece las que tenga libres
+  const remaining = MOTOGP_CUSTOMER_TOP_CAPACITY - committedCustomerTopFor(brand, teams, team.name, interest >= 0.5 ? null : tiersMap);
   const tiers = manufacturerBikeOffer(interest, remaining);
   return { brand, tiers, interest, value: satelliteOfferValue(brand, tiers, teams), bikeLevel: worksBikeLevel(brand, teams)?.level ?? null };
 }

@@ -256,7 +256,9 @@ export function applyTeamPrestigeEvolution(teams, teamStandingsForCategory, cate
     const position = rankById[t.id];
     const expectationVerdict = evaluateSeasonVsExpectation(position, t.expectation);
     const prestige = evolveTeamPrestigeForSeason(t, { position, totalTeams: teams.length, expectationVerdict, categoryKey });
-    return { ...t, prestige };
+    // Puesto final de esta temporada: las marcas lo tienen en cuenta al
+    // valorar al equipo a principio del año siguiente (manufacturerNegotiation.js)
+    return { ...t, prestige, lastSeasonRank: position, lastSeasonTeams: teams.length };
   });
 }
 
