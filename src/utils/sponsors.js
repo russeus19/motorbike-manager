@@ -1,4 +1,5 @@
 import { clamp, randInt } from "./random.js";
+import { repSponsorAppealDelta } from "./managerProfile.js";
 import { categoryPrestigeRange } from "../data/categoryPrestigeConfig.js";
 import { INITIAL_SPONSORS_BY_CATEGORY } from "../data/initialSponsors.js";
 
@@ -299,7 +300,8 @@ export function teamSponsorAppeal(team, categoryKey) {
     ? team.riders.reduce((s, r) => s + (r.prestige ?? 0), 0) / team.riders.length
     : 0;
   const combined = (team.prestige ?? 0) * 0.6 + avgRiderPrestige * 0.4;
-  return clamp((combined - min) / Math.max(1, max - min), 0, 1);
+  // Reputación del mánager (solo el equipo del jugador en Modo Carrera)
+  return clamp((combined - min) / Math.max(1, max - min) + repSponsorAppealDelta(team.managerRep), 0, 1);
 }
 
 /** Deterministic payout for a sponsor a team is assumed to ALREADY have

@@ -1,5 +1,5 @@
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
-import { managerRiderOfferBonus } from "./managerProfile.js";
+import { managerRiderOfferBonus, repRiderOfferBonus } from "./managerProfile.js";
 import { clamp, pick, randInt } from "./random.js";
 import { categoryRankDelta, computeMarketValue, computeSalary, isFreeAgentEligibleForCategory, isPlausibleCrossoverSuitor, overallRating, passesCrossoverGate, photoIdFor } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
@@ -419,7 +419,7 @@ export function scoreRiderOfferAcceptance(rider, toTeam, terms, ctx) {
     const ref = Math.max(1, salary);
     const bonus = clamp(((terms.winBonus || 0) + (terms.titleBonus || 0)) / ref * 0.25, 0, 0.1);
     // Negociación del mánager, solo cuando la oferta es la del jugador
-    return bonus + (negotiation ? negotiationLeverage(negotiation, "rider") * 0.5 : 0) + managerRiderOfferBonus(toTeam?.managerAttrs);
+    return bonus + (negotiation ? negotiationLeverage(negotiation, "rider") * 0.5 : 0) + managerRiderOfferBonus(toTeam?.managerAttrs) + repRiderOfferBonus(toTeam?.managerRep);
   };
   const scoreAt = (salary) => clamp(computeJoinScore(rider, team, toCategoryKey, salary, joinCtx) + extra(salary), 0.03, 0.95);
   const score = scoreAt(terms.salary);

@@ -346,3 +346,16 @@ export async function countNewGameForProfile(profile) {
   const pal = { ...emptyPalmares(), ...(stored.palmares || {}) };
   await saveManagerProfile({ ...stored, palmares: { ...pal, games: pal.games + 1 } });
 }
+
+/* ---------------- Reputación en carrera (utils/managerCareer.js) ----------------
+   Solo en Modo Carrera: playerTeam.managerRep. Con 40 no cambia nada;
+   por debajo, empezar desde abajo se nota; por encima, abre puertas. */
+
+/** Lo que convence a un piloto una oferta tuya (suma a la puntuación). */
+export const repRiderOfferBonus = (rep) => (typeof rep !== "number" ? 0 : Math.max(-0.06, Math.min(0.09, (rep - 40) * 0.0015)));
+/** Lo que te pide el personal técnico (×). */
+export const repStaffAskFactor = (rep) => (typeof rep !== "number" ? 1 : Math.max(0.85, Math.min(1.15, 1 + (40 - rep) * 0.004)));
+/** Atractivo para los patrocinadores (suma, escala 0–1). */
+export const repSponsorAppealDelta = (rep) => (typeof rep !== "number" ? 0 : (rep - 40) * 0.003);
+/** Presupuesto con el que te recibe un equipo nuevo (×). */
+export const repBudgetFactor = (rep) => (typeof rep !== "number" ? 1 : Math.min(1, 0.85 + rep * 0.0015));

@@ -1,8 +1,12 @@
-import { AlertTriangle, Briefcase, CheckCircle2, Circle, Landmark, XCircle } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, Briefcase, CheckCircle2, Circle, Landmark, MessageSquare, Target, XCircle } from "lucide-react";
+import { TeamLogo } from "./TeamLogo.jsx";
 import { Panel } from "./UIPrimitives.jsx";
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { mainGradeLabel, objectiveLabel, reputationLabel } from "../utils/managerCareer.js";
+import { checkChance, eventTypeLabel } from "../utils/careerEvents.js";
+import { managerAttrLabel } from "../utils/managerProfile.js";
 import { tx, txj, ordinal } from "../i18n/index.js";
 
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
@@ -52,13 +56,73 @@ export function ObjectiveRow({ o }) {
   );
 }
 
+/** Selector de duración de contrato (1..max años). */
+export function YearsPicker({ max, value, onChange }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="text-[11px]" style={{ color: COLORS.muted }}>{tx("Contrato")}</span>
+      {[1, 2, 3].map((y) => (
+        <button key={y} disabled={y > max} onClick={() => onChange(y)}
+          className="text-xs px-2 py-1 rounded-md disabled:opacity-30"
+          style={{ background: value === y ? COLORS.gold : COLORS.panel, color: value === y ? "#12151A" : COLORS.text, border: `1px solid ${value === y ? COLORS.gold : COLORS.rule}`, fontWeight: value === y ? 700 : 400 }}>{txj("{0} a.", y)}</button>
+      ))}
+    </div>
+  );
+}
+
+function MidOfferRow({ o, onAccept }) {
+  const [years, setYears] = useState(o.maxYears);
+  return (
+    <div className="rounded-lg p-2.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+      <div className="flex items-center gap-2.5 min-w-0">
+        <TeamLogo team={{ logoId: o.logoId, name: o.teamName, color: o.color }} sizeClassName="w-8 h-8" className="rounded-md flex-shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold truncate" style={{ ...DISPLAY, color: o.color || COLORS.text }}>{o.teamName}</p>
+          <p className="text-[11px]" style={{ color: COLORS.muted }}>{CATEGORY_DATA[o.categoryKey]?.label}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 mt-2">
+        <YearsPicker max={o.maxYears} value={years} onChange={setYears} />
+        <button onClick={() => onAccept(o.teamId, years)} className="text-xs px-3 py-1.5 rounded-md font-semibold" style={{ background: COLORS.gold, color: "#12151A" }}>{tx("Firmar precontrato")}</button>
+      </div>
+      {o.breakCost > 0 && <p className="text-[11px] mt-1.5" style={{ color: COLORS.danger }}>{txj("Romper tu contrato actual: −{0} de reputación", o.breakCost)}</p>}
+    </div>
+  );
+}
+
+/** Evento de decisión pendiente: el texto y sus opciones. */
+function PendingEventCard({ event, attrs, onResolve }) {
+  return (
+    <div id="career-event" className="rounded-xl p-3.5 mb-3" style={{ background: `${COLORS.gold}12`, border: `1px solid ${COLORS.gold}66` }}>
+      <div className="flex items-center gap-2 mb-1">
+        <MessageSquare size={15} style={{ color: COLORS.gold }} />
+        <span className="text-[11px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{eventTypeLabel(event.type)}</span>
+      </div>
+      <p className="font-bold" style={{ ...DISPLAY, fontSize: 17 }}>{event.title}</p>
+      <p className="text-sm mt-1 mb-3" style={{ color: COLORS.text }}>{event.text}</p>
+      <div className="space-y-1.5">
+        {event.options.map((o) => (
+          <button key={o.key} onClick={() => onResolve(o.key)}
+            className="w-full text-left rounded-lg px-3 py-2 text-sm flex items-center justify-between gap-2 transition-transform active:scale-[0.99]"
+            style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
+            <span>{o.label}</span>
+            {o.check && <span className="text-[11px] flex-shrink-0" style={{ color: COLORS.muted }}>{txj("{0} · {1} %", managerAttrLabel(o.check.attr), Math.round(checkChance(attrs, o.check.attr) * 100))}</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Inicio: la directiva (confianza, objetivos, contrato y ultimátum). */
 export function CareerBoardPanel({ board, accent, seasonNumber, round }) {
   if (!board?.career) return null;
   const { career, objectives } = board;
   const u = career.ultimatum;
+  const challenges = (career.challenges || []).filter((c) => c.season === seasonNumber);
   return (
     <Panel title={tx("Directiva")} icon={Landmark} accent={accent}>
+      {career.pendingEvent && <PendingEventCard event={career.pendingEvent} attrs={board.managerAttrs} onResolve={board.onResolveEvent} />}
       {u && (
         <div className="rounded-xl p-3 mb-3 flex gap-2.5" style={{ background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}88` }}>
           <AlertTriangle size={18} style={{ color: COLORS.danger, flexShrink: 0 }} />
@@ -76,6 +140,28 @@ export function CareerBoardPanel({ board, accent, seasonNumber, round }) {
       <div className="space-y-1.5 mt-4">
         {(objectives || []).map((o) => <ObjectiveRow key={o.key} o={o} />)}
       </div>
+      {challenges.length > 0 && (
+        <div className="space-y-1.5 mt-2">
+          {challenges.map((c) => (
+            <div key={c.id} className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm" style={{ background: COLORS.panel2, border: `1px dashed ${COLORS.gold}88` }}>
+              <Target size={15} style={{ color: COLORS.gold, flexShrink: 0 }} />
+              <span className="flex-1 min-w-0" style={{ color: COLORS.text }}>{c.label}</span>
+              <span className="text-[11px] flex-shrink-0" style={{ color: COLORS.muted }}>{txj("hasta la ronda {0}", c.endRound)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {career.precontract && (
+        <p className="text-xs mt-3 rounded-lg px-3 py-2" style={{ background: COLORS.panel2, color: COLORS.gold }}>{txj("Precontrato firmado con {0} ({1}) para la temporada {2}.", career.precontract.teamName, CATEGORY_DATA[career.precontract.categoryKey]?.label, seasonNumber + 1)}</p>
+      )}
+      {!career.precontract && (career.midOffers || []).length > 0 && (
+        <div className="mt-4">
+          <p className="text-sm font-semibold mb-1" style={{ ...DISPLAY, color: COLORS.gold }}>{tx("Ofertas para la próxima temporada")}</p>
+          <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{tx("Si firmas, te irás al acabar el año y tu directiva lo sabrá desde ya (baja su confianza).")}</p>
+          <div className="space-y-2">{career.midOffers.map((o) => <MidOfferRow key={o.teamId} o={o} onAccept={board.onAcceptMidOffer} />)}</div>
+          <button onClick={board.onDeclineMidOffers} className="text-xs mt-2 px-3 py-1.5 rounded-md" style={{ background: COLORS.panel2, color: COLORS.muted, border: `1px solid ${COLORS.rule}` }}>{tx("Rechazarlas todas")}</button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs" style={{ color: COLORS.muted }}>
         <span>{career.contract ? txj("Contrato hasta la temporada {0}", career.contract.endSeason) : ""}{career.contract && career.contract.endSeason === seasonNumber ? ` · ${tx("último año")}` : ""}</span>
         <span>{txj("Reputación {0} · {1}", career.reputation, reputationLabel(career.reputation))}</span>

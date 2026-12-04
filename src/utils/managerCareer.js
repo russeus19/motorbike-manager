@@ -259,7 +259,7 @@ export function closeCareerSeason(g, { titles = {} } = {}) {
     }
   }
   const reputation = Math.round(clamp(repBefore + repDelta, 0, 100));
-  const review = { season, decision, grade, objectives, repBefore, repAfter: reputation, confidence, contract };
+  const review = { season, decision, grade, objectives, repBefore, repAfter: reputation, confidence, contract, titles: !!(titles.rider || titles.team) };
   const history = [...c.history, { season, kind: "temporada", teamName: c.contract?.teamName, categoryKey: g.category, grade, position: main?.current ?? null, decision }];
   return {
     career: {
@@ -271,9 +271,11 @@ export function closeCareerSeason(g, { titles = {} } = {}) {
 }
 
 /** Al firmar por otro equipo (o volver tras el paro): contrato nuevo. */
-export function startNewJob(c, { team, categoryKey, seasonNumber, years = 2 }) {
+export function startNewJob(c, { team, categoryKey, seasonNumber, years = 2, repCost = 0 }) {
   return {
     ...c, status: "employed", autoSim: false, confidence: START_CONFIDENCE, ultimatum: null, plan: null, firedAt: null,
+    precontract: null, midOffers: null, challenges: [], pendingEvent: null,
+    reputation: clamp((c.reputation ?? 0) - repCost, 0, 100),
     contract: newContract(team, categoryKey, seasonNumber, years),
     history: [...(c.history || []), { season: seasonNumber, kind: "fichaje", teamName: team?.name, categoryKey }],
   };
@@ -284,11 +286,66 @@ export function startUnemployment(c, seasonNumber) {
   return { ...c, status: "unemployed", autoSim: true, plan: null, ultimatum: null, unemployedSeason: seasonNumber };
 }
 
-/* ---------------- Ofertas tras un despido ---------------- */
+/* ---------------- Ofertas al mánager ---------------- */
 
-/** Nivel de equipo al que llega tu reputación (0–100 frente a prestigio). */
+/** Prestigio de equipo (escala 0–200) al que llega tu reputación. */
 export function reputationReach(reputation) {
-  return 45 + reputation * 0.5;
+  return 45 + (reputation ?? 0) * 1.55;
+}
+
+const LADDERS = [["moto3", "moto2", "motogp"], ["worldwcr", "sportbike", "supersport", "superbikes"]];
+function moveKind(from, to) {
+  if (from === to) return "lateral";
+  const l = LADDERS.find((x) => x.includes(from) && x.includes(to));
+  if (!l) return "salto";
+  return l.indexOf(to) > l.indexOf(from) ? "promotion" : "descenso";
+}
+
+/** Reputación que cuesta romper el contrato en vigor para irte. */
+export function contractBreakCost(career, seasonNumber) {
+  const end = career?.contract?.endSeason;
+  if (!end || end <= seasonNumber || career?.review?.decision === "renewed") return 0;
+  return 2 + 2 * (end - seasonNumber);
+}
+
+/**
+ * Ofertas de banquillo para el mánager. `entries`: todos los equipos de
+ * todas las categorías [{ team, categoryKey, finalPos, isOwn }].
+ * mode: "end" (fin de temporada), "mid" (a mitad, para el año que
+ * viene), "fired" (tras un despido) o "afterParo" (tras el año sin
+ * equipo: siempre llega al menos una). `form`: puntos de prestigio que
+ * suma o resta cómo va (o fue) la temporada.
+ */
+export function generateManagerOffers({ entries, career, ownTeam, ownCategory, mode, form = 0, seasonNumber }) {
+  const rep = career?.reputation ?? 20;
+  const out = mode === "fired" || mode === "afterParo";
+  const reach = reputationReach(rep) + form - (out ? 10 : 0);
+  // Con equipo, solo interesan los de tu nivel o mejores
+  const floor = out ? 0 : (ownTeam?.prestige ?? 0) - 5;
+  const breakCost = out ? 0 : contractBreakCost(career, seasonNumber);
+  const cands = entries.filter((e) => !e.isOwn && (e.team.prestige ?? 60) <= reach && (e.team.prestige ?? 60) >= floor)
+    .map((e) => {
+      const p = e.team.prestige ?? 60;
+      // Cuanto más cerca de tu techo, más apetecible; y el que va mal busca cambio
+      let w = clamp(1 - (reach - p) / 80, 0.15, 1);
+      if (e.finalPos && e.team.expectation?.max && e.finalPos > e.team.expectation.max) w *= 1.8;
+      return { ...e, w };
+    });
+  const scale = mode === "mid" ? 0.22 : out ? 0.5 : 0.4;
+  let picked = cands.filter((e) => Math.random() < Math.min(0.9, scale * e.w))
+    .sort((a, b) => b.w - a.w).slice(0, mode === "mid" ? 2 : 3);
+  if (!picked.length && mode === "afterParo") {
+    const pool = cands.length ? cands : entries.filter((e) => !e.isOwn);
+    const weakest = [...pool].sort((a, b) => (a.team.prestige ?? 60) - (b.team.prestige ?? 60))[0];
+    if (weakest) picked = [weakest];
+  }
+  return picked.map((e) => {
+    const p = e.team.prestige ?? 60;
+    // Los equipos buenos se arriesgan menos con alguien que aún no conocen
+    const maxYears = p > reach - 15 ? 1 : p > reach - 35 ? 2 : 3;
+    const kind = moveKind(ownCategory, e.categoryKey);
+    return { kind, team: e.team, teamId: e.team.id, categoryKey: e.categoryKey, maxYears, years: maxYears, breakCost };
+  });
 }
 
 export function reputationLabel(rep) {
@@ -298,4 +355,27 @@ export function reputationLabel(rep) {
   if (rep >= 35) return tx("En ascenso");
   if (rep >= 20) return tx("Poco conocido");
   return tx("Desconocido");
+}
+
+/** Victorias y podios de los pilotos del jugador esta temporada. */
+export function playerResultCounts(g) {
+  const ids = playerRiderIds(g?.playerTeam);
+  return { wins: sumFor(ids, g?.riderWins), podiums: sumFor(ids, g?.riderPodiums) };
+}
+
+/** Todos los equipos de todas las categorías, con su puesto actual. */
+export function offerEntriesFromGame(g) {
+  const entries = [{ team: g.playerTeam, categoryKey: g.category, finalPos: teamPositionOf(g.teamStandings, "player"), isOwn: true }];
+  (g.rivalTeams || []).forEach((t) => entries.push({ team: t, categoryKey: g.category, finalPos: teamPositionOf(g.teamStandings, t.id) }));
+  Object.entries(g.otherCategories || {}).forEach(([k, v]) => (v.teams || []).forEach((t) => entries.push({ team: t, categoryKey: k, finalPos: teamPositionOf(v.teamStandings, t.id) })));
+  return entries;
+}
+
+/** Cómo va (o fue) la temporada, en puntos de prestigio para las ofertas. */
+export function seasonForm({ grade = null, mainState = null, titles = false }) {
+  let f = 0;
+  if (grade) f += { superado: 15, cumplido: 6, por_debajo: -6, fracaso: -15 }[grade] || 0;
+  else if (mainState) f += { ok: 6, risk: 0, fail: -8 }[mainState] || 0;
+  if (titles) f += 15;
+  return f;
 }

@@ -17,7 +17,7 @@
  * Se fichan, se renuevan y se despiden; los rivales intentan llevarse a
  * los tuyos (te avisan y puedes igualar la oferta o dejarlos ir).
  */
-import { managerStaffAskFactor } from "./managerProfile.js";
+import { managerStaffAskFactor, repStaffAskFactor } from "./managerProfile.js";
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { pickRookieNat, ROOKIE_NAME_POOLS } from "../data/rookieNames.js";
@@ -695,7 +695,7 @@ export function staffMarketFor(g, role) {
   const yourPrestige = teamAppeal(g.playerTeam);
   const group = roleGroup(role);
   // Negociación del mánager: lo que te piden a ti
-  const askF = managerStaffAskFactor(g.manager?.attrs);
+  const askF = managerStaffAskFactor(g.manager?.attrs) * (g.gameMode === "career" ? repStaffAskFactor(g.career?.reputation) : 1);
   const out = [];
   (g.staffPool || []).forEach((m) => {
     if (roleGroup(m.role) !== group) return;
@@ -895,6 +895,6 @@ export function expiringStaff(team, roles = null) {
 export function renewAllExpiringStaff(g, years = 2, roles = null) {
   const scale = CATEGORY_DATA[g.category]?.scale ?? 1;
   let next = g;
-  expiringStaff(g.playerTeam, roles).forEach((m) => { next = renewPlayerStaff(next, m.id, staffRenewAsk(m, scale), years); });
+  expiringStaff(g.playerTeam, roles).filter((m) => !m.refusesRenewal).forEach((m) => { next = renewPlayerStaff(next, m.id, staffRenewAsk(m, scale), years); });
   return next;
 }
