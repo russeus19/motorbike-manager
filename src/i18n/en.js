@@ -1712,4 +1712,9 @@ export const EN = {
   "Indemnización: {0}": "Severance: {0}",
   "Contrato hasta el final de la temporada {0}": "Contract until the end of season {0}",
   "Hasta la temporada {0}": "Until season {0}",
+  "{0} termina contrato esta temporada": "{0} is out of contract this season",
+  "{0} personas terminan contrato esta temporada": "{0} people are out of contract this season",
+  "Renovarlos con lo que pide cada uno: {0}/año en total, hasta el final de la temporada {1}.": "Renew them at what each asks: {0}/year in total, until the end of season {1}.",
+  "Renovarle": "Renew",
+  "Renovar a los {0}": "Renew all {0}",
 };

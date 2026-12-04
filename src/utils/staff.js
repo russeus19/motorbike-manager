@@ -697,3 +697,25 @@ export function staffRegenFacePath(member) {
   if (!count) return null;
   return `/assets/staff/regen/${region}/${band}/${(hashString(member.id || member.name || "") % count) + 1}.png`;
 }
+
+/** Contratos de partida del personal del jugador: 2-3 temporadas (el
+ * director técnico, 3), para que no haya que renovar a media plantilla
+ * nada más empezar. */
+export function withStarterStaffContracts(team) {
+  if (!Array.isArray(team?.staffMembers)) return team;
+  return { ...team, staffMembers: team.staffMembers.map((m) => ({ ...m, contractYears: Math.max(m.contractYears || 0, m.role === "td" ? 3 : randInt(2, 3)) })) };
+}
+
+/** Quienes terminan contrato esta temporada. */
+export function expiringStaff(team) {
+  return staffMembersOf(team).filter((m) => (m.contractYears ?? 0) === 1);
+}
+
+/** Renueva de una vez a todos los que terminan, con lo que pide cada uno
+ * (que siempre aceptan) y `years` temporadas más. */
+export function renewAllExpiringStaff(g, years = 2) {
+  const scale = CATEGORY_DATA[g.category]?.scale ?? 1;
+  let next = g;
+  expiringStaff(g.playerTeam).forEach((m) => { next = renewPlayerStaff(next, m.id, staffRenewAsk(m, scale), years); });
+  return next;
+}

@@ -10,7 +10,7 @@ import { compactMoney } from "./RiderProfileModal.jsx";
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
-import { AREA_CHIEF_ROLES, INTERIM_RATING, memberInRole, roleLabel, staffOverall } from "../utils/staff.js";
+import { AREA_CHIEF_ROLES, INTERIM_RATING, expiringStaff, memberInRole, roleLabel, staffContractEndSeason, staffContractYears, staffOverall, staffRenewAsk } from "../utils/staff.js";
 import { tx, txj } from "../i18n/index.js";
 
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
@@ -85,7 +85,7 @@ function SectionLabel({ children }) {
 
 /* ------------------------------------------------------------------ */
 
-export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = [], staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRespondStaffOffer, expanded: expandedProp, onToggleExpanded, seasonNumber = 1, round = 0 }) {
+export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = [], staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, expanded: expandedProp, onToggleExpanded, seasonNumber = 1, round = 0 }) {
   const [expandedLocal, setExpandedLocal] = useState(false);
   const expanded = expandedProp ?? expandedLocal;
   const setExpanded = onToggleExpanded ? (fn) => onToggleExpanded(typeof fn === "function" ? fn(expanded) : fn) : setExpandedLocal;
@@ -147,6 +147,26 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
               </div>
             );
           })}
+
+          {(() => {
+            // Renovar de una vez a todos los que terminan contrato
+            const expiring = expiringStaff(playerTeam);
+            if (!expiring.length || !onRenewAllStaff) return null;
+            const total = expiring.reduce((s, m) => s + staffRenewAsk(m, scale), 0);
+            return (
+              <div className="rounded-xl p-3.5" style={{ background: "#E08E4512", border: "1px solid #E08E4566" }}>
+                <div className="text-base font-bold leading-tight mb-0.5" style={{ ...DISPLAY, color: COLORS.text }}>
+                  {expiring.length === 1 ? txj("{0} termina contrato esta temporada", expiring[0].name) : txj("{0} personas terminan contrato esta temporada", expiring.length)}
+                </div>
+                <div className="text-xs mb-2.5" style={{ color: COLORS.muted }}>
+                  {txj("Renovarlos con lo que pide cada uno: {0}/año en total, hasta el final de la temporada {1}.", compactMoney(total), staffContractEndSeason(staffContractYears(2, round), seasonNumber))}
+                </div>
+                <button onClick={onRenewAllStaff} className="w-full rounded-xl py-2.5 text-base font-bold text-white transition hover:brightness-110 active:scale-[0.99]" style={{ ...DISPLAY, background: "#3F9142" }}>
+                  {expiring.length === 1 ? tx("Renovarle") : txj("Renovar a los {0}", expiring.length)}
+                </button>
+              </div>
+            );
+          })()}
 
           <section>
             <SectionLabel>{tx("Dirección técnica")}</SectionLabel>

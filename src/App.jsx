@@ -126,7 +126,7 @@ import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
 import { factoryUpkeep, organizerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
-import { evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
+import { renewAllExpiringStaff, withStarterStaffContracts, evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
 import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
@@ -874,7 +874,7 @@ export default function MotorbikeManager() {
       gameMode: "career",
       managerName: draftManagerName.trim(),
       category: "moto3",
-      playerTeam: { ...chosenTeam, id: "player" },
+      playerTeam: withStarterStaffContracts({ ...chosenTeam, id: "player" }),
       rivalTeams: rivals,
       otherCategories: initOther,
       // Bug fixed: generateRookieClass only ever ran inside
@@ -1223,7 +1223,7 @@ export default function MotorbikeManager() {
       gameMode: "quick",
       managerName: draftManagerName.trim(),
       category: draftCategory,
-      playerTeam: { ...finalChosen, id: "player" },
+      playerTeam: withStarterStaffContracts({ ...finalChosen, id: "player" }),
       rivalTeams: finalRivals,
       otherCategories: initOther,
       // Bug fixed: generateRookieClass only ever ran inside
@@ -1422,6 +1422,10 @@ export default function MotorbikeManager() {
     if (!staffAccepts(salary, ask, { renewal: true, loyalty: m.loyalty })) return { ok: false, ask };
     setGame((g) => (g ? renewPlayerStaff(g, memberId, salary, years) : g));
     return { ok: true };
+  }
+
+  function renewAllExpiring() {
+    setGame((g) => (g ? renewAllExpiringStaff(g, 2) : g));
   }
 
   function respondStaffOffer(offerId, choice) {
@@ -4562,6 +4566,7 @@ export default function MotorbikeManager() {
           onHireStaff={hireStaff}
           onFireStaff={fireStaff}
           onRenewStaff={renewStaff}
+          onRenewAllStaff={renewAllExpiring}
           onRespondStaffOffer={respondStaffOffer}
           onStartSportingDirectorUpgrade={startSportingDirectorUpgrade}
           onCancelScout={cancelScout}
