@@ -2,7 +2,8 @@
    Perfil de mánager
 
    El jugador crea su mánager antes de empezar (carrera o partida
-   rápida): nombre, nacionalidad, edad, cara y seis atributos de 1 a 20.
+   rápida): nombre, nacionalidad, edad, cara y seis atributos de 0 a 99
+   (la misma escala que pilotos y técnicos).
    La trayectoria elegida da la base y se reparten unos puntos libres.
 
    Los perfiles se guardan aparte de las partidas (clave
@@ -11,7 +12,7 @@
    experiencia: al final de cada temporada, según lo que se haya hecho
    (proyectos, charlas, ruedas de prensa, fichajes, informes...).
 
-   Efectos en el juego (10 = neutro; modestos a propósito):
+   Efectos en el juego (50 = neutro; modestos a propósito):
    - Técnico: coste y riesgo de los proyectos de I+D.
    - Economía: gastos de funcionamiento por GP.
    - Talento: precisión de los informes de ojeo.
@@ -23,11 +24,12 @@
 import { tx } from "../i18n/index.js";
 
 export const MANAGER_ATTRS = ["liderazgo", "negociacion", "tecnico", "economia", "talento", "comunicacion"];
-export const ATTR_MIN = 1;
-export const ATTR_MAX = 20;
-export const FREE_POINTS = 10;
+export const ATTR_MIN = 0;
+export const ATTR_MAX = 99;
+export const ATTR_NEUTRAL = 50;
+export const FREE_POINTS = 50;
 /** Tope de cada atributo al crear el perfil: lo demás se gana jugando. */
-export const CREATION_CAP = 16;
+export const CREATION_CAP = 80;
 export const MANAGER_MIN_AGE = 25;
 export const MANAGER_MAX_AGE = 70;
 
@@ -53,13 +55,13 @@ export function managerAttrHint(key) {
   }[key] || "";
 }
 
-/** Trayectorias: cada una suma 56 puntos de base. */
+/** Trayectorias: cada una suma 280 puntos de base. */
 export const MANAGER_BACKGROUNDS = {
-  exPiloto: { attrs: { liderazgo: 12, negociacion: 7, tecnico: 11, economia: 5, talento: 11, comunicacion: 10 } },
-  ingeniero: { attrs: { liderazgo: 8, negociacion: 6, tecnico: 15, economia: 10, talento: 9, comunicacion: 8 } },
-  empresario: { attrs: { liderazgo: 9, negociacion: 13, tecnico: 6, economia: 15, talento: 6, comunicacion: 7 } },
-  periodista: { attrs: { liderazgo: 10, negociacion: 10, tecnico: 5, economia: 7, talento: 9, comunicacion: 15 } },
-  ojeador: { attrs: { liderazgo: 8, negociacion: 10, tecnico: 7, economia: 7, talento: 15, comunicacion: 9 } },
+  exPiloto: { attrs: { liderazgo: 62, negociacion: 36, tecnico: 55, economia: 26, talento: 54, comunicacion: 47 } },
+  ingeniero: { attrs: { liderazgo: 40, negociacion: 31, tecnico: 76, economia: 49, talento: 44, comunicacion: 40 } },
+  empresario: { attrs: { liderazgo: 46, negociacion: 66, tecnico: 30, economia: 74, talento: 29, comunicacion: 35 } },
+  periodista: { attrs: { liderazgo: 49, negociacion: 51, tecnico: 27, economia: 35, talento: 44, comunicacion: 74 } },
+  ojeador: { attrs: { liderazgo: 41, negociacion: 48, tecnico: 36, economia: 35, talento: 76, comunicacion: 44 } },
 };
 export const MANAGER_BACKGROUND_KEYS = Object.keys(MANAGER_BACKGROUNDS);
 
@@ -114,11 +116,11 @@ export function faceBandLabel(band) {
 
 /* ---------------- Efectos en el juego ---------------- */
 
-/** -0,9 … +1 según el atributo (10 = 0). Sin perfil, neutro. */
+/** -1 … +1 según el atributo (50 = 0). Sin perfil, neutro. */
 export function managerMod(attrs, key) {
   const v = attrs?.[key];
   if (typeof v !== "number") return 0;
-  return (Math.max(ATTR_MIN, Math.min(ATTR_MAX, v)) - 10) / 10;
+  return (Math.max(ATTR_MIN, Math.min(ATTR_MAX, v)) - ATTR_NEUTRAL) / ATTR_NEUTRAL;
 }
 
 /** Coste de un proyecto de I+D (×). */
@@ -165,11 +167,23 @@ export function createManagerProfile({ name, nat, age, photo, background, attrs 
 
 const STORAGE_KEY = "mbman-managers";
 
+/** Perfiles de la primera versión (atributos de 1 a 20) → escala 0–99. */
+export function normalizeManager(m) {
+  if (!m?.attrs) return m;
+  const vals = MANAGER_ATTRS.map((k) => m.attrs[k]).filter((v) => typeof v === "number");
+  if (!vals.length || Math.max(...vals) > 20) return m;
+  return {
+    ...m,
+    attrs: Object.fromEntries(MANAGER_ATTRS.map((k) => [k, Math.min(ATTR_MAX, (m.attrs[k] ?? 10) * 5)])),
+    xp: Object.fromEntries(MANAGER_ATTRS.map((k) => [k, 0])),
+  };
+}
+
 export async function loadManagerProfiles() {
   try {
     const r = await window.storage?.get(STORAGE_KEY);
     const list = r?.value ? JSON.parse(r.value) : [];
-    return Array.isArray(list) ? list : [];
+    return Array.isArray(list) ? list.map(normalizeManager) : [];
   } catch {
     return [];
   }
@@ -218,17 +232,17 @@ export function bumpManagerActivity(g, key, n = 1) {
 /* ---------------- Crecimiento y palmarés ---------------- */
 
 /** Experiencia para subir un punto desde `v`. */
-export const xpToNext = (v) => 6 + v;
+export const xpToNext = (v) => 6 + Math.floor(v / 5);
 
 const ACTIVITY_XP = {
-  tecnico: [["projects", 1]],
-  negociacion: [["hires", 2], ["renewals", 1]],
-  liderazgo: [["talks", 1]],
-  comunicacion: [["press", 0.6]],
-  talento: [["reports", 1.5]],
+  tecnico: [["projects", 5]],
+  negociacion: [["hires", 10], ["renewals", 5]],
+  liderazgo: [["talks", 5]],
+  comunicacion: [["press", 3]],
+  talento: [["reports", 7.5]],
 };
-const ACTIVITY_CAP = 8;
-const BASE_SEASON_XP = 2;
+const ACTIVITY_CAP = 40;
+const BASE_SEASON_XP = 10;
 
 /**
  * Cierra la temporada del mánager: experiencia ganada, atributos que
@@ -245,9 +259,9 @@ export function growManagerAtSeasonEnd(manager, season) {
     let earned = BASE_SEASON_XP;
     let fromActivity = 0;
     (ACTIVITY_XP[k] || []).forEach(([a, w]) => { fromActivity += (act[a] || 0) * w; });
-    if (k === "economia") fromActivity += season.budgetUp ? 6 : 1;
-    if (k === "liderazgo") fromActivity += (season.teamPosition && season.teamPosition <= 3 ? 3 : 0) + (season.riderTitle || season.teamTitle ? 3 : 0);
-    if (k === "comunicacion" && (season.riderTitle || season.teamTitle)) fromActivity += 2;
+    if (k === "economia") fromActivity += season.budgetUp ? 30 : 5;
+    if (k === "liderazgo") fromActivity += (season.teamPosition && season.teamPosition <= 3 ? 15 : 0) + (season.riderTitle || season.teamTitle ? 15 : 0);
+    if (k === "comunicacion" && (season.riderTitle || season.teamTitle)) fromActivity += 10;
     earned += Math.min(ACTIVITY_CAP, fromActivity);
     let total = (xp[k] || 0) + earned;
     while (attrs[k] < ATTR_MAX && total >= xpToNext(attrs[k])) {
@@ -307,7 +321,7 @@ export async function syncProfileAfterSeason(before, after) {
     if (i >= 0) teams[i] = { ...teams[i], seasons: teams[i].seasons + d };
     else teams.push({ ...t, seasons: d });
   });
-  const attrs = Object.fromEntries(MANAGER_ATTRS.map((k) => [k, Math.max(stored.attrs?.[k] ?? 1, after.attrs?.[k] ?? 1)]));
+  const attrs = Object.fromEntries(MANAGER_ATTRS.map((k) => [k, Math.max(stored.attrs?.[k] ?? 0, after.attrs?.[k] ?? 0)]));
   const next = {
     ...stored,
     attrs,

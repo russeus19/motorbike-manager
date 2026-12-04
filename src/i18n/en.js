@@ -1821,7 +1821,7 @@ export const EN = {
   "El palmarés suma todas las partidas jugadas con este mánager. Los atributos crecen con la experiencia al final de cada temporada.": "The record adds up every game played with this manager. Attributes grow with experience at the end of each season.",
   "Elige uno de tus mánagers o crea uno nuevo. Cada perfil guarda sus atributos y su palmarés de todas las partidas.": "Pick one of your managers or create a new one. Each profile keeps its attributes and its record across all games.",
   "Empresario": "Businessman",
-  "Escala de 1 a 20. Al crear el perfil, ningún atributo pasa de {0}.": "Scale of 1 to 20. When creating the profile, no attribute can go above {0}.",
+  "Escala de 0 a 99, como pilotos y técnicos. Arrastra la barra o usa − y +. Al crear el perfil, ningún atributo pasa de {0}.": "Scale of 0 to 99, like riders and staff. Drag the bar or use − and +. When creating the profile, no attribute can go above {0}.",
   "Escribe el nombre de tu mánager.": "Enter your manager's name.",
   "Ex piloto": "Former rider",
   "Experiencia para el siguiente punto": "Experience to the next point",

@@ -5,7 +5,7 @@ import { ManagerAttrBar, ManagerAttrMini, ManagerPhoto, managerAttrColor, palmar
 import { COLORS } from "../data/colors.js";
 import { randomManagerNamePlaceholder } from "../data/managerNameExamples.js";
 import {
-  CREATION_CAP, FREE_POINTS, MANAGER_ATTRS, MANAGER_BACKGROUNDS, MANAGER_BACKGROUND_KEYS, MANAGER_FACE_BANDS, MANAGER_MAX_AGE, MANAGER_MIN_AGE, MANAGER_NATIONS,
+  ATTR_MAX, CREATION_CAP, FREE_POINTS, MANAGER_ATTRS, MANAGER_BACKGROUNDS, MANAGER_BACKGROUND_KEYS, MANAGER_FACE_BANDS, MANAGER_MAX_AGE, MANAGER_MIN_AGE, MANAGER_NATIONS,
   backgroundBlurb, backgroundLabel, createManagerProfile, faceBandForAge, faceBandLabel, managerAttrHint, managerAttrLabel, managerFaces, nationLabel,
 } from "../utils/managerProfile.js";
 import { tx, txj } from "../i18n/index.js";
@@ -141,6 +141,12 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
     if (v < 0 || base[k] + v > CREATION_CAP || (d > 0 && left <= 0)) return e;
     return { ...e, [k]: v };
   });
+  // Arrastrando la barra: entre la base y lo que permitan los puntos libres y el tope
+  const setValue = (k, target) => setExtra((e) => {
+    const spentOthers = Object.entries(e).reduce((acc, [kk, v]) => acc + (kk === k ? 0 : v), 0);
+    const maxExtra = Math.min(CREATION_CAP - base[k], FREE_POINTS - spentOthers);
+    return { ...e, [k]: Math.max(0, Math.min(maxExtra, Math.round(target) - base[k])) };
+  });
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
@@ -243,7 +249,11 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
                       <span className="text-sm" style={{ color: COLORS.text }}>{managerAttrLabel(k)}</span>
                       <span className="text-lg font-bold leading-none" style={{ ...DISPLAY, color: managerAttrColor(attrs[k]) }}>{attrs[k]}</span>
                     </div>
-                    <div className="mt-1"><ManagerAttrBar value={attrs[k]} base={base[k]} /></div>
+                    <div className="mt-1 relative py-1.5 -my-1.5">
+                      <ManagerAttrBar value={attrs[k]} base={base[k]} height={8} />
+                      <input type="range" min={0} max={ATTR_MAX} step={1} value={attrs[k]} onChange={(e) => setValue(k, Number(e.target.value))}
+                        aria-label={managerAttrLabel(k)} className="absolute inset-0 w-full cursor-pointer" style={{ opacity: 0, margin: 0 }} />
+                    </div>
                   </div>
                   <StepButton onClick={() => add(k, -1)} disabled={extra[k] <= 0} label={tx("Quitar punto")}><Minus size={14} /></StepButton>
                   <StepButton onClick={() => add(k, 1)} disabled={left <= 0 || attrs[k] >= CREATION_CAP} label={tx("Añadir punto")}><Plus size={14} /></StepButton>
@@ -252,7 +262,7 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
               </div>
             ))}
           </div>
-          <p className="text-[11px] mt-3" style={{ color: COLORS.muted }}>{txj("Escala de 1 a 20. Al crear el perfil, ningún atributo pasa de {0}.", CREATION_CAP)}</p>
+          <p className="text-[11px] mt-3" style={{ color: COLORS.muted }}>{txj("Escala de 0 a 99, como pilotos y técnicos. Arrastra la barra o usa − y +. Al crear el perfil, ningún atributo pasa de {0}.", CREATION_CAP)}</p>
         </Section>
 
         {!name.trim() && <p className="text-sm" style={{ color: COLORS.danger }}>{tx("Escribe el nombre de tu mánager.")}</p>}

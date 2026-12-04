@@ -143,7 +143,7 @@ import { TyreStrategyScreen } from "./pages/TyreStrategy.jsx";
 import { PressConferenceScreen } from "./pages/PressConference.jsx";
 import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 import { ManagerCreateScreen, ManagerSelectScreen } from "./pages/ManagerProfileScreens.jsx";
-import { managerAttrLabel as managerAttrLabelFor, bumpManagerActivity, countNewGameForProfile, deleteManagerProfile, growManagerAtSeasonEnd, loadManagerProfiles, managerRunningCostFactor, managerSnapshot, managerStaffAskFactor, saveManagerProfile, syncProfileAfterSeason } from "./utils/managerProfile.js";
+import { managerAttrLabel as managerAttrLabelFor, bumpManagerActivity, countNewGameForProfile, deleteManagerProfile, growManagerAtSeasonEnd, loadManagerProfiles, managerRunningCostFactor, managerSnapshot, managerStaffAskFactor, normalizeManager, saveManagerProfile, syncProfileAfterSeason } from "./utils/managerProfile.js";
 
 /**
  * A player rider who leaves the roster via "designar para quedar libre"
@@ -819,6 +819,7 @@ export default function MotorbikeManager() {
       seasonArchive: [], retiredRiders: [],
       ...data,
       gameMode: restoredGameMode,
+      manager: data.manager ? normalizeManager(data.manager) : data.manager,
       playerTeam: finalPlayerTeamLoaded,
       rivalTeams: finalRivalTeamsLoaded,
       otherCategories,

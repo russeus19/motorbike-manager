@@ -12,8 +12,8 @@ import { tx, txj, ordinal } from "../i18n/index.js";
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
 const DEFAULT_PHOTO = "/assets/riders/default.png";
 
-/** Color de un atributo de 1 a 20 (la misma escala que el resto del juego). */
-export const managerAttrColor = (v) => attrColor(v * 5);
+/** Color de un atributo (0–99, la misma escala que pilotos y técnicos). */
+export const managerAttrColor = (v) => attrColor(v);
 
 export function ManagerPhoto({ photo, size = 56, radius = 10, border = null }) {
   const [src, setSrc] = useState(photo ? webpOf(photo) : DEFAULT_PHOTO);
@@ -35,7 +35,7 @@ export function ManagerPhoto({ photo, size = 56, radius = 10, border = null }) {
   );
 }
 
-/** Barra de un atributo 1–20. Con `base`, lo que pasa de ahí (los
+/** Barra de un atributo 0–99. Con `base`, lo que pasa de ahí (los
  * puntos libres) se pinta en dorado. */
 export function ManagerAttrBar({ value, base = null, height = 6 }) {
   const color = managerAttrColor(value);
@@ -57,9 +57,9 @@ export function ManagerAttrMini({ attrs }) {
         <div key={k} className="min-w-0">
           <div className="flex items-baseline justify-between gap-1">
             <span className="text-[10px] truncate" style={{ color: COLORS.muted }}>{managerAttrLabel(k)}</span>
-            <span className="text-xs font-bold leading-none" style={{ ...DISPLAY, color: managerAttrColor(attrs?.[k] ?? 1) }}>{attrs?.[k] ?? "—"}</span>
+            <span className="text-xs font-bold leading-none" style={{ ...DISPLAY, color: managerAttrColor(attrs?.[k] ?? 0) }}>{attrs?.[k] ?? "—"}</span>
           </div>
-          <ManagerAttrBar value={attrs?.[k] ?? 1} height={3} />
+          <ManagerAttrBar value={attrs?.[k] ?? 0} height={3} />
         </div>
       ))}
     </div>
@@ -106,7 +106,7 @@ export function ManagerProfilePanel({ manager, accent }) {
 
       <div className="space-y-2.5 mb-4">
         {MANAGER_ATTRS.map((k) => {
-          const v = manager.attrs?.[k] ?? 1;
+          const v = manager.attrs?.[k] ?? 0;
           const xp = manager.xp?.[k] || 0;
           return (
             <div key={k}>
