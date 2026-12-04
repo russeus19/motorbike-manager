@@ -84,7 +84,10 @@ const TIER_SUPPORT_FACTOR = {
 // el promotor las apoya algo más para que la mitad baja no se hunda.
 // Revisado (personal con sueldo): con solo 12 GP (6 en WorldWCR) para
 // pagar un año de sueldos, la familia Superbike necesita más apoyo.
-const CATEGORY_SUPPORT_FACTOR = { supersport: 1.6, superbikes: 1.3, sportbike: 1.25, worldwcr: 2.4 };
+// Moto2 y Moto3: con los premios más planos se reparte un 22-23 % menos
+// por GP. Devolverlo entero dejaba al equipo mediano más rico que antes
+// (el recorte es de los de arriba); con ×1,2 el mediano vuelve a donde estaba.
+const CATEGORY_SUPPORT_FACTOR = { supersport: 1.6, superbikes: 1.3, sportbike: 1.25, worldwcr: 2.4, moto2: 1.2, moto3: 1.2 };
 
 export function organizerSupport(scale, tier, categoryKey = null) {
   return Math.round(BASE_ORGANIZER_SUPPORT * (scale || 0) * (TIER_SUPPORT_FACTOR[tier] ?? 0.8) * (CATEGORY_SUPPORT_FACTOR[categoryKey] ?? 1));
