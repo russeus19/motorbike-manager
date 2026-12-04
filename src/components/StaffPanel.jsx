@@ -35,8 +35,9 @@ function StaffRow({ member, label, rider, accent, offer, onClick }) {
         <div className="relative flex-shrink-0">
           <StaffPhoto member={member} size={56} className="rounded-lg" />
           {rider && (
-            <span className="absolute -bottom-1 -right-1 rounded-md overflow-hidden" style={{ border: `2px solid ${COLORS.panel2}` }}>
-              <RiderPhoto rider={rider} size={24} />
+            // Pastilla del color del equipo con la foto de su piloto
+            <span className="absolute -bottom-1 -right-1 rounded-md overflow-hidden flex" style={{ background: accent, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
+              <RiderPhoto rider={rider} size={26} />
             </span>
           )}
         </div>

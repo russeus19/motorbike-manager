@@ -107,7 +107,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
                 <StaffPhoto member={member} size={photoSize - 4} />
               </div>
               {rider && (
-                <div className="absolute -bottom-1 -left-1 rounded-lg overflow-hidden" style={{ border: `2px solid ${COLORS.panel}`, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
+                <div className="absolute -bottom-1 -left-1 rounded-lg overflow-hidden flex" style={{ background: team?.color || accent, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
                   <RiderPhoto rider={rider} size={narrow ? 30 : 34} />
                 </div>
               )}
