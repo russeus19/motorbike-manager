@@ -10,7 +10,7 @@ import { compactMoney } from "./RiderProfileModal.jsx";
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
-import { AREA_CHIEF_ROLES, INTERIM_RATING, expiringStaff, memberInRole, roleLabel, staffContractEndSeason, staffContractYears, staffOverall, staffRenewAsk } from "../utils/staff.js";
+import { AREA_CHIEF_ROLES, INTERIM_RATING, expiringStaff, staffImprovedSalary, memberInRole, roleLabel, staffContractEndSeason, staffContractYears, staffOverall, staffRenewAsk } from "../utils/staff.js";
 import { tx, txj } from "../i18n/index.js";
 
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
@@ -91,6 +91,7 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
   const setExpanded = onToggleExpanded ? (fn) => onToggleExpanded(typeof fn === "function" ? fn(expanded) : fn) : setExpandedLocal;
   const [profile, setProfile] = useState(null); // { role, slot }
   const [market, setMarket] = useState(null); // { role, slot }
+  const [offerResult, setOfferResult] = useState(null);
   const { staff } = ensureRD(playerTeam);
   const members = playerTeam.staffMembers || [];
   const offersHere = staffOffers.filter((o) => members.some((m) => m.id === o.memberId));
@@ -125,23 +126,34 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
         <div className="space-y-4">
           <p className="text-xs" style={{ color: COLORS.muted }}>{tx("Tu personal técnico. El nivel de Staff sale de ellos: el director técnico y los jefes de área deciden cuánto, qué tan rápido y qué tan fiable sale cada proyecto de I+D; los jefes de mecánicos, el ritmo y la moral de su piloto.")}</p>
 
+          {offerResult && (
+            <div className="rounded-xl px-3.5 py-2.5 text-sm font-semibold" style={{ background: offerResult.stays ? "#3F91421F" : `${COLORS.danger}1F`, color: offerResult.stays ? "#6FCF7C" : COLORS.danger }}>
+              {offerResult.text}
+            </div>
+          )}
+
           {offersHere.map((o) => {
             const m = members.find((x) => x.id === o.memberId);
+            const respond = (choice) => { const r = onRespondStaffOffer(o.id, choice); if (r) setOfferResult(r); };
             return (
               <div key={o.id} className="rounded-xl p-3.5" style={{ background: `${COLORS.gold}12`, border: `1px solid ${COLORS.gold}66` }}>
                 <div className="flex items-center gap-3 mb-2.5">
                   <StaffPhoto member={m} size={44} className="rounded-lg" />
                   <div className="flex-1 min-w-0">
                     <div className="text-base font-bold leading-tight" style={{ ...DISPLAY, color: COLORS.text }}>{txj("{0} quiere a {1}", o.teamName, m?.name)}</div>
-                    <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} · le ofrece {1}/año por {2} años ({3}). Si no contestas antes del próximo GP, decide él.", roleLabel(m?.role), compactMoney(o.salary), o.years, CATEGORY_DATA[o.categoryKey]?.label)}</div>
+                    <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} · le ofrece {1}/año por {2} años ({3}).", roleLabel(m?.role), compactMoney(o.salary), o.years, CATEGORY_DATA[o.categoryKey]?.label)}</div>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => onRespondStaffOffer(o.id, "match")} className="rounded-xl py-2.5 text-sm font-bold text-white" style={{ ...DISPLAY, background: "#3F9142" }}>
-                    {txj("Igualar · {0}/año", compactMoney(o.matchSalary))}
+                <div className="text-xs mb-2.5" style={{ color: COLORS.muted }}>{tx("Decide él: pesan su lealtad, qué proyecto es mejor y lo que le ofrezcas. Si no contestas antes del próximo GP, lo más probable es que se vaya.")}</div>
+                <div className="grid grid-cols-3 gap-2">
+                  <button onClick={() => respond("match")} className="rounded-xl py-2 px-1 text-sm font-bold text-white leading-tight" style={{ ...DISPLAY, background: "#3F9142" }}>
+                    {tx("Igualar")}<span className="block text-xs font-semibold opacity-90">{txj("{0}/año", compactMoney(o.matchSalary))}</span>
                   </button>
-                  <button onClick={() => onRespondStaffOffer(o.id, "release")} className="rounded-xl py-2.5 text-sm font-bold" style={{ ...DISPLAY, background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}80`, color: COLORS.danger }}>
-                    {o.compensation ? txj("Dejarle ir · +{0}", compactMoney(o.compensation)) : tx("Dejarle ir")}
+                  <button onClick={() => respond("improve")} className="rounded-xl py-2 px-1 text-sm font-bold text-white leading-tight" style={{ ...DISPLAY, background: "#2F6E32" }}>
+                    {tx("Mejorar")}<span className="block text-xs font-semibold opacity-90">{txj("{0}/año", compactMoney(staffImprovedSalary(o)))}</span>
+                  </button>
+                  <button onClick={() => respond("release")} className="rounded-xl py-2 px-1 text-sm font-bold leading-tight" style={{ ...DISPLAY, background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}80`, color: COLORS.danger }}>
+                    {tx("Dejarle ir")}<span className="block text-xs font-semibold opacity-90">{o.compensation ? `+${compactMoney(o.compensation)}` : "—"}</span>
                   </button>
                 </div>
               </div>

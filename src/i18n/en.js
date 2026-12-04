@@ -1717,4 +1717,11 @@ export const EN = {
   "Renovarlos con lo que pide cada uno: {0}/año en total, hasta el final de la temporada {1}.": "Renew them at what each asks: {0}/year in total, until the end of season {1}.",
   "Renovarle": "Renew",
   "Renovar a los {0}": "Renew all {0}",
+  "{0} acepta tu contraoferta y se queda.": "{0} accepts your counter-offer and stays.",
+  "{0} rechaza tu contraoferta y se marcha a {1}.": "{0} turns down your counter-offer and leaves for {1}.",
+  "{0} · le ofrece {1}/año por {2} años ({3}).": "{0} · offered {1}/year for {2} years ({3}).",
+  "Decide él: pesan su lealtad, qué proyecto es mejor y lo que le ofrezcas. Si no contestas antes del próximo GP, lo más probable es que se vaya.": "It's their call: loyalty, which project is better and what you offer all count. If you don't answer before the next GP, they'll most likely leave.",
+  "Igualar": "Match",
+  "Mejorar": "Improve",
+  "{0}/año": "{0}/year",
 };

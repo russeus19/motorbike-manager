@@ -126,7 +126,7 @@ import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
 import { factoryUpkeep, organizerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
-import { renewAllExpiringStaff, withStarterStaffContracts, evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
+import { staffImprovedSalary, staffStayChance, renewAllExpiringStaff, withStarterStaffContracts, evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
 import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
@@ -1371,8 +1371,8 @@ export default function MotorbikeManager() {
     (next.staffOffers || []).forEach((o) => {
       if (o.round >= (next.round ?? 0) && o.seasonNumber === next.seasonNumber) return;
       const member = (next.playerTeam?.staffMembers || []).find((m) => m.id === o.memberId);
-      // Sin respuesta: se va o se queda según lo leal que sea
-      const leaves = member && Math.random() < 0.75 - (member.loyalty ?? 50) / 200;
+      // Sin respuesta: decide él, sin contraoferta tuya
+      const leaves = member && Math.random() >= staffStayChance(member, o, next.playerTeam, null);
       const res = resolveStaffOffer(next, o.id, leaves ? "release-silent" : "stay");
       next = res.game;
       if (member) notes.push(leaves
@@ -1428,12 +1428,31 @@ export default function MotorbikeManager() {
     setGame((g) => (g ? renewAllExpiringStaff(g, 2) : g));
   }
 
+  // Responder a un rival que tienta a alguien tuyo: igualar, mejorar o
+  // dejarle ir. Decide siempre él (staffStayChance); el resultado vuelve
+  // a la pantalla y queda en las notificaciones.
   function respondStaffOffer(offerId, choice) {
+    const offer = (game?.staffOffers || []).find((o) => o.id === offerId);
+    const member = offer && (playerTeam?.staffMembers || []).find((m) => m.id === offer.memberId);
+    if (!offer || !member) return null;
+    let stays = false;
+    let counter = null;
+    let text;
+    if (choice === "release") {
+      text = tx("{0} deja el equipo y se marcha a {1}.", member.name, offer.teamName);
+    } else {
+      counter = choice === "improve" ? staffImprovedSalary(offer) : offer.matchSalary;
+      stays = Math.random() < staffStayChance(member, offer, playerTeam, counter);
+      text = stays
+        ? tx("{0} acepta tu contraoferta y se queda.", member.name)
+        : tx("{0} rechaza tu contraoferta y se marcha a {1}.", member.name, offer.teamName);
+    }
     setGame((g) => {
       if (!g) return g;
-      const { game: next, text } = resolveStaffOffer(g, offerId, choice);
-      return text ? { ...next, notifications: mergeNotificationItems(next.notifications, [{ type: "market", category: g.category, text }], g.category) } : next;
+      const { game: next } = resolveStaffOffer(g, offerId, stays ? "keep" : "release", counter);
+      return { ...next, notifications: mergeNotificationItems(next.notifications, [{ type: "market", category: g.category, text }], g.category) };
     });
+    return { stays, text };
   }
 
   function startStaffUpgrade() {

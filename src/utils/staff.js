@@ -411,6 +411,7 @@ export function rollStaffPoachOffer(playerTeam, playerCategoryKey, flatTeams, ex
       matchSalary: Math.max(matchSalary, (m.salary || 0) + 5000),
       years: randInt(2, 3),
       compensation: staffReleaseFee(m),
+      appeal: teamAppeal(suitor.team),
     };
   }
   return null;
@@ -611,16 +612,34 @@ export function renewPlayerStaff(g, memberId, salary, years) {
 /** Respuesta a un rival que tienta a alguien de tu personal: igualar su
  * oferta (sube el sueldo y alarga el contrato) o dejarle ir (cobras su
  * cláusula y el puesto queda vacío hasta que fiches). */
-export function resolveStaffOffer(g, offerId, choice) {
+/** Contraoferta "mejorada": un 15 % por encima de igualar. */
+export function staffImprovedSalary(offer) {
+  return Math.round((offer.matchSalary * 1.15) / 1000) * 1000;
+}
+
+/** Probabilidad de que se quede ante la oferta de un rival. Decide
+ * siempre él: pesan su lealtad, cuál de los dos proyectos es mejor
+ * (prestigio) y, si le haces contraoferta, cuánto pones sobre la mesa.
+ * Sin contraoferta, lo normal es que se vaya. */
+export function staffStayChance(member, offer, playerTeam, counterSalary = null) {
+  const loyalty = member?.loyalty ?? 50;
+  const appealDiff = teamAppeal(playerTeam) - (offer.appeal ?? teamAppeal(playerTeam));
+  const c = counterSalary
+    ? 0.5 + (loyalty - 50) * 0.005 + appealDiff * 0.004 + (counterSalary / offer.matchSalary - 1) * 1.5
+    : 0.25 + (loyalty - 50) * 0.005 + appealDiff * 0.003;
+  return clamp(c, 0.05, 0.92);
+}
+
+export function resolveStaffOffer(g, offerId, choice, counterSalary = null) {
   const offer = (g.staffOffers || []).find((o) => o.id === offerId);
   const rest = (g.staffOffers || []).filter((o) => o.id !== offerId);
   if (!offer) return { game: g, text: null };
   const member = staffMembersOf(g.playerTeam).find((m) => m.id === offer.memberId);
   if (!member) return { game: { ...g, staffOffers: rest }, text: null };
   if (choice === "stay") return { game: { ...g, staffOffers: rest }, text: null };
-  if (choice === "match") {
-    // Igualar = renovar con su sueldo y sus años (nunca acorta lo que ya tenía)
-    const matched = renewPlayerStaff({ ...g, staffOffers: rest }, member.id, offer.matchSalary, offer.years);
+  if (choice === "keep" || choice === "match") {
+    // Se queda con tu contraoferta: su sueldo y sus años (nunca acorta lo que ya tenía)
+    const matched = renewPlayerStaff({ ...g, staffOffers: rest }, member.id, counterSalary || offer.matchSalary, offer.years);
     const keepLonger = (m) => (m.id === member.id ? { ...m, contractYears: Math.max(m.contractYears, member.contractYears || 0) } : m);
     const next = { ...matched, playerTeam: { ...matched.playerTeam, staffMembers: staffMembersOf(matched.playerTeam).map(keepLonger) } };
     return { game: next, text: tx("{0} se queda: igualas la oferta de {1}.", member.name, offer.teamName) };
