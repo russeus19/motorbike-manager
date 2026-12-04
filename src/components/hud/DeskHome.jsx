@@ -262,19 +262,22 @@ function CalendarWidget({ upcoming, palette, onGoTab }) {
 
 /** Pantalla de Inicio: el escritorio del mánager. */
 export function DeskHome(props) {
-  const { hero, palette, gpProps, canRace, missingPartsText, alerts, onAlert, onOpenNotifications, notifCount, playerTeam, teamName, category, riderStandings, openProfile, onGoTab, onRider, budget, lastEconomySummary, seasonEconomyTotals, upcoming, saving } = props;
+  const { hero, palette, gpProps, canRace, missingPartsText, alerts, onAlert, onOpenNotifications, notifCount, playerTeam, riderStandings, onGoTab, onRider, budget, lastEconomySummary, seasonEconomyTotals, upcoming, saving, ridersPanel, bikePanel } = props;
   return (
     <div className="space-y-4">
       <style>{"@keyframes deskIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }"}</style>
       {hero && <div style={fadeIn(0)}><NextGpHero {...hero} palette={palette} /></div>}
-      <div className="lg:hidden" style={fadeIn(1)}><GpButtons {...gpProps} palette={palette} size="lg" /></div>
+      <div className="lg:hidden"><GpButtons {...gpProps} palette={palette} size="lg" /></div>
       {!canRace && <p className="text-sm rounded-lg px-3 py-2" style={{ background: `${COLORS.danger}1A`, color: COLORS.danger }}>{missingPartsText}</p>}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7" style={fadeIn(2)}><RidersWidget playerTeam={playerTeam} teamName={teamName} category={category} riderStandings={riderStandings} palette={palette} openProfile={openProfile} onGoTab={onGoTab} /></div>
-        <div className="lg:col-span-5" style={fadeIn(3)}><PendingWidget alerts={alerts} palette={palette} onAlert={onAlert} onOpenNotifications={onOpenNotifications} notifCount={notifCount} /></div>
-        <div className="lg:col-span-5" style={fadeIn(4)}><StandingsWidget riderStandings={riderStandings} playerTeam={playerTeam} palette={palette} onGoTab={onGoTab} onRider={onRider} /></div>
-        <div className="lg:col-span-4" style={fadeIn(5)}><BikeWidget playerTeam={playerTeam} palette={palette} onGoTab={onGoTab} /></div>
-        <div className="lg:col-span-3 space-y-4" style={fadeIn(6)}>
+      {/* Pilotos a todo el ancho (con toda su ficha); debajo, la moto con su
+          imagen y, al lado, la columna de consulta rápida */}
+      <div className="xl:hidden"><PendingWidget alerts={alerts} palette={palette} onAlert={onAlert} onOpenNotifications={onOpenNotifications} notifCount={notifCount} /></div>
+      <div className="min-w-0">{ridersPanel}</div>
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        <div className="xl:col-span-8 min-w-0 overflow-hidden rounded-xl">{bikePanel}</div>
+        <div className="xl:col-span-4 space-y-4 min-w-0">
+          <div className="hidden xl:block"><PendingWidget alerts={alerts} palette={palette} onAlert={onAlert} onOpenNotifications={onOpenNotifications} notifCount={notifCount} /></div>
+          <StandingsWidget riderStandings={riderStandings} playerTeam={playerTeam} palette={palette} onGoTab={onGoTab} onRider={onRider} />
           <FinanceWidget budget={budget} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals} playerTeam={playerTeam} palette={palette} onGoTab={onGoTab} />
           {upcoming.length > 0 && <CalendarWidget upcoming={upcoming} palette={palette} onGoTab={onGoTab} />}
         </div>

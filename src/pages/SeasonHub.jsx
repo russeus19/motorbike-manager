@@ -244,6 +244,8 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           playerTeam={playerTeam} teamName={teamName} category={category} riderStandings={riderStandings} openProfile={openProfile}
           onGoTab={goTab} onRider={openRiderById} budget={budget} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals}
           upcoming={upcoming} saving={saving}
+          ridersPanel={<MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />}
+          bikePanel={<BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={openSponsorsPanel} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />}
         />
       )}
 
