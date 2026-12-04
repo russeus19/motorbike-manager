@@ -55,9 +55,18 @@ export function PressConferenceScreen({ session, playerTeam, circuitName, accent
 
       <div className="rounded-2xl overflow-hidden" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
         <div className="px-5 pt-5 pb-4" style={{ background: `linear-gradient(160deg, ${COLORS.panel2} 0%, ${COLORS.panel} 80%)` }}>
-          <div className="flex items-center gap-2 mb-3">
-            {subjects.slice(0, 2).map((r) => <RiderPhoto key={r.id} rider={r} size={40} className="rounded-lg" />)}
-            <span className="text-xs" style={{ color: COLORS.muted }}>{txj("Pregunta {0} de {1}", index + 1, questions.length)}</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+            {subjects.slice(0, 2).map((r) => (
+              <div key={r.id} className="flex items-center gap-2 min-w-0">
+                <RiderPhoto rider={r} size={40} className="rounded-lg" />
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold truncate" style={{ color: COLORS.text }}>{r.name}</div>
+                  {/* Su carácter: lo que decide cómo se tomará cada respuesta */}
+                  {r.personality && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: `${COLORS.gold}1A`, color: COLORS.gold, border: `1px solid ${COLORS.gold}55` }}>{tx(r.personality)}</span>}
+                </div>
+              </div>
+            ))}
+            <span className="text-xs ml-auto" style={{ color: COLORS.muted }}>{txj("Pregunta {0} de {1}", index + 1, questions.length)}</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold leading-snug" style={{ ...DISPLAY, color: COLORS.text }}>“{q.text}”</p>
         </div>
@@ -75,6 +84,7 @@ export function PressConferenceScreen({ session, playerTeam, circuitName, accent
                   opacity: chosen && !on ? 0.55 : 1,
                 }}>
                 «{a.label}»
+                {a.bet && <span className="block text-xs font-normal mt-0.5" style={{ color: COLORS.muted }}>{tx("Apuesta en público: se juzgará con el resultado de la carrera")}</span>}
               </button>
             );
           })}

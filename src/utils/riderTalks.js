@@ -107,6 +107,16 @@ const REACTIONS = {
   future_good: () => tx("Le tranquiliza saber que cuentas con él."),
   future_settled: () => tx("Ya sabía que cuenta para el equipo."),
   future_contradiction: () => tx("No entiende el mensaje: ya le has dicho que se marcha."),
+  press_protect_good: () => tx("Se siente respaldado."),
+  press_protect_bad: () => tx("Le molesta que le traten como si necesitara protección."),
+  press_deflect_good: () => tx("Agradece que no se airee en público."),
+  press_deflect_bad: () => tx("Esperaba que dieras la cara por él."),
+  press_hype_good: () => tx("Se viene arriba."),
+  press_hype_bad: () => tx("Le pesa la presión."),
+  press_humble_good: () => tx("Le quita peso de encima."),
+  press_humble_bad: () => tx("Le sabe a poco: él quiere más."),
+  press_candid_good: () => tx("Valora que hables claro."),
+  press_candid_bad: () => tx("No le gusta que se señalen sus fallos en público."),
 };
 
 export function reactionText(key) {
@@ -203,132 +213,266 @@ export function bikeRankOf(team, teams) {
 }
 
 const firstName = (r) => r.name;
+const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-/* Una respuesta en público: efectos sobre cada piloto aludido (como una
-   charla, pero algo más fuertes) y la frase que saldrá en la prensa. */
-function talkLike(rider, kind, sit, ctx, weight = 1.2) {
-  return { riderId: rider.id, ...talkEffect(rider, kind, sit, { ...ctx, weight }) };
+/*
+ * Cada respuesta tiene un TONO, y cada carácter reacciona a su manera a
+ * cada tono: lo que anima a un Ambicioso agobia a un Tranquilo o enciende
+ * a un Temperamental. No hay respuesta buena para todos: hay que conocer
+ * a tus pilotos (su carácter sale junto a su foto).
+ *
+ *   protect   — quitarle presión, cubrirle
+ *   challenge — exigirle en público
+ *   deflect   — no entrar, dejarlo en casa
+ *   hype      — subir el listón (a menudo, una apuesta en público)
+ *   humble    — rebajar expectativas
+ *   candid    — sinceridad: reconocer lo que falla
+ */
+const TONE = {
+  protect:   { Ambicioso: -3, Temperamental: 4, Tranquilo: 4, Trabajador: -1, Profesional: 1 },
+  challenge: { Ambicioso: 5, Temperamental: -7, Tranquilo: -3, Trabajador: 4, Profesional: 1 },
+  deflect:   { Ambicioso: -2, Temperamental: -3, Tranquilo: 3, Trabajador: 1, Profesional: 4 },
+  hype:      { Ambicioso: 5, Temperamental: 4, Tranquilo: -5, Trabajador: -1, Profesional: -1 },
+  humble:    { Ambicioso: -4, Temperamental: -2, Tranquilo: 5, Trabajador: 2, Profesional: 1 },
+  candid:    { Ambicioso: -1, Temperamental: -6, Tranquilo: 1, Trabajador: 4, Profesional: 4 },
+};
+const TONE_TRUST = { protect: 0.08, challenge: -0.05, deflect: 0, hype: 0.03, humble: 0, candid: 0.03 };
+const TONE_REACTION = {
+  protect: ["press_protect_good", "press_protect_bad"],
+  challenge: ["demand_spur", "demand_clash"],
+  deflect: ["press_deflect_good", "press_deflect_bad"],
+  hype: ["press_hype_good", "press_hype_bad"],
+  humble: ["press_humble_good", "press_humble_bad"],
+  candid: ["press_candid_good", "press_candid_bad"],
+};
+
+/* Efecto de un tono sobre un piloto, según su carácter y su momento. */
+function toneEffect(rider, tone, sit, weight = 1.2) {
+  let d = TONE[tone][personalityOf(rider)] ?? 0;
+  if (sit) {
+    if (sit.struggling) { if (tone === "protect") d += 2; if (tone === "hype") d -= 3; }
+    if (sit.flying) { if (tone === "challenge") d -= 5; if (tone === "hype") d += 2; if (tone === "humble") d -= 1; if (tone === "protect") d -= 2; }
+  }
+  const delta = Math.round(d * weight);
+  const [good, bad] = TONE_REACTION[tone];
+  return { riderId: rider.id, delta, trust: Math.round((TONE_TRUST[tone] + (delta < 0 ? -0.05 : 0)) * 100) / 100, reaction: delta >= 0 ? good : bad };
+}
+
+const ans = (key, label, tone, riders, sits, extra = {}) => ({
+  key, label, tone, effects: riders.map((r) => toneEffect(r, tone, sits[r.id])), ...extra,
+});
+
+/* Objetivo de una apuesta en público, según el nivel del piloto. */
+function betFor(rider) {
+  const band = rider.expectation ? expectationBand(rider.expectation) : null;
+  const min = band?.min ?? 10;
+  if (min <= 1) return { target: "win", label: tx("Vamos a por la victoria") };
+  if (min <= 4) return { target: "podium", label: tx("Vamos a por el podio") };
+  if (min <= 8) return { target: "top5", label: tx("Queremos verle entre los cinco primeros") };
+  if (min <= 14) return { target: "top10", label: tx("El objetivo es el top 10") };
+  return { target: "points", label: tx("Tiene que sumar puntos aquí") };
+}
+
+/** ¿Se ha cumplido la apuesta? (resultado de la carrera larga del GP) */
+export function betMet(target, result) {
+  if (!result || result.crashed) return false;
+  const pos = result.position;
+  return target === "win" ? pos === 1 : target === "podium" ? pos <= 3 : target === "top5" ? pos <= 5 : target === "top10" ? pos <= 10 : (result.points || 0) > 0;
 }
 
 /**
  * Prepara las 2-3 preguntas de la rueda de prensa de este GP, sobre lo
- * más candente del equipo: caídas, pilotos por debajo o por encima de lo
- * esperado, quién manda en el box, el futuro de quien acaba contrato y
- * la moto. Cada respuesta lleva ya calculado su efecto.
+ * más candente del equipo. Cada pregunta tiene varias redacciones y tres
+ * respuestas razonables con tonos distintos; ninguna es buena para todos.
+ * Algunas son apuestas en público que se juzgan con el resultado del GP.
  */
-export function generatePressConference({ playerTeam, standings, season, round, categoryTeams, marketNegotiations, lastTopics = [] }) {
+export function generatePressConference({ playerTeam, standings, season, round, categoryTeams, marketNegotiations, lastTopics = [], circuitFlag = null, rivalTeams = [] }) {
   const riders = (playerTeam?.riders || []).filter((r) => !(r.injury?.gpRemaining > 0 && r.injury?.sidelined));
   if (!riders.length) return [];
-  const ctx = { season, round };
   const sits = Object.fromEntries(riders.map((r) => [r.id, riderSituation(r, standings)]));
   const cands = [];
+  const add = (c) => cands.push(c);
 
   riders.forEach((r) => {
     const s = sits[r.id];
-    if (s.crashedLast) {
-      cands.push({
-        topic: `crash:${r.id}`, priority: 3, riderIds: [r.id],
-        text: tx("{0} se fue al suelo en la última carrera. ¿Le preocupa?", firstName(r)),
-        answers: [
-          { key: "support", label: tx("Son cosas de las carreras"), effects: [talkLike(r, "support", s, ctx)] },
-          { key: "demand", label: tx("Tiene que ser más cuidadoso"), effects: [talkLike(r, "demand", s, ctx)] },
-          { key: "neutral", label: tx("Lo analizaremos dentro del equipo"), effects: [{ riderId: r.id, delta: 1, trust: 0.05, reaction: "demand_ok" }] },
-        ],
-      });
-    }
-    if (s.verdict === "below") {
-      const pos = standingsPosition(r, standings);
-      cands.push({
-        topic: `below:${r.id}`, priority: 3, riderIds: [r.id],
-        text: tx("{0} es {1}º en el Mundial, lejos de lo que se esperaba. ¿Sigue confiando en él?", firstName(r), pos),
-        answers: [
-          { key: "support", label: tx("Confianza total en él"), effects: [talkLike(r, "support", s, ctx)] },
-          { key: "demand", label: tx("Tiene que dar un paso adelante"), effects: [talkLike(r, "demand", s, ctx)] },
-          { key: "neutral", label: tx("No voy a hablar de casos concretos"), effects: [{ riderId: r.id, delta: -1, trust: -0.05, reaction: "demand_ok" }] },
-        ],
-      });
-    } else if (s.flying) {
-      const ambitionHurts = personalityOf(r) === "Tranquilo";
-      cands.push({
-        topic: `flying:${r.id}`, priority: 2, riderIds: [r.id],
-        text: tx("{0} está rindiendo por encima de lo esperado. ¿Hasta dónde puede llegar?", firstName(r)),
-        answers: [
-          { key: "praise", label: tx("Puede luchar con los mejores"), effects: [{ ...talkLike(r, "praise", s, ctx), ...(ambitionHurts ? { delta: 1, reaction: "demand_ok" } : {}) }] },
-          { key: "neutral", label: tx("Vamos carrera a carrera"), effects: [{ riderId: r.id, delta: 2, trust: 0.05, reaction: "support_unneeded" }] },
-          { key: "demand", label: tx("Aún tiene mucho que demostrar"), effects: [talkLike(r, "demand", s, ctx)] },
-        ],
-      });
-    }
-    const negotiating = (marketNegotiations || []).some((n) => n.riderId === r.id && n.fromTeamId === "player" && n.kind !== "renewal"
-      && !["failed", "withdrawn", "applied"].includes(n.status));
-    if ((r.contractYears ?? 0) <= 1 && !r.releasedAtSeasonEnd && (negotiating || round >= 4)) {
-      cands.push({
-        topic: `future:${r.id}`, priority: negotiating ? 3 : 2, riderIds: [r.id],
-        text: negotiating
-          ? tx("Se dice que {0} negocia con otros equipos. ¿Seguirá con vosotros?", firstName(r))
-          : tx("{0} acaba contrato este año. ¿Seguirá con vosotros?", firstName(r)),
-        answers: [
-          { key: "future", label: tx("Queremos que siga, sin duda"), effects: [talkLike(r, "future", s, ctx)] },
-          { key: "doubt", label: tx("Estamos valorando todas las opciones"), effects: [{ riderId: r.id, delta: -5, trust: -0.2, reaction: "demand_clash" }] },
-          { key: "neutral", label: tx("Sin comentarios"), effects: [{ riderId: r.id, delta: -1, trust: -0.05, reaction: "demand_ok" }] },
-        ],
-      });
-    }
+    const n = firstName(r);
+    const one = [r];
+    const pos = standingsPosition(r, standings);
+    const bet = betFor(r);
+
+    if (s.crashedLast) add({
+      topic: `crash:${r.id}`, priority: 3, riderIds: [r.id],
+      text: pickOne([
+        tx("{0} se fue al suelo en la última carrera. ¿Le preocupa?", n),
+        tx("Otra caída de {0}. ¿Está arriesgando demasiado?", n),
+        tx("¿Qué le dijo a {0} después de su caída?", n),
+      ]),
+      answers: [
+        ans("protect", tx("Son cosas de las carreras: quien no arriesga no gana"), "protect", one, sits),
+        ans("candid", tx("Fue un error suyo y lo sabe; tiene que aprender de ello"), "candid", one, sits),
+        ans("deflect", tx("Lo hemos analizado dentro y queda dentro"), "deflect", one, sits),
+      ],
+    });
+
+    if (s.verdict === "below") add({
+      topic: `below:${r.id}`, priority: 3, riderIds: [r.id],
+      text: pickOne([
+        tx("{0} es {1}º en el Mundial, lejos de lo que se esperaba. ¿Sigue confiando en él?", n, pos),
+        tx("Se habla de que {0} no está rindiendo. ¿Le preocupa su temporada?", n),
+        tx("¿Qué le falta a {0} para estar donde se esperaba?", n),
+      ]),
+      answers: [
+        ans("protect", tx("Tiene todo nuestro apoyo; los resultados llegarán"), "protect", one, sits),
+        ans("challenge", tx("Sabe que puede dar mucho más, y se lo vamos a pedir"), "challenge", one, sits),
+        ans("candid", tx("Tenemos que mejorar todos, él también"), "candid", one, sits),
+      ],
+    });
+    else if (s.flying) add({
+      topic: `flying:${r.id}`, priority: 2, riderIds: [r.id],
+      text: pickOne([
+        tx("{0} está rindiendo por encima de lo esperado. ¿Hasta dónde puede llegar?", n),
+        tx("{0} está sorprendiendo a todos. ¿Esperaba este nivel?", n),
+      ]),
+      answers: [
+        ans("bet", bet.label, "hype", one, sits, { bet: { target: bet.target, riderIds: [r.id] } }),
+        ans("humble", tx("Que disfrute; no le vamos a meter presión"), "humble", one, sits),
+        ans("challenge", tx("Está bien, pero aún no ha hecho nada"), "challenge", one, sits),
+      ],
+    });
+
+    if (pos > 0 && pos <= 3 && round >= 6) add({
+      topic: `title:${r.id}`, priority: 3, riderIds: [r.id],
+      text: pickOne([
+        tx("{0} es {1}º en el Mundial. ¿Puede ser campeón?", n, pos),
+        tx("¿Habla ya de título con {0}?", n),
+      ]),
+      answers: [
+        ans("hype", tx("Por supuesto: vamos a por el título"), "hype", one, sits),
+        ans("humble", tx("Queda mucho; carrera a carrera"), "humble", one, sits),
+        ans("deflect", tx("De eso hablaremos al final del año"), "deflect", one, sits),
+      ],
+    });
+
+    const negotiating = (marketNegotiations || []).some((ng) => ng.riderId === r.id && ng.fromTeamId === "player" && ng.kind !== "renewal"
+      && !["failed", "withdrawn", "applied"].includes(ng.status));
+    if ((r.contractYears ?? 0) <= 1 && !r.releasedAtSeasonEnd && (negotiating || round >= 4)) add({
+      topic: `future:${r.id}`, priority: negotiating ? 3 : 2, riderIds: [r.id],
+      text: negotiating
+        ? pickOne([tx("Se dice que {0} negocia con otros equipos. ¿Seguirá con vosotros?", n), tx("¿Le preocupa que otros equipos llamen a {0}?", n)])
+        : pickOne([tx("{0} acaba contrato este año. ¿Seguirá con vosotros?", n), tx("¿Cuándo se sentarán a hablar de la renovación de {0}?", n)]),
+      answers: [
+        ans("protect", tx("Queremos que siga, y él lo sabe"), "protect", one, sits),
+        ans("challenge", tx("Su continuidad depende de lo que haga en pista"), "challenge", one, sits),
+        ans("deflect", tx("Eso se habla en privado, no aquí"), "deflect", one, sits),
+      ],
+    });
+
+    if (circuitFlag && r.nat === circuitFlag) add({
+      topic: `home:${r.id}`, priority: 2, riderIds: [r.id],
+      text: pickOne([
+        tx("{0} corre en casa este fin de semana. ¿Presión o motivación?", n),
+        tx("Toda la afición espera a {0} en su Gran Premio. ¿Qué le pide?", n),
+      ]),
+      answers: [
+        ans("bet", tx("En casa siempre da un extra: {0}", bet.label.toLowerCase()), "hype", one, sits, { bet: { target: bet.target, riderIds: [r.id] } }),
+        ans("protect", tx("Que lo disfrute; nadie le va a exigir nada especial"), "protect", one, sits),
+        ans("humble", tx("Es una carrera más del calendario"), "humble", one, sits),
+      ],
+    });
+
+    if (r.injury?.gpRemaining > 0 && !r.injury.sidelined) add({
+      topic: `injury:${r.id}`, priority: 3, riderIds: [r.id],
+      text: pickOne([
+        tx("{0} corre tocado. ¿No es un riesgo?", n),
+        tx("¿En qué estado llega {0} tras su lesión?", n),
+      ]),
+      answers: [
+        ans("protect", tx("Lo importante es que se recupere; el resultado es lo de menos"), "protect", one, sits),
+        ans("challenge", tx("Si está en la moto, es para luchar"), "challenge", one, sits),
+        ans("candid", tx("No está al cien por cien, y no lo vamos a ocultar"), "candid", one, sits),
+      ],
+    });
+
+    const rookie = (r.age ?? 30) <= 21 || ((r.history || []).filter((h) => h.role !== "probador").length === 0 && round >= 1);
+    if (rookie) add({
+      topic: `rookie:${r.id}`, priority: 1, riderIds: [r.id],
+      text: pickOne([
+        tx("¿Cómo ve la adaptación de {0}?", n),
+        tx("{0} es nuevo aquí. ¿Qué se le puede pedir?", n),
+      ]),
+      answers: [
+        ans("protect", tx("Necesita tiempo, y se lo vamos a dar"), "protect", one, sits),
+        ans("bet", bet.label, "hype", one, sits, { bet: { target: bet.target, riderIds: [r.id] } }),
+        ans("candid", tx("Le queda mucho por aprender"), "candid", one, sits),
+      ],
+    });
   });
 
   if (riders.length >= 2 && round >= 2) {
     const [a, b] = [...riders].sort((x, y) => (standings?.[y.id]?.points || 0) - (standings?.[x.id]?.points || 0));
     const gap = (standings?.[a.id]?.points || 0) - (standings?.[b.id]?.points || 0);
     const promised = riders.find((r) => (r.promises || []).some((pr) => pr.kind === "first_rider" && pr.status === "open"));
-    const refHurt = (r) => (personalityOf(r) === "Temperamental" ? -9 : personalityOf(r) === "Ambicioso" ? -7 : -5);
-    cands.push({
+    const both = [a, b];
+    const refA = {
+      key: "ref_a", label: tx("Ahora mismo, {0} es nuestra referencia", firstName(a)), tone: "hype",
+      effects: [toneEffect(a, "hype", sits[a.id]), { ...toneEffect(b, "challenge", sits[b.id]), delta: toneEffect(b, "challenge", sits[b.id]).delta - 3 }],
+    };
+    if (promised && promised.id === b.id) refA.effects = refA.effects.map((e) => (e.riderId === b.id ? { ...e, delta: e.delta - 4, trust: e.trust - 0.2, breaksPromise: "first_rider" } : e));
+    add({
       topic: "teammates", priority: gap <= 20 ? 2 : 1, riderIds: [a.id, b.id],
       text: gap <= 20
-        ? tx("{0} y {1} están muy igualados. ¿Hay un primer piloto en el equipo?", firstName(a), firstName(b))
+        ? pickOne([tx("{0} y {1} están muy igualados. ¿Hay un primer piloto en el equipo?", firstName(a), firstName(b)), tx("¿Hay tensión entre {0} y {1}?", firstName(a), firstName(b))])
         : tx("{0} va por delante de {1} en el Mundial. ¿Es ya el primer piloto del equipo?", firstName(a), firstName(b)),
       answers: [
-        { key: "equal", label: tx("Los dos tienen las mismas opciones"), effects: [
-          { riderId: a.id, delta: personalityOf(a) === "Ambicioso" ? -1 : 2, trust: 0.05, reaction: "demand_ok" },
-          { riderId: b.id, delta: 3, trust: 0.05, reaction: "praise_good" },
-        ] },
-        { key: "ref_a", label: tx("{0} es nuestra referencia", firstName(a)), effects: [
-          { riderId: a.id, delta: 6, trust: 0.1, reaction: "praise_good" },
-          { riderId: b.id, delta: refHurt(b), trust: -0.2, reaction: "demand_clash" },
-        ] },
-        { key: "track", label: tx("Lo decidirá la pista"), effects: [
-          { riderId: a.id, delta: 1, trust: 0, reaction: "demand_ok" },
-          { riderId: b.id, delta: 1, trust: 0, reaction: "demand_ok" },
-        ] },
+        ans("equal", tx("Los dos tienen las mismas opciones"), "protect", both, sits),
+        refA,
+        ans("track", tx("Que se lo ganen en la pista"), "challenge", both, sits),
       ],
     });
-    // Si el que va detrás tiene la promesa de primer piloto, decir que la
-    // referencia es el otro la rompe
-    const refA = cands[cands.length - 1].answers[1];
-    if (promised && promised.id === b.id) refA.effects = refA.effects.map((e) => (e.riderId === b.id ? { ...e, delta: e.delta - 4, trust: e.trust - 0.2, breaksPromise: "first_rider" } : e));
   }
 
   if (categoryTeams?.length) {
     const { rank, field } = bikeRankOf(playerTeam, categoryTeams);
-    if (rank > Math.ceil(field / 2)) {
-      cands.push({
-        topic: "bike", priority: 1, riderIds: riders.map((r) => r.id),
-        text: tx("Vuestra moto está lejos de las mejores ({0}ª de {1}). ¿Qué les dice a sus pilotos?", rank, field),
-        answers: [
-          { key: "trust", label: tx("Que confíen: estamos trabajando para mejorarla"), effects: riders.map((r) => ({ riderId: r.id, delta: 2, trust: 0.1, reaction: "support_unneeded" })) },
-          { key: "squeeze", label: tx("Que la exploten al máximo"), effects: riders.map((r) => ({ riderId: r.id, delta: personalityOf(r) === "Temperamental" ? -4 : personalityOf(r) === "Trabajador" ? 2 : -1, trust: -0.05, reaction: personalityOf(r) === "Trabajador" ? "demand_spur" : "demand_clash" })) },
-          { key: "notfault", label: tx("Que la culpa no es suya"), effects: riders.map((r) => ({ riderId: r.id, delta: 3, trust: 0.05, reaction: "support_good" })) },
-        ],
-      });
-    }
+    if (rank > Math.ceil(field / 2) && Math.random() < 0.5) add({
+      topic: "bike", priority: 1, riderIds: riders.map((r) => r.id),
+      text: pickOne([
+        tx("Vuestra moto está lejos de las mejores ({0}ª de {1}). ¿Qué les dice a sus pilotos?", rank, field),
+        tx("Vuestros pilotos se quejan de la moto. ¿Tienen razón?"),
+      ]),
+      answers: [
+        ans("protect", tx("Tienen razón: la culpa no es suya"), "protect", riders, sits),
+        ans("challenge", tx("Hay que sacarle el máximo a lo que tenemos"), "challenge", riders, sits),
+        ans("candid", tx("No estamos donde queremos, y trabajamos en ello"), "candid", riders, sits),
+      ],
+    });
   }
 
-  cands.push({
+  if ((rivalTeams || []).length && round >= 1 && Math.random() < 0.35) {
+    const r = pickOne(riders);
+    const rival = pickOne(rivalTeams);
+    add({
+      topic: `rival:${r.id}`, priority: 1, riderIds: [r.id],
+      text: tx("El jefe de {0} dice que {1} está sobrevalorado. ¿Qué responde?", rival.name, firstName(r)),
+      answers: [
+        ans("protect", tx("Que se preocupe de su equipo; {0} no necesita que nadie le defienda", firstName(r)), "protect", [r], sits),
+        ans("challenge", tx("La mejor respuesta la tiene que dar él en la pista"), "challenge", [r], sits),
+        ans("deflect", tx("No voy a entrar en eso"), "deflect", [r], sits),
+      ],
+    });
+  }
+
+  const lead = [...riders].sort((x, y) => (standings?.[y.id]?.points || 0) - (standings?.[x.id]?.points || 0))[0];
+  const leadBet = betFor(lead);
+  add({
     topic: "goals", priority: 0, riderIds: riders.map((r) => r.id),
-    text: tx("¿Qué objetivo se marca el equipo para este Gran Premio?"),
+    text: pickOne([
+      tx("¿Qué objetivo se marca el equipo para este Gran Premio?"),
+      tx("¿Con qué sensaciones llega el equipo a este fin de semana?"),
+    ]),
     answers: [
-      { key: "win", label: tx("Salimos a ganar"), effects: riders.map((r) => ({ riderId: r.id, delta: { Ambicioso: 3, Temperamental: 2, Tranquilo: -2 }[personalityOf(r)] ?? 1, trust: 0, reaction: personalityOf(r) === "Tranquilo" ? "demand_clash" : "demand_spur" })) },
-      { key: "steady", label: tx("Sumar todo lo posible"), effects: riders.map((r) => ({ riderId: r.id, delta: 1, trust: 0.03, reaction: "demand_ok" })) },
-      { key: "learn", label: tx("Seguir aprendiendo y mejorar"), effects: riders.map((r) => ({ riderId: r.id, delta: personalityOf(r) === "Ambicioso" ? -1 : 1, trust: 0.03, reaction: "demand_ok" })) },
+      ans("bet", tx("{0}: {1}", firstName(lead), leadBet.label.toLowerCase()), "hype", riders, sits, { bet: { target: leadBet.target, riderIds: [lead.id] } }),
+      ans("humble", tx("Sumar todo lo posible y salir de aquí sin errores"), "humble", riders, sits),
+      ans("candid", tx("Tenemos cosas que mejorar; a eso venimos"), "candid", riders, sits),
     ],
   });
 
@@ -351,8 +495,40 @@ export function generatePressConference({ playerTeam, standings, season, round, 
     out.push(c);
     if (solo) usedRiders.add(solo);
   });
-  scored.forEach((c) => { if (out.length < 2 && !out.includes(c)) out.push(c); });
-  return out.map((c, i) => ({ ...c, id: `q${i}` }));
+  // Nunca menos de dos: si hace falta, vuelve algo de la semana pasada
+  [...scored, ...cands].forEach((c) => { if (out.length < 2 && !out.includes(c)) out.push(c); });
+  return out.map((c, i) => ({ ...c, id: `q${i}`, answers: shuffle(c.answers) }));
+}
+
+/* Las respuestas no siempre en el mismo orden: el orden no da pistas. */
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+/**
+ * Apuestas en público (respuestas con `bet`): se juzgan con el resultado
+ * de la carrera larga de este GP. Cumplida: sube la moral del aludido y
+ * del equipo; fallida: le pesa a él y queda en evidencia.
+ */
+export function judgePressBets(team, bets, results, { season, round }) {
+  const notes = [];
+  const due = (bets || []).filter((b) => b.season === season && b.round === round);
+  if (!due.length) return { team, notes, remaining: (bets || []).filter((b) => b.season === season && b.round > round) };
+  let riders = team.riders;
+  due.forEach((b) => {
+    b.riderIds.forEach((id) => {
+      const res = (results || []).find((x) => x.id === id);
+      const met = betMet(b.target, res);
+      riders = riders.map((r) => (r.id === id ? nudgeMorale(r, met ? 5 : -5, met ? 0.05 : -0.05) : r));
+      const name = riders.find((r) => r.id === id)?.name ?? "";
+      notes.push(met
+        ? tx("Lo dijiste en rueda de prensa y {0} cumplió: «{1}».", name, b.label)
+        : tx("Lo dijiste en rueda de prensa, pero {0} no lo logró: «{1}». Le pesa.", name, b.label));
+    });
+  });
+  return { team: { ...team, riders }, notes, remaining: [] };
 }
 
 /** Aplica las respuestas elegidas al equipo: { team, reactions[] }. */

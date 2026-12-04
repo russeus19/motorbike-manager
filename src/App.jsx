@@ -118,7 +118,7 @@ import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatien
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
 import { generateRookieClass, instantiateTeams, seedLegendFreeAgents } from "./utils/riderGeneration.js";
-import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON } from "./utils/riderTalks.js";
+import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
 import { computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
@@ -2518,9 +2518,11 @@ export default function MotorbikeManager() {
       advanceRestWeek();
     } else if (managed === true) {
       // GP gestionado: primero la rueda de prensa (simulando, no hay)
+      const profile = isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]] : CIRCUIT_PROFILES[round];
       const questions = generatePressConference({
         playerTeam, standings: riderStandings, season: seasonNumber, round,
         categoryTeams: [playerTeam, ...(rivalTeams || [])], marketNegotiations, lastTopics: game?.lastPressTopics || [],
+        circuitFlag: profile?.flag ?? null, rivalTeams: (rivalTeams || []).map((t) => ({ id: t.id, name: teamDisplayName(t) })),
       });
       if (questions.length) {
         setPressSession({ questions });
@@ -2554,6 +2556,11 @@ export default function MotorbikeManager() {
       playerTeam: { ...g.playerTeam, riders: team.riders, testRider: team.testRider },
       marketRumors: appendRumors(g.marketRumors, headlines),
       lastPressTopics: session.questions.map((q) => q.topic),
+      // Lo que has apostado en público: se juzga con la carrera de este GP
+      pressBets: session.questions.flatMap((q) => {
+        const ans = q.answers.find((a) => a.key === answers[q.id]);
+        return ans?.bet ? [{ ...ans.bet, label: ans.label, season: seasonNumber, round }] : [];
+      }),
     } : g));
     setPressSession(null);
     setPressDoneStart(true);
@@ -3153,7 +3160,10 @@ export default function MotorbikeManager() {
     const promiseCheck = checkBikePromises(playerWithMoraleRaw, [playerWithMoraleRaw, ...rivalsWithMorale], { season: seasonNumber, round, totalRounds: CIRCUITS.length });
     // Promesas de lo que hablaste para ficharle o renovarle: se apuntan al llegar
     const promiseAttach = attachPendingPromises(settlePastPromises(promiseCheck.team, seasonNumber), game?.persuasion, marketNegotiations, { season: seasonNumber, round, totalRounds: CIRCUITS.length });
-    const playerWithMorale = promiseAttach.team;
+    // Lo que dijiste en rueda de prensa, frente al resultado de la carrera
+    const betJudge = judgePressBets(promiseAttach.team, game?.pressBets, results, { season: seasonNumber, round });
+    betJudge.notes.forEach((text) => notifQueue.push({ type: "race", category, text }));
+    const playerWithMorale = betJudge.team;
     promiseCheck.notes.forEach((text) => notifQueue.push({ type: "market", category, text }));
 
     const playerResults = results.filter((r) => r.teamId === "player");
@@ -3421,6 +3431,7 @@ export default function MotorbikeManager() {
       gpHistory: [...(g.gpHistory || []).filter((e) => (e.seasonNumber ?? seasonNumber) >= seasonNumber - 1), gpHistoryEntry],
       marketRumors: marketTick.marketRumors,
       persuasion: promiseAttach.store,
+      pressBets: betJudge.remaining,
       marketNegotiations: marketTick.marketNegotiations,
     } : g));
 
