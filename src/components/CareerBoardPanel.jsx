@@ -1,0 +1,177 @@
+import { AlertTriangle, Briefcase, CheckCircle2, Circle, Landmark, XCircle } from "lucide-react";
+import { Panel } from "./UIPrimitives.jsx";
+import { COLORS } from "../data/colors.js";
+import { CATEGORY_DATA } from "../data/categories.js";
+import { mainGradeLabel, objectiveLabel, reputationLabel } from "../utils/managerCareer.js";
+import { tx, txj, ordinal } from "../i18n/index.js";
+
+const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
+const STATE_COLOR = { ok: COLORS.success, risk: COLORS.gold, fail: COLORS.danger };
+
+export function confidenceColor(v) {
+  return v >= 60 ? COLORS.success : v >= 35 ? COLORS.gold : COLORS.danger;
+}
+export function confidenceLabel(v) {
+  if (v >= 80) return tx("Plena confianza");
+  if (v >= 60) return tx("Satisfecha");
+  if (v >= 45) return tx("Expectante");
+  if (v >= 30) return tx("Preocupada");
+  return tx("Al límite");
+}
+
+function Meter({ value, color, height = 8 }) {
+  return (
+    <div className="w-full rounded-full overflow-hidden" style={{ height, background: COLORS.rule }}>
+      <div className="h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: color, transition: "width 0.4s ease" }} />
+    </div>
+  );
+}
+
+function objectiveCurrentText(o) {
+  if (o.current == null) return "";
+  if (o.key === "posicion") return txj("Vas {0}", ordinal(o.current));
+  if (o.key === "victoria") return txj("{0} victorias", o.current);
+  if (o.key === "podio") return txj("{0} podios", o.current);
+  if (o.key === "finanzas") return `${o.current >= 0 ? "+" : "−"}€${Math.abs(o.current).toLocaleString()}`;
+  if (o.key === "moto") return `${o.current >= 0 ? "+" : ""}${o.current}`;
+  return "";
+}
+
+export function ObjectiveRow({ o }) {
+  const Icon = o.state === "ok" ? CheckCircle2 : o.state === "fail" ? XCircle : Circle;
+  const color = STATE_COLOR[o.state] || COLORS.muted;
+  return (
+    <div className="flex items-start gap-2.5 rounded-lg px-3 py-2" style={{ background: COLORS.panel2, border: `1px solid ${o.main ? `${color}66` : COLORS.rule}` }}>
+      <Icon size={16} style={{ color, flexShrink: 0, marginTop: 1 }} />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm leading-snug" style={{ color: COLORS.text, fontWeight: o.main ? 600 : 400 }}>{objectiveLabel(o)}</p>
+        {o.main && <p className="text-[10px] uppercase tracking-wider mt-0.5" style={{ color: COLORS.muted }}>{tx("Objetivo principal")}</p>}
+      </div>
+      <span className="text-xs font-mono flex-shrink-0" style={{ color }}>{objectiveCurrentText(o)}</span>
+    </div>
+  );
+}
+
+/** Inicio: la directiva (confianza, objetivos, contrato y ultimátum). */
+export function CareerBoardPanel({ board, accent, seasonNumber, round }) {
+  if (!board?.career) return null;
+  const { career, objectives } = board;
+  const u = career.ultimatum;
+  return (
+    <Panel title={tx("Directiva")} icon={Landmark} accent={accent}>
+      {u && (
+        <div className="rounded-xl p-3 mb-3 flex gap-2.5" style={{ background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}88` }}>
+          <AlertTriangle size={18} style={{ color: COLORS.danger, flexShrink: 0 }} />
+          <div className="text-sm" style={{ color: COLORS.text }}>
+            <p className="font-semibold" style={DISPLAY}>{tx("Ultimátum")}</p>
+            <p className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("Suma {0} puntos antes de la ronda {1} o serás destituido.", u.targetPoints, u.endRound + 1)}</p>
+          </div>
+        </div>
+      )}
+      <div className="flex items-end justify-between gap-3 mb-1.5">
+        <span className="text-sm" style={{ color: COLORS.text }}>{tx("Confianza de la directiva")}</span>
+        <span className="text-xs font-semibold" style={{ color: confidenceColor(career.confidence) }}>{confidenceLabel(career.confidence)}</span>
+      </div>
+      <Meter value={career.confidence} color={confidenceColor(career.confidence)} />
+      <div className="space-y-1.5 mt-4">
+        {(objectives || []).map((o) => <ObjectiveRow key={o.key} o={o} />)}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs" style={{ color: COLORS.muted }}>
+        <span>{career.contract ? txj("Contrato hasta la temporada {0}", career.contract.endSeason) : ""}{career.contract && career.contract.endSeason === seasonNumber ? ` · ${tx("último año")}` : ""}</span>
+        <span>{txj("Reputación {0} · {1}", career.reputation, reputationLabel(career.reputation))}</span>
+      </div>
+    </Panel>
+  );
+}
+
+/** Pantalla de ofertas: el balance de la directiva de la temporada. */
+export function CareerReviewCard({ review, career, teamName }) {
+  if (!review) return null;
+  const d = review.decision;
+  const tone = d === "fired" || d === "notRenewed" ? COLORS.danger : d === "unemployed" ? COLORS.muted : COLORS.success;
+  const title = {
+    continue: tx("La directiva sigue contando contigo"),
+    renewed: txj("{0} te ofrece renovar {1} temporadas", teamName, review.contract?.years),
+    notRenewed: txj("{0} no te renueva el contrato", teamName),
+    fired: review.midSeason ? txj("Destituido tras la ronda {0}", (review.firedRound ?? 0)) : txj("{0} te destituye", teamName),
+    unemployed: tx("Un año fuera del paddock"),
+  }[d];
+  const repDelta = (review.repAfter ?? 0) - (review.repBefore ?? 0);
+  return (
+    <div className="rounded-2xl border p-4 mb-6" style={{ background: COLORS.panel, borderColor: `${tone}88`, boxShadow: "0 4px 14px rgba(0,0,0,0.18)" }}>
+      <div className="flex items-center gap-2 mb-1">
+        <Briefcase size={16} style={{ color: tone }} />
+        <span className="text-xs tracking-widest uppercase font-semibold" style={{ ...DISPLAY, color: COLORS.muted }}>{txj("Balance de la temporada {0}", review.season)}</span>
+      </div>
+      <h3 className="text-xl font-bold mb-3" style={{ ...DISPLAY, color: tone }}>{title}</h3>
+      {review.grade && <p className="text-sm mb-2" style={{ color: COLORS.text }}>{txj("Objetivo principal: {0}", mainGradeLabel(review.grade))}</p>}
+      {review.midSeason && <p className="text-sm mb-3" style={{ color: COLORS.muted }}>{tx("No superaste el ultimátum de la directiva. El resto de la temporada lo dirigió un interino.")}</p>}
+      {(review.objectives || []).length > 0 && (
+        <div className="space-y-1.5 mb-3">{review.objectives.map((o) => <ObjectiveRow key={o.key} o={o} />)}</div>
+      )}
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs" style={{ color: COLORS.muted }}>
+        {review.confidence != null && <span>{txj("Confianza final: {0}", review.confidence)}</span>}
+        <span>{txj("Reputación: {0} → {1} ({2})", review.repBefore, review.repAfter, `${repDelta >= 0 ? "+" : ""}${repDelta}`)}</span>
+        {d === "continue" && career?.contract && <span>{txj("Contrato hasta la temporada {0}", career.contract.endSeason)}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Mientras no puedes decidir: destituido a mitad de año o en paro. */
+export function CareerAutoSimOverlay({ career, round, totalRounds, seasonNumber }) {
+  const unemployed = career.status === "unemployed";
+  return (
+    <div className="fixed inset-0 flex items-center justify-center p-6" style={{ background: "rgba(10,12,16,0.92)", zIndex: 90 }}>
+      <div className="w-full max-w-md rounded-2xl border p-6 text-center" style={{ background: COLORS.panel, borderColor: COLORS.rule }}>
+        <Briefcase size={28} style={{ color: unemployed ? COLORS.muted : COLORS.danger, margin: "0 auto" }} />
+        <h2 className="text-2xl font-bold mt-3" style={DISPLAY}>{unemployed ? tx("Año sabático") : tx("Destituido")}</h2>
+        <p className="text-sm mt-2" style={{ color: COLORS.muted }}>
+          {unemployed
+            ? tx("Sin equipo esta temporada. Sigues el campeonato desde fuera mientras esperas una oportunidad.")
+            : tx("La directiva ha puesto a un interino al frente del equipo. La temporada sigue sin ti.")}
+        </p>
+        <div className="mt-5">
+          <Meter value={(Math.min(round, totalRounds) / totalRounds) * 100} color={COLORS.gold} height={6} />
+          <p className="text-xs mt-2 font-mono" style={{ color: COLORS.muted }}>{txj("Temporada {0} · ronda {1}/{2}", seasonNumber, Math.min(round + 1, totalRounds), totalRounds)}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Mi Perfil: reputación y trayectoria de esta carrera. */
+export function CareerHistoryPanel({ career, accent }) {
+  if (!career) return null;
+  const rows = [...(career.history || [])].reverse();
+  const text = (h) => {
+    const cat = CATEGORY_DATA[h.categoryKey]?.label || "";
+    if (h.kind === "fichaje") return txj("Ficha por {0} ({1})", h.teamName, cat);
+    if (h.kind === "despido") return txj("Destituido por {0} tras la ronda {1}", h.teamName, (h.round ?? 0));
+    if (h.kind === "paro") return tx("Año sin equipo");
+    const dec = { fired: tx("despedido"), notRenewed: tx("sin renovar"), renewed: tx("renueva"), continue: "" }[h.decision] || "";
+    return [txj("{0} ({1})", h.teamName, cat), h.position ? ordinal(h.position) : null, mainGradeLabel(h.grade), dec].filter(Boolean).join(" · ");
+  };
+  return (
+    <Panel title={tx("Carrera")} icon={Landmark} accent={accent}>
+      <div className="flex items-end justify-between gap-2 mb-1.5">
+        <span className="text-sm" style={{ color: COLORS.text }}>{txj("Reputación · {0}", reputationLabel(career.reputation))}</span>
+        <span className="text-lg font-bold leading-none" style={{ ...DISPLAY, color: accent }}>{career.reputation}</span>
+      </div>
+      <Meter value={career.reputation} color={accent} height={6} />
+      {career.contract && career.status === "employed" && (
+        <p className="text-xs mt-2" style={{ color: COLORS.muted }}>{txj("Contrato con {0} hasta la temporada {1}", career.contract.teamName, career.contract.endSeason)}</p>
+      )}
+      {rows.length > 0 && (
+        <div className="space-y-1 mt-3">
+          {rows.map((h, i) => (
+            <div key={i} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs" style={{ background: COLORS.panel2 }}>
+              <span className="font-mono flex-shrink-0" style={{ color: COLORS.muted }}>{txj("T{0}", h.season)}</span>
+              <span className="truncate" style={{ color: h.kind === "despido" || h.decision === "fired" ? COLORS.danger : COLORS.text }}>{text(h)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}

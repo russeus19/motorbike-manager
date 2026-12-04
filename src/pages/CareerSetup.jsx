@@ -4,7 +4,8 @@ import { TeamPickCard, TEAM_PICK_CARD_KEYFRAMES } from "../components/TeamPickCa
 import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { randomManagerNamePlaceholder } from "../data/managerNameExamples.js";
-import { tx } from "../i18n/index.js";
+import { tx, txj } from "../i18n/index.js";
+import { CareerReviewCard } from "../components/CareerBoardPanel.jsx";
 
 export function CareerNameScreen({ managerName, setManagerName, onSubmit, goHome }) {
   const canContinue = managerName.trim().length > 0;
@@ -55,7 +56,19 @@ export function CareerPickerScreen({ choices, onChoose }) {
 }
 
 
-export function CareerOffersScreen({ offers, category, onAccept, onDecline }) {
+export function CareerOffersScreen({ offers, category, onAccept, onDecline, career = null, teamName = "" }) {
+  const review = career?.review || null;
+  const decision = review?.decision;
+  const out = career?.status === "fired" || decision === "unemployed";
+  const declineLabel = decision === "unemployed" ? null
+    : out ? tx("Pasar un año sin equipo")
+    : decision === "renewed" ? txj("Renovar con {0}", teamName)
+    : tx("Quedarme en mi equipo actual");
+  const title = out ? tx("¿Dónde sigue tu carrera?") : tx("¿Cambiás de equipo?");
+  const intro = offers.length === 0
+    ? (out ? tx("Ningún equipo te ha llamado. Toca pasar un año fuera y esperar otra oportunidad.") : tx("Nadie te ha ofrecido asiento esta temporada. Seguís con tu equipo actual."))
+    : out ? tx("Con tu reputación, estos son los equipos dispuestos a darte una oportunidad. Si aceptas, heredas su plantilla actual.")
+    : tx("Estos equipos quieren contar contigo como mánager. Si aceptas, heredas su plantilla actual — tus pilotos de ahora se quedan en tu antiguo equipo.");
   return (
     <div className="max-w-3xl mx-auto px-6 py-16">
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
@@ -63,13 +76,9 @@ export function CareerOffersScreen({ offers, category, onAccept, onDecline }) {
         <Rocket size={20} style={{ color: COLORS.gold }} />
         <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Modo Carrera · Ofertas de fichaje")}</span>
       </div>
-      <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("¿Cambiás de equipo?")}</h2>
-      {offers.length === 0 && (
-        <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("Nadie te ha ofrecido asiento esta temporada. Seguís con tu equipo actual.")}</p>
-      )}
-      {offers.length > 0 && (
-        <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("Estos equipos quieren contar contigo como mánager. Si aceptas, heredas su plantilla actual — tus pilotos de ahora se quedan en tu antiguo equipo.")}</p>
-      )}
+      <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: "Rajdhani, sans-serif" }}>{title}</h2>
+      <CareerReviewCard review={review} career={career} teamName={teamName} />
+      <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{intro}</p>
       <div className="grid sm:grid-cols-2 gap-4 mb-6">
         {offers.map((o, i) => (
           <TeamPickCard
@@ -77,13 +86,15 @@ export function CareerOffersScreen({ offers, category, onAccept, onDecline }) {
             team={o.team}
             onClick={() => onAccept(o)}
             delay={i * 60}
-            badge={o.kind === "promotion" ? tx("Ascenso a {0}", CATEGORY_DATA[o.categoryKey]?.label) : o.kind === "superbikes" ? tx("Salto a WorldSBK") : o.kind === "supersport" ? tx("Salto a WorldSSP") : o.kind === "moto3" ? tx("Salto a Moto3") : o.kind === "moto2" ? tx("Salto a Moto2") : CATEGORY_DATA[category].label}
+            badge={o.kind === "promotion" ? tx("Ascenso a {0}", CATEGORY_DATA[o.categoryKey]?.label) : o.kind === "descenso" ? tx("Bajada a {0}", CATEGORY_DATA[o.categoryKey]?.label) : o.kind === "superbikes" ? tx("Salto a WorldSBK") : o.kind === "supersport" ? tx("Salto a WorldSSP") : o.kind === "moto3" ? tx("Salto a Moto3") : o.kind === "moto2" ? tx("Salto a Moto2") : CATEGORY_DATA[category].label}
           />
         ))}
       </div>
-      <button onClick={onDecline}
-        className="w-full py-3 rounded-md font-semibold transition-transform active:scale-[0.98]"
-        style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{tx("Quedarme en mi equipo actual")}</button>
+      {declineLabel && (
+        <button onClick={onDecline}
+          className="w-full py-3 rounded-md font-semibold transition-transform active:scale-[0.98]"
+          style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{declineLabel}</button>
+      )}
     </div>
   );
 }

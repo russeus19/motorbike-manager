@@ -143,6 +143,8 @@ import { TyreStrategyScreen } from "./pages/TyreStrategy.jsx";
 import { PressConferenceScreen } from "./pages/PressConference.jsx";
 import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 import { ManagerCreateScreen, ManagerSelectScreen } from "./pages/ManagerProfileScreens.jsx";
+import { closeCareerSeason, evaluateAfterGp, initCareer, objectiveStatus, planSeason, reputationReach, startNewJob, startUnemployment } from "./utils/managerCareer.js";
+import { CareerAutoSimOverlay } from "./components/CareerBoardPanel.jsx";
 import { managerAttrLabel as managerAttrLabelFor, bumpManagerActivity, countNewGameForProfile, deleteManagerProfile, growManagerAtSeasonEnd, loadManagerProfiles, managerRunningCostFactor, managerSnapshot, managerStaffAskFactor, normalizeManager, saveManagerProfile, syncProfileAfterSeason } from "./utils/managerProfile.js";
 
 /**
@@ -1066,10 +1068,13 @@ export default function MotorbikeManager() {
 
   function declineCareerOffers() {
     setCareerOffers([]);
+    // Despedido o sin renovar y sin aceptar nada: un año en paro
+    if (game?.career?.status === "fired") setGame((g) => (g?.career ? { ...g, career: startUnemployment(g.career, seasonNumber + 1) } : g));
     runSeasonTransition();
   }
 
   function acceptCareerOffer(offer) {
+    setGame((g) => (g?.career ? { ...g, career: startNewJob(g.career, { team: offer.team, categoryKey: offer.categoryKey || category, seasonNumber: seasonNumber + 1 }) } : g));
     if (offer.kind === "lateral") {
       const newTeamId = offer.team.id;
       const oldPlayerAsRegular = { ...playerTeam, id: newTeamId, managerAttrs: undefined };
@@ -1384,6 +1389,127 @@ export default function MotorbikeManager() {
     }, 20);
     return () => clearTimeout(timer);
   }, [adminAutoSimTarget, phase, round, category]);
+
+  /* ---- Carrera del mánager (utils/managerCareer.js): reputación,
+     contrato, objetivos de la directiva, ultimátum y despido ---- */
+  const isCareerGame = game?.gameMode === "career";
+  const isRaceRound = (r) => !isSbkCalendarCategory(category) || isCategoryRaceWeek(category, r);
+  const careerRoundHelpers = {
+    totalRounds: CIRCUITS.length,
+    roundAfterRaces: (r, k) => { let n = 0; for (let i = r; i < CIRCUITS.length; i++) { if (isRaceRound(i) && ++n === k) return i + 1; } return null; },
+    racesCompleted: (r) => { let n = 0; for (let i = 0; i < r; i++) if (isRaceRound(i)) n++; return n; },
+  };
+
+  // Partidas de carrera sin ficha de carrera (nuevas o de antes): se crea
+  useEffect(() => {
+    if (!isCareerGame || !game?.playerTeam || game.career) return;
+    setGame((g) => (g && g.gameMode === "career" && g.playerTeam && !g.career
+      ? { ...g, career: initCareer({ manager: g.manager, team: g.playerTeam, categoryKey: g.category, seasonNumber: g.seasonNumber ?? 1 }) } : g));
+  }, [isCareerGame, !!game?.career, !!game?.playerTeam]);
+
+  // Objetivos de la temporada, en cuanto empieza (o al cargar una partida sin ellos)
+  useEffect(() => {
+    const c = game?.career;
+    if (!isCareerGame || !c || c.status !== "employed" || phase !== "season" || !playerTeam?.expectation) return;
+    if (c.plan?.season === seasonNumber) return;
+    setGame((g) => {
+      const cc = g?.career;
+      if (!cc || cc.status !== "employed" || cc.plan?.season === g.seasonNumber) return g;
+      const plan = planSeason({ team: g.playerTeam, rivals: g.rivalTeams, categoryKey: g.category, seasonNumber: g.seasonNumber });
+      // El ánimo de la directiva se arrastra a medias de un año a otro
+      const confidence = cc.plan ? Math.round((cc.confidence + 60) / 2) : cc.confidence;
+      return { ...g, career: { ...cc, plan, confidence, reputationAtSeasonStart: cc.reputation, review: null } };
+    });
+  }, [isCareerGame, game?.career?.status, game?.career?.plan?.season, seasonNumber, phase, !!playerTeam?.expectation]);
+
+  // Después de cada GP: confianza de la directiva y ultimátum
+  useEffect(() => {
+    const c = game?.career;
+    if (!isCareerGame || !c || c.status !== "employed" || !c.plan || c.plan.season !== seasonNumber || round <= 0) return;
+    if (c.lastEval === `${seasonNumber}-${round}`) return;
+    setGame((g) => {
+      if (!g?.career || g.career.status !== "employed" || g.career.lastEval === `${g.seasonNumber}-${g.round}`) return g;
+      const { career, notes } = evaluateAfterGp(g, careerRoundHelpers);
+      const items = notes.map((text) => ({ type: "market", category: g.category, text }));
+      return { ...g, career, notifications: items.length ? mergeNotificationItems(g.notifications, items, g.category) : g.notifications };
+    });
+  }, [isCareerGame, round, seasonNumber, !!game?.career?.plan]);
+
+  // Sin poder decidir (destituido a mitad de año o en paro): la temporada
+  // avanza sola, con las mismas funciones que los botones, eligiendo lo
+  // más sencillo en cada pantalla, hasta el final de temporada.
+  useEffect(() => {
+    if (!isCareerGame || !game?.career?.autoSim) return;
+    const timer = setTimeout(() => {
+      if (pendingSeatSelection) { setPendingSeatSelection(null); return; }
+      if (pendingSeasonBikeReveal) { confirmSeasonBikeReveal(false); return; }
+      if (phase === "season") { if (round < CIRCUITS.length) startWeekend(false); }
+      else if (phase === "qualifying") {
+        if (category === "motogp") runSprint();
+        else if (isSbkCalendarCategory(category)) runSuperbikesRace1();
+        else runRace();
+      } else if (phase === "live-race") finishLiveRace();
+      else if (phase === "sprint") runRace();
+      else if (phase === "worldsbk-race1") { if (category === "superbikes") runSuperpoleRace(); else runRace(); }
+      else if (phase === "worldsbk-superpole") runRace();
+      else if (phase === "result") continueAfterResult();
+      else if (phase === "market-summary") goToSeasonPreseasonOrSubstitute(playerTeam);
+      else if (phase === "complete-roster") autoCompleteRoster();
+      else if (phase === "substitute-select") skipSubstitute();
+      else if (phase === "preseason" && preseasonState) decidePreseasonSession(true);
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [isCareerGame, game?.career?.autoSim, phase, round, category, pendingSeatSelection, pendingSeasonBikeReveal, playerTeam?.riders?.length, preseasonState?.sessionIndex]);
+
+  // El interino completa la plantilla con los mejores agentes libres
+  function autoCompleteRoster() {
+    const need = 2 - (playerTeam?.riders?.length || 0);
+    if (need <= 0) { goToSeasonPreseasonOrSubstitute(playerTeam); return; }
+    const picks = (freeAgents || []).filter((r) => isFreeAgentEligibleForCategory(r, category))
+      .sort((a, b) => overallRating(b) - overallRating(a)).slice(0, need)
+      .map((r) => ({ ...r, contractYears: 1, isNewTeamThisSeason: true }));
+    const team = { ...playerTeam, riders: [...playerTeam.riders, ...picks] };
+    const ids = new Set(picks.map((r) => r.id));
+    setGame((g) => (g ? { ...g, playerTeam: { ...g.playerTeam, riders: [...g.playerTeam.riders, ...picks] }, freeAgents: (g.freeAgents || []).filter((r) => !ids.has(r.id)) } : g));
+    if (team.riders.length >= 2) goToSeasonPreseasonOrSubstitute(team);
+  }
+
+  // Títulos del jugador en la temporada que se cierra
+  function playerSeasonTitles() {
+    const ids = new Set([...(playerTeam?.riders || []), playerTeam?.testRider].filter(Boolean).map((r) => String(r.id)));
+    const topRider = Object.entries(riderStandings || {}).sort((a, b) => (b[1]?.points || 0) - (a[1]?.points || 0))[0];
+    const topTeam = Object.entries(teamStandings || {}).sort((a, b) => b[1] - a[1])[0];
+    return {
+      rider: !!(topRider && ids.has(String(topRider[0])) && topRider[1]?.points > 0),
+      team: !!(topTeam && topTeam[0] === "player" && topTeam[1] > 0),
+    };
+  }
+
+  // Tras un despido (o un año en paro): equipos peores de la misma
+  // categoría y de la de abajo, al alcance de tu reputación
+  function computeFiredOffers(career, afterUnemployment) {
+    const reach = reputationReach(career?.reputation ?? 20);
+    const oldExp = playerTeam?.expectation?.max ?? 0;
+    const cands = [];
+    (rivalTeams || []).forEach((t) => {
+      if ((t.expectation?.max ?? 99) > oldExp && (t.prestige ?? 60) <= reach) cands.push({ kind: "lateral", team: t });
+    });
+    const lowerKey = CATEGORY_DATA[category]?.lower;
+    if (lowerKey && otherCategories[lowerKey]) {
+      otherCategories[lowerKey].teams.forEach((t) => {
+        if ((t.prestige ?? 60) <= reach + 10) cands.push({ kind: "descenso", team: t, categoryKey: lowerKey });
+      });
+    }
+    const chance = 0.3 + (career?.reputation ?? 20) / 200;
+    const offers = [...cands].sort(() => Math.random() - 0.5).filter(() => Math.random() < chance).slice(0, 3);
+    if (!offers.length && afterUnemployment) {
+      // Tras el paro siempre llega algo: el equipo más modesto a tu alcance
+      const pool = cands.length ? cands : (rivalTeams || []).map((t) => ({ kind: "lateral", team: t }));
+      const weakest = [...pool].sort((a, b) => (a.team.prestige ?? 60) - (b.team.prestige ?? 60))[0];
+      if (weakest) offers.push(weakest);
+    }
+    return offers;
+  }
 
   function startProject(area, kind) {
     const spec = canStartProject(playerTeam, area, kind, budget, scale);
@@ -3897,7 +4023,7 @@ export default function MotorbikeManager() {
   // palmarés (en la partida y en el perfil guardado). Una vez por temporada.
   function closeManagerSeason() {
     const mgr = game?.manager;
-    if (!mgr || mgr.closedSeason === seasonNumber || !playerTeam) return;
+    if (!mgr || mgr.closedSeason === seasonNumber || !playerTeam || game?.career?.status === "unemployed") return;
     const riderIds = new Set([...(playerTeam.riders || []), playerTeam.testRider].filter(Boolean).map((r) => String(r.id)));
     const topRider = Object.entries(riderStandings || {}).sort((a, b) => (b[1]?.points || 0) - (a[1]?.points || 0))[0];
     const teamOrder = Object.entries(teamStandings || {}).sort((a, b) => b[1] - a[1]).map(([id]) => id);
@@ -3925,7 +4051,13 @@ export default function MotorbikeManager() {
   function proceedFromSeasonEnd() {
     closeManagerSeason();
     if (gameMode === "career") {
-      const offers = computeCareerOffers();
+      let offers;
+      if (game?.career) {
+        const { career, review } = closeCareerSeason(game, { titles: playerSeasonTitles() });
+        setGame((g) => (g ? { ...g, career } : g));
+        const out = career.status === "fired" || review?.decision === "unemployed";
+        offers = out ? computeFiredOffers(career, review?.decision === "unemployed") : computeCareerOffers();
+      } else offers = computeCareerOffers();
       setCareerOffers(offers);
       setPhase("career-offers");
     } else {
@@ -4754,7 +4886,7 @@ export default function MotorbikeManager() {
         <SeasonScreen
           initialTab={resumeTab}
           onChangeLanguage={changeLanguage}
-          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null }}
+          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game) } : null }}
           notifCount={(isSbkCalendarCategory(category) ? SBK_CALENDAR_CATEGORIES : CATEGORY_ORDER.filter((ck) => !isSbkCalendarCategory(ck))).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
           onOpenSaveModal={() => openSaveModal(false)}
@@ -4807,6 +4939,10 @@ export default function MotorbikeManager() {
       {phase === "result" && lastResult && playerTeam && (
         <ResultScreen lastResult={lastResult} accent={playerTeam.color} continueAfterResult={continueAfterResult} isLastRound={round >= CIRCUITS.length - 1} category={category} />
       )}
+      {isCareerGame && game?.career?.autoSim && inGame && phase !== "seasonend" && phase !== "career-offers" && (
+        <CareerAutoSimOverlay career={game.career} round={round} totalRounds={CIRCUITS.length} seasonNumber={seasonNumber} />
+      )}
+
       {phase === "seasonend" && playerTeam && (
         <SeasonEndScreen
           {...{ riderStandings, teamStandings, playerTeam, rivalTeams, otherCategories, category, seasonNumber, openProfile, findRiderInCategory }}
@@ -4817,7 +4953,8 @@ export default function MotorbikeManager() {
         />
       )}
       {phase === "career-offers" && playerTeam && (
-        <CareerOffersScreen offers={careerOffers} category={category} onAccept={acceptCareerOffer} onDecline={declineCareerOffers} />
+        <CareerOffersScreen offers={careerOffers} category={category} onAccept={acceptCareerOffer} onDecline={declineCareerOffers}
+          career={game?.career ?? null} teamName={teamDisplayName(playerTeam)} />
       )}
       {phase === "market-summary" && marketSummary && (
         <MarketSummaryScreen summary={marketSummary} onContinue={() => goToSeasonPreseasonOrSubstitute(playerTeam)} onOpenRiderProfileById={openRiderProfileById} />

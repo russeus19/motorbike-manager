@@ -4,6 +4,7 @@ import { clamp } from "../utils/random.js";
 import { BottomNavBar } from "../components/BottomNavBar.jsx";
 import { PlayerCareerPanel } from "../components/PlayerCareerPanel.jsx";
 import { ManagerProfilePanel } from "../components/ManagerProfileCard.jsx";
+import { CareerBoardPanel, CareerHistoryPanel } from "../components/CareerBoardPanel.jsx";
 import { LanguageSelector } from "../components/LanguageSelector.jsx";
 import { HallOfFamePanel } from "../components/HallOfFamePanel.jsx";
 import { CalendarPanel, CircuitInfoPanel } from "../components/CircuitInfo.jsx";
@@ -41,7 +42,7 @@ import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
 import { tx, txj } from "../i18n/index.js";
 
-export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null }) {
+export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null }) {
   const accent = playerTeam.color;
   // Lifted out of EconomyPanel itself so the "Presupuesto" tap target
   // in the Escudería summary card (below) can open it directly —
@@ -254,6 +255,12 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
               {inicioAlerts.map((a) => (
                 <PriorityAlertBanner key={a.id} iconKey={a.iconKey} text={a.text} onClick={() => handleAlertClick(a)} />
               ))}
+            </div>
+          )}
+
+          {careerBoard && (
+            <div className="mb-4">
+              <CareerBoardPanel board={careerBoard} accent={accent} seasonNumber={seasonNumber} round={round} />
             </div>
           )}
 
@@ -472,6 +479,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       {seasonTab === "ajustes" && (
         <div className="space-y-3">
           <ManagerProfilePanel manager={manager} accent={accent} />
+          {careerBoard && <CareerHistoryPanel career={careerBoard.career} accent={accent} />}
           <button onClick={onOpenSaveModal}
             className="w-full flex items-center gap-2 px-4 py-3 rounded-md font-semibold"
             style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
