@@ -617,7 +617,7 @@ export function staffPhotoSlug(member) {
    todavía → silueta.
    --------------------------------------------------------------------- */
 export const STAFF_REGEN_FACES = {
-  europa_occidental: { joven: 10, medio: 10, veterano: 10 },
+  europa_occidental: { joven: 20, medio: 20, veterano: 10 },
   latinoamerica: { joven: 0, medio: 0, veterano: 0 },
   europa_central: { joven: 0, medio: 0, veterano: 0 },
   asia_oriental: { joven: 0, medio: 0, veterano: 0 },
