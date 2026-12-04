@@ -133,7 +133,9 @@ import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldR
 import { buildSeasonArchiveEntry } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
-import { applyBrandEventsAtSeasonEnd, respondBrandOffer, rollBrandEntry } from "./utils/manufacturerEntries.js";
+import { applyBrandEventsAtSeasonEnd, motogpTeamsOfGame, respondBrandOffer, rollBrandEntry } from "./utils/manufacturerEntries.js";
+import { brandHasSatelliteRoom, resolveAiSatelliteMarket, satelliteOffersForPlayer } from "./utils/manufacturerNegotiation.js";
+const SATELLITE_OFFER_ROUND = 16;
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
 import { consumeWarehouseForResult, initWarehouse, queueWarehouseProduction, urgentWarehouseProduction, warehouseCost } from "./utils/warehouseEngine.js";
 import { aiStartChoice, applyTeamOrders, buildSessionForecast, conditionAt, consumeSets, fastestLapOf, finishRide, initialStock, meanWetness, planAiRace, projectRide, resolveSessionWeather, setsUsed } from "./utils/tyreStrategy.js";
@@ -1397,11 +1399,40 @@ export default function MotorbikeManager() {
   // Marcas que entran en MotoGP (utils/manufacturerEntries.js): a mitad
   // de temporada puede salir el rumor (y, a veces, la oferta a tu equipo)
   function brandRumorAfterGp(g) {
-    const { state, notes } = rollBrandEntry(g);
-    if (state === g.motogpBrands && !notes.length) return g;
-    const next = { ...g, motogpBrands: state };
+    const { state, notes: rumorNotes } = rollBrandEntry(g);
+    let next = state === g.motogpBrands ? g : { ...g, motogpBrands: state };
+    const notes = [...rumorNotes];
+    // Ofertas de otras marcas a tu equipo si eres satélite y te acaba el contrato
+    if (g.category === "motogp" && (g.round ?? 0) >= SATELLITE_OFFER_ROUND && g.satelliteOffers?.season !== g.seasonNumber) {
+      const offers = satelliteOffersForPlayer(g.playerTeam, motogpTeamsOfGame(g), g.riderStandings || {}, g.motogpSeatTiers || DEFAULT_MOTOGP_BIKE_TIERS);
+      next = { ...next, satelliteOffers: { season: g.seasonNumber, offers } };
+      if (offers.length) notes.push(offers.length === 1
+        ? tx("{0} quiere que tu equipo corra con sus motos la próxima temporada. Mira su oferta en Escudería.", offers[0].brand)
+        : tx("{0} marcas quieren que tu equipo corra con sus motos la próxima temporada. Mira sus ofertas en Escudería.", offers.length));
+    }
     if (!notes.length) return next;
     return { ...next, notifications: mergeNotificationItems(next.notifications, notes.map((text) => ({ type: "market", category: "motogp", text })), next.category) };
+  }
+
+  // Aceptar la oferta de otra marca: el cambio se hace al acabar la temporada
+  function acceptSatelliteOffer(brand) {
+    setGame((g) => {
+      if (!g) return g;
+      const offer = (g.satelliteOffers?.offers || []).find((o) => o.brand === brand);
+      if (!offer || !brandHasSatelliteRoom(brand, motogpTeamsOfGame(g), g.playerTeam.name)) {
+        return { ...g, satelliteOffers: { ...g.satelliteOffers, offers: (g.satelliteOffers?.offers || []).filter((o) => o.brand !== brand) }, notifications: mergeNotificationItems(g.notifications, [{ type: "market", category: "motogp", text: tx("{0} ya no tiene hueco para tu equipo.", brand) }], g.category) };
+      }
+      return {
+        ...g,
+        playerTeam: { ...g.playerTeam, pendingManufacturerSwitch: brand, pendingManufacturerOffer: offer.tiers },
+        satelliteOffers: { ...g.satelliteOffers, offers: [] },
+        notifications: mergeNotificationItems(g.notifications, [{ type: "market", category: "motogp", text: tx("Aceptas la oferta de {0}: tu equipo correrá con sus motos la próxima temporada.", brand) }], g.category),
+      };
+    });
+  }
+
+  function declineSatelliteOffers() {
+    setGame((g) => (g ? { ...g, satelliteOffers: { ...g.satelliteOffers, offers: [] } } : g));
   }
 
   function respondToBrandOffer(accept) {
@@ -4455,10 +4486,20 @@ export default function MotorbikeManager() {
     const motogpTeamsForAiSwitch = ctxCategory === "motogp"
       ? [finalPlayerTeamWithExpectation, ...evolvedRivals]
       : finalOther.motogp?.teams || [];
+    // Mercado de satélites (utils/manufacturerNegotiation.js): los de la IA
+    // a los que les acaba el contrato eligen la mejor oferta de las marcas
+    // con hueco (un oficial y dos satélites por marca como mucho)
+    const motogpStandingsForMarket = ctxCategory === "motogp" ? riderStandings : (ctxOtherCategories.motogp?.riderStandings || {});
     if (ctxCategory === "motogp") {
-      evolvedRivals = evolvedRivals.map((t) => aiConsiderManufacturerSwitch(t, "motogp", riderStandings, motogpTeamsForAiSwitch, motogpSeatTiers));
+      const resolved = resolveAiSatelliteMarket(motogpTeamsForAiSwitch, motogpStandingsForMarket, motogpTiersAfterBrands);
+      evolvedRivals = resolved.filter((t) => t.id !== finalPlayerTeamWithExpectation.id);
     } else if (finalOther.motogp) {
-      finalOther.motogp = { ...finalOther.motogp, teams: finalOther.motogp.teams.map((t) => aiConsiderManufacturerSwitch(t, "motogp", riderStandings, motogpTeamsForAiSwitch, motogpSeatTiers)) };
+      finalOther.motogp = { ...finalOther.motogp, teams: resolveAiSatelliteMarket(motogpTeamsForAiSwitch, motogpStandingsForMarket, motogpTiersAfterBrands) };
+    }
+    // Cambios de marca de satélites de la IA: a las noticias
+    {
+      const switching = (ctxCategory === "motogp" ? evolvedRivals : finalOther.motogp?.teams || []).filter((t) => t.pendingManufacturerSwitch && t.id !== "player");
+      if (switching.length) pushNotifications(switching.map((t) => ({ type: "market", category: "motogp", text: tx("{0} deja {1} y correrá con motos {2} la próxima temporada.", teamDisplayName(t), t.manufacturer, t.pendingManufacturerSwitch) })));
     }
 
     // Any successful "sondear otras marcas" from this season is
@@ -4621,7 +4662,7 @@ export default function MotorbikeManager() {
         <SeasonScreen
           initialTab={resumeTab}
           onChangeLanguage={changeLanguage}
-          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer }}
+          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers }}
           notifCount={(isSbkCalendarCategory(category) ? SBK_CALENDAR_CATEGORIES : CATEGORY_ORDER.filter((ck) => !isSbkCalendarCategory(ck))).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
           onOpenSaveModal={() => openSaveModal(false)}

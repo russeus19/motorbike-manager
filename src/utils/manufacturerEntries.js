@@ -43,6 +43,7 @@ import { instantiateTeamFromData } from "./riderGeneration.js";
 import { overallRating, computeSalary, assignUniqueNumber } from "./riders.js";
 import { clamp, pick, randInt } from "./random.js";
 import { teamDisplayName } from "./teamNaming.js";
+import { brandHasSatelliteRoom, satelliteCountFor } from "./manufacturerNegotiation.js";
 import { tx } from "../i18n/index.js";
 
 export const ENTRY_CANDIDATES = ["Suzuki", "Kawasaki", "BMW", "MV Agusta"];
@@ -193,15 +194,6 @@ function worksTeamOf(teams, brand) {
   return teams.find((t) => t.manufacturer === brand && t.tier === "Fábrica") || null;
 }
 
-/** Marca a la que pasa un equipo cuyo fabricante se va: la que menos
- * equipos tiene entre las que se quedan. */
-function fallbackBrand(teams, leaving) {
-  const counts = {};
-  teams.forEach((t) => { if (t.manufacturer && t.manufacturer !== leaving && t.tier === "Fábrica") counts[t.manufacturer] = 0; });
-  teams.forEach((t) => { if (counts[t.manufacturer] != null) counts[t.manufacturer] += 1; });
-  return Object.entries(counts).sort((a, b) => a[1] - b[1])[0]?.[0] || null;
-}
-
 /** Dos pilotos para un equipo nuevo, de los libres: los mejores con
  * experiencia (sin novatos de la nueva hornada). */
 function pickEntryRiders(freeAgents, seasonNumber) {
@@ -282,12 +274,19 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
     ? brands.find((b) => (poorSeasons[b] || 0) >= EXIT_POOR_SEASONS && !hasConcessions(worksTeamOf(list, b)) && state.pendingEntry?.brand !== b && Math.random() < EXIT_CHANCE)
     : null;
   if (leaving) {
-    const newBrand = fallbackBrand(list, leaving);
-    const next = [];
-    list.forEach((t) => {
-      if (t.manufacturer !== leaving) { next.push(t); return; }
+    // Primero los equipos que no son de la marca que se va; después, sus
+    // equipos, uno a uno, a la marca con hueco que menos satélites tenga
+    // (tope: un oficial y dos satélites por marca). El tuyo va primero.
+    let next = list.filter((t) => t.manufacturer !== leaving);
+    const affected = list.filter((t) => t.manufacturer === leaving).sort((a, b) => (a.id === "player" ? -1 : b.id === "player" ? 1 : 0));
+    const remaining = brandsInMotoGP(next).filter((b) => b !== leaving && next.some((t) => t.manufacturer === b && t.tier === "Fábrica"));
+    affected.forEach((t) => {
       const isWorks = t.tier === "Fábrica";
-      if (isWorks && t.id !== "player" && list.length > BASE_MOTOGP_TEAMS) {
+      const withRoom = remaining.filter((b) => brandHasSatelliteRoom(b, next, t.name)).sort((a, b) => satelliteCountFor(a, next) - satelliteCountFor(b, next));
+      // Tu equipo nunca desaparece: si no hay hueco, va a la marca con menos satélites
+      const newBrand = withRoom[0] || (t.id === "player" ? [...remaining].sort((a, b) => satelliteCountFor(a, next) - satelliteCountFor(b, next))[0] : null);
+      const gridAfter = next.length + affected.filter((x) => !next.includes(x) && x !== t).length;
+      if (t.id !== "player" && (!newBrand || (isWorks && gridAfter >= BASE_MOTOGP_TEAMS))) {
         pool = [...pool, ...(t.riders || []).map((r) => ({ ...r, contractYears: 0, isNewTeamThisSeason: false, _fromCategoryKey: "motogp", _fromBikeAvg: bikeAvg(t.bike) }))];
         if (t.testRider) pool.push({ ...t.testRider, role: "titular", contractYears: 0 });
         removedStaff.push(...(t.staffMembers || []));
@@ -295,21 +294,24 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
         notes.push(tx("{0} desaparece de la parrilla de MotoGP tras la salida de {1}. Sus pilotos quedan libres.", teamDisplayName(t), leaving));
         return;
       }
-      if (!newBrand) { next.push(t); return; }
+      if (!newBrand) { next = [...next, t]; return; }
       if (isWorks) {
         // El antiguo equipo oficial sigue como equipo cliente de otra marca,
         // con nombre nuevo (ya no puede llamarse como la marca que se va)
         let name = `${newBrand} Racing Team`;
         for (let n = 2; list.some((x) => x.name === name) || next.some((x) => x.name === name); n++) name = `${newBrand} Racing Team ${n}`;
         delete tiersMap[t.name];
-        next.push({ ...t, name, nameTemplate: "{sponsor} {manufacturer} Racing Team", logoId: null, tier: "Satélite", pendingManufacturerSwitch: newBrand, concessions: null });
+        next = [...next, { ...t, name, nameTemplate: "{sponsor} {manufacturer} Racing Team", logoId: null, tier: "Satélite", pendingManufacturerSwitch: newBrand, pendingManufacturerOffer: null, concessions: null }];
       } else {
-        next.push({ ...t, pendingManufacturerSwitch: newBrand, concessions: null });
+        next = [...next, { ...t, pendingManufacturerSwitch: newBrand, pendingManufacturerOffer: null, concessions: null }];
       }
       notes.push(t.id === "player"
         ? tx("{0} deja MotoGP: tu equipo pasa a ser cliente de {1} la próxima temporada.", leaving, newBrand)
         : tx("{0} pasa a llevar motos {1} tras la salida de {2}.", teamDisplayName(t), newBrand, leaving));
     });
+    // Mismo orden de antes (el jugador sigue primero si lo era)
+    const byId = new Map(next.map((t) => [t.id, t]));
+    next = [...list.map((t) => byId.get(t.id)).filter(Boolean), ...next.filter((t) => !list.some((x) => x.id === t.id))];
     list = next;
     history.push({ season: seasonNumber, brand: leaving, kind: "exit" });
     notes.unshift(tx("{0} anuncia que deja MotoGP al final de la temporada.", leaving));

@@ -1,4 +1,5 @@
 import { clamp } from "./random.js";
+import { bikeAvg } from "./bikeDevelopment.js";
 import { isRestrictedMotoGpSatellite, committedCustomerTopCount, MOTOGP_CUSTOMER_TOP_CAPACITY } from "../data/motogpBikeTiers.js";
 import { MANUFACTURERS } from "../data/manufacturers.js";
 import { MOTOGP_TEAMS_DATA } from "../data/teamsMotoGP.js";
@@ -18,7 +19,10 @@ export const MANUFACTURER_CONTRACT_YEARS = 3;
  * team outside MotoGP, never has one — this system doesn't apply to
  * them at all. */
 export function ensureManufacturerContract(team, categoryKey) {
-  if (!isRestrictedMotoGpSatellite(team, categoryKey)) return null;
+  // Un satélite de MotoGP: por su rango (vale también para equipos que no
+  // están en los datos de partida, como los que deja una marca que se va)
+  const satellite = categoryKey === "motogp" && team && (team.tier ? team.tier !== "Fábrica" : isRestrictedMotoGpSatellite(team, categoryKey));
+  if (!satellite) return null;
   return team.manufacturerContract || { manufacturer: team.manufacturer, yearsLeft: MANUFACTURER_CONTRACT_YEARS };
 }
 
@@ -234,11 +238,10 @@ function gridAverageForm(allTeams, riderStandings) {
  * twice in a row doesn't always land on an identical number — real
  * organizations don't reduce perfectly to a formula either. */
 export function computeOtherManufacturerInterest(team, riderStandings, targetManufacturer, allTeams, tiersMap) {
-  const existingSatelliteTeams = (allTeams || []).filter((t) => {
-    const tiers = tiersMap?.[t.name];
-    return t.manufacturer === targetManufacturer && tiers && !tiers.every((tier) => tier === "factory");
-  });
-  if (existingSatelliteTeams.length >= 2) return 0.03; // no room — already at the practical 2-satellite cap
+  // Tope fijo: un equipo oficial y dos satélites por marca
+  if (!brandHasSatelliteRoom(targetManufacturer, allTeams, team.name)) return 0.03;
+  // Una marca sin ningún satélite (p. ej. recién llegada) los busca con más ganas
+  const eager = satelliteCountFor(targetManufacturer, allTeams, team.name) === 0 ? 0.12 : 0;
 
   const baseline = 0.14 + teamMeritScore(team, riderStandings);
   const overallForm = manufacturerOverallForm(targetManufacturer, allTeams, riderStandings);
@@ -256,7 +259,118 @@ export function computeOtherManufacturerInterest(team, riderStandings, targetMan
   // numbers.
   const needBonus = clamp(-relativeForm * 4.2, -0.4, 0.4);
   const wobble = (Math.random() - 0.5) * 0.08;
-  return clamp(baseline + needBonus + wobble, 0.03, 0.95);
+  return clamp(baseline + needBonus + eager + wobble, 0.03, 0.95);
+}
+
+/* ---------------------------------------------------------------------
+   Mercado de satélites: como mucho un equipo oficial y dos satélites
+   por marca; los satélites eligen la oferta que más les conviene.
+   --------------------------------------------------------------------- */
+export const MAX_SATELLITES_PER_BRAND = 2;
+/** Lo que tiene que ganar un satélite de la IA para cambiar de marca. */
+const SWITCH_MARGIN = 1.5;
+
+/** Marca con la que correrá un equipo la próxima temporada. */
+function nextBrandOf(team) {
+  return team.pendingManufacturerSwitch || team.manufacturer;
+}
+
+/** Satélites de una marca para la próxima temporada (cuenta los cambios ya pactados). */
+export function satelliteCountFor(brand, teams, excludeName = null) {
+  return (teams || []).filter((t) => t.name !== excludeName && t.tier !== "Fábrica" && nextBrandOf(t) === brand).length;
+}
+
+/** ¿Tiene equipo oficial y le queda hueco para otro satélite? */
+export function brandHasSatelliteRoom(brand, teams, excludeName = null) {
+  const hasWorks = (teams || []).some((t) => t.manufacturer === brand && t.tier === "Fábrica");
+  return hasWorks && satelliteCountFor(brand, teams, excludeName) < MAX_SATELLITES_PER_BRAND;
+}
+
+/** Motos cliente-top de una marca que ya están ocupadas o prometidas: las
+ * que llevan sus satélites que se quedan, los cambios pactados hacia ella
+ * y los favores de la temporada (sin contar el equipo excluido). */
+function committedCustomerTopFor(brand, teams, excludeName, tiersMap = null) {
+  let count = 0;
+  (teams || []).forEach((t) => {
+    if (t.name === excludeName) return;
+    if (t.manufacturer === brand && t.tier !== "Fábrica" && !t.pendingManufacturerSwitch && tiersMap?.[t.name]) {
+      count += tiersMap[t.name].filter((x) => x === "customerTop").length;
+      return;
+    }
+    if (t.pendingManufacturerSwitch === brand && t.pendingManufacturerOffer) count += t.pendingManufacturerOffer.filter((x) => x === "customerTop").length;
+    if (t.manufacturer === brand && !t.pendingManufacturerSwitch && t.manufacturerFavorNextSeason) count += 1;
+  });
+  return Math.min(count, MOTOGP_CUSTOMER_TOP_CAPACITY);
+}
+
+/** Nivel de la moto oficial de una marca. */
+function worksBikeLevel(brand, teams) {
+  const works = (teams || []).find((t) => t.manufacturer === brand && t.tier === "Fábrica");
+  return works ? { level: bikeAvg(works.bike), concessions: (works.concessions?.seasonsLeft ?? 0) > 0 } : null;
+}
+
+/** Lo que vale para un satélite correr con una marca y estas motos: la moto
+ * oficial de la marca, menos por cada moto del año pasado (que no recibe
+ * las mejoras), y algo más si la marca tiene concesiones (va a mejorar
+ * rápido). */
+export function satelliteOfferValue(brand, tiers, teams) {
+  const works = worksBikeLevel(brand, teams);
+  if (!works) return -Infinity;
+  const customerTop = (tiers || []).filter((t) => t === "customerTop").length;
+  return works.level - (2 - customerTop) * 1.2 + (works.concessions ? 1.5 : 0);
+}
+
+/** La oferta de una marca a un satélite (o null si no le interesa o no tiene hueco). */
+export function brandOfferToSatellite(brand, team, teams, riderStandings, tiersMap, minInterest = 0.08) {
+  if (brand === team.manufacturer || !brandHasSatelliteRoom(brand, teams, team.name)) return null;
+  const interest = computeOtherManufacturerInterest(team, riderStandings, brand, teams, tiersMap);
+  if (interest < minInterest) return null;
+  const remaining = MOTOGP_CUSTOMER_TOP_CAPACITY - committedCustomerTopFor(brand, teams, team.name, tiersMap);
+  const tiers = manufacturerBikeOffer(interest, remaining);
+  return { brand, tiers, interest, value: satelliteOfferValue(brand, tiers, teams), bikeLevel: worksBikeLevel(brand, teams)?.level ?? null };
+}
+
+/**
+ * Fin de temporada: cada satélite de la IA al que le acaba el contrato
+ * mira lo que le ofrecen las marcas con hueco y se cambia si sale ganando
+ * (mejor moto, más motos cliente-top). Se resuelve de uno en uno para que
+ * nadie se pase del tope de dos satélites; los cambios ya pactados (el del
+ * jugador, los de una marca que se va) cuentan desde el principio.
+ */
+export function resolveAiSatelliteMarket(teams, riderStandings, tiersMap) {
+  let list = [...(teams || [])];
+  const brands = [...new Set(list.filter((t) => t.tier === "Fábrica").map((t) => t.manufacturer))];
+  const order = list.map((t, i) => i).filter((i) => {
+    const t = list[i];
+    if (t.id === "player" || t.tier === "Fábrica" || t.pendingManufacturerSwitch) return false;
+    return (t.manufacturerContract?.yearsLeft ?? MANUFACTURER_CONTRACT_YEARS) <= 1;
+  }).sort(() => Math.random() - 0.5);
+  order.forEach((i) => {
+    const team = list[i];
+    const current = satelliteOfferValue(team.manufacturer, tiersMap?.[team.name] || ["previous", "previous"], list);
+    let best = null;
+    brands.forEach((brand) => {
+      const offer = brandOfferToSatellite(brand, team, list, riderStandings, tiersMap);
+      if (offer && (!best || offer.value > best.value)) best = offer;
+    });
+    if (best && best.value > current + SWITCH_MARGIN) {
+      list = list.map((t, j) => (j === i ? { ...t, pendingManufacturerSwitch: best.brand, pendingManufacturerOffer: best.tiers } : t));
+    }
+  });
+  return list;
+}
+
+/** Ofertas de las marcas con hueco al equipo del jugador, si es satélite y
+ * le acaba el contrato (las más interesadas, de mejor a peor). */
+export function satelliteOffersForPlayer(playerTeam, teams, riderStandings, tiersMap) {
+  if (!playerTeam || playerTeam.tier === "Fábrica" || playerTeam.pendingManufacturerSwitch) return [];
+  if ((playerTeam.manufacturerContract?.yearsLeft ?? MANUFACTURER_CONTRACT_YEARS) > 1) return [];
+  const brands = [...new Set((teams || []).filter((t) => t.tier === "Fábrica").map((t) => t.manufacturer))];
+  return brands
+    .map((brand) => brandOfferToSatellite(brand, playerTeam, teams, riderStandings, tiersMap, 0.16))
+    .filter(Boolean)
+    .sort((a, b) => b.value - a.value)
+    .slice(0, 3);
 }
 
 /** What tier composition a manufacturer is actually willing to open
