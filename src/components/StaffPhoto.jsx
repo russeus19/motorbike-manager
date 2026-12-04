@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { retryOriginal, webpOf } from "../utils/imageSrc.js";
-import { staffPhotoSlug } from "../utils/staff.js";
+import { staffPhotoSlug, staffRegenFacePath } from "../utils/staff.js";
 import { tx } from "../i18n/index.js";
 
 const PHOTO_BASE = "/assets/staff";
@@ -13,9 +13,10 @@ const DEFAULT_PHOTO = "/assets/riders/default.png";
  * soltar el archivo con ese nombre (ver public/assets/staff/README.md).
  */
 export function StaffPhoto({ member, size = 40, className = "" }) {
-  // Solo el personal real tiene foto; el generado usa la silueta directamente
+  // Personal real: su foto por nombre.
   const slug = member?.real ? staffPhotoSlug(member) : null;
-  const original = slug ? `${PHOTO_BASE}/${slug}.png` : null;
+  // El inventado usa una cara genérica de su región y edad (si ya la hay)
+  const original = slug ? `${PHOTO_BASE}/${slug}.png` : staffRegenFacePath(member);
   const [src, setSrc] = useState(original ? webpOf(original) : DEFAULT_PHOTO);
   useEffect(() => { setSrc(original ? webpOf(original) : DEFAULT_PHOTO); }, [original]);
   return (
