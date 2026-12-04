@@ -5,7 +5,10 @@ import { CategoryTabSelector } from "../components/CategoryTabSelector.jsx";
 import { COLORS } from "../data/colors.js";
 import { randomManagerNamePlaceholder } from "../data/managerNameExamples.js";
 import { assignSeasonExpectations } from "../utils/teamExpectations.js";
-import { tx } from "../i18n/index.js";
+import { tx, txj } from "../i18n/index.js";
+import { CountryFlag } from "../components/CountryFlag.jsx";
+import { ManagerPhoto } from "../components/ManagerProfileCard.jsx";
+import { backgroundLabel } from "../utils/managerProfile.js";
 
 // "Independiente" es, con diferencia, el nivel más largo de los cuatro
 // (Fábrica, Puntero, Satélite, Independiente) — en la franja estrecha de
@@ -14,7 +17,7 @@ import { tx } from "../i18n/index.js";
 // del juego sigue usando el nombre completo del nivel.
 const TIER_LABEL_COMPACT = { "Independiente": "Indep." };
 
-export function SetupScreen({ managerName, setManagerName, category, pickCategory, teams, chooseTeam, goHome }) {
+export function SetupScreen({ managerName, setManagerName, manager = null, onChangeManager, category, pickCategory, teams, chooseTeam, goHome }) {
   const canPick = managerName.trim().length > 0;
   const [namePlaceholder] = useState(randomManagerNamePlaceholder);
   // Rank every team in this category by real current strength (budget,
@@ -53,13 +56,27 @@ export function SetupScreen({ managerName, setManagerName, category, pickCategor
         <p className="text-sm mt-2" style={{ color: COLORS.muted }}>{tx("Elige la categoría y la escudería oficial de 2026. Desarrolla la moto, ficha o despide a tus pilotos, asciende al talento joven y compite en cada gran premio por ganar el campeonato.")}</p>
       </div>
 
-      <div className="space-y-5 mb-6 max-w-xl">
-        <div>
-          <label className="text-xs uppercase tracking-wider block mb-1.5" style={{ color: COLORS.muted }}>{tx("Tu nombre de mánager")}</label>
-          <input value={managerName} onChange={(e) => setManagerName(e.target.value)} placeholder={namePlaceholder}
-            className="w-full rounded-md px-3 py-2 outline-none border" style={{ background: COLORS.panel, borderColor: COLORS.rule, color: COLORS.text }} />
+      {manager ? (
+        <div className="mb-6 max-w-xl flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
+          <ManagerPhoto photo={manager.photo} size={44} radius={8} border={COLORS.gold} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 min-w-0">
+              {manager.nat && <CountryFlag nat={manager.nat} width={18} />}
+              <span className="font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", fontSize: 17 }}>{manager.name}</span>
+            </div>
+            <p className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} · {1} años", backgroundLabel(manager.background), manager.age)}</p>
+          </div>
+          {onChangeManager && <button onClick={onChangeManager} className="text-xs px-2.5 py-1.5 rounded-md flex-shrink-0" style={{ background: COLORS.panel2, color: COLORS.muted, border: `1px solid ${COLORS.rule}` }}>{tx("Cambiar")}</button>}
         </div>
-      </div>
+      ) : (
+        <div className="space-y-5 mb-6 max-w-xl">
+          <div>
+            <label className="text-xs uppercase tracking-wider block mb-1.5" style={{ color: COLORS.muted }}>{tx("Tu nombre de mánager")}</label>
+            <input value={managerName} onChange={(e) => setManagerName(e.target.value)} placeholder={namePlaceholder}
+              className="w-full rounded-md px-3 py-2 outline-none border" style={{ background: COLORS.panel, borderColor: COLORS.rule, color: COLORS.text }} />
+          </div>
+        </div>
+      )}
 
       <div className="mb-6">
         <label className="text-xs uppercase tracking-wider block mb-2" style={{ color: COLORS.muted }}>{tx("Categoría")}</label>

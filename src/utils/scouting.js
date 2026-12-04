@@ -1,4 +1,5 @@
 import { clamp, randInt, pick } from "./random.js";
+import { managerScoutEyeBonus } from "./managerProfile.js";
 import { overallRating } from "./riders.js";
 import { INTERIM_RATING, memberInRole, scoutRegionOfNat, scoutsOf, staffOverall } from "./staff.js";
 import { tx } from "../i18n/index.js";
@@ -65,7 +66,7 @@ export function scoutWeeksFor(scout, rider) {
  * director y, si es su región, un plus. */
 function reportEye(team, scout, rider) {
   const local = scout && scout.region === scoutRegionOfNat(rider?.nat) ? 8 : 0;
-  return attrOf(scout, "ojeo") * 0.6 + ddAttr(team, "ojeo") * 0.4 + local;
+  return attrOf(scout, "ojeo") * 0.6 + ddAttr(team, "ojeo") * 0.4 + local + managerScoutEyeBonus(team?.managerAttrs);
 }
 
 /** Probabilidad de que cada valoración del informe sea correcta y si se

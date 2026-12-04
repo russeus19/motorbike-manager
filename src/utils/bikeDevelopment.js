@@ -1,4 +1,5 @@
 import { aiSpendingReserve } from "./economy.js";
+import { managerProjectCostFactor, managerProjectRiskDelta } from "./managerProfile.js";
 import { AREA_BASE, AREA_PRIMARY_PAIR, AREA_SECONDARY_PAIR, BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { WAREHOUSE_BASE_COST } from "../data/warehouseParts.js";
 import { clamp, pick, randInt } from "./random.js";
@@ -91,7 +92,8 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   // Concesiones de una marca recién llegada a MotoGP (utils/manufacturerEntries.js):
   // más rendimiento y algo más baratos los proyectos hasta que alcanza al resto
   const concessions = (team?.concessions?.seasonsLeft ?? 0) > 0;
-  const money = Math.round(cfg.money * moneyMult * scale * (concessions ? 0.85 : 1));
+  // Conocimiento técnico del mánager (solo en el equipo del jugador)
+  const money = Math.round(cfg.money * moneyMult * scale * (concessions ? 0.85 : 1) * managerProjectCostFactor(team?.managerAttrs));
 
   const gpBase = clamp(Math.round(2 + difficulty * 7), 2, 9);
   const gp = clamp(gpBase - Math.round(people.speed / 35), 1, 9);
@@ -108,7 +110,7 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
 
   const prestige = team?.facilitiesRating ?? 60;
   const failChance = clamp(
-    0.05 + difficulty * 0.35 - people.safety * 0.0022 - factory.level * 0.0012 - clamp((prestige - 60) * 0.001, -0.05, 0.05),
+    0.05 + difficulty * 0.35 - people.safety * 0.0022 - factory.level * 0.0012 - clamp((prestige - 60) * 0.001, -0.05, 0.05) + managerProjectRiskDelta(team?.managerAttrs),
     0.03, 0.5
   );
 

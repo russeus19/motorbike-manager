@@ -17,6 +17,7 @@
  * Se fichan, se renuevan y se despiden; los rivales intentan llevarse a
  * los tuyos (te avisan y puedes igualar la oferta o dejarlos ir).
  */
+import { managerStaffAskFactor } from "./managerProfile.js";
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { pickRookieNat, ROOKIE_NAME_POOLS } from "../data/rookieNames.js";
@@ -693,17 +694,19 @@ export function staffMarketFor(g, role) {
   const scale = CATEGORY_DATA[g.category]?.scale ?? 1;
   const yourPrestige = teamAppeal(g.playerTeam);
   const group = roleGroup(role);
+  // Negociación del mánager: lo que te piden a ti
+  const askF = managerStaffAskFactor(g.manager?.attrs);
   const out = [];
   (g.staffPool || []).forEach((m) => {
     if (roleGroup(m.role) !== group) return;
-    out.push({ member: m, team: null, categoryKey: null, ask: staffAsk(m, { scale, teamPrestige: yourPrestige, currentTeamPrestige: 55 }), fee: 0 });
+    out.push({ member: m, team: null, categoryKey: null, ask: Math.round(staffAsk(m, { scale, teamPrestige: yourPrestige, currentTeamPrestige: 55 }) * askF), fee: 0 });
   });
   allTeamsFlat(g).forEach(({ team, categoryKey, isPlayer }) => {
     if (isPlayer) return;
     staffMembersOf(team).forEach((m) => {
       if (roleGroup(m.role) !== group) return;
       const currentScale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
-      out.push({ member: m, team, categoryKey, ask: staffAsk(m, { scale, teamPrestige: yourPrestige, currentTeamPrestige: teamAppeal(team), currentScale }), fee: staffReleaseFee(m) });
+      out.push({ member: m, team, categoryKey, ask: Math.round(staffAsk(m, { scale, teamPrestige: yourPrestige, currentTeamPrestige: teamAppeal(team), currentScale }) * askF), fee: staffReleaseFee(m) });
     });
   });
   return out.sort((a, b) => staffOverall(b.member) - staffOverall(a.member) || (a.member.role === role ? -1 : 1));

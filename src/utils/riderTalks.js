@@ -1,4 +1,5 @@
 import { clamp } from "./random.js";
+import { scaleMoraleDelta } from "./managerProfile.js";
 import { MORALE_TIERS, moraleTierForScore, expectationBand, recentFormScore } from "./riderMorale.js";
 import { overallRating } from "./riders.js";
 import { bikeAvg } from "./bikeDevelopment.js";
@@ -192,9 +193,11 @@ export function talkEffect(rider, kind, sit, { season, round, weight = 1 } = {})
 }
 
 /** Aplica una charla: devuelve el piloto actualizado y lo que ha pasado. */
-export function applyTalk(rider, kind, { standings, season, round }) {
+export function applyTalk(rider, kind, { standings, season, round, managerAttrs = null }) {
   const sit = riderSituation(rider, standings);
-  const eff = talkEffect(rider, kind, sit, { season, round });
+  const raw = talkEffect(rider, kind, sit, { season, round });
+  // El liderazgo del mánager: lo bueno cala más y lo malo duele menos
+  const eff = { ...raw, delta: scaleMoraleDelta(raw.delta, managerAttrs, "liderazgo") };
   const next = nudgeMorale(rider, eff.delta, eff.trust);
   return {
     rider: { ...next, lastTalk: { season, round, kind, reaction: eff.reaction, delta: eff.delta } },
@@ -542,10 +545,12 @@ export function applyPressAnswers(team, questions, answersByQuestion) {
     ans.effects.forEach((e) => {
       const r = byId[e.riderId];
       if (!r) return;
-      let next = nudgeMorale(r, e.delta, e.trust);
+      // La comunicación del mánager matiza cómo sienta cada respuesta
+      const delta = scaleMoraleDelta(e.delta, team.managerAttrs, "comunicacion");
+      let next = nudgeMorale(r, delta, e.trust);
       if (e.breaksPromise) next = { ...next, promises: (next.promises || []).map((pr) => (pr.kind === e.breaksPromise && pr.status === "open" ? { ...pr, status: "broken" } : pr)) };
       byId[r.id] = next;
-      reactions.push({ questionId: q.id, riderId: r.id, riderName: r.name, delta: e.delta, reaction: e.breaksPromise ? "promise_broken" : e.reaction });
+      reactions.push({ questionId: q.id, riderId: r.id, riderName: r.name, delta, reaction: e.breaksPromise ? "promise_broken" : e.reaction });
     });
   });
   return {
