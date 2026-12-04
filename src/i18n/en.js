@@ -1789,4 +1789,6 @@ export const EN = {
   "{0} pierde las concesiones: ya está al nivel del resto.": "{0} loses its concessions: it has caught up with the rest.",
   "Se acaban las concesiones de {0}.": "{0}'s concessions come to an end.",
   "📨 {0} quiere que seáis su equipo oficial en MotoGP. Decide antes de que acabe la temporada.": "📨 {0} wants you to be its MotoGP works team. Decide before the season ends.",
+  "Estuvo hace poco en MotoGP: su moto parte cerca del resto, y con concesiones mientras no lo alcance.": "It raced in MotoGP recently: its bike starts close to the rest, with concessions until it catches up.",
+  "Llega sin experiencia reciente en MotoGP: su moto empieza claramente por detrás, con concesiones hasta alcanzar al resto.": "It arrives with no recent MotoGP experience: its bike starts clearly behind, with concessions until it catches up.",
 };

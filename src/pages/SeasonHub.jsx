@@ -8,6 +8,7 @@ import { HallOfFamePanel } from "../components/HallOfFamePanel.jsx";
 import { CalendarPanel, CircuitInfoPanel } from "../components/CircuitInfo.jsx";
 import { BikeHero } from "../components/BikeHero.jsx";
 import { ManufacturerLogo } from "../components/ManufacturerLogo.jsx";
+import { brandHasRecentExperience } from "../utils/manufacturerEntries.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
 import { MyRidersPanel } from "../components/MyRidersPanel.jsx";
 import { RumorsPanel, OffersPanel } from "../components/MarketPanels.jsx";
@@ -391,7 +392,9 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
                 </div>
                 <ul className="text-xs mb-3 space-y-1 list-disc pl-4" style={{ color: COLORS.muted }}>
                   <li>{tx("Pasáis a ser equipo de fábrica: vuestra propia I+D y la aportación de la marca.")}</li>
-                  <li>{tx("Su moto empieza por detrás del resto, pero con concesiones hasta alcanzarlo.")}</li>
+                  <li>{brandHasRecentExperience(brandOffer.brand)
+                    ? tx("Estuvo hace poco en MotoGP: su moto parte cerca del resto, y con concesiones mientras no lo alcance.")
+                    : tx("Llega sin experiencia reciente en MotoGP: su moto empieza claramente por detrás, con concesiones hasta alcanzar al resto.")}</li>
                   <li>{txj("Dejáis de ser cliente de {0}.", playerTeam.manufacturer)}</li>
                 </ul>
                 <div className="grid grid-cols-2 gap-2">

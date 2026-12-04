@@ -10,7 +10,12 @@
  *     sale el rumor y entra en la temporada siguiente.
  *   - De dos formas: convierte un equipo satélite o independiente en su
  *     equipo oficial (como Aprilia con Gresini) o monta un equipo nuevo
- *     (hasta MAX_MOTOGP_TEAMS equipos).
+ *     (la parrilla puede crecer: una entrada no obliga a que se vaya nadie).
+ *   - Qué marca vuelve: Suzuki 40 %, Kawasaki 30 %, BMW 15 %, MV Agusta
+ *     15 % (ENTRY_WEIGHTS; una marca que se fue del juego pesa como
+ *     Kawasaki). Suzuki y Kawasaki, que estuvieron hace poco, suelen
+ *     llegar con una moto más competitiva que BMW o MV Agusta
+ *     (ENTRY_BIKE_GAP).
  *   - Si tu equipo es satélite o independiente en MotoGP, la marca puede
  *     ofrecértelo a ti: decides antes de que acabe la temporada.
  *   - Concesiones: la marca nueva empieza por detrás, pero sus proyectos
@@ -36,7 +41,7 @@ import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { bikeAvg, categoryBikeBaseline } from "./bikeDevelopment.js";
 import { instantiateTeamFromData } from "./riderGeneration.js";
 import { overallRating, computeSalary, assignUniqueNumber } from "./riders.js";
-import { clamp, pick } from "./random.js";
+import { clamp, pick, randInt } from "./random.js";
 import { teamDisplayName } from "./teamNaming.js";
 import { tx } from "../i18n/index.js";
 
@@ -44,14 +49,34 @@ export const ENTRY_CANDIDATES = ["Suzuki", "Kawasaki", "BMW", "MV Agusta"];
 export const ENTRY_CHANCE = 0.12;
 export const ENTRY_ROLL_ROUND = 12;
 export const BASE_MOTOGP_TEAMS = 11;
-export const MAX_MOTOGP_TEAMS = 12;
+// Tope de seguridad: con cuatro marcas candidatas nunca se llega a él
+export const MAX_MOTOGP_TEAMS = 16;
 export const PLAYER_OFFER_CHANCE = 0.35;
 export const CONCESSION_SEASONS = 3;
 export const EXIT_POOR_SEASONS = 3;
 export const EXIT_CHANCE = 0.35;
 export const MIN_BRANDS = 4;
-/** Lo que empieza por detrás la moto nueva (puntos por área bajo la media). */
-const ENTRY_BIKE_GAP = 6;
+/** Peso de cada marca al decidir cuál vuelve (se reparte entre las que
+ * no están ya en la parrilla). */
+export const ENTRY_WEIGHTS = { Suzuki: 40, Kawasaki: 30, BMW: 15, "MV Agusta": 15 };
+const EXITED_BRAND_WEIGHT = 30;
+/** Puntos por área que empieza por detrás de la media la moto nueva: un
+ * valor al azar entre [mín, máx]. Suzuki y Kawasaki (y una marca que se
+ * fue del juego) tienen experiencia reciente; BMW y MV Agusta, no. */
+export const ENTRY_BIKE_GAP = { Suzuki: [0, 6], Kawasaki: [0, 6], BMW: [4, 11], "MV Agusta": [4, 11] };
+const EXITED_BRAND_GAP = [0, 6];
+
+/** ¿Estuvo hace poco en MotoGP? (llega con una moto más cercana al resto) */
+export function brandHasRecentExperience(brand) {
+  return (ENTRY_BIKE_GAP[brand] || EXITED_BRAND_GAP)[1] <= 6;
+}
+
+function weightedBrand(candidates) {
+  const weights = candidates.map((b) => ENTRY_WEIGHTS[b] ?? EXITED_BRAND_WEIGHT);
+  let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < candidates.length; i++) { r -= weights[i]; if (r < 0) return candidates[i]; }
+  return candidates[candidates.length - 1];
+}
 
 /** Cómo se presenta cada marca si monta un equipo nuevo. */
 export const BRAND_ENTRY_INFO = {
@@ -100,7 +125,7 @@ export function rollBrandEntry(g) {
   const teams = motogpTeamsOfGame(g);
   const candidates = entryCandidates(teams, state);
   if (!teams.length || !candidates.length || Math.random() >= ENTRY_CHANCE) return { state: rolled, notes: [] };
-  const brand = pick(candidates);
+  const brand = weightedBrand(candidates);
   const convertible = teams.filter(isConvertible);
   const room = teams.length < MAX_MOTOGP_TEAMS;
   const mode = !convertible.length || (room && Math.random() < 0.5) ? "new" : "takeover";
@@ -145,12 +170,14 @@ export function hasConcessions(team) {
 }
 
 /** Moto de una marca que llega: por detrás de la media de la parrilla. */
-function entryBike(teams) {
+function entryBike(teams, brand) {
   const n = teams.length || 1;
+  const [lo, hi] = ENTRY_BIKE_GAP[brand] || EXITED_BRAND_GAP;
+  const gap = randInt(lo, hi);
   const bike = {};
   BIKE_AREA_KEYS.forEach((k) => {
     const avg = teams.reduce((s, t) => s + (t.bike?.[k] ?? 80), 0) / n;
-    bike[k] = clamp(Math.round(avg - ENTRY_BIKE_GAP), 1, 99);
+    bike[k] = clamp(Math.round(avg - gap + randInt(-1, 1)), 1, 99);
   });
   return bike;
 }
@@ -186,7 +213,7 @@ function buildNewTeam(brand, teams, freeAgents, seasonNumber) {
   if (riders.length < 2) return null;
   const info = brandInfo(brand);
   const scale = CATEGORY_DATA.motogp.scale;
-  const bike = entryBike(teams);
+  const bike = entryBike(teams, brand);
   const id = `motogp-team-${String(brand).toLowerCase().replace(/[^a-z0-9]+/g, "")}-${seasonNumber + 1}`;
   const base = instantiateTeamFromData({
     name: info.name, nameTemplate: info.nameTemplate, logoId: `motogp_new_${MANUFACTURERS[brand]?.id || "team"}`,
@@ -204,7 +231,7 @@ function buildNewTeam(brand, teams, freeAgents, seasonNumber) {
 
 /** Convierte un equipo existente en el oficial de una marca nueva. */
 function convertToWorksTeam(team, brand, teams) {
-  const bike = entryBike(teams.filter((t) => t.id !== team.id));
+  const bike = entryBike(teams.filter((t) => t.id !== team.id), brand);
   return {
     ...team,
     manufacturer: brand,
