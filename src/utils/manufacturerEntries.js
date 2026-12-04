@@ -12,8 +12,8 @@
  *     equipo oficial (como Aprilia con Gresini) o monta un equipo nuevo
  *     (la parrilla puede crecer: una entrada no obliga a que se vaya nadie).
  *   - Qué marca vuelve: Suzuki 40 %, Kawasaki 30 %, BMW 15 %, MV Agusta
- *     15 % (ENTRY_WEIGHTS; una marca que se fue del juego pesa como
- *     Kawasaki). Suzuki y Kawasaki, que estuvieron hace poco, suelen
+ *     15 % (ENTRY_WEIGHTS). Una marca que estaba y se fue pesa 100: vuelve
+ *     con mucha más facilidad que las demás. Suzuki y Kawasaki, que estuvieron hace poco, suelen
  *     llegar con una moto más competitiva que BMW o MV Agusta
  *     (ENTRY_BIKE_GAP).
  *   - Si tu equipo es satélite o independiente en MotoGP, la marca puede
@@ -59,7 +59,10 @@ export const MIN_BRANDS = 4;
 /** Peso de cada marca al decidir cuál vuelve (se reparte entre las que
  * no están ya en la parrilla). */
 export const ENTRY_WEIGHTS = { Suzuki: 40, Kawasaki: 30, BMW: 15, "MV Agusta": 15 };
-const EXITED_BRAND_WEIGHT = 30;
+// Una marca que estaba en la parrilla y se fue vuelve con mucha más
+// facilidad que las demás: sola frente a las cuatro candidatas, sale la
+// mitad de las veces (100 frente a 40+30+15+15)
+const EXITED_BRAND_WEIGHT = 100;
 /** Puntos por área que empieza por detrás de la media la moto nueva: un
  * valor al azar entre [mín, máx]. Suzuki y Kawasaki (y una marca que se
  * fue del juego) tienen experiencia reciente; BMW y MV Agusta, no. */
