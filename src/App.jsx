@@ -728,6 +728,14 @@ export default function MotorbikeManager() {
       otherCategories.motogp = { ...otherCategories.motogp, teams: seeded.teams };
       repairedFreeAgents = seeded.freeAgents;
     }
+    // Partidas guardadas con un probador que además figuraba como agente
+    // libre (la red de seguridad del cambio de temporada no los veía): se
+    // queda solo en su equipo
+    {
+      const testerIds = new Set([finalPlayerTeamLoaded?.testRider?.id, ...(finalRivalTeamsLoaded || []).map((t) => t.testRider?.id),
+        ...Object.values(otherCategories).flatMap((cat) => (cat.teams || []).map((t) => t.testRider?.id))].filter(Boolean));
+      if (testerIds.size) repairedFreeAgents = (repairedFreeAgents || []).filter((r) => !testerIds.has(r.id));
+    }
 
     // See ensureIdCounterAbovePersistedIds's own comment: without this,
     // any rider created after this load (almost always a regen) could
@@ -4040,7 +4048,13 @@ export default function MotorbikeManager() {
     Object.keys(nextOther).forEach((key) => { nextOther[key] = dedup.otherCategories[key]; });
     let finalFreeAgents = dedup.freeAgents;
 
+    // Los probadores también están en algún sitio: sin esto se daban por
+    // perdidos y se "recuperaban" como agentes libres, duplicados
+    const testerIdsAfter = new Set([finalPlayerTeamWithExpectation.testRider?.id, ...evolvedRivals.map((t) => t.testRider?.id),
+      ...Object.values(nextOther).flatMap((cs) => cs.teams.map((t) => t.testRider?.id))].filter(Boolean));
+    finalFreeAgents = finalFreeAgents.filter((r) => !testerIdsAfter.has(r.id));
     const afterIds = new Set([
+      ...testerIdsAfter,
       ...finalPlayerTeamWithExpectation.riders.map((r) => r.id),
       ...evolvedRivals.flatMap((t) => t.riders.map((r) => r.id)),
       ...Object.values(nextOther).flatMap((cs) => cs.teams.flatMap((t) => t.riders.map((r) => r.id))),

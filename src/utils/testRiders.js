@@ -86,10 +86,14 @@ export function releaseExpiredAiTestRiders(teams, pool, log, categoryLabel) {
  */
 export function aiSignTestRiders(teams, pool, scale, retiredIds, log, categoryLabel) {
   let nextPool = pool;
+  // Un piloto con nivel para ser titular en MotoGP no acepta ser probador:
+  // solo los que están por debajo de la media de la parrilla
+  const grid = (teams || []).flatMap((t) => t.riders || []).map(overallRating).sort((a, b) => a - b);
+  const gridMedian = grid.length ? grid[Math.floor(grid.length / 2)] : Infinity;
   const out = (teams || []).map((t) => {
     if (t.testRider || t.tier !== "Fábrica") return t;
     const candidates = nextPool.filter((r) => !retiredIds?.has?.(r.id) && !r.retired
-      && (r.age ?? 0) >= 26 && (r.age ?? 0) <= 40 && isFreeAgentEligibleForCategory(r, "motogp"));
+      && (r.age ?? 0) >= 26 && (r.age ?? 0) <= 40 && overallRating(r) < gridMedian && isFreeAgentEligibleForCategory(r, "motogp"));
     if (!candidates.length) return t;
     const score = (r) => overallRating(r) + ((r.careerRaces?.motogp || 0) > 0 ? 5 : 0) + Math.random() * 4;
     const pick = candidates.map((r) => ({ r, s: score(r) })).sort((a, b) => b.s - a.s)[0].r;
