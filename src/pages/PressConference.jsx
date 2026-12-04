@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { ChevronRight, Mic } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { RiderPhoto } from "../components/RiderPhoto.jsx";
+import { TeamLogo } from "../components/TeamLogo.jsx";
+import { SponsorLogo } from "../components/SponsorLogo.jsx";
 import { pressReactionText } from "../utils/riderTalks.js";
 import { tx, txj, tGp } from "../i18n/index.js";
 
@@ -32,12 +34,18 @@ export function PressConferenceScreen({ session, playerTeam, circuitName, accent
   };
 
   return (
-    <div className="max-w-2xl mx-auto px-4 sm:px-6 pt-20 pb-8 sm:py-10">
-      <div className="text-xs mb-1" style={{ color: COLORS.muted }}>{tx("Rueda de prensa")}</div>
-      <div className="flex items-center gap-3 mb-6">
-        <h2 className="text-2xl font-bold flex items-center gap-2 flex-1 min-w-0" style={DISPLAY}>
-          <Mic size={22} style={{ color: accent }} /> {tGp(circuitName)}
-        </h2>
+    <div className="pb-10">
+      <PressBackdrop team={playerTeam} />
+      <div className="relative max-w-2xl mx-auto px-4 sm:px-6 -mt-28 sm:-mt-32">
+      {/* Rótulo de la mesa de prensa, delante del photocall */}
+      <div className="rounded-xl px-4 py-3 mb-4 flex items-center gap-3"
+        style={{ background: "rgba(18,21,26,0.82)", border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" }}>
+        <div className="flex-1 min-w-0">
+          <div className="text-xs" style={{ color: COLORS.muted }}>{tx("Rueda de prensa")}</div>
+          <h2 className="text-xl sm:text-2xl font-bold flex items-center gap-2 leading-tight" style={DISPLAY}>
+            <Mic size={20} style={{ color: accent }} /> {tGp(circuitName)}
+          </h2>
+        </div>
         <div className="flex items-center gap-1.5" aria-label={txj("Pregunta {0} de {1}", index + 1, questions.length)}>
           {questions.map((x, i) => (
             <span key={x.id} className="rounded-full" style={{ width: i === index ? 22 : 8, height: 8, background: i < index || (i === index && chosen) ? accent : i === index ? `${accent}66` : COLORS.rule, transition: "width 200ms" }} />
@@ -103,6 +111,53 @@ export function PressConferenceScreen({ session, playerTeam, circuitName, accent
         style={{ ...DISPLAY, background: accent, color: "#12151A" }}>
         {last ? tx("Ir a la clasificación") : tx("Siguiente pregunta")} <ChevronRight size={18} />
       </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * El fondo de una sala de prensa: arriba una franja con el color del
+ * equipo y su logo repetido; debajo, el "photocall" oscuro con los
+ * logos de los patrocinadores alternados al tresbolillo (uno solo si
+ * solo hay uno; el del equipo si no hay ninguno). Se funde con el fondo
+ * de la pantalla por abajo, donde se apoya la tarjeta de la pregunta.
+ */
+function PressBackdrop({ team }) {
+  const color = team.color || COLORS.panel2;
+  const sponsors = [team.sponsors?.main, team.sponsors?.secondary].filter((sp) => sp?.name);
+  const ROWS = 4;
+  const PER_ROW = 8;
+  const cell = (row, i) => {
+    if (!sponsors.length) return <TeamLogo team={team} size={34} className="opacity-80" />;
+    const sp = sponsors[(row + i) % sponsors.length];
+    return <SponsorLogo name={sp.name} height={26} className="opacity-85" />;
+  };
+  return (
+    <div className="relative w-full overflow-hidden select-none" aria-hidden="true">
+      {/* Franja del equipo */}
+      <div className="relative flex items-center justify-center gap-8 sm:gap-12 overflow-hidden h-16 sm:h-[72px]"
+        style={{ background: color, boxShadow: "inset 0 -10px 18px rgba(0,0,0,0.25)" }}>
+        {Array.from({ length: 14 }).map((_, i) => (
+          <span key={i} className="flex-shrink-0 flex"><TeamLogo team={team} size={40} /></span>
+        ))}
+      </div>
+      {/* Photocall de patrocinadores */}
+      <div className="relative py-5 sm:py-6" style={{ background: "#171A20", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
+        <div className="space-y-5 sm:space-y-6">
+          {Array.from({ length: ROWS }).map((_, row) => (
+            <div key={row} className="flex items-center justify-center gap-10 sm:gap-16 whitespace-nowrap"
+              style={{ transform: row % 2 ? "translateX(-5%)" : "translateX(5%)" }}>
+              {Array.from({ length: PER_ROW }).map((_, i) => (
+                <span key={i} className="flex-shrink-0 flex items-center justify-center" style={{ width: 96, height: 34 }}>{cell(row, i)}</span>
+              ))}
+            </div>
+          ))}
+        </div>
+        {/* Focos de la sala y fundido hacia la pantalla */}
+        <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(ellipse 60% 70% at 50% 0%, rgba(255,255,255,0.07), transparent 70%)" }} />
+        <div className="absolute inset-x-0 bottom-0 h-40 pointer-events-none" style={{ background: `linear-gradient(to bottom, transparent, ${COLORS.bg})` }} />
+      </div>
     </div>
   );
 }
