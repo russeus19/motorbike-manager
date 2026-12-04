@@ -101,11 +101,10 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
 
       <div className="rounded-lg border overflow-hidden" style={{ borderColor: COLORS.rule }}>
         {tabClassification.map((r, i) => (
-          // Columnas fijas: puesto, dorsal, piloto, neumáticos y puntos/tiempo.
-          // Así los neumáticos quedan alineados en todas las filas, aunque
-          // el ganador lleve el tiempo total (más ancho) o haya abandonos.
+          // Puesto, dorsal, piloto (lo principal: todo el ancho posible) y,
+          // a la derecha, puntos con neumáticos arriba y tiempo debajo.
           <div key={r.id} className="grid items-center gap-x-2.5 sm:gap-x-3 px-3 sm:px-4 py-2 text-sm"
-            style={{ gridTemplateColumns: `1.5rem auto minmax(0, 1fr) ${hasTyres ? "auto " : ""}4.75rem`, background: i % 2 === 0 ? COLORS.panel : COLORS.panel2, borderBottom: `1px solid ${COLORS.rule}` }}>
+            style={{ gridTemplateColumns: "1.5rem auto minmax(0, 1fr) auto", background: i % 2 === 0 ? COLORS.panel : COLORS.panel2, borderBottom: `1px solid ${COLORS.rule}` }}>
             <span className="text-center font-bold" style={{ fontFamily: "Rajdhani, sans-serif", fontSize: 16, color: i < 3 && !r.crashed ? COLORS.gold : COLORS.muted }}>{r.crashed ? "—" : r.position}</span>
             <TeamNumberBadge color={r.teamColor} number={r.number} riderId={r.photoId ?? r.id} size={40} />
             <div className="min-w-0">
@@ -116,13 +115,17 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
               </div>
               <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
             </div>
-            {hasTyres && (
-              <div className="flex items-center gap-0.5" title={tx("Neumáticos delantero / trasero")}>
-                {r.tyres ? (<><TyreDot compound={r.tyres.front} size={20} /><TyreDot compound={r.tyres.rear} size={20} /></>) : <span style={{ width: 42 }} />}
+            {/* Puntos arriba, con los neumáticos al lado; el tiempo debajo.
+                Ancho fijo para que todo quede alineado fila a fila */}
+            <div className="text-right" style={{ minWidth: hasTyres ? "6rem" : "4.75rem" }}>
+              <div className="flex items-center justify-end gap-2">
+                {r.tyres && (
+                  <span className="flex items-center gap-0.5" title={tx("Neumáticos delantero / trasero")}>
+                    <TyreDot compound={r.tyres.front} size={16} /><TyreDot compound={r.tyres.rear} size={16} />
+                  </span>
+                )}
+                <span className="font-mono inline-block w-9 text-right" style={{ color: r.points > 0 ? accent : COLORS.muted }}>{r.crashed ? tx("DNF") : `+${r.points}`}</span>
               </div>
-            )}
-            <div className="text-right">
-              <div className="font-mono" style={{ color: r.points > 0 ? accent : COLORS.muted }}>{r.crashed ? tx("DNF") : `+${r.points}`}</div>
               <div className="font-mono text-xs" style={{ color: COLORS.muted }}>{r.crashed ? "" : r.timeDisplay}</div>
             </div>
           </div>
