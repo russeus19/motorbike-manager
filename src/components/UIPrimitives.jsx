@@ -74,19 +74,19 @@ export function AttrGrid({ rider, accent }) {
 }
 
 
+/** Bloque de información con la cabecera del HUD: franja inclinada del
+ * color del equipo y título en Rajdhani (mismo estilo que los widgets
+ * del escritorio, components/hud/HudShell.jsx). */
 export function Panel({ title, icon: Icon, accent, children, className = "", onHeaderClick, headerRight }) {
   return (
-    <div className={`rounded-2xl border p-4 ${className}`} style={{ background: COLORS.panel, borderColor: COLORS.rule, boxShadow: "0 4px 14px rgba(0,0,0,0.18)" }}>
-      <div className={`flex items-center justify-between mb-3 ${onHeaderClick ? "cursor-pointer select-none" : ""}`} onClick={onHeaderClick}>
-        <div className="flex items-center gap-2.5">
-          {Icon && (
-            <div className="flex items-center justify-center rounded-full flex-shrink-0" style={{ width: 26, height: 26, background: `${accent}1F`, border: `1px solid ${accent}` }}>
-              <Icon size={13} style={{ color: accent }} />
-            </div>
-          )}
-          <h3 className="text-xs tracking-widest uppercase font-semibold" style={{ color: COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{title}</h3>
+    <div className={`rounded-xl border p-4 ${className}`} style={{ background: COLORS.panel, borderColor: COLORS.rule, boxShadow: "0 6px 18px rgba(0,0,0,0.22)" }}>
+      <div className={`flex items-center justify-between gap-3 mb-3 min-h-[26px] ${onHeaderClick ? "cursor-pointer select-none" : ""}`} onClick={onHeaderClick}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="flex-shrink-0" style={{ width: 7, height: 16, background: accent, transform: "skewX(-14deg)" }} />
+          {Icon && <Icon size={15} className="flex-shrink-0" style={{ color: COLORS.muted }} />}
+          <h3 className="text-[15px] font-bold uppercase tracking-[0.06em] truncate" style={{ color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>{title}</h3>
         </div>
-        {headerRight}
+        {headerRight && <div className="flex-shrink-0">{headerRight}</div>}
       </div>
       {children}
     </div>

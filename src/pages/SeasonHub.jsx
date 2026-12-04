@@ -36,10 +36,15 @@ import { raceLineup } from "../utils/raceSimulation.js";
 import { buildPriorityAlerts } from "../utils/priorityAlerts.js";
 import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
+import { readableAccent, teamPalette } from "../utils/teamColors.js";
+import { HudSidebar, HudTopBar, TOPBAR_H } from "../components/hud/HudShell.jsx";
+import { DeskHome } from "../components/hud/DeskHome.jsx";
 import { tx, txj } from "../i18n/index.js";
 
 export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive }) {
-  const accent = playerTeam.color;
+  // Para textos y barras, el color del equipo aclarado lo justo para leerse
+  // sobre el fondo oscuro; el original se usa en los rellenos del armazón
+  const accent = readableAccent(playerTeam.color);
   // Lifted out of EconomyPanel itself so the "Presupuesto" tap target
   // in the Escudería summary card (below) can open it directly —
   // see EconomyPanel.jsx's own comment on why it now accepts this as
@@ -180,101 +185,66 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
     </div>
   );
 
+  // --- Armazón tipo manager: barra superior, menú lateral (PC) y escritorio ---
+  const palette = teamPalette(playerTeam.color);
+  const teamName = teamDisplayName(playerTeam);
+  const displayRound = isSbkCalendarCategory ? superbikesRoundForDisplay : round;
+  const raceNumber = isSbkCalendarCategory ? Math.max(0, raceMainRounds.indexOf(superbikesRoundForDisplay)) + 1 : round + 1;
+  const raceCount = isSbkCalendarCategory ? raceMainRounds.length : CIRCUITS.length;
+  const roundLabel = txj("GP {0} / {1}", raceNumber, raceCount);
+  const fmtDate = (r) => (r == null ? null : dateForRound(r, seasonNumber).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).replace(".", ""));
+  const gpDate = fmtDate(displayRound);
+  const upcoming = (isSbkCalendarCategory ? raceMainRounds.filter((r) => r >= round) : Array.from({ length: CIRCUITS.length - round }, (_, i) => round + i))
+    .slice(0, 4)
+    .map((r) => {
+      const name = isSbkCalendarCategory ? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[r]] : CIRCUITS[r];
+      const prof = isSbkCalendarCategory ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[r]] : CIRCUIT_PROFILES[r];
+      return { key: r, date: fmtDate(r), flag: prof?.flag, name: tx((name || "").split("—")[0].trim()) };
+    });
+  const gpProps = { isRestWeek, canRace, onStartQualifying };
+  const goTab = (key) => {
+    if (key === seasonTab) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    window.scrollTo(0, 0);
+    setSeasonTab(key);
+  };
+  const openRiderById = (id) => {
+    const found = findRiderInCategory?.(category, id);
+    if (found) openProfile(found.rider, found.teamName, category);
+  };
+  const pageTitle = { pilotos: tx("Pilotos"), escuderia: tx("Escudería"), info: tx("Competición"), ajustes: tx("Mi Perfil") }[seasonTab];
+
   return (
-    <div className="max-w-5xl mx-auto px-6 pt-6" style={{ paddingBottom: 96 }}>
-      {seasonTab === "inicio" && <div className="mb-3"><CheckerStrip accent={accent} solid /></div>}
-      {seasonTab === "inicio" ? (
-        <>
-          {/* Staggered entrance — same pattern as MainMenu/TeamPickCard
-              (fade + slide up, each block a little later than the last).
-              CircuitHero goes last on purpose: its background photo is
-              the slowest thing on this screen to actually finish
-              loading, so giving it the longest delay means it's already
-              had time to load underneath by the time its own fade-in
-              plays, instead of popping in abruptly mid-animation. */}
-          <style>{`
-            @keyframes seasonHubIn {
-              from { opacity: 0; transform: translateY(14px); }
-              to { opacity: 1; transform: translateY(0); }
-            }
-          `}</style>
-          <div className="text-xs uppercase tracking-[0.15em] mb-3" style={{ color: COLORS.muted, wordBreak: "break-word", animation: "seasonHubIn 0.45s ease-out both" }}>{txj("{0} · Temporada {1} · Ronda {2} / {3}", CATEGORY_DATA[category].label, seasonNumber, round + 1, CIRCUITS.length)}</div>
-          <div className="flex items-center justify-between gap-3 mb-3" style={{ animation: "seasonHubIn 0.45s ease-out both", animationDelay: "50ms" }}>
-            <div className="flex items-center gap-3 min-w-0">
-              <TeamLogo team={playerTeam} sizeClassName="w-9 h-9 sm:w-[72px] sm:h-[72px]" className="rounded-lg flex-shrink-0" />
-              <div className="text-[17.71px] sm:text-[26.4px] font-bold leading-tight" style={{ color: accent, fontFamily: "Rajdhani, sans-serif", wordBreak: "break-word" }}>{teamDisplayName(playerTeam)}</div>
-            </div>
-            <div className="flex-shrink-0">{renderBudget(false)}</div>
-          </div>
-
-          <div className="flex items-center justify-between mb-3 gap-3" style={{ animation: "seasonHubIn 0.45s ease-out both", animationDelay: "100ms" }}>
-            {renderBell()}
-            {renderSimularButton(false)}
-          </div>
-
-          {!canRace && (
-            <p className="text-xs mb-3" style={{ color: COLORS.danger }}>{txj("No puedes disputar el Gran Premio: faltan {0}. Fabrícalas (o encárgalas con urgencia) desde Escudería → Almacén.", missingParts.map((p) => WAREHOUSE_LABELS[p].toLowerCase()).join(", "))}</p>
-          )}
-
-          {circuit && (
-            <div style={{ animation: "seasonHubIn 0.55s ease-out both", animationDelay: "160ms" }}>
-              <CircuitHero
-                fullCircuitName={circuit}
-                gpName={tx(circuit.split("—")[0].trim())}
-                circuitName={(circuit.split("—")[1] || "").trim()}
-                circuitProfile={circuitProfile}
-                ladder={isSbkCalendarCategory ? "superbikes" : "motogp"}
-                assetIndex={isSbkCalendarCategory ? SUPERBIKES_ROUND_MAP[superbikesRoundForDisplay] : round}
-                accent={accent}
-                laps={circuitProfile?.records?.[category]?.laps}
-                daysLabel={daysUntilNextRace != null ? (daysUntilNextRace <= 0 ? tx("Esta semana") : daysUntilNextRace === 1 ? tx("Mañana") : tx("Quedan {0} días", daysUntilNextRace)) : null}
-              />
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="flex flex-wrap justify-between items-end gap-3 py-4">
-          <div className="flex items-center gap-3">
-            <div>
-              <div className="text-xs uppercase tracking-[0.2em]" style={{ color: COLORS.muted }}>{txj("{0} · Temporada {1} · Ronda {2} / {3} ·", CATEGORY_DATA[category].label, seasonNumber, round + 1, CIRCUITS.length)} <span style={{ color: accent }}>{teamDisplayName(playerTeam)}</span></div>
-            </div>
-          </div>
+    <>
+      <HudTopBar playerTeam={playerTeam} teamName={teamName} palette={palette} categoryLabel={CATEGORY_DATA[category].label} seasonNumber={seasonNumber}
+        roundLabel={roundLabel} gpLabel={circuit ? tx(circuit.split("—")[0].trim()) : null} gpFlag={circuitProfile?.flag} gpDate={gpDate}
+        budget={budget} notifCount={notifCount} onOpenNotifications={onOpenNotifications} gpProps={gpProps} />
+      <HudSidebar active={seasonTab} onChange={goTab} palette={palette} badgeTabs={navBadgeTabs} notifCount={notifCount}
+        onOpenNotifications={onOpenNotifications} onOpenSaveModal={onOpenSaveModal} onExitGame={onExitGame} />
+      <main className="lg:pl-[236px]" style={{ paddingTop: TOPBAR_H }}>
+      <div className="mx-auto px-4 sm:px-6 lg:px-8 pt-5 pb-28 lg:pb-10" style={{ maxWidth: seasonTab === "inicio" ? 1440 : 1100 }}>
+      {seasonTab !== "inicio" && (
+        <div className="flex items-center gap-3 mb-4">
+          <span style={{ width: 8, height: 26, background: palette.fill, transform: "skewX(-14deg)" }} />
+          <h1 className="text-2xl sm:text-3xl font-bold uppercase tracking-[0.04em]" style={{ fontFamily: "Rajdhani, sans-serif", fontStyle: "italic" }}>{pageTitle}</h1>
         </div>
       )}
 
       {seasonTab === "inicio" && (
-        <>
-          {inicioAlerts.length > 0 && (
-            <div className="space-y-2 mb-4">
-              {inicioAlerts.map((a) => (
-                <PriorityAlertBanner key={a.id} iconKey={a.iconKey} text={a.text} onClick={() => handleAlertClick(a)} />
-              ))}
-            </div>
-          )}
-
-          <div className="mb-4">
-            <MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />
-          </div>
-
-          <div className="mb-4">
-            <BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={openSponsorsPanel} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />
-          </div>
-
-          <StandingsPanel
-            category={category}
-            riderStandings={riderStandings}
-            teamStandings={teamStandings}
-            otherCategories={otherCategories}
-            playerTeam={playerTeam}
-            rivalTeams={rivalTeams}
-            accent={accent}
-            findRiderInCategory={findRiderInCategory}
-            openProfile={openProfile}
-            onOpenTeamProfile={onOpenTeamProfile}
-            onOpenManufacturerProfile={onOpenManufacturerProfile}
-          />
-          <div className="text-center text-xs mt-2" style={{ color: COLORS.muted }}>{saving ? tx("Guardando partida…") : " "}</div>
-        </>
+        <DeskHome
+          hero={circuit ? {
+            circuit, circuitProfile, ladder: isSbkCalendarCategory ? "superbikes" : "motogp",
+            assetIndex: isSbkCalendarCategory ? SUPERBIKES_ROUND_MAP[superbikesRoundForDisplay] : round,
+            roundLabel, dateLabel: gpDate, laps: circuitProfile?.records?.[category]?.laps, isRestWeek,
+            daysLabel: daysUntilNextRace != null ? (daysUntilNextRace <= 0 ? tx("Esta semana") : daysUntilNextRace === 1 ? tx("Mañana") : tx("Quedan {0} días", daysUntilNextRace)) : null,
+            onOpenCircuit: () => goTab("info"),
+          } : null}
+          palette={palette} gpProps={gpProps} canRace={canRace}
+          missingPartsText={txj("No puedes disputar el Gran Premio: faltan {0}. Fabrícalas (o encárgalas con urgencia) desde Escudería → Almacén.", missingParts.map((p) => WAREHOUSE_LABELS[p].toLowerCase()).join(", "))}
+          alerts={priorityAlerts} onAlert={handleAlertClick} onOpenNotifications={onOpenNotifications} notifCount={notifCount}
+          playerTeam={playerTeam} teamName={teamName} category={category} riderStandings={riderStandings} openProfile={openProfile}
+          onGoTab={goTab} onRider={openRiderById} budget={budget} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals}
+          upcoming={upcoming} saving={saving}
+        />
       )}
 
       {seasonTab === "pilotos" && (
@@ -424,6 +394,9 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
         </div>
       )}
 
+      </div>
+      </main>
+      <div className="lg:hidden">
       <BottomNavBar
         active={seasonTab}
         onChange={(key) => {
@@ -449,7 +422,8 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
         accent={accent}
         badgeTabs={navBadgeTabs}
       />
-    </div>
+      </div>
+    </>
   );
 }
 

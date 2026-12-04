@@ -20,7 +20,7 @@ const CIRCUIT_ASSET_BASE = "/assets/circuits";
  * organizing files thinks about "round 12", not the 0-indexed `round`
  * used internally everywhere else in the game — the +1 happens right
  * here, nowhere else needs to know about it. */
-function CircuitBackgroundPhoto({ ladder, index }) {
+export function CircuitBackgroundPhoto({ ladder, index }) {
   const original = `${CIRCUIT_ASSET_BASE}/${ladder}/${index + 1}/bg.jpg`;
   const [src, setSrc] = useState(webpOf(original));
   const [failed, setFailed] = useState(false);

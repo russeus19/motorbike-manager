@@ -9,15 +9,17 @@ import { SEASON_TABS } from "../data/navigationTabs.js";
  * on every interaction instead of an instant, static swap.
  */
 export function BottomNavBar({ active, onChange, accent, badgeTabs }) {
+  // Mismo lenguaje que el menú lateral del PC: barra del color del equipo
+  // en la pestaña activa (arriba, inclinada), icono y texto planos.
   return (
     <div
       className="fixed bottom-0 left-0 right-0 z-40 flex"
       style={{
-        background: "rgba(27,31,38,0.92)",
+        background: "rgba(15,17,22,0.96)",
         backdropFilter: "blur(10px)",
         borderTop: `1px solid ${COLORS.rule}`,
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
-        boxShadow: "0 -6px 18px rgba(0,0,0,0.25)",
+        boxShadow: "0 -6px 18px rgba(0,0,0,0.3)",
       }}
     >
       {SEASON_TABS.map((t) => {
@@ -28,25 +30,19 @@ export function BottomNavBar({ active, onChange, accent, badgeTabs }) {
           <button
             key={t.key}
             onClick={() => onChange(t.key)}
-            className="flex-1 flex flex-col items-center justify-center gap-1 py-2.5 transition-transform duration-150 active:scale-90"
+            className="relative flex-1 flex flex-col items-center justify-center gap-1 pt-2.5 pb-2 transition-transform duration-150 active:scale-95"
+            style={{ background: isActive ? "rgba(255,255,255,0.04)" : "transparent" }}
           >
-            <div
-              className="relative flex items-center justify-center rounded-full transition-all duration-200"
-              style={{
-                width: 34,
-                height: 34,
-                background: isActive ? `${accent}1F` : "transparent",
-                border: `1px solid ${isActive ? accent : "transparent"}`,
-              }}
-            >
-              <Icon size={18} style={{ color: isActive ? accent : COLORS.muted }} />
+            {isActive && <span className="absolute top-0 left-3 right-3" style={{ height: 3, background: accent, transform: "skewX(-14deg)" }} />}
+            <span className="relative">
+              <Icon size={20} style={{ color: isActive ? COLORS.text : COLORS.muted }} />
               {hasBadge && (
-                <span className="absolute rounded-full" style={{ top: -1, right: -1, width: 9, height: 9, background: COLORS.gold, border: `2px solid ${COLORS.panel}` }} />
+                <span className="absolute rounded-full" style={{ top: -2, right: -4, width: 8, height: 8, background: COLORS.gold, border: `2px solid ${COLORS.bg}` }} />
               )}
-            </div>
+            </span>
             <span
-              className="text-[10px] font-semibold transition-colors duration-200"
-              style={{ fontFamily: "Rajdhani, sans-serif", color: isActive ? accent : COLORS.muted }}
+              className="text-[11px] font-bold uppercase tracking-[0.04em]"
+              style={{ fontFamily: "Rajdhani, sans-serif", color: isActive ? COLORS.text : COLORS.muted }}
             >
               {t.label}
             </span>
