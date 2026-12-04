@@ -147,7 +147,7 @@ export function generateTeamStaff(team, categoryKey) {
   AREA_CHIEF_ROLES.forEach((role) => members.push(makeMember({ role, base, team })));
   (team.riders || []).slice(0, 2).forEach((r, i) => {
     const real = (categoryKey === "motogp" || categoryKey === "superbikes") ? REAL_CREW_CHIEFS[r.name] : null;
-    members.push(makeMember({ role: "crew", slot: i, base, team, real }));
+    members.push({ ...makeMember({ role: "crew", slot: i, base, team, real }), riderId: r.id });
   });
   if ((team.riders || []).length < 2) {
     for (let i = (team.riders || []).length; i < 2; i++) members.push(makeMember({ role: "crew", slot: i, base, team }));
@@ -187,10 +187,37 @@ export function areaChiefRole(area) {
   return area === "freno" ? "electronica" : area;
 }
 
+/** El jefe de mecánicos de un piloto: el que trabaja con él (riderId);
+ * si no hay ninguno asignado, el del puesto que ocupa en el equipo. */
 export function crewChiefForRider(team, riderId) {
+  const own = staffMembersOf(team).find((m) => m.role === "crew" && m.riderId === riderId);
+  if (own) return own;
   const idx = (team?.riders || []).findIndex((r) => r.id === riderId);
   if (idx < 0) return null;
   return memberInRole(team, "crew", idx);
+}
+
+/** Cada jefe de mecánicos sigue a SU piloto aunque cambie el orden de la
+ * plantilla; si su piloto ya no está, pasa al piloto que se quede sin
+ * jefe de mecánicos. El slot (0/1) se alinea con la posición del piloto. */
+export function syncCrewToRiders(team) {
+  if (!Array.isArray(team?.staffMembers)) return team;
+  const riders = (team.riders || []).slice(0, 2);
+  const crews = team.staffMembers.filter((m) => m.role === "crew");
+  const others = team.staffMembers.filter((m) => m.role !== "crew");
+  const used = new Set();
+  const assigned = [];
+  riders.forEach((r, i) => {
+    const c = crews.find((x) => !used.has(x.id) && x.riderId === r.id);
+    if (c) { used.add(c.id); assigned.push({ ...c, slot: i, riderId: r.id }); }
+  });
+  const freeSlots = [0, 1].filter((i) => !assigned.some((c) => c.slot === i));
+  crews.filter((c) => !used.has(c.id)).sort((a, b) => (a.slot ?? 9) - (b.slot ?? 9)).forEach((c) => {
+    const i = freeSlots.shift();
+    if (i == null) return;
+    assigned.push({ ...c, slot: i, riderId: riders[i]?.id ?? null });
+  });
+  return { ...team, staffMembers: [...others, ...assigned] };
 }
 
 const LEVEL_WEIGHTS = { td: 0.3, motor: 0.125, chasis: 0.125, aero: 0.125, electronica: 0.125, crew: 0.1 };
@@ -302,7 +329,7 @@ export function withMemberRemoved(team, memberId) {
 
 export function withMemberInRole(team, member, role, slot = null) {
   const others = staffMembersOf(team).filter((m) => !(m.role === role && (role !== "crew" || m.slot === slot)) && m.id !== member.id);
-  return { ...team, staffMembers: [...others, { ...member, role, slot: role === "crew" ? slot : null }] };
+  return { ...team, staffMembers: [...others, { ...member, role, slot: role === "crew" ? slot : null, riderId: role === "crew" ? (team.riders?.[slot]?.id ?? null) : null }] };
 }
 
 /** Todos los equipos de la partida como lista plana {team, categoryKey}. */
@@ -456,7 +483,9 @@ export function evolveStaffPool(pool) {
  * el slot 0/1 se queda; solo se reparan huecos o slots duplicados. */
 export function ensureTeamStaff(team, categoryKey) {
   if (!team) return team;
-  if (!Array.isArray(team.staffMembers) || !team.staffMembers.length) {
+  // Solo si nunca ha tenido personal (partida anterior a esto): un equipo
+  // que se ha quedado sin nadie no recibe una plantilla gratis
+  if (!Array.isArray(team.staffMembers)) {
     return { ...team, staffMembers: generateTeamStaff(team, categoryKey) };
   }
   return team;
@@ -549,7 +578,7 @@ export function hireStaffIntoPlayer(g, { memberId, role, slot = null, salary, ye
     next = logMoney(next, tx("Despido de {0}", occupant.name), -staffFireCost(occupant));
     next = { ...next, staffPool: [...(next.staffPool || []), { ...occupant, contractYears: 0, salary: 0, slot: null }] };
   }
-  const hired = { ...member, salary, contractYears: years };
+  const hired = { ...member, salary, contractYears: staffContractYears(years, g.round) };
   next = { ...next, playerTeam: withMemberInRole(next.playerTeam, hired, role, slot) };
   return { game: next, ok: true };
 }
@@ -562,8 +591,21 @@ export function fireStaffFromPlayer(g, memberId) {
   return next;
 }
 
+/** Años de contrato que se guardan al firmar `years` temporadas: en
+ * pretemporada (GP 0) cuenta la actual; empezada la temporada, son
+ * `years` temporadas más aparte de lo que queda de esta. */
+export function staffContractYears(years, round) {
+  return years + ((round ?? 0) > 0 ? 1 : 0);
+}
+
+/** Última temporada de un contrato que tiene `contractYears`. */
+export function staffContractEndSeason(contractYears, seasonNumber) {
+  return (seasonNumber ?? 1) + Math.max(1, contractYears || 1) - 1;
+}
+
 export function renewPlayerStaff(g, memberId, salary, years) {
-  return { ...g, playerTeam: { ...g.playerTeam, staffMembers: staffMembersOf(g.playerTeam).map((m) => (m.id === memberId ? { ...m, salary, contractYears: years } : m)) } };
+  const contractYears = staffContractYears(years, g.round);
+  return { ...g, playerTeam: { ...g.playerTeam, staffMembers: staffMembersOf(g.playerTeam).map((m) => (m.id === memberId ? { ...m, salary, contractYears } : m)) } };
 }
 
 /** Respuesta a un rival que tienta a alguien de tu personal: igualar su
@@ -577,7 +619,10 @@ export function resolveStaffOffer(g, offerId, choice) {
   if (!member) return { game: { ...g, staffOffers: rest }, text: null };
   if (choice === "stay") return { game: { ...g, staffOffers: rest }, text: null };
   if (choice === "match") {
-    const next = renewPlayerStaff({ ...g, staffOffers: rest }, member.id, offer.matchSalary, Math.max(member.contractYears || 0, offer.years));
+    // Igualar = renovar con su sueldo y sus años (nunca acorta lo que ya tenía)
+    const matched = renewPlayerStaff({ ...g, staffOffers: rest }, member.id, offer.matchSalary, offer.years);
+    const keepLonger = (m) => (m.id === member.id ? { ...m, contractYears: Math.max(m.contractYears, member.contractYears || 0) } : m);
+    const next = { ...matched, playerTeam: { ...matched.playerTeam, staffMembers: staffMembersOf(matched.playerTeam).map(keepLonger) } };
     return { game: next, text: tx("{0} se queda: igualas la oferta de {1}.", member.name, offer.teamName) };
   }
   let next = { ...g, staffOffers: rest, playerTeam: withMemberRemoved(g.playerTeam, member.id) };

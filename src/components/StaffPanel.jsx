@@ -85,7 +85,7 @@ function SectionLabel({ children }) {
 
 /* ------------------------------------------------------------------ */
 
-export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = [], staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRespondStaffOffer, expanded: expandedProp, onToggleExpanded }) {
+export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = [], staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRespondStaffOffer, expanded: expandedProp, onToggleExpanded, seasonNumber = 1, round = 0 }) {
   const [expandedLocal, setExpandedLocal] = useState(false);
   const expanded = expandedProp ?? expandedLocal;
   const setExpanded = onToggleExpanded ? (fn) => onToggleExpanded(typeof fn === "function" ? fn(expanded) : fn) : setExpandedLocal;
@@ -167,7 +167,7 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
         <StaffProfileModal
           key={profileMember.id}
           member={profileMember} team={playerTeam} rider={profile.role === "crew" ? riders[profile.slot] : null}
-          mode="own" accent={accent} scale={scale} budget={budget}
+          mode="own" accent={accent} scale={scale} budget={budget} seasonNumber={seasonNumber} round={round}
           onClose={() => setProfile(null)}
           onRenew={onRenewStaff}
           onFire={(id) => { onFireStaff(id); setProfile(null); }}
@@ -180,7 +180,7 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
           rider={market.role === "crew" ? riders[market.slot] : null}
           current={memberInRole(playerTeam, market.role, market.slot)}
           candidates={staffMarket ? staffMarket(market.role) : []}
-          accent={accent} scale={scale} budget={budget}
+          accent={accent} scale={scale} budget={budget} seasonNumber={seasonNumber} round={round}
           onClose={() => setMarket(null)}
           onHire={onHireStaff}
         />
@@ -192,7 +192,7 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
 /* ------------------------------------------------------------------ */
 
 /** Mercado de personal para un puesto, con el mismo marco que las fichas. */
-function StaffMarketModal({ role, slot, rider, current, candidates, accent, scale, budget, onClose, onHire }) {
+function StaffMarketModal({ role, slot, rider, current, candidates, accent, scale, budget, seasonNumber, round, onClose, onHire }) {
   const [filter, setFilter] = useState("all"); // all | role | free
   const [selected, setSelected] = useState(null);
   const list = useMemo(() => candidates
@@ -254,7 +254,7 @@ function StaffMarketModal({ role, slot, rider, current, candidates, accent, scal
           <StaffProfileModal
             key={sel.member.id}
             member={sel.member} team={sel.team} categoryKey={sel.categoryKey}
-            mode="candidate" accent={accent} scale={scale} budget={budget}
+            mode="candidate" accent={accent} scale={scale} budget={budget} seasonNumber={seasonNumber} round={round}
             ask={sel.ask} fee={sel.fee} replacing={current} targetRole={role}
             onClose={() => setSelected(null)}
             onOffer={(salary, years) => {

@@ -2,7 +2,7 @@ import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js";
 import { WAREHOUSE_PARTS } from "../data/warehouseParts.js";
 import { ensureRD, migrateTechBaseScale } from "./bikeDevelopment.js";
-import { ensureTeamStaff } from "./staff.js";
+import { ensureTeamStaff, syncCrewToRiders } from "./staff.js";
 import { makeRookie } from "./riderGeneration.js";
 import { initWarehouse } from "./warehouseEngine.js";
 import { tx } from "../i18n/index.js";
@@ -146,9 +146,11 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
     else repaired.rdVersion = 2;
   }
   // Personal técnico con nombre: una partida anterior lo recibe una vez
-  if (categoryKey && (!Array.isArray(repaired.staffMembers) || !repaired.staffMembers.length)) {
+  if (categoryKey && !Array.isArray(repaired.staffMembers)) {
     repaired.staffMembers = ensureTeamStaff(repaired, categoryKey).staffMembers;
   }
+  // Cada jefe de mecánicos con su piloto, aunque haya cambiado la plantilla
+  if (Array.isArray(repaired.staffMembers)) repaired.staffMembers = syncCrewToRiders(repaired).staffMembers;
   const { techBase, factory, staff } = ensureRD(repaired);
   const validTechBase = BIKE_AREA_KEYS.every((k) => Number.isFinite(team.techBase?.[k]));
   const validFactory = team.factory && Number.isFinite(team.factory.level);

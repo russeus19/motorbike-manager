@@ -9,7 +9,7 @@ import { ContractTile, SecondaryAction, compactMoney } from "./RiderProfileModal
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { BIKE_LABELS } from "../data/bikeAreas.js";
-import { INTERIM_RATING, attrLabel, attrsForRole, crewPaceMod, roleLabel, staffFireCost, staffOverall, staffRenewAsk } from "../utils/staff.js";
+import { INTERIM_RATING, attrLabel, attrsForRole, crewPaceMod, roleLabel, staffContractEndSeason, staffContractYears, staffFireCost, staffOverall, staffRenewAsk } from "../utils/staff.js";
 import { tx, txj } from "../i18n/index.js";
 
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
@@ -59,7 +59,7 @@ function contributionLines(member) {
  * mode "own": alguien de tu equipo (renovar, buscar sustituto, despedir).
  * mode "candidate": alguien del mercado (hacer oferta).
  */
-export function StaffProfileModal({ member, team, categoryKey, rider, mode = "own", accent, scale, budget, ask, fee = 0, replacing = null, targetRole = null, onClose, onRenew, onFire, onReplace, onOffer }) {
+export function StaffProfileModal({ member, team, categoryKey, rider, mode = "own", accent, scale, budget, seasonNumber = 1, round = 0, ask, fee = 0, replacing = null, targetRole = null, onClose, onRenew, onFire, onReplace, onOffer }) {
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches);
   useEffect(() => {
     const mq = window.matchMedia?.("(max-width: 639px)");
@@ -189,7 +189,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
               <div className="grid grid-cols-3 gap-2 mb-4">
                 {mode === "own" ? (
                   <>
-                    <ContractTile label={tx("Contrato")} value={member.contractYears === 1 ? tx("Último año") : txj("{0} años", member.contractYears)} color={member.contractYears === 1 ? "#E08E45" : COLORS.text} />
+                    <ContractTile label={tx("Contrato")} value={member.contractYears === 1 ? tx("Último año") : txj("{0} años", member.contractYears)} color={member.contractYears === 1 ? "#E08E45" : COLORS.text} sub={txj("Hasta la temporada {0}", staffContractEndSeason(member.contractYears, seasonNumber))} />
                     <ContractTile label={tx("Salario/año")} value={compactMoney(member.salary)} title={`€${(member.salary || 0).toLocaleString()}`} />
                     <ContractTile label={tx("Pide para renovar")} value={compactMoney(askNow)} />
                   </>
@@ -221,6 +221,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
                       </div>
                     </div>
                   </div>
+                  <div className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Contrato hasta el final de la temporada {0}", staffContractEndSeason(staffContractYears(years, round), seasonNumber))}</div>
                   {mode === "candidate" && signingCost > 0 && <div className="text-xs mb-2" style={{ color: "#E08E45" }}>{txj("Pago al firmar: {0}", compactMoney(signingCost))}</div>}
                   <button onClick={submit} className="w-full py-3 rounded-xl text-base font-bold text-white transition hover:brightness-110 active:scale-[0.99]" style={{ background: GREEN, ...DISPLAY }}>
                     {mode === "own" ? tx("Proponer renovación") : tx("Hacer oferta")}

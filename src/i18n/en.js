@@ -1710,4 +1710,6 @@ export const EN = {
   "Tu oferta": "Your offer",
   "Mercado de personal": "Staff market",
   "Indemnización: {0}": "Severance: {0}",
+  "Contrato hasta el final de la temporada {0}": "Contract until the end of season {0}",
+  "Hasta la temporada {0}": "Until season {0}",
 };
