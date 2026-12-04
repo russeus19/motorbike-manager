@@ -17,6 +17,21 @@ export const REAL_TECH_DIRECTORS = {
   "Honda HRC Castrol": { name: "Romano Albesiano", nat: "🇮🇹", age: 61, attrs: { conocimiento: 87, innovacion: 84, gestion: 84 } },
 };
 
+// Director deportivo (dirección del equipo: fichajes y ojeo) por equipo de
+// MotoGP. Fuente: motogp.com, «What Is the Role of a MotoGP Team
+// Principal?» (febrero de 2026). Edades aproximadas; atributos del juego.
+export const REAL_SPORTING_DIRECTORS = {
+  "Ducati Lenovo Team": { name: "Davide Tardozzi", nat: "🇮🇹", age: 66, attrs: { ojeo: 86, contactos: 90, negociacion: 88 } },
+  "Monster Energy Yamaha MotoGP": { name: "Massimo Meregalli", nat: "🇮🇹", age: 60, attrs: { ojeo: 78, contactos: 82, negociacion: 80 } },
+  "Honda HRC Castrol": { name: "Alberto Puig", nat: "🇪🇸", age: 59, attrs: { ojeo: 88, contactos: 90, negociacion: 84 } },
+  "Red Bull KTM Factory Racing": { name: "Aki Ajo", nat: "🇫🇮", age: 58, attrs: { ojeo: 93, contactos: 88, negociacion: 84 } },
+  "Aprilia Racing": { name: "Paolo Bonora", nat: "🇮🇹", age: 55, attrs: { ojeo: 77, contactos: 79, negociacion: 78 } },
+  "Pertamina Enduro VR46 Racing Team": { name: "Pablo Nieto", nat: "🇪🇸", age: 45, attrs: { ojeo: 85, contactos: 86, negociacion: 79 } },
+  "Trackhouse MotoGP Team": { name: "Davide Brivio", nat: "🇮🇹", age: 62, attrs: { ojeo: 85, contactos: 91, negociacion: 90 } },
+  "Honda LCR": { name: "Lucio Cecchinello", nat: "🇮🇹", age: 57, attrs: { ojeo: 80, contactos: 85, negociacion: 87 } },
+  "Red Bull KTM Tech3": { name: "Nicolas Goyon", nat: "🇫🇷", age: 42, attrs: { ojeo: 73, contactos: 76, negociacion: 74 } },
+};
+
 // Jefe de mecánicos por piloto (nombre del piloto tal como está en los datos)
 export const REAL_CREW_CHIEFS = {
   // MotoGP

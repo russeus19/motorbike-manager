@@ -10,13 +10,13 @@ import { compactMoney } from "./RiderProfileModal.jsx";
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
-import { AREA_CHIEF_ROLES, INTERIM_RATING, expiringStaff, staffImprovedSalary, memberInRole, roleLabel, staffContractEndSeason, staffContractYears, staffOverall, staffRenewAsk } from "../utils/staff.js";
+import { AREA_CHIEF_ROLES, INTERIM_RATING, TECH_STAFF_ROLES, expiringStaff, staffImprovedSalary, memberInRole, roleLabel, scoutRegionLabel, staffContractEndSeason, staffContractYears, staffOverall, staffRenewAsk } from "../utils/staff.js";
 import { tx, txj } from "../i18n/index.js";
 
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
 
 /** Dato pequeño con su etiqueta debajo, como en las filas de pilotos. */
-function MiniField({ value, label, color }) {
+export function MiniField({ value, label, color }) {
   return (
     <div className="min-w-0">
       <div className="text-xs font-bold truncate" style={{ color: color || COLORS.text }}>{value}</div>
@@ -25,8 +25,10 @@ function MiniField({ value, label, color }) {
   );
 }
 
-/** Fila de un miembro del personal, con el formato de las filas de pilotos. */
-function StaffRow({ member, label, rider, accent, offer, onClick }) {
+/** Fila de un miembro del personal, con el formato de las filas de pilotos.
+ * `rider`: piloto con el que trabaja (jefe de mecánicos) o al que está
+ * ojeando (ojeador), en una pastilla del color del equipo. */
+export function StaffRow({ member, label, rider, accent, offer, onClick }) {
   const expiring = (member.contractYears || 0) <= 1;
   return (
     <button onClick={onClick} className="w-full min-w-0 text-left rounded-lg overflow-hidden block transition hover:brightness-110"
@@ -61,17 +63,20 @@ function StaffRow({ member, label, rider, accent, offer, onClick }) {
   );
 }
 
-function VacantRow({ label, rider, onClick }) {
+/** Puesto sin nadie. `optional`: una plaza que no hace falta cubrir (un
+ * ojeador más), en gris en vez de en rojo y sin interino. */
+export function VacantRow({ label, rider, onClick, optional = false, title = null }) {
+  const tone = optional ? COLORS.muted : COLORS.danger;
   return (
     <button onClick={onClick} className="w-full min-w-0 text-left rounded-lg overflow-hidden block transition hover:brightness-110"
-      style={{ background: COLORS.panel2, border: `1px dashed ${COLORS.danger}99`, borderLeft: `3px solid ${COLORS.danger}` }}>
+      style={{ background: COLORS.panel2, border: `1px dashed ${tone}99`, borderLeft: `3px solid ${tone}` }}>
       <div className="flex items-center gap-3 p-3">
         {rider ? <RiderPhoto rider={rider} size={56} className="rounded-lg" /> : (
           <div className="rounded-lg flex items-center justify-center flex-shrink-0" style={{ width: 56, height: 56, background: COLORS.panel, color: COLORS.muted }}><UserPlus size={22} /></div>
         )}
         <div className="flex-1 min-w-0">
-          <div className="text-base sm:text-lg font-bold leading-tight" style={{ ...DISPLAY, color: COLORS.danger }}>{tx("Puesto vacío")}</div>
-          <div className="text-xs truncate" style={{ color: COLORS.muted }}>{label} · {txj("lo cubre un interino ({0})", INTERIM_RATING)}</div>
+          <div className="text-base sm:text-lg font-bold leading-tight" style={{ ...DISPLAY, color: optional ? COLORS.text : COLORS.danger }}>{title || tx("Puesto vacío")}</div>
+          <div className="text-xs truncate" style={{ color: COLORS.muted }}>{optional ? label : <>{label} · {txj("lo cubre un interino ({0})", INTERIM_RATING)}</>}</div>
         </div>
         <span className="text-sm font-bold px-3 py-2 rounded-lg flex-shrink-0 text-white" style={{ ...DISPLAY, background: "#3F9142" }}>{tx("Fichar")}</span>
       </div>
@@ -79,8 +84,62 @@ function VacantRow({ label, rider, onClick }) {
   );
 }
 
-function SectionLabel({ children }) {
+export function SectionLabel({ children }) {
   return <h4 className="text-sm font-bold mb-2" style={{ ...DISPLAY, color: COLORS.text, letterSpacing: "0.02em" }}>{children}</h4>;
+}
+
+
+/** Ofertas de rivales por alguien de tu personal: igualar, mejorar o
+ * dejarle ir. */
+export function StaffOffersBlock({ offers, members, onRespond, onResult }) {
+  return offers.map((o) => {
+    const m = members.find((x) => x.id === o.memberId);
+    const respond = (choice) => { const r = onRespond(o.id, choice); if (r) onResult(r); };
+    return (
+      <div key={o.id} className="rounded-xl p-3.5" style={{ background: `${COLORS.gold}12`, border: `1px solid ${COLORS.gold}66` }}>
+        <div className="flex items-center gap-3 mb-2.5">
+          <StaffPhoto member={m} size={44} className="rounded-lg" />
+          <div className="flex-1 min-w-0">
+            <div className="text-base font-bold leading-tight" style={{ ...DISPLAY, color: COLORS.text }}>{txj("{0} quiere a {1}", o.teamName, m?.name)}</div>
+            <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} · le ofrece {1}/año por {2} años ({3}).", roleLabel(m?.role), compactMoney(o.salary), o.years, CATEGORY_DATA[o.categoryKey]?.label)}</div>
+          </div>
+        </div>
+        <div className="text-xs mb-2.5" style={{ color: COLORS.muted }}>{tx("Decide él: pesan su lealtad, qué proyecto es mejor y lo que le ofrezcas. Si no contestas antes del próximo GP, lo más probable es que se vaya.")}</div>
+        <div className="grid grid-cols-3 gap-2">
+          <button onClick={() => respond("match")} className="rounded-xl py-2 px-1 text-sm font-bold text-white leading-tight" style={{ ...DISPLAY, background: "#3F9142" }}>
+            {tx("Igualar")}<span className="block text-xs font-semibold opacity-90">{txj("{0}/año", compactMoney(o.matchSalary))}</span>
+          </button>
+          <button onClick={() => respond("improve")} className="rounded-xl py-2 px-1 text-sm font-bold text-white leading-tight" style={{ ...DISPLAY, background: "#2F6E32" }}>
+            {tx("Mejorar")}<span className="block text-xs font-semibold opacity-90">{txj("{0}/año", compactMoney(staffImprovedSalary(o)))}</span>
+          </button>
+          <button onClick={() => respond("release")} className="rounded-xl py-2 px-1 text-sm font-bold leading-tight" style={{ ...DISPLAY, background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}80`, color: COLORS.danger }}>
+            {tx("Dejarle ir")}<span className="block text-xs font-semibold opacity-90">{o.compensation ? `+${compactMoney(o.compensation)}` : "—"}</span>
+          </button>
+        </div>
+      </div>
+    );
+  });
+}
+
+/** Renovar de una vez a todos los que terminan contrato (de los puestos
+ * `roles`). */
+export function RenewExpiringCard({ team, roles, scale, seasonNumber, round, onRenewAll }) {
+  const expiring = expiringStaff(team, roles);
+  if (!expiring.length || !onRenewAll) return null;
+  const total = expiring.reduce((s, m) => s + staffRenewAsk(m, scale), 0);
+  return (
+    <div className="rounded-xl p-3.5" style={{ background: "#E08E4512", border: "1px solid #E08E4566" }}>
+      <div className="text-base font-bold leading-tight mb-0.5" style={{ ...DISPLAY, color: COLORS.text }}>
+        {expiring.length === 1 ? txj("{0} termina contrato esta temporada", expiring[0].name) : txj("{0} personas terminan contrato esta temporada", expiring.length)}
+      </div>
+      <div className="text-xs mb-2.5" style={{ color: COLORS.muted }}>
+        {txj("Renovarlos con lo que pide cada uno: {0}/año en total, hasta el final de la temporada {1}.", compactMoney(total), staffContractEndSeason(staffContractYears(2, round), seasonNumber))}
+      </div>
+      <button onClick={() => onRenewAll(roles)} className="w-full rounded-xl py-2.5 text-base font-bold text-white transition hover:brightness-110 active:scale-[0.99]" style={{ ...DISPLAY, background: "#3F9142" }}>
+        {expiring.length === 1 ? tx("Renovarle") : txj("Renovar a los {0}", expiring.length)}
+      </button>
+    </div>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -94,7 +153,8 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
   const [offerResult, setOfferResult] = useState(null);
   const { staff } = ensureRD(playerTeam);
   const members = playerTeam.staffMembers || [];
-  const offersHere = staffOffers.filter((o) => members.some((m) => m.id === o.memberId));
+  // Las ofertas por la dirección deportiva se ven en su panel
+  const offersHere = staffOffers.filter((o) => members.some((m) => m.id === o.memberId && TECH_STAFF_ROLES.includes(m.role)));
   const riders = playerTeam.riders || [];
 
   const slotRow = (role, slot = null) => {
@@ -132,53 +192,8 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
             </div>
           )}
 
-          {offersHere.map((o) => {
-            const m = members.find((x) => x.id === o.memberId);
-            const respond = (choice) => { const r = onRespondStaffOffer(o.id, choice); if (r) setOfferResult(r); };
-            return (
-              <div key={o.id} className="rounded-xl p-3.5" style={{ background: `${COLORS.gold}12`, border: `1px solid ${COLORS.gold}66` }}>
-                <div className="flex items-center gap-3 mb-2.5">
-                  <StaffPhoto member={m} size={44} className="rounded-lg" />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-base font-bold leading-tight" style={{ ...DISPLAY, color: COLORS.text }}>{txj("{0} quiere a {1}", o.teamName, m?.name)}</div>
-                    <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} · le ofrece {1}/año por {2} años ({3}).", roleLabel(m?.role), compactMoney(o.salary), o.years, CATEGORY_DATA[o.categoryKey]?.label)}</div>
-                  </div>
-                </div>
-                <div className="text-xs mb-2.5" style={{ color: COLORS.muted }}>{tx("Decide él: pesan su lealtad, qué proyecto es mejor y lo que le ofrezcas. Si no contestas antes del próximo GP, lo más probable es que se vaya.")}</div>
-                <div className="grid grid-cols-3 gap-2">
-                  <button onClick={() => respond("match")} className="rounded-xl py-2 px-1 text-sm font-bold text-white leading-tight" style={{ ...DISPLAY, background: "#3F9142" }}>
-                    {tx("Igualar")}<span className="block text-xs font-semibold opacity-90">{txj("{0}/año", compactMoney(o.matchSalary))}</span>
-                  </button>
-                  <button onClick={() => respond("improve")} className="rounded-xl py-2 px-1 text-sm font-bold text-white leading-tight" style={{ ...DISPLAY, background: "#2F6E32" }}>
-                    {tx("Mejorar")}<span className="block text-xs font-semibold opacity-90">{txj("{0}/año", compactMoney(staffImprovedSalary(o)))}</span>
-                  </button>
-                  <button onClick={() => respond("release")} className="rounded-xl py-2 px-1 text-sm font-bold leading-tight" style={{ ...DISPLAY, background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}80`, color: COLORS.danger }}>
-                    {tx("Dejarle ir")}<span className="block text-xs font-semibold opacity-90">{o.compensation ? `+${compactMoney(o.compensation)}` : "—"}</span>
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-
-          {(() => {
-            // Renovar de una vez a todos los que terminan contrato
-            const expiring = expiringStaff(playerTeam);
-            if (!expiring.length || !onRenewAllStaff) return null;
-            const total = expiring.reduce((s, m) => s + staffRenewAsk(m, scale), 0);
-            return (
-              <div className="rounded-xl p-3.5" style={{ background: "#E08E4512", border: "1px solid #E08E4566" }}>
-                <div className="text-base font-bold leading-tight mb-0.5" style={{ ...DISPLAY, color: COLORS.text }}>
-                  {expiring.length === 1 ? txj("{0} termina contrato esta temporada", expiring[0].name) : txj("{0} personas terminan contrato esta temporada", expiring.length)}
-                </div>
-                <div className="text-xs mb-2.5" style={{ color: COLORS.muted }}>
-                  {txj("Renovarlos con lo que pide cada uno: {0}/año en total, hasta el final de la temporada {1}.", compactMoney(total), staffContractEndSeason(staffContractYears(2, round), seasonNumber))}
-                </div>
-                <button onClick={onRenewAllStaff} className="w-full rounded-xl py-2.5 text-base font-bold text-white transition hover:brightness-110 active:scale-[0.99]" style={{ ...DISPLAY, background: "#3F9142" }}>
-                  {expiring.length === 1 ? tx("Renovarle") : txj("Renovar a los {0}", expiring.length)}
-                </button>
-              </div>
-            );
-          })()}
+          <StaffOffersBlock offers={offersHere} members={members} onRespond={onRespondStaffOffer} onResult={setOfferResult} />
+          <RenewExpiringCard team={playerTeam} roles={TECH_STAFF_ROLES} scale={scale} seasonNumber={seasonNumber} round={round} onRenewAll={onRenewAllStaff} />
 
           <section>
             <SectionLabel>{tx("Dirección técnica")}</SectionLabel>
@@ -224,7 +239,7 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
 /* ------------------------------------------------------------------ */
 
 /** Mercado de personal para un puesto, con el mismo marco que las fichas. */
-function StaffMarketModal({ role, slot, rider, current, candidates, accent, scale, budget, seasonNumber, round, onClose, onHire }) {
+export function StaffMarketModal({ role, slot, rider, current, candidates, accent, scale, budget, seasonNumber, round, onClose, onHire, workTeam = null }) {
   const [filter, setFilter] = useState("all"); // all | role | free
   const [selected, setSelected] = useState(null);
   const list = useMemo(() => candidates
@@ -241,7 +256,7 @@ function StaffMarketModal({ role, slot, rider, current, candidates, accent, scal
             <div className="flex-1 min-w-0">
               <h3 className="text-xl sm:text-2xl font-bold leading-[1.05] line-clamp-2" style={DISPLAY}>{txj("Fichar: {0}", roleLabel(role))}</h3>
               <div className="text-xs sm:text-sm truncate" style={{ color: COLORS.muted }}>
-                {rider ? txj("Para el box de {0}", rider.name) : current ? txj("Sustituiría a {0} ({1})", current.name, staffOverall(current)) : tx("Puesto vacío")}
+                {rider ? txj("Para el box de {0}", rider.name) : current ? txj("Sustituiría a {0} ({1})", current.name, staffOverall(current)) : role === "scout" ? tx("Plaza libre de ojeador") : tx("Puesto vacío")}
               </div>
             </div>
             <button onClick={onClose} aria-label={tx("Cerrar")} className="flex-shrink-0 p-1.5 rounded-full transition-transform active:scale-90" style={{ background: COLORS.panel, color: COLORS.muted }}><X size={16} /></button>
@@ -271,7 +286,7 @@ function StaffMarketModal({ role, slot, rider, current, candidates, accent, scal
                     {c.team ? <><TeamLogo team={c.team} size={14} /><span className="truncate">{c.team.name}</span></> : <span className="font-semibold" style={{ color: "#6FCF7C" }}>{tx("Libre")}</span>}
                   </div>
                   <div className="text-xs truncate" style={{ color: COLORS.muted }}>
-                    {roleLabel(c.member.role)} · {txj("{0} años", c.member.age)} · {txj("pide {0}", compactMoney(c.ask))}{c.fee ? ` + ${compactMoney(c.fee)}` : ""}
+                    {roleLabel(c.member.role)}{c.member.role === "scout" && c.member.region ? ` · ${scoutRegionLabel(c.member.region)}` : ""} · {txj("{0} años", c.member.age)} · {txj("pide {0}", compactMoney(c.ask))}{c.fee ? ` + ${compactMoney(c.fee)}` : ""}
                   </div>
                 </div>
               </div>
@@ -287,7 +302,7 @@ function StaffMarketModal({ role, slot, rider, current, candidates, accent, scal
             key={sel.member.id}
             member={sel.member} team={sel.team} categoryKey={sel.categoryKey}
             mode="candidate" accent={accent} scale={scale} budget={budget} seasonNumber={seasonNumber} round={round}
-            ask={sel.ask} fee={sel.fee} replacing={current} targetRole={role}
+            ask={sel.ask} fee={sel.fee} replacing={current} targetRole={role} workTeam={workTeam}
             onClose={() => setSelected(null)}
             onOffer={(salary, years) => {
               const r = onHire({ memberId: sel.member.id, role, slot, salary, years });

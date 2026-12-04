@@ -2,7 +2,8 @@ import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js";
 import { WAREHOUSE_PARTS } from "../data/warehouseParts.js";
 import { ensureRD, migrateTechBaseScale } from "./bikeDevelopment.js";
-import { ensureTeamStaff, syncCrewToRiders } from "./staff.js";
+import { ensureSportingStaff, ensureTeamStaff, syncCrewToRiders } from "./staff.js";
+import { ensureSportingDirector } from "./scouting.js";
 import { makeRookie } from "./riderGeneration.js";
 import { initWarehouse } from "./warehouseEngine.js";
 import { tx } from "../i18n/index.js";
@@ -148,6 +149,15 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
   // Personal técnico con nombre: una partida anterior lo recibe una vez
   if (categoryKey && !Array.isArray(repaired.staffMembers)) {
     repaired.staffMembers = ensureTeamStaff(repaired, categoryKey).staffMembers;
+  }
+  // Dirección deportiva con personas: una partida anterior la recibe una
+  // vez, acorde al nivel de Director Deportivo que tenía el equipo
+  if (categoryKey && Array.isArray(repaired.staffMembers) && !(repaired.sdVersion >= 2)) {
+    // Una ampliación que estuviera en marcha cuenta como terminada
+    const oldSd = ensureSportingDirector({ ...repaired, categoryKey: repaired.categoryKey || categoryKey });
+    const withSd = ensureSportingStaff(repaired, categoryKey, Math.min(99, (oldSd.level ?? 30) + (oldSd.upgrading?.gain || 0)));
+    repaired.staffMembers = withSd.staffMembers;
+    repaired.sdVersion = 2;
   }
   // Cada jefe de mecánicos con su piloto, aunque haya cambiado la plantilla
   if (Array.isArray(repaired.staffMembers)) repaired.staffMembers = syncCrewToRiders(repaired).staffMembers;

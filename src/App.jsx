@@ -126,7 +126,7 @@ import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
 import { factoryUpkeep, organizerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
-import { staffImprovedSalary, staffStayChance, renewAllExpiringStaff, withStarterStaffContracts, evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
+import { ensurePoolHasSportingStaff, SPORTING_STAFF_ROLES, staffImprovedSalary, staffStayChance, renewAllExpiringStaff, withStarterStaffContracts, evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
 import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
@@ -341,6 +341,8 @@ export default function MotorbikeManager() {
   // nueva o guardada antes de que existiera)
   useEffect(() => {
     if (game && !Array.isArray(game.staffPool)) setGame((g) => (g && !Array.isArray(g.staffPool) ? { ...g, staffPool: topUpStaffPool([]), staffOffers: g.staffOffers || [] } : g));
+    // Bolsa de una partida anterior a la dirección deportiva con personas
+    else if (game && !game.staffPool.some((m) => m.role === "dd" || m.role === "scout")) setGame((g) => (g ? { ...g, staffPool: ensurePoolHasSportingStaff(g.staffPool) } : g));
   }, [game]);
 
   function pushNotifications(items) {
@@ -1383,7 +1385,9 @@ export default function MotorbikeManager() {
     if (offer) {
       const member = (next.playerTeam?.staffMembers || []).find((m) => m.id === offer.memberId);
       next = { ...next, staffOffers: [...(next.staffOffers || []), { ...offer, round: next.round, seasonNumber: next.seasonNumber }] };
-      notes.push(tx("{0} quiere a {1} ({2}): le ofrece €{3} al año. Decide en Escudería → Staff si igualas la oferta o le dejas ir.", offer.teamName, member?.name, roleLabel(member?.role), offer.salary.toLocaleString()));
+      notes.push(SPORTING_STAFF_ROLES.includes(member?.role)
+        ? tx("{0} quiere a {1} ({2}): le ofrece €{3} al año. Decide en Escudería → Dirección deportiva si igualas la oferta o le dejas ir.", offer.teamName, member?.name, roleLabel(member?.role), offer.salary.toLocaleString())
+        : tx("{0} quiere a {1} ({2}): le ofrece €{3} al año. Decide en Escudería → Staff si igualas la oferta o le dejas ir.", offer.teamName, member?.name, roleLabel(member?.role), offer.salary.toLocaleString()));
     }
     if (!notes.length) return next;
     return { ...next, notifications: mergeNotificationItems(next.notifications, notes.map((text) => ({ type: "market", category: next.category, text })), next.category) };
@@ -1424,8 +1428,8 @@ export default function MotorbikeManager() {
     return { ok: true };
   }
 
-  function renewAllExpiring() {
-    setGame((g) => (g ? renewAllExpiringStaff(g, 2) : g));
+  function renewAllExpiring(roles = null) {
+    setGame((g) => (g ? renewAllExpiringStaff(g, 2, Array.isArray(roles) ? roles : null) : g));
   }
 
   // Responder a un rival que tienta a alguien tuyo: igualar, mejorar o

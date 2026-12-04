@@ -10,7 +10,7 @@ import { teamDisplayName } from "../utils/teamNaming.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
 import { teamHasSplitBikeTiers, bikeForSeat, MOTOGP_BIKE_TIER_LABELS, isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
 import { tx, txj } from "../i18n/index.js";
-import { ensureSportingDirector, sportingDirectorTierFor } from "../utils/scouting.js";
+import { negotiationAskHalfWidth } from "../utils/scouting.js";
 
 
 /**
@@ -123,8 +123,7 @@ export function NegotiationScreen({
   const askRange = useMemo(() => {
     if (!brief.ask) return null;
     if (isRenewal) return [brief.ask, brief.ask];
-    const tier = sportingDirectorTierFor(ensureSportingDirector(playerTeam).level);
-    let half = (tier.initialHalfWidth / 100) * 0.9;
+    let half = negotiationAskHalfWidth(playerTeam);
     if (playerTeam?.scoutReports?.[rider.id]) half *= 0.35;
     let h = 0;
     const key = String(rider.id);

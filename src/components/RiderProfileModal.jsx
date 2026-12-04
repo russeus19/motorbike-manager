@@ -11,7 +11,8 @@ import { badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeS
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { nextSeasonCommittedRiderCount } from "../utils/marketNegotiations.js";
 import { precontractBreakFee, riderMarketStatus } from "../utils/marketStatus.js";
-import { canStartScoutMission, SCOUT_OUT_OF_CATEGORY_COST } from "../utils/scouting.js";
+import { canStartScoutMission, usesPeople, pickScoutFor, scoutWeeksFor, SCOUT_OUT_OF_CATEGORY_COST } from "../utils/scouting.js";
+import { scoutRegionLabel, scoutsOf } from "../utils/staff.js";
 import { clamp } from "../utils/random.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
 import { tx, txj, ordinal } from "../i18n/index.js";
@@ -134,6 +135,9 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   const activeScoutMission = (playerTeam?.scoutingMissions || []).find((m) => m.riderId === rider.id);
   const scoutCost = categoryKey === category ? 0 : SCOUT_OUT_OF_CATEGORY_COST;
   const canScout = !isOwnRider && !!playerTeam && !activeScoutMission && canStartScoutMission(playerTeam, rider.id, categoryKey);
+  // Dirección deportiva con personas: qué ojeador iría y cuánto tardaría
+  const hasScoutStaff = usesPeople(playerTeam);
+  const scoutToSend = hasScoutStaff && !isOwnRider && !activeScoutMission ? pickScoutFor(playerTeam, rider) : null;
 
   // Live transfer market (utils/marketNegotiations.js): is there already
   // a negotiation in progress or confirmed for this rider WITH US
@@ -438,11 +442,19 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                   <p className="text-sm mb-2.5 leading-snug" style={{ color: COLORS.muted }}>{tx("Sin ojear todavía. Puedes negociar con él igualmente; ojearle te da más información: su potencial, su moral y una cifra más precisa de lo que pide.")}</p>
                 )}
                 {activeScoutMission ? (
-                  <div className="text-xs" style={{ color: accent }}>{txj("Ojeador en misión — informe en {0} semana{1}.", activeScoutMission.weeksRemaining, activeScoutMission.weeksRemaining === 1 ? "" : "s")}</div>
+                  <div className="text-xs" style={{ color: accent }}>{activeScoutMission.scoutName
+                    ? txj("{0} le está ojeando: informe en {1} semana{2}.", activeScoutMission.scoutName, activeScoutMission.weeksRemaining, activeScoutMission.weeksRemaining === 1 ? "" : "s")
+                    : txj("Ojeador en misión — informe en {0} semana{1}.", activeScoutMission.weeksRemaining, activeScoutMission.weeksRemaining === 1 ? "" : "s")}</div>
+                ) : hasScoutStaff && !scoutToSend ? (
+                  <div className="text-xs" style={{ color: COLORS.muted }}>{scoutsOf(playerTeam).length ? tx("Todos tus ojeadores están en misión. Espera a que alguno termine o cancela una misión en Escudería → Dirección deportiva.") : tx("No tienes ojeadores. Ficha alguno en Escudería → Dirección deportiva.")}</div>
                 ) : (
                   <button disabled={!canScout} onClick={() => onSendScout(rider, categoryKey)}
                     className="text-sm font-semibold px-3.5 py-2 rounded-lg disabled:opacity-30"
-                    style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{txj("Enviar ojeador{0}", scoutCost > 0 ? ` (€${scoutCost.toLocaleString()})` : tx(" (gratis, misma categoría)"))}</button>
+                    style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
+                    {scoutToSend
+                      ? txj("Enviar a {0} ({1} · {2} sem){3}", scoutToSend.name, scoutRegionLabel(scoutToSend.region), scoutWeeksFor(scoutToSend, rider), scoutCost > 0 ? ` · €${scoutCost.toLocaleString()}` : "")
+                      : txj("Enviar ojeador{0}", scoutCost > 0 ? ` (€${scoutCost.toLocaleString()})` : tx(" (gratis, misma categoría)"))}
+                  </button>
                 )}
               </div>
             )}

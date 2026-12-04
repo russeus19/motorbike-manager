@@ -34,13 +34,18 @@ export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLa
   (staffOffers || []).forEach((o) => {
     const m = staff.find((x) => x.id === o.memberId);
     if (!m) return;
-    alerts.push({ id: `staff-offer-${o.id}`, priority: 1, iconKey: "mail", text: tx("📨 {0} quiere llevarse a {1}. Decide antes del próximo GP.", o.teamName, m.name), target: "staff" });
+    alerts.push({ id: `staff-offer-${o.id}`, priority: 1, iconKey: "mail", text: tx("📨 {0} quiere llevarse a {1}. Decide antes del próximo GP.", o.teamName, m.name), target: m.role === "dd" || m.role === "scout" ? "sporting" : "staff" });
   });
   if (playerTeam?.staffMembers) {
     const vacant = ["td", "motor", "chasis", "aero", "electronica"].filter((role) => !staff.some((m) => m.role === role)).length
       + [0, 1].filter((slot) => !staff.some((m) => m.role === "crew" && m.slot === slot)).length;
     if (vacant) alerts.push({ id: "staff-vacant", priority: 2, iconKey: "warning", text: vacant === 1 ? tx("⚠️ Tienes un puesto vacío en el Staff: lo cubre un interino.") : tx("⚠️ Tienes {0} puestos vacíos en el Staff: los cubren interinos.", vacant), target: "staff" });
-    const expiring = staff.filter((m) => (m.contractYears ?? 0) === 1);
+    // Dirección deportiva: sin director lo cubre un interino; sin ojeadores no se puede ojear
+    if (!staff.some((m) => m.role === "dd")) alerts.push({ id: "sd-vacant", priority: 2, iconKey: "warning", text: tx("⚠️ No tienes director deportivo: lo cubre un interino."), target: "sporting" });
+    if (staff.some((m) => m.role === "dd") && !staff.some((m) => m.role === "scout")) alerts.push({ id: "sd-no-scouts", priority: 3, iconKey: "warning", text: tx("⚠️ No tienes ojeadores: no puedes ojear a ningún piloto."), target: "sporting" });
+    const sdExpiring = staff.filter((m) => (m.contractYears ?? 0) === 1 && (m.role === "dd" || m.role === "scout"));
+    if (sdExpiring.length) alerts.push({ id: "sd-expiring", priority: 3, iconKey: "warning", text: sdExpiring.length === 1 ? tx("⚠️ El contrato de {0} (Dirección deportiva) termina esta temporada.", sdExpiring[0].name) : tx("⚠️ {0} personas de tu Dirección deportiva terminan contrato esta temporada.", sdExpiring.length), target: "sporting" });
+    const expiring = staff.filter((m) => (m.contractYears ?? 0) === 1 && m.role !== "dd" && m.role !== "scout");
     if (expiring.length) alerts.push({ id: "staff-expiring", priority: 3, iconKey: "warning", text: expiring.length === 1 ? tx("⚠️ El contrato de {0} (Staff) termina esta temporada.", expiring[0].name) : tx("⚠️ {0} personas de tu Staff terminan contrato esta temporada.", expiring.length), target: "staff" });
   }
 

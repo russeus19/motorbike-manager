@@ -9,7 +9,8 @@ import { ContractTile, SecondaryAction, compactMoney } from "./RiderProfileModal
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { BIKE_LABELS } from "../data/bikeAreas.js";
-import { INTERIM_RATING, attrLabel, attrsForRole, crewPaceMod, roleLabel, staffContractEndSeason, staffContractYears, staffFireCost, staffOverall, staffRenewAsk } from "../utils/staff.js";
+import { INTERIM_RATING, attrLabel, attrsForRole, crewPaceMod, roleLabel, scoutRegionLabel, staffContractEndSeason, staffContractYears, staffFireCost, staffOverall, staffRenewAsk } from "../utils/staff.js";
+import { directorContribution, scoutContribution } from "../utils/scouting.js";
 import { tx, txj } from "../i18n/index.js";
 
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
@@ -23,13 +24,34 @@ function attrHint(key) {
     reglajes: tx("Ritmo del piloto en clasificación y carrera."),
     estrategia: tx("Decisiones de carrera; pesa más en mojado."),
     comunicacion: tx("Moral del piloto."),
+    ojeo: tx("Afina el potencial que ves de cada piloto."),
+    contactos: tx("Qué parte de cada hornada de novatos detectas."),
+    negociacion: tx("Lo bien que calculas lo que pedirá un piloto."),
+    rapidez: tx("Semanas que tarda cada informe."),
+    lectura: tx("Acierto de las valoraciones del informe."),
   }[key] || "";
 }
 
 /** Lo que aporta en el juego, en cifras, frente a un interino. */
-function contributionLines(member) {
+function contributionLines(member, team) {
   const a = (k) => member.attrs?.[k] ?? INTERIM_RATING;
   const sign = (v) => `${v > 0 ? "+" : ""}${v}`;
+  if (member.role === "scout") {
+    const c = scoutContribution(team, member);
+    return [
+      [tx("Región"), scoutRegionLabel(member.region)],
+      [tx("Informe"), txj("{0} sem · {1} en su región", c.weeks, c.weeksLocal)],
+      [tx("Potencial"), txj("±{0} · ±{1} en su región", c.width, c.widthLocal)],
+    ];
+  }
+  if (member.role === "dd") {
+    const c = directorContribution(member);
+    return [
+      [tx("Novatos detectados"), `${c.rookiePct} %`],
+      [tx("Potencial de novatos"), `±${c.rookieWidth}`],
+      [tx("Lo que pide un piloto"), `±${c.askPct} %`],
+    ];
+  }
   if (member.role === "crew") {
     const dry = Math.round(((crewPaceMod(member, false) - crewPaceMod(null, false)) / 0.35) * 10) / 10;
     const wet = Math.round(((crewPaceMod(member, true) - crewPaceMod(null, true)) / 0.35) * 10) / 10;
@@ -59,7 +81,7 @@ function contributionLines(member) {
  * mode "own": alguien de tu equipo (renovar, buscar sustituto, despedir).
  * mode "candidate": alguien del mercado (hacer oferta).
  */
-export function StaffProfileModal({ member, team, categoryKey, rider, mode = "own", accent, scale, budget, seasonNumber = 1, round = 0, ask, fee = 0, replacing = null, targetRole = null, onClose, onRenew, onFire, onReplace, onOffer }) {
+export function StaffProfileModal({ member, team, categoryKey, rider, mode = "own", accent, scale, budget, seasonNumber = 1, round = 0, ask, fee = 0, replacing = null, targetRole = null, workTeam = null, onClose, onRenew, onFire, onReplace, onOffer }) {
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches);
   useEffect(() => {
     const mq = window.matchMedia?.("(max-width: 639px)");
@@ -124,7 +146,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
               </div>
               {!narrow && <div style={{ height: 1, background: COLORS.rule }} />}
               <div className="text-xs sm:text-sm truncate" style={{ color: COLORS.muted }}>
-                {[roleLabel(member.role), rider ? txj("con {0}", rider.name) : null, categoryKey && CATEGORY_DATA[categoryKey]?.label, txj("{0} años", member.age)].filter(Boolean).join(" · ")}
+                {[roleLabel(member.role), member.role === "scout" && member.region ? scoutRegionLabel(member.region) : null, rider ? txj("con {0}", rider.name) : null, categoryKey && CATEGORY_DATA[categoryKey]?.label, txj("{0} años", member.age)].filter(Boolean).join(" · ")}
               </div>
             </div>
           </div>
@@ -155,7 +177,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
                   <span className="text-xs mt-1.5" style={{ color: COLORS.muted }}>{tx("Media")}</span>
                 </div>
                 <div className="flex-1 min-w-0 grid gap-1.5">
-                  {contributionLines(member).map(([label, value]) => (
+                  {contributionLines(member, workTeam || (mode === "own" ? team : null)).map(([label, value]) => (
                     <div key={label} className="flex items-baseline justify-between gap-2 rounded-lg px-3 py-1.5" style={{ background: COLORS.panel2 }}>
                       <span className="text-xs" style={{ color: COLORS.muted }}>{label}</span>
                       <span className="text-sm font-bold truncate" style={{ ...DISPLAY, color: COLORS.text }}>{value}</span>

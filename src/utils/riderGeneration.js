@@ -63,7 +63,7 @@ export function instantiateTeams(categoryKey) {
     cursor += flatRiderCount[i];
     // Personal técnico con nombre (utils/staff.js): reales en los puestos clave
     const withRiders = { ...t, riders };
-    return { ...withRiders, staffMembers: generateTeamStaff(withRiders, categoryKey) };
+    return { ...withRiders, sdVersion: 2, staffMembers: generateTeamStaff(withRiders, categoryKey) };
   });
 }
 

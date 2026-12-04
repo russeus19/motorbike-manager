@@ -8,6 +8,9 @@
  *   - 1 jefe de mecánicos por piloto ("crew", con `slot` 0/1 = posición
  *     del piloto en team.riders): reglajes, estrategia y trato con el
  *     piloto.
+ *   - 1 director deportivo ("dd") y hasta 4 ojeadores ("scout", con
+ *     `slot` 0-3 y una región en la que se especializan): la dirección
+ *     deportiva (ver utils/scouting.js).
  * El nivel de Staff del equipo (0-99) ya no se compra: sale de estas
  * personas (ver staffLevelOf). Un puesto vacío lo cubre un interino.
  *
@@ -17,19 +20,75 @@
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { pickRookieNat, ROOKIE_NAME_POOLS } from "../data/rookieNames.js";
-import { REAL_CREW_CHIEFS, REAL_TECH_DIRECTORS } from "../data/staffRealNames.js";
+import { REAL_CREW_CHIEFS, REAL_SPORTING_DIRECTORS, REAL_TECH_DIRECTORS } from "../data/staffRealNames.js";
 import { REGEN_FACE_REGION_BY_NAT } from "../data/regenFaceRegions.js";
 import { clamp, pick, randInt } from "./random.js";
 import { tx } from "../i18n/index.js";
 
-export const STAFF_ROLES = ["td", "motor", "chasis", "aero", "electronica", "crew"];
+export const STAFF_ROLES = ["td", "motor", "chasis", "aero", "electronica", "crew", "dd", "scout"];
 export const AREA_CHIEF_ROLES = ["motor", "chasis", "aero", "electronica"];
+/** Puestos de la dirección técnica (el nivel de Staff) y de la deportiva. */
+export const TECH_STAFF_ROLES = ["td", "motor", "chasis", "aero", "electronica", "crew"];
+export const SPORTING_STAFF_ROLES = ["dd", "scout"];
 const TECH_ATTRS = ["conocimiento", "innovacion", "gestion"];
 const CREW_ATTRS = ["reglajes", "estrategia", "comunicacion"];
+const DD_ATTRS = ["ojeo", "contactos", "negociacion"];
+const SCOUT_ATTRS = ["ojeo", "rapidez", "lectura"];
 export const INTERIM_RATING = 35;
+export const MAX_SCOUTS = 4;
 
 export function attrsForRole(role) {
-  return role === "crew" ? CREW_ATTRS : TECH_ATTRS;
+  if (role === "crew") return CREW_ATTRS;
+  if (role === "dd") return DD_ATTRS;
+  if (role === "scout") return SCOUT_ATTRS;
+  return TECH_ATTRS;
+}
+
+/** Puestos con varias plazas (slot): jefes de mecánicos y ojeadores. */
+function isSlotted(role) {
+  return role === "crew" || role === "scout";
+}
+
+/** Grupo de mercado: solo se ficha para un puesto a gente de su grupo. */
+export function roleGroup(role) {
+  if (role === "crew" || role === "dd" || role === "scout") return role;
+  return "tech";
+}
+
+/* Regiones de ojeo: cada ojeador conoce a fondo una, y sus informes de
+   pilotos de allí salen antes y más afinados. */
+export const SCOUT_REGIONS = ["iberia", "italia", "europa", "asia", "america"];
+const SCOUT_REGION_BY_NAT = {
+  "🇪🇸": "iberia", "🇵🇹": "iberia", "🇦🇩": "iberia",
+  "🇮🇹": "italia", "🇸🇲": "italia",
+  "🇯🇵": "asia", "🇮🇩": "asia", "🇲🇾": "asia", "🇹🇭": "asia", "🇦🇺": "asia", "🇳🇿": "asia", "🇵🇭": "asia", "🇮🇳": "asia", "🇨🇳": "asia", "🇻🇳": "asia",
+  "🇺🇸": "america", "🇧🇷": "america", "🇦🇷": "america", "🇨🇴": "america", "🇲🇽": "america", "🇨🇦": "america", "🇨🇱": "america", "🇻🇪": "america",
+};
+const SCOUT_NATS = {
+  iberia: ["🇪🇸", "🇪🇸", "🇪🇸", "🇵🇹"],
+  italia: ["🇮🇹"],
+  europa: ["🇫🇷", "🇬🇧", "🇩🇪", "🇳🇱", "🇦🇹", "🇨🇿", "🇫🇮"],
+  asia: ["🇯🇵", "🇯🇵", "🇦🇺", "🇹🇭", "🇮🇩", "🇲🇾"],
+  america: ["🇺🇸", "🇧🇷", "🇦🇷"],
+};
+
+export function scoutRegionOfNat(nat) {
+  return SCOUT_REGION_BY_NAT[nat] || "europa";
+}
+
+export function scoutRegionLabel(region) {
+  return {
+    iberia: tx("España y Portugal"),
+    italia: tx("Italia"),
+    europa: tx("Resto de Europa"),
+    asia: tx("Asia y Oceanía"),
+    america: tx("América"),
+  }[region] || region;
+}
+
+function pickScoutRegion() {
+  const r = Math.random();
+  return r < 0.3 ? "iberia" : r < 0.55 ? "italia" : r < 0.75 ? "europa" : r < 0.9 ? "asia" : "america";
 }
 
 export function roleLabel(role) {
@@ -40,6 +99,8 @@ export function roleLabel(role) {
     aero: tx("Jefe de aerodinámica"),
     electronica: tx("Jefe de electrónica y frenos"),
     crew: tx("Jefe de mecánicos"),
+    dd: tx("Director deportivo"),
+    scout: tx("Ojeador"),
   }[role] || role;
 }
 
@@ -51,6 +112,11 @@ export function attrLabel(key) {
     reglajes: tx("Reglajes"),
     estrategia: tx("Estrategia"),
     comunicacion: tx("Comunicación"),
+    ojeo: tx("Ojo para el talento"),
+    contactos: tx("Red de contactos"),
+    negociacion: tx("Negociación"),
+    rapidez: tx("Rapidez"),
+    lectura: tx("Lectura del piloto"),
   }[key] || key;
 }
 
@@ -64,7 +130,7 @@ export function staffOverall(member) {
    Sueldos. `baseStaffSalary` es lo que vale la persona en MotoGP; en
    otras categorías se escala igual que los sueldos de los pilotos.
    --------------------------------------------------------------------- */
-const ROLE_SALARY_K = { td: 700000, motor: 300000, chasis: 300000, aero: 300000, electronica: 300000, crew: 240000 };
+const ROLE_SALARY_K = { td: 700000, motor: 300000, chasis: 300000, aero: 300000, electronica: 300000, crew: 240000, dd: 300000, scout: 80000 };
 
 export function baseStaffSalary(member) {
   const ov = staffOverall(member);
@@ -114,13 +180,14 @@ function rollAttrs(role, base, spread = 9) {
 }
 
 function ageForRole(role) {
-  if (role === "td") return randInt(42, 62);
+  if (role === "td" || role === "dd") return randInt(42, 62);
   return randInt(31, 58);
 }
 
-function makeMember({ role, slot = null, base, team, real = null, nat = null }) {
-  const memberNat = real?.nat || nat || pickStaffNat(team);
-  const attrs = real?.attrs ? { ...real.attrs } : rollAttrs(role, base + (real?.boost || 0) + (role === "td" ? 2 : 0));
+function makeMember({ role, slot = null, base, team, real = null, nat = null, region = null }) {
+  const scoutRegion = role === "scout" ? (region || pickScoutRegion()) : null;
+  const memberNat = real?.nat || nat || (scoutRegion ? pick(SCOUT_NATS[scoutRegion]) : pickStaffNat(team));
+  const attrs = real?.attrs ? { ...real.attrs } : rollAttrs(role, base + (real?.boost || 0) + (role === "td" || role === "dd" ? 2 : 0));
   const member = {
     id: newStaffId(),
     role,
@@ -133,7 +200,32 @@ function makeMember({ role, slot = null, base, team, real = null, nat = null }) 
     real: !!real,
     contractYears: randInt(1, 3),
   };
+  if (scoutRegion) member.region = scoutRegion;
   return member;
+}
+
+/** Cuántos ojeadores tiene un equipo de la IA: más cuanto más grande es. */
+export function scoutTarget(team, categoryKey) {
+  const byTier = { "Fábrica": 3, "Puntero": 3, "Satélite": 2, "Independiente": 1 }[team?.tier] ?? 2;
+  const small = categoryKey === "sportbike" || categoryKey === "worldwcr";
+  return clamp(byTier - (small ? 1 : 0), 1, MAX_SCOUTS);
+}
+
+/** Dirección deportiva de un equipo nuevo: director (real donde lo hay)
+ * y sus ojeadores, cada uno de una región distinta mientras se pueda.
+ * `baseOverride`: calidad de partida (migración desde el nivel antiguo). */
+export function generateSportingStaff(team, categoryKey, { baseOverride = null, scouts = null } = {}) {
+  const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
+  const base = baseOverride ?? ((TIER_BASE[team.tier] ?? 58) + (CATEGORY_ADJ[categoryKey] ?? 0));
+  const realDd = categoryKey === "motogp" ? REAL_SPORTING_DIRECTORS[team.name] : null;
+  const members = [makeMember({ role: "dd", base, team, real: realDd })];
+  const count = scouts ?? scoutTarget(team, categoryKey);
+  const regions = [...SCOUT_REGIONS].sort(() => Math.random() - 0.5);
+  // La región de la casa primero (los españoles e italianos son mayoría)
+  const home = ["iberia", "italia"][randInt(0, 1)];
+  const ordered = [home, ...regions.filter((r) => r !== home)];
+  for (let i = 0; i < count; i++) members.push(makeMember({ role: "scout", slot: i, base: base - 3, team, region: ordered[i % ordered.length] }));
+  return members.map((m) => ({ ...m, salary: staffSalaryFor(m, scale) }));
 }
 
 /** El personal completo de un equipo recién creado (o de una partida
@@ -152,19 +244,30 @@ export function generateTeamStaff(team, categoryKey) {
   if ((team.riders || []).length < 2) {
     for (let i = (team.riders || []).length; i < 2; i++) members.push(makeMember({ role: "crew", slot: i, base, team }));
   }
-  return members.map((m) => ({ ...m, salary: staffSalaryFor(m, scale) }));
+  return [...members.map((m) => ({ ...m, salary: staffSalaryFor(m, scale) })), ...generateSportingStaff(team, categoryKey)];
 }
 
 /** Bolsa de personal libre: gente de todos los niveles, más joven y
  * barata en la parte baja. */
 export function generateStaffPoolMember(quality = null) {
-  const role = pick(["td", "motor", "chasis", "aero", "electronica", "crew", "crew", "motor", "aero"]);
+  const role = pick(["td", "motor", "chasis", "aero", "electronica", "crew", "crew", "motor", "aero", "dd", "scout", "scout", "scout"]);
   const base = quality ?? randInt(40, 78);
   const m = makeMember({ role, slot: null, base, team: null });
-  return { ...m, age: role === "td" ? randInt(38, 64) : randInt(27, 60), contractYears: 0 };
+  return { ...m, age: role === "td" || role === "dd" ? randInt(38, 64) : randInt(27, 60), contractYears: 0 };
 }
 
-export function topUpStaffPool(pool, target = 70) {
+/** La bolsa de una partida anterior a la dirección deportiva no tiene
+ * directores deportivos ni ojeadores: se le añaden. */
+export function ensurePoolHasSportingStaff(pool) {
+  const list = pool || [];
+  if (list.some((m) => m.role === "dd" || m.role === "scout")) return list;
+  const extra = [];
+  for (let i = 0; i < 8; i++) extra.push({ ...makeMember({ role: "dd", base: randInt(40, 78), team: null }), contractYears: 0 });
+  for (let i = 0; i < 16; i++) extra.push({ ...makeMember({ role: "scout", base: randInt(40, 78), team: null }), contractYears: 0, slot: null });
+  return [...list, ...extra];
+}
+
+export function topUpStaffPool(pool, target = 90) {
   const out = [...(pool || [])];
   while (out.length < target) out.push(generateStaffPoolMember());
   return out;
@@ -178,7 +281,19 @@ export function staffMembersOf(team) {
 }
 
 export function memberInRole(team, role, slot = null) {
-  return staffMembersOf(team).find((m) => m.role === role && (role !== "crew" || m.slot === slot)) || null;
+  return staffMembersOf(team).find((m) => m.role === role && (!isSlotted(role) || m.slot === slot)) || null;
+}
+
+/** Ojeadores del equipo, por su plaza. */
+export function scoutsOf(team) {
+  return staffMembersOf(team).filter((m) => m.role === "scout").sort((a, b) => (a.slot ?? 9) - (b.slot ?? 9));
+}
+
+/** Primera plaza de ojeador libre (o null si están las 4 ocupadas). */
+export function freeScoutSlot(team) {
+  const used = new Set(scoutsOf(team).map((m) => m.slot));
+  for (let i = 0; i < MAX_SCOUTS; i++) if (!used.has(i)) return i;
+  return null;
 }
 
 /** El jefe de área que manda en un área de la moto (los frenos los
@@ -328,8 +443,30 @@ export function withMemberRemoved(team, memberId) {
 }
 
 export function withMemberInRole(team, member, role, slot = null) {
-  const others = staffMembersOf(team).filter((m) => !(m.role === role && (role !== "crew" || m.slot === slot)) && m.id !== member.id);
-  return { ...team, staffMembers: [...others, { ...member, role, slot: role === "crew" ? slot : null, riderId: role === "crew" ? (team.riders?.[slot]?.id ?? null) : null }] };
+  const others = staffMembersOf(team).filter((m) => !(m.role === role && (!isSlotted(role) || m.slot === slot)) && m.id !== member.id);
+  const placed = { ...member, role, slot: isSlotted(role) ? slot : null, riderId: role === "crew" ? (team.riders?.[slot]?.id ?? null) : null };
+  // Un ojeador que llega de otro puesto sin región se queda con la de su país
+  if (role === "scout" && !placed.region) placed.region = scoutRegionOfNat(placed.nat);
+  return { ...team, staffMembers: [...others, placed] };
+}
+
+/** La persona de un equipo con la que se compara a un candidato a ese
+ * puesto (para los ojeadores, el más flojo; si le faltan, nadie). */
+function comparableInRole(team, role, categoryKey = null) {
+  if (role === "scout") {
+    const scouts = scoutsOf(team);
+    if (scouts.length < scoutTarget(team, categoryKey)) return null;
+    return scouts.sort((a, b) => staffOverall(a) - staffOverall(b))[0] || null;
+  }
+  return memberInRole(team, role, role === "crew" ? 0 : null);
+}
+
+/** Plaza en la que un equipo coloca a un ojeador que ficha: una libre o
+ * la del más flojo. */
+function scoutSlotForIncoming(team) {
+  const free = freeScoutSlot(team);
+  if (free != null) return free;
+  return scoutsOf(team).sort((a, b) => staffOverall(a) - staffOverall(b))[0]?.slot ?? 0;
 }
 
 /** Todos los equipos de la partida como lista plana {team, categoryKey}. */
@@ -350,13 +487,19 @@ export function aiFillStaffVacancies(team, pool, categoryKey) {
   const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
   let current = team;
   let nextPool = [...(pool || [])];
-  const needs = [["td", null], ...AREA_CHIEF_ROLES.map((r) => [r, null]), ["crew", 0], ["crew", 1]];
+  const needs = [["td", null], ...AREA_CHIEF_ROLES.map((r) => [r, null]), ["crew", 0], ["crew", 1], ["dd", null]];
+  const scoutsWanted = scoutTarget(team, categoryKey);
+  const usedScoutSlots = new Set(scoutsOf(team).map((m) => m.slot));
+  let missingScouts = Math.max(0, scoutsWanted - usedScoutSlots.size);
+  for (let i = 0; i < MAX_SCOUTS && missingScouts > 0; i++) {
+    if (!usedScoutSlots.has(i)) { needs.push(["scout", i]); missingScouts -= 1; }
+  }
   const target = (TIER_BASE[team.tier] ?? 58) + (CATEGORY_ADJ[categoryKey] ?? 0);
   needs.forEach(([role, slot]) => {
     if (memberInRole(current, role, slot)) return;
     // Busca alguien del puesto (o de un puesto técnico parecido) que encaje con su nivel
     const candidates = nextPool
-      .filter((m) => (role === "crew" ? m.role === "crew" : m.role !== "crew"))
+      .filter((m) => roleGroup(m.role) === roleGroup(role))
       .map((m) => ({ m, fit: -Math.abs(staffOverall(m) - target) + (m.role === role ? 6 : 0) }))
       .sort((a, b) => b.fit - a.fit);
     const pickOne = candidates[0]?.m;
@@ -388,10 +531,10 @@ export function rollStaffPoachOffer(playerTeam, playerCategoryKey, flatTeams, ex
     const chance = 0.006 + Math.max(0, ov - 65) * 0.0009 + (60 - (m.loyalty ?? 50)) * 0.0001;
     if (Math.random() > chance) continue;
     // Equipos con mejor proyecto y alguien peor en ese puesto
-    const suitors = flatTeams.filter(({ team, isPlayer }) => {
+    const suitors = flatTeams.filter(({ team, isPlayer, categoryKey }) => {
       if (isPlayer) return false;
       if (teamAppeal(team) < teamAppeal(playerTeam) - 10) return false;
-      const theirs = memberInRole(team, m.role, m.role === "crew" ? 0 : null);
+      const theirs = comparableInRole(team, m.role, categoryKey);
       return staffOverall(theirs) < ov - 3;
     });
     if (!suitors.length) continue;
@@ -487,9 +630,23 @@ export function ensureTeamStaff(team, categoryKey) {
   // Solo si nunca ha tenido personal (partida anterior a esto): un equipo
   // que se ha quedado sin nadie no recibe una plantilla gratis
   if (!Array.isArray(team.staffMembers)) {
-    return { ...team, staffMembers: generateTeamStaff(team, categoryKey) };
+    return { ...team, sdVersion: 2, staffMembers: generateTeamStaff(team, categoryKey) };
   }
   return team;
+}
+
+/** Partida anterior a la dirección deportiva con personas: el equipo
+ * recibe una vez su director deportivo y sus ojeadores, de una calidad
+ * acorde al nivel de Director Deportivo que tenía (`oldLevel`, 0-99) y
+ * tantos ojeadores como plazas de ojeo le daba ese nivel. */
+export function ensureSportingStaff(team, categoryKey, oldLevel = null) {
+  if (!team || !Array.isArray(team.staffMembers) || team.sdVersion >= 2) return team;
+  const has = team.staffMembers.some((m) => m.role === "dd" || m.role === "scout");
+  if (has) return { ...team, sdVersion: 2 };
+  const base = oldLevel != null ? clamp(Math.round(38 + oldLevel * 0.5), 38, 88) : null;
+  const scouts = oldLevel != null ? clamp(1 + Math.floor(oldLevel / 20), 1, MAX_SCOUTS) : null;
+  const added = generateSportingStaff(team, categoryKey, { baseOverride: base, scouts });
+  return { ...team, sdVersion: 2, staffMembers: [...team.staffMembers, ...added] };
 }
 
 export function allStaffAreas() {
@@ -535,16 +692,16 @@ function updateTeam(g, teamId, categoryKey, fn) {
 export function staffMarketFor(g, role) {
   const scale = CATEGORY_DATA[g.category]?.scale ?? 1;
   const yourPrestige = teamAppeal(g.playerTeam);
-  const wantsCrew = role === "crew";
+  const group = roleGroup(role);
   const out = [];
   (g.staffPool || []).forEach((m) => {
-    if ((m.role === "crew") !== wantsCrew) return;
+    if (roleGroup(m.role) !== group) return;
     out.push({ member: m, team: null, categoryKey: null, ask: staffAsk(m, { scale, teamPrestige: yourPrestige, currentTeamPrestige: 55 }), fee: 0 });
   });
   allTeamsFlat(g).forEach(({ team, categoryKey, isPlayer }) => {
     if (isPlayer) return;
     staffMembersOf(team).forEach((m) => {
-      if ((m.role === "crew") !== wantsCrew) return;
+      if (roleGroup(m.role) !== group) return;
       const currentScale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
       out.push({ member: m, team, categoryKey, ask: staffAsk(m, { scale, teamPrestige: yourPrestige, currentTeamPrestige: teamAppeal(team), currentScale }), fee: staffReleaseFee(m) });
     });
@@ -650,7 +807,7 @@ export function resolveStaffOffer(g, offerId, choice, counterSalary = null) {
   next = updateTeam(next, offer.teamId, offer.categoryKey, (t) => {
     const slot = member.role === "crew"
       ? ([0, 1].sort((a, b) => staffOverall(memberInRole(t, "crew", a)) - staffOverall(memberInRole(t, "crew", b)))[0])
-      : null;
+      : member.role === "scout" ? scoutSlotForIncoming(t) : null;
     const replaced = memberInRole(t, member.role, slot);
     if (replaced) pool = [...pool, { ...replaced, contractYears: 0, salary: 0, slot: null }];
     return withMemberInRole(t, { ...member, salary: offer.salary, contractYears: offer.years }, member.role, slot);
@@ -722,19 +879,19 @@ export function staffRegenFacePath(member) {
  * nada más empezar. */
 export function withStarterStaffContracts(team) {
   if (!Array.isArray(team?.staffMembers)) return team;
-  return { ...team, staffMembers: team.staffMembers.map((m) => ({ ...m, contractYears: Math.max(m.contractYears || 0, m.role === "td" ? 3 : randInt(2, 3)) })) };
+  return { ...team, staffMembers: team.staffMembers.map((m) => ({ ...m, contractYears: Math.max(m.contractYears || 0, m.role === "td" || m.role === "dd" ? 3 : randInt(2, 3)) })) };
 }
 
 /** Quienes terminan contrato esta temporada. */
-export function expiringStaff(team) {
-  return staffMembersOf(team).filter((m) => (m.contractYears ?? 0) === 1);
+export function expiringStaff(team, roles = null) {
+  return staffMembersOf(team).filter((m) => (m.contractYears ?? 0) === 1 && (!roles || roles.includes(m.role)));
 }
 
 /** Renueva de una vez a todos los que terminan, con lo que pide cada uno
  * (que siempre aceptan) y `years` temporadas más. */
-export function renewAllExpiringStaff(g, years = 2) {
+export function renewAllExpiringStaff(g, years = 2, roles = null) {
   const scale = CATEGORY_DATA[g.category]?.scale ?? 1;
   let next = g;
-  expiringStaff(g.playerTeam).forEach((m) => { next = renewPlayerStaff(next, m.id, staffRenewAsk(m, scale), years); });
+  expiringStaff(g.playerTeam, roles).forEach((m) => { next = renewPlayerStaff(next, m.id, staffRenewAsk(m, scale), years); });
   return next;
 }

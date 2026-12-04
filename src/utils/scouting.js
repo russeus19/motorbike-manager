@@ -1,6 +1,94 @@
 import { clamp, randInt, pick } from "./random.js";
 import { overallRating } from "./riders.js";
+import { INTERIM_RATING, memberInRole, scoutRegionOfNat, scoutsOf, staffOverall } from "./staff.js";
 import { tx } from "../i18n/index.js";
+
+/* =====================================================================
+   DIRECCIÓN DEPORTIVA CON PERSONAS (sdVersion 2)
+   El nivel ya no se compra: sale del director deportivo ("dd") y de los
+   ojeadores ("scout") del equipo (utils/staff.js).
+     - Director deportivo: ojo para el talento (afina todos los informes y
+       lo que la IA "cree" ver), red de contactos (qué parte de cada
+       hornada de novatos detectas) y negociación (lo bien que calculas
+       lo que pedirá un piloto).
+     - Ojeadores: uno por misión. Ojo (horquilla de potencial), rapidez
+       (semanas por informe) y lectura del piloto (acierto de las
+       valoraciones). En su región, informes antes y más afinados.
+   ===================================================================== */
+export const usesPeople = (team) => Array.isArray(team?.staffMembers) && (team.sdVersion >= 2 || team.staffMembers.some((m) => m.role === "dd" || m.role === "scout"));
+const attrOf = (m, k) => m?.attrs?.[k] ?? INTERIM_RATING;
+
+/** Horquilla (±) de potencial para una calidad efectiva de ojeo 0-99:
+ * 30 → ±20, 60 → ±14, 80 → ±8, 95 → ±4. */
+export function halfWidthForEye(eye) {
+  return clamp(Math.round(22 - (eye - 30) * 0.28), 3, 20);
+}
+
+/** Atributo del director deportivo (o, en un equipo sin personas, el
+ * equivalente de su nivel antiguo). */
+function ddAttr(team, key) {
+  if (!usesPeople(team)) return 30 + (ensureSportingDirector(team).level ?? 30) * 0.65;
+  return attrOf(memberInRole(team, "dd"), key);
+}
+
+/** Nivel 0-99 de la dirección deportiva: el director pesa más de la
+ * mitad; los ojeadores, por calidad y por cuántos hay. */
+export function sportingLevelOf(team) {
+  const dd = memberInRole(team, "dd");
+  const scouts = scoutsOf(team);
+  const scoutAvg = scouts.length ? scouts.reduce((s, m) => s + staffOverall(m), 0) / scouts.length : INTERIM_RATING;
+  return clamp(Math.round(staffOverall(dd) * 0.55 + scoutAvg * 0.35 + scouts.length * 2.5), 1, 99);
+}
+
+/** Ojeadores sin misión. */
+export function freeScouts(team) {
+  const busy = new Set((team?.scoutingMissions || []).map((m) => m.scoutId).filter(Boolean));
+  return scoutsOf(team).filter((m) => !busy.has(m.id));
+}
+
+/** El ojeador libre más indicado para un piloto: uno de su región si lo
+ * hay; si no, el de mejor ojo. */
+export function pickScoutFor(team, rider) {
+  const region = scoutRegionOfNat(rider?.nat);
+  const free = freeScouts(team);
+  if (!free.length) return null;
+  return [...free].sort((a, b) => ((b.region === region) - (a.region === region)) || (attrOf(b, "ojeo") - attrOf(a, "ojeo")))[0];
+}
+
+/** Semanas que tarda un ojeador en entregar el informe de un piloto. */
+export function scoutWeeksFor(scout, rider) {
+  const base = clamp(Math.round(6.5 - (attrOf(scout, "rapidez") - 35) / 13), 2, 6);
+  return clamp(base - (scout && scout.region === scoutRegionOfNat(rider?.nat) ? 1 : 0), 2, 6);
+}
+
+/** Calidad efectiva de ojeo de un informe: el ojo del ojeador, el del
+ * director y, si es su región, un plus. */
+function reportEye(team, scout, rider) {
+  const local = scout && scout.region === scoutRegionOfNat(rider?.nat) ? 8 : 0;
+  return attrOf(scout, "ojeo") * 0.6 + ddAttr(team, "ojeo") * 0.4 + local;
+}
+
+/** Probabilidad de que cada valoración del informe sea correcta y si se
+ * expresa con reservas (lectura del ojeador y ojo del director). */
+function assessmentQuality(team, scout) {
+  const x = attrOf(scout, "lectura") * 0.5 + ddAttr(team, "ojeo") * 0.5;
+  return { accuracy: clamp(0.4 + (x - 30) * 0.009, 0.5, 0.98), hedge: x < 70 };
+}
+
+/** Lo que afina el director deportivo lo que pedirá un piloto (fracción
+ * ± del sueldo que verías en la negociación). */
+export function negotiationAskHalfWidth(team) {
+  if (!usesPeople(team)) return (sportingDirectorTierFor(ensureSportingDirector(team).level).initialHalfWidth / 100) * 0.9;
+  return (halfWidthForEye(ddAttr(team, "negociacion")) / 100) * 0.9;
+}
+
+/** Ojo con el que un equipo de la IA juzga a pilotos ajenos: su
+ * director y su mejor ojeador. */
+function aiEye(team) {
+  if (!usesPeople(team)) return null;
+  const best = scoutsOf(team).reduce((mx, m) => Math.max(mx, attrOf(m, "ojeo")), INTERIM_RATING);
+  return ddAttr(team, "ojeo") * 0.6 + best * 0.4;
+}
 
 /**
  * The Sporting Director system: hides a rider's potential, morale, and
@@ -32,6 +120,7 @@ export function sportingDirectorTierFor(level) {
 }
 
 export function ensureSportingDirector(team) {
+  if (usesPeople(team)) return { level: sportingLevelOf(team), upgrading: null };
   if (team.sportingDirector) return team.sportingDirector;
   const isBig = team.tier === "Fábrica" || team.tier === "Puntero";
   return { level: initialSportingDirectorLevel(team.categoryKey, isBig), upgrading: null };
@@ -72,6 +161,7 @@ export function sportingDirectorUpgradeSpecFor(team, scale) {
 }
 
 export function canStartSportingDirectorUpgrade(team, budgetAvailable, scale) {
+  if (usesPeople(team)) return null;
   const sd = ensureSportingDirector(team);
   if (sd.upgrading) return null;
   if (sd.level >= 99) return null;
@@ -90,6 +180,7 @@ export function startSportingDirectorUpgrade(team, spec) {
    the moment it completes (more slots, faster/tighter reports from then
    on), never retroactively changing a report already delivered. */
 export function advanceSportingDirectorUpgrade(team) {
+  if (usesPeople(team)) return { team, arrival: null };
   const sd = ensureSportingDirector(team);
   if (!sd.upgrading) return { team: { ...team, sportingDirector: sd }, arrival: null };
   const rem = sd.upgrading.remaining - 1;
@@ -110,16 +201,21 @@ export function activeScoutSlotsUsed(team) {
 }
 
 export function canStartScoutMission(team, riderId, riderCategoryKey) {
-  const tier = sportingDirectorTierFor(ensureSportingDirector(team).level);
-  if (activeScoutSlotsUsed(team) >= tier.slots) return false;
+  if (usesPeople(team)) {
+    if (!freeScouts(team).length) return false;
+  } else {
+    const tier = sportingDirectorTierFor(ensureSportingDirector(team).level);
+    if (activeScoutSlotsUsed(team) >= tier.slots) return false;
+  }
   if ((team.scoutingMissions || []).some((m) => m.riderId === riderId)) return false;
   return canAffordScoutMission(team, riderCategoryKey);
 }
 
 export function startScoutMission(team, rider, riderCategoryKey) {
-  const tier = sportingDirectorTierFor(ensureSportingDirector(team).level);
   const cost = riderCategoryKey === team.categoryKey ? 0 : SCOUT_OUT_OF_CATEGORY_COST;
-  const mission = { riderId: rider.id, riderName: rider.name, riderPhotoId: rider.photoId ?? rider.id, riderNat: rider.nat, riderAge: rider.age, riderGender: rider.gender, categoryKey: riderCategoryKey, weeksRemaining: tier.weeksPerReport, totalWeeks: tier.weeksPerReport };
+  const scout = usesPeople(team) ? pickScoutFor(team, rider) : null;
+  const weeks = scout ? scoutWeeksFor(scout, rider) : sportingDirectorTierFor(ensureSportingDirector(team).level).weeksPerReport;
+  const mission = { riderId: rider.id, riderName: rider.name, riderPhotoId: rider.photoId ?? rider.id, riderNat: rider.nat, riderAge: rider.age, riderGender: rider.gender, categoryKey: riderCategoryKey, weeksRemaining: weeks, totalWeeks: weeks, scoutId: scout?.id ?? null, scoutName: scout?.name ?? null };
   return {
     ...team,
     budget: (team.budget ?? 0) - cost,
@@ -144,7 +240,10 @@ export function advanceScoutMissions(team, findRiderByIdAndCategory) {
   if (!missions.length) return { team, completed: [] };
   const completed = [];
   const remaining = [];
+  const scoutIds = new Set(scoutsOf(team).map((s) => s.id));
   missions.forEach((m) => {
+    // Si el ojeador ya no está en el equipo, su misión se pierde
+    if (m.scoutId && !scoutIds.has(m.scoutId)) return;
     const rem = m.weeksRemaining - 1;
     if (rem > 0) { remaining.push({ ...m, weeksRemaining: rem }); return; }
     const rider = findRiderByIdAndCategory(m.riderId, m.categoryKey);
@@ -152,7 +251,8 @@ export function advanceScoutMissions(team, findRiderByIdAndCategory) {
   });
   let scoutReports = { ...(team.scoutReports || {}) };
   completed.forEach(({ mission, rider }) => {
-    scoutReports[rider.id] = generateScoutReport(rider, team, scoutReports[rider.id], mission.categoryKey);
+    const scout = scoutsOf(team).find((s) => s.id === mission.scoutId) || null;
+    scoutReports[rider.id] = generateScoutReport(rider, team, scoutReports[rider.id], mission.categoryKey, scout);
   });
   return { team: { ...team, scoutingMissions: remaining, scoutReports }, completed };
 }
@@ -161,11 +261,13 @@ export function advanceScoutMissions(team, findRiderByIdAndCategory) {
  * instead of starting fresh — narrower each time, floor of ±2 so
  * there's always a sliver of doubt even at max investment, matching
  * "you basically know the number" rather than "you know it outright". */
-export function generateScoutReport(rider, team, priorReport, categoryKey = null) {
+export function generateScoutReport(rider, team, priorReport, categoryKey = null, scout = null) {
+  const people = usesPeople(team);
   const tier = sportingDirectorTierFor(ensureSportingDirector(team).level);
   const truePotential = rider.pa ?? rider.potential ?? overallRating(rider);
   const priorReportsCount = priorReport?.reportsCount ?? 0;
-  const halfWidth = Math.max(2, Math.round(tier.initialHalfWidth * Math.pow(0.62, priorReportsCount)));
+  const startWidth = people ? halfWidthForEye(reportEye(team, scout, rider)) : tier.initialHalfWidth;
+  const halfWidth = Math.max(2, Math.round(startWidth * Math.pow(0.62, priorReportsCount)));
   const lo = clamp(Math.round(truePotential - halfWidth), 1, 100);
   const hi = clamp(Math.round(truePotential + halfWidth), 1, 100);
   return {
@@ -179,7 +281,8 @@ export function generateScoutReport(rider, team, priorReport, categoryKey = null
     reportsCount: priorReportsCount + 1,
     moraleValue: rider.morale ?? 60,
     moraleSeason: team.seasonNumberForScouting ?? null,
-    assessment: buildTeamFitAssessment(rider, team, tier),
+    assessment: buildTeamFitAssessment(rider, team, people ? assessmentQuality(team, scout) : null, tier),
+    scoutName: scout?.name ?? priorReport?.scoutName ?? null,
   };
 }
 
@@ -193,10 +296,10 @@ export function generateScoutReport(rider, team, priorReport, categoryKey = null
  * — same idea as before — has a chance of coming back wrong at low
  * Sporting Director tiers, and is essentially always right at Muy
  * alto. */
-function buildTeamFitAssessment(rider, team, tier) {
+function buildTeamFitAssessment(rider, team, quality, tier) {
   const tierIndex = SPORTING_DIRECTOR_TIERS.indexOf(tier);
-  const accuracy = 0.55 + tierIndex * 0.11; // Muy bajo ~0.55, Muy alto ~0.99
-  const hedge = tierIndex >= 3 ? "" : "hedge"; // low tiers hedge their wording, high tiers state it plainly
+  const accuracy = quality ? quality.accuracy : 0.55 + tierIndex * 0.11; // Muy bajo ~0.55, Muy alto ~0.99
+  const hedge = quality ? (quality.hedge ? "hedge" : "") : (tierIndex >= 3 ? "" : "hedge"); // low tiers hedge their wording, high tiers state it plainly
 
   const trueCA = overallRating(rider);
   const truePA = rider.pa ?? rider.potential ?? trueCA;
@@ -254,8 +357,9 @@ function pickVerdict(accuracy, hedge, options) {
  * recomputed fresh, cheaply, every time it's needed. */
 export function aiPerceivedPotential(rider, scoutingTeam) {
   const truePotential = rider.pa ?? rider.potential ?? overallRating(rider);
-  const tier = sportingDirectorTierFor(ensureSportingDirector(scoutingTeam).level);
-  const noise = (Math.random() * 2 - 1) * tier.initialHalfWidth * 0.6;
+  const eye = aiEye(scoutingTeam);
+  const width = eye != null ? halfWidthForEye(eye) : sportingDirectorTierFor(ensureSportingDirector(scoutingTeam).level).initialHalfWidth;
+  const noise = (Math.random() * 2 - 1) * width * 0.6;
   return clamp(Math.round(truePotential + noise), 1, 100);
 }
 
@@ -269,8 +373,9 @@ export function aiPerceivedPotential(rider, scoutingTeam) {
  * equivalent tier and no completed report yet. */
 export function aiPerceivedMorale(rider, scoutingTeam) {
   const trueMorale = rider.morale ?? 60;
-  const tier = sportingDirectorTierFor(ensureSportingDirector(scoutingTeam).level);
-  const noise = (Math.random() * 2 - 1) * tier.initialHalfWidth * 0.8;
+  const eye = aiEye(scoutingTeam);
+  const width = eye != null ? halfWidthForEye(eye) : sportingDirectorTierFor(ensureSportingDirector(scoutingTeam).level).initialHalfWidth;
+  const noise = (Math.random() * 2 - 1) * width * 0.8;
   return clamp(Math.round(trueMorale + noise), 1, 100);
 }
 
@@ -363,17 +468,60 @@ export function matchesPotentialFilter(rider, playerTeam, isOwnRider, minPA, max
  * instead, so it stays correct regardless of how the class size is
  * ever tuned again in the future: Muy bajo always sees roughly a fifth
  * of the class, Muy alto always sees all of it. */
-export function rookieClassVisibleSlice(freeAgents, categoryKey, seasonNumber, directorLevel) {
+export function rookieClassVisibleSlice(freeAgents, categoryKey, seasonNumber, directorLevelOrTeam) {
   const thisClass = (freeAgents || [])
     .filter((r) => r._rookieClassSeason === seasonNumber && (r._rookieClassSharedCategories || []).includes(categoryKey))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)));
-  const tierIndex = SPORTING_DIRECTOR_TIERS.indexOf(sportingDirectorTierFor(directorLevel));
-  const visibleCount = Math.max(1, Math.min(thisClass.length, Math.round(thisClass.length * (tierIndex + 1) / SPORTING_DIRECTOR_TIERS.length)));
-  const halfWidth = SPORTING_DIRECTOR_TIERS[tierIndex].initialHalfWidth;
+  const team = typeof directorLevelOrTeam === "object" ? directorLevelOrTeam : null;
+  let fraction;
+  let halfWidth;
+  if (team && usesPeople(team)) {
+    // Red de contactos del director: 34 → una quinta parte, 90 → todos
+    fraction = clamp((ddAttr(team, "contactos") - 20) / 70, 0.2, 1);
+    halfWidth = halfWidthForEye(ddAttr(team, "ojeo"));
+  } else {
+    const level = team ? ensureSportingDirector(team).level : directorLevelOrTeam;
+    const tierIndex = SPORTING_DIRECTOR_TIERS.indexOf(sportingDirectorTierFor(level));
+    fraction = (tierIndex + 1) / SPORTING_DIRECTOR_TIERS.length;
+    halfWidth = SPORTING_DIRECTOR_TIERS[tierIndex].initialHalfWidth;
+  }
+  const visibleCount = Math.max(1, Math.min(thisClass.length, Math.round(thisClass.length * fraction)));
   return thisClass.slice(0, visibleCount).map((r) => {
     const truePotential = r.pa ?? r.potential ?? overallRating(r);
     const lo = clamp(Math.round(truePotential - halfWidth), 1, 100);
     const hi = clamp(Math.round(truePotential + halfWidth), 1, 100);
     return { rider: r, ca: overallRating(r), potentialRange: [lo, hi] };
   });
+}
+
+/* ---------------------------------------------------------------------
+   Lo que aporta cada persona de la dirección deportiva, en cifras, para
+   su ficha.
+   --------------------------------------------------------------------- */
+/** Ojeador: semanas por informe, horquilla de potencial (con el director
+ * de `team`) y acierto de las valoraciones; fuera y dentro de su región. */
+export function scoutContribution(team, scout) {
+  const away = { nat: null };
+  const ddOjeo = memberInRole(team, "dd") ? ddAttr(team, "ojeo") : INTERIM_RATING;
+  const eye = attrOf(scout, "ojeo") * 0.6 + ddOjeo * 0.4;
+  const read = attrOf(scout, "lectura") * 0.5 + ddOjeo * 0.5;
+  const weeks = scoutWeeksFor(scout, away);
+  return {
+    weeks,
+    weeksLocal: clamp(weeks - 1, 2, 6),
+    width: halfWidthForEye(eye),
+    widthLocal: halfWidthForEye(eye + 8),
+    accuracy: Math.round(clamp(0.4 + (read - 30) * 0.009, 0.5, 0.98) * 100),
+  };
+}
+
+/** Director deportivo: qué parte de cada hornada de novatos detecta, con
+ * qué horquilla, y cuánto afina lo que pedirá un piloto (± %). */
+export function directorContribution(dd) {
+  const contactos = attrOf(dd, "contactos");
+  return {
+    rookiePct: Math.round(clamp((contactos - 20) / 70, 0.2, 1) * 100),
+    rookieWidth: halfWidthForEye(attrOf(dd, "ojeo")),
+    askPct: Math.round(halfWidthForEye(attrOf(dd, "negociacion")) * 0.9),
+  };
 }
