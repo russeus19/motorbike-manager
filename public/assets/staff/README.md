@@ -1,6 +1,6 @@
 # Fotografías del personal técnico
 
-Una foto por persona real (directores técnicos y jefes de mecánicos de
+Una foto por persona real (directores técnicos, directores deportivos y jefes de mecánicos de
 `src/data/staffRealNames.js`). El juego las busca solas
 (`components/StaffPhoto.jsx`); si no hay foto, usa la silueta por defecto.
 
@@ -56,3 +56,12 @@ Una foto por persona real (directores técnicos y jefes de mecánicos de
 | Tommaso Noccioli | Jefe de mecánicos (Stefano Manzi) | `tommaso-noccioli.png` |
 | Federico D'Alessandro | Jefe de mecánicos (Bahattin Sofuoğlu) | `federico-dalessandro.png` |
 | Pietro Cassara | Jefe de mecánicos (Mattia Rato) | `pietro-cassara.png` |
+| Davide Tardozzi | Director deportivo (Ducati Lenovo Team) | `davide-tardozzi.png` |
+| Massimo Meregalli | Director deportivo (Monster Energy Yamaha MotoGP) | `massimo-meregalli.png` |
+| Alberto Puig | Director deportivo (Honda HRC Castrol) | `alberto-puig.png` |
+| Aki Ajo | Director deportivo (Red Bull KTM Factory Racing) | `aki-ajo.png` |
+| Paolo Bonora | Director deportivo (Aprilia Racing) | `paolo-bonora.png` |
+| Pablo Nieto | Director deportivo (VR46) | `pablo-nieto.png` |
+| Davide Brivio | Director deportivo (Trackhouse) | `davide-brivio.png` |
+| Lucio Cecchinello | Director deportivo (Honda LCR) | `lucio-cecchinello.png` |
+| Nicolas Goyon | Director deportivo (Red Bull KTM Tech3) | `nicolas-goyon.png` |
