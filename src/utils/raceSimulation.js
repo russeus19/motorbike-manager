@@ -442,6 +442,7 @@ const TRUST_HIT = {
   bad_pit: -0.2,
   order_yield: -0.3,
   order_held: -0.15,
+  promise_first: -0.4,
 };
 
 /** Apunta un resultado en la forma reciente del piloto (últimos 6) y,
@@ -459,7 +460,13 @@ function recordRecentResult(rider, position, points, crashed, isSprint, res) {
   let trust = rider.teamTrust || 0;
   if (crashed && entry.cause && entry.cause !== "crash") trust += TRUST_HIT.mechanical;
   (entry.blame || []).forEach((b) => { trust += TRUST_HIT[b] ?? 0; });
-  return { recentResults, teamTrust: Math.max(-1, Math.min(1, trust)) };
+  const out = { recentResults, teamTrust: Math.max(-1, Math.min(1, trust)) };
+  // Promesa rota (le hiciste ceder siendo tu primer piloto): se le cae la moral
+  if ((entry.blame || []).includes("promise_first")) {
+    out.promises = (rider.promises || []).map((p) => (p.kind === "first_rider" && p.status === "open" ? { ...p, status: "broken" } : p));
+    out.morale = Math.max(0, (rider.morale ?? 50) - 8);
+  }
+  return out;
 }
 
 /* Increment career wins/podiums for a given category based on a race result */

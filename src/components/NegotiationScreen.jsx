@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Briefcase, MessageCircle, X } from "lucide-react";
+import { MAX_PERSUASION_PER_SEASON, PERSUASION_KEYS, PROMISE_KEYS, persuasionLabel } from "../utils/riderTalks.js";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { COLORS } from "../data/colors.js";
 import { agentBriefing, riderPersonality } from "../utils/marketAI.js";
@@ -30,6 +31,7 @@ export function NegotiationScreen({
   rider, categoryKey, playerTeam, currentTeamName, isUnemployed, contractYearsLeft, isRenewal,
   playerBikeAvg, currentTeamBikeAvg, releaseFee, scale, onSendOffer, onClose,
   motogpSeatTiers, manufacturerPreviousBikes, playerCategoryKey, breakDeal = null,
+  persuasion = null, persuasionLocks = {}, onPersuade = null,
 }) {
   const personality = riderPersonality(rider);
   const fairSalary = rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15);
@@ -116,7 +118,8 @@ export function NegotiationScreen({
     seasonsUnsigned: rider.seasonsUnsigned || 0,
     isRenewal,
     offeredRole: offeredRoleEff,
-  }), [rider, playerTeam, categoryKey, effectivePlayerCategoryKey, isUnemployed, effectivePlayerBikeAvg, currentTeamBikeAvg, isRenewal, offeredRoleEff]);
+    persuasionBonus: persuasion?.bonus || 0,
+  }), [rider, playerTeam, categoryKey, effectivePlayerCategoryKey, isUnemployed, effectivePlayerBikeAvg, currentTeamBikeAvg, isRenewal, offeredRoleEff, persuasion?.bonus]);
   const askRange = useMemo(() => {
     if (!brief.ask) return null;
     if (isRenewal) return [brief.ask, brief.ask];
@@ -204,6 +207,11 @@ export function NegotiationScreen({
               <div className="text-[11px] mt-1.5" style={{ color: COLORS.muted }}>{tx("Cifra aproximada de tu director deportivo: ojea al piloto para afinarla.")}</div>
             )}
           </div>
+
+          {/* Convencerle: argumentos (se comprueban) y promesas (se vigilan) */}
+          {onPersuade && persuasion && (
+            <PersuasionPanel persuasion={persuasion} locks={persuasionLocks} onPersuade={onPersuade} disabled={ended} isRenewal={isRenewal} />
+          )}
 
           {/* Contrato actual — la referencia para saber en qué horquilla negociar */}
           {hasCurrentContract && (
@@ -323,7 +331,49 @@ const REASON_LABEL = {
   needs_seat: tx("Está sin equipo"),
   test_role: tx("Ser probador le supone dejar de correr"),
   lead_rider: tx("Sería vuestro piloto de referencia"),
+  persuaded: tx("Le ha convencido lo que le has dicho"),
+  distrust: tx("No se ha creído lo que le has dicho"),
   second_rider: tx("No sería vuestro piloto de referencia"),
 };
+
+/* Dos intentos por temporada para convencerle. Los argumentos se
+   comprueban con la realidad (moto, peso del equipo, nivel frente a tu
+   otro piloto); las promesas siempre suman, pero se vigilan después. */
+function PersuasionPanel({ persuasion, locks, onPersuade, disabled, isRenewal }) {
+  const left = MAX_PERSUASION_PER_SEASON - persuasion.used.length;
+  const keys = PERSUASION_KEYS.filter((k) => !(isRenewal && k === "project"));
+  const credColor = { yes: COLORS.success, partly: COLORS.gold, no: COLORS.danger, promise: COLORS.ice };
+  return (
+    <div className="rounded-xl p-3" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className="text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{tx("Convencerle")}</span>
+        <span className="text-xs" style={{ color: COLORS.muted }}>{left > 0 ? txj("{0} intento{1} esta temporada", left, left === 1 ? "" : "s") : tx("Ya no te escucha más esta temporada")}</span>
+      </div>
+      {(persuasion.log || []).map((l) => (
+        <div key={l.key} className="text-xs rounded-lg px-2.5 py-2 mb-1.5 leading-snug" style={{ background: COLORS.panel2, borderLeft: `3px solid ${credColor[l.credible] || COLORS.muted}`, color: COLORS.text }}>
+          <div className="font-semibold mb-0.5">«{persuasionLabel(l.key)}»</div>
+          <div style={{ color: COLORS.muted }}>{l.text}</div>
+        </div>
+      ))}
+      {left > 0 && !disabled && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1">
+          {keys.filter((k) => !persuasion.used.includes(k)).map((k) => {
+            const locked = !!locks?.[k];
+            const isPromise = PROMISE_KEYS.includes(k);
+            return (
+              <button key={k} onClick={() => onPersuade(k)} disabled={locked}
+                title={locked ? tx("Ya se lo has prometido a otro piloto") : undefined}
+                className="text-left text-xs rounded-lg px-2.5 py-2 disabled:opacity-40"
+                style={{ background: COLORS.panel2, border: `1px solid ${isPromise ? `${COLORS.ice}80` : COLORS.rule}`, color: COLORS.text }}>
+                {isPromise && <span className="font-semibold" style={{ color: COLORS.ice }}>{tx("Promesa")} · </span>}
+                {persuasionLabel(k)}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function clampInt(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }

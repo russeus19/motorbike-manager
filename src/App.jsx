@@ -105,7 +105,7 @@ import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderInteg
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
 import { annotateTeammates, buildClassificationDisplay, buildEntries, bumpCareerStats, findInTeamRoster, rollInjury, simulateFullGridRound, simulateQualifying, simulateRound, estimateLaps } from "./utils/raceSimulation.js";
 import { buildGpHistoryEntry } from "./utils/raceHistory.js";
-import { acceptCounterOffer, applyConfirmedNegotiations, applyReleasedAtSeasonEnd, applyRenewalsToTeam, buildMarketSummaryByCategory, createNegotiation, modifyOffer, needsTeamCompensation, nextSeasonCommittedRiderCount, resolvePendingNegotiations, tickMarket, withdrawOffer } from "./utils/marketNegotiations.js";
+import { acceptCounterOffer, appendRumors, applyConfirmedNegotiations, applyReleasedAtSeasonEnd, applyRenewalsToTeam, buildMarketSummaryByCategory, createNegotiation, modifyOffer, needsTeamCompensation, nextSeasonCommittedRiderCount, resolvePendingNegotiations, tickMarket, withdrawOffer } from "./utils/marketNegotiations.js";
 import { processTeamAfterRace, processTeamWeeklyProgress } from "./utils/raceWeekend.js";
 import {
   advanceScoutMissions, advanceSportingDirectorUpgrade, canStartScoutMission, canStartSportingDirectorUpgrade,
@@ -118,6 +118,7 @@ import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatien
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
 import { generateRookieClass, instantiateTeams, seedLegendFreeAgents } from "./utils/riderGeneration.js";
+import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
 import { computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
@@ -135,6 +136,7 @@ import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from ".
 import { consumeWarehouseForResult, initWarehouse, queueWarehouseProduction, urgentWarehouseProduction, warehouseCost } from "./utils/warehouseEngine.js";
 import { aiStartChoice, applyTeamOrders, buildSessionForecast, conditionAt, consumeSets, fastestLapOf, finishRide, initialStock, meanWetness, planAiRace, projectRide, resolveSessionWeather, setsUsed } from "./utils/tyreStrategy.js";
 import { TyreStrategyScreen } from "./pages/TyreStrategy.jsx";
+import { PressConferenceScreen } from "./pages/PressConference.jsx";
 import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 
 /**
@@ -199,9 +201,13 @@ export default function MotorbikeManager() {
   const [pendingSeasonBikeReveal, setPendingSeasonBikeReveal] = useState(false);
   const [topProfileModal, setTopProfileModal] = useState(null);
   const [preseasonState, setPreseasonState] = useState(null);
+  // Rueda de prensa del GP gestionado: preguntas pendientes y, al
+  // terminar, la clasificación arranca ya con la moral actualizada
+  const [pressSession, setPressSession] = useState(null);
+  const [pressDoneStart, setPressDoneStart] = useState(false);
 
   const storageOk = typeof window !== "undefined" && window.storage;
-  const inGame = phase === "season" || phase === "qualifying" || phase === "tyres" || phase === "sprint" || phase === "result" || phase === "seasonend" || phase === "market" || phase === "career-offers" || phase === "market-summary" || phase === "substitute-select" || phase === "preseason" || phase === "live-race" || phase === "worldsbk-race1" || phase === "worldsbk-superpole";
+  const inGame = phase === "season" || phase === "press" || phase === "qualifying" || phase === "tyres" || phase === "sprint" || phase === "result" || phase === "seasonend" || phase === "market" || phase === "career-offers" || phase === "market-summary" || phase === "substitute-select" || phase === "preseason" || phase === "live-race" || phase === "worldsbk-race1" || phase === "worldsbk-superpole";
 
   // Derived reads from `game` (used by all the gameplay logic below,
   // exactly like the individual useState values they replace).
@@ -1503,6 +1509,64 @@ export default function MotorbikeManager() {
     return due ? { ...team, budget: (team.budget || 0) + due } : team;
   }
 
+  /* ---- Vestuario: charlas, argumentos y promesas (utils/riderTalks.js) ---- */
+
+  // Una charla con un piloto tuyo desde su ficha (una por GP)
+  function talkToRider(riderId, kind) {
+    setGame((g) => {
+      if (!g?.playerTeam) return g;
+      const season = g.seasonNumber ?? 1;
+      const upd = (r) => {
+        if (!r || r.id !== riderId || (r.lastTalk?.season === season && r.lastTalk?.round === round)) return r;
+        return applyTalk(r, kind, { standings: riderStandings, season, round }).rider;
+      };
+      return { ...g, playerTeam: { ...g.playerTeam, riders: g.playerTeam.riders.map(upd), testRider: upd(g.playerTeam.testRider) } };
+    });
+  }
+
+  // Datos reales con los que se juzga cada argumento
+  function persuasionFacts(rider, riderCategoryKey = category) {
+    const teams = [playerTeam, ...(rivalTeams || [])].filter(Boolean);
+    const { rank: bikeRank, field } = bikeRankOf(playerTeam, teams);
+    const prestigeRank = [...teams].sort((a, b) => (b.prestige ?? 60) - (a.prestige ?? 60)).findIndex((t) => t.id === playerTeam.id) + 1;
+    const mates = playerTeam.riders.filter((r) => r.id !== rider.id && !r.releasedAtSeasonEnd);
+    const persuasion = game?.persuasion || {};
+    const firstRiderTaken = playerTeam.riders.some((r) => r.id !== rider.id && (r.promises || []).some((p) => p.kind === "first_rider" && p.status === "open"))
+      || Object.entries(persuasion).some(([id, st]) => id !== String(rider.id) && st.season === seasonNumber && (st.promises || []).includes("first_rider")
+        && (marketNegotiations || []).some((n) => String(n.riderId) === id && n.toTeamId === "player" && !["failed", "withdrawn"].includes(n.status)));
+    // Si su moto actual (misma categoría) es mejor, lo de "moto ganadora" pesa menos
+    const owner = riderCategoryKey === category ? findTeamOwningRider(rider.id, category) : null;
+    return {
+      bikeRank, field, prestigeRank,
+      currentBikeBetter: !!(owner && owner.id !== playerTeam.id && bikeAvg(owner.bike) > bikeAvg(playerTeam.bike)),
+      isFactory: playerTeam.tier === "Fábrica",
+      bestTeammateOverall: mates.length ? Math.max(...mates.map(overallRating)) : 0,
+      firstRiderTaken,
+    };
+  }
+
+  // Un argumento o una promesa para convencer a un piloto (dos por temporada)
+  function persuadeRider(rider, key, riderCategoryKey) {
+    const facts = persuasionFacts(rider, riderCategoryKey);
+    setGame((g) => {
+      if (!g) return g;
+      const season = g.seasonNumber ?? 1;
+      const st = persuasionState(g.persuasion, rider.id, season);
+      if (st.used.includes(key) || st.used.length >= MAX_PERSUASION_PER_SEASON) return g;
+      if (key === "first_rider" && facts.firstRiderTaken) return g;
+      const out = persuasionOutcome(rider, key, facts);
+      const next = {
+        season,
+        wasOwn: st.wasOwn ?? !!(g.playerTeam?.riders.some((r) => r.id === rider.id) || g.playerTeam?.testRider?.id === rider.id),
+        used: [...st.used, key],
+        bonus: Math.round((st.bonus + out.bonus) * 1000) / 1000,
+        promises: out.credible === "promise" ? [...st.promises, key] : st.promises,
+        log: [...(st.log || []), { key, credible: out.credible, text: out.text }],
+      };
+      return { ...g, persuasion: { ...(g.persuasion || {}), [rider.id]: next } };
+    });
+  }
+
   /* La plaza de probador está ocupada (o ya prometida): un probador con
      contrato que no se marcha, o un fichaje de probador cerrado o en
      curso. Una sola plaza, un solo probador. */
@@ -1615,6 +1679,7 @@ export default function MotorbikeManager() {
       isRenewal,
       years: riderTerms.years,
       offeredRole: riderTerms.role,
+      persuasionBonus: riderTerms.persuasion?.bonus || 0,
     };
     // El destino es la categoría de tu equipo (antes se usaba la del
     // piloto, y un ascenso o un descenso no contaba)
@@ -2451,10 +2516,62 @@ export default function MotorbikeManager() {
   function startWeekend(managed = false) {
     if (isSbkCalendarCategory(category) && !isCategoryRaceWeek(category, round)) {
       advanceRestWeek();
+    } else if (managed === true) {
+      // GP gestionado: primero la rueda de prensa (simulando, no hay)
+      const profile = isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]] : CIRCUIT_PROFILES[round];
+      const questions = generatePressConference({
+        playerTeam, standings: riderStandings, season: seasonNumber, round,
+        categoryTeams: [playerTeam, ...(rivalTeams || [])], marketNegotiations, lastTopics: game?.lastPressTopics || [],
+        circuitFlag: profile?.flag ?? null, rivalTeams: (rivalTeams || []).map((t) => ({ id: t.id, name: teamDisplayName(t) })),
+      });
+      if (questions.length) {
+        setPressSession({ questions });
+        setPhase("press");
+      } else runQualifying(true);
     } else {
-      runQualifying(managed === true);
+      runQualifying(false);
     }
   }
+
+  // Fin de la rueda de prensa: la moral de los aludidos y los titulares
+  function confirmPressConference(answers) {
+    const session = pressSession;
+    if (!session || !playerTeam) return;
+    const { team } = applyPressAnswers(playerTeam, session.questions, answers);
+    const teamName = teamDisplayName(playerTeam);
+    const headlines = session.questions.map((q) => {
+      const ans = q.answers.find((a) => a.key === answers[q.id]);
+      const subject = team.riders.find((r) => r.id === q.riderIds[0]) || team.riders[0];
+      if (!ans || !subject) return null;
+      return {
+        id: `press-${seasonNumber}-${round}-${q.id}`, kind: "press", text: `${teamName}: «${ans.label}»`, question: q.text,
+        categoryKey: category, round, season: seasonNumber,
+        riderId: subject.id, riderName: subject.name, riderPhotoId: photoIdFor(subject), riderNat: subject.nat,
+        fromTeamId: "player", fromTeamName: teamName, fromTeamLogoId: playerTeam.logoId ?? null,
+        toTeamId: null, toTeamName: null, toTeamLogoId: null, probability: null,
+      };
+    }).filter(Boolean);
+    setGame((g) => (g ? {
+      ...g,
+      playerTeam: { ...g.playerTeam, riders: team.riders, testRider: team.testRider },
+      marketRumors: appendRumors(g.marketRumors, headlines),
+      lastPressTopics: session.questions.map((q) => q.topic),
+      // Lo que has apostado en público: se juzga con la carrera de este GP
+      pressBets: session.questions.flatMap((q) => {
+        const ans = q.answers.find((a) => a.key === answers[q.id]);
+        return ans?.bet ? [{ ...ans.bet, label: ans.label, season: seasonNumber, round }] : [];
+      }),
+    } : g));
+    setPressSession(null);
+    setPressDoneStart(true);
+  }
+
+  // La clasificación, ya con la moral que ha dejado la rueda de prensa
+  useEffect(() => {
+    if (!pressDoneStart) return;
+    setPressDoneStart(false);
+    runQualifying(true);
+  }, [pressDoneStart]);
 
   function runQualifying(managed = false) {
     const mainCircuitProfile = CIRCUIT_PROFILES[round];
@@ -2754,7 +2871,12 @@ export default function MotorbikeManager() {
       }
       if (wrong > 12) add(id, "bad_pit");
     });
-    if (team.yielded) add(team.yielded, "order_yield");
+    if (team.yielded) {
+      add(team.yielded, "order_yield");
+      // Le prometiste ser el primer piloto: hacerle ceder la rompe
+      const yielder = (playerTeam?.riders || []).find((r) => r.id === team.yielded);
+      if ((yielder?.promises || []).some((p) => p.kind === "first_rider" && p.status === "open")) add(team.yielded, "promise_first");
+    }
     if (team.heldFaster) add(team.heldFaster, "order_held");
     return out;
   }
@@ -3031,9 +3153,18 @@ export default function MotorbikeManager() {
     const teamStandingsNext = { ...teamStandings };
     results.forEach((r) => { teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
 
-    const [playerWithMorale, ...rivalsWithMorale] = applyMoraleToCategoryTeams(
+    const [playerWithMoraleRaw, ...rivalsWithMorale] = applyMoraleToCategoryTeams(
       [playerAfterScouting, ...rivalsProcessed], riderStandingsNext, teamStandingsNext, riderWinsNext, riderPodiumsNext, scale
     );
+    // Promesas de fichaje: la de una moto mejor se juzga a mitad de temporada
+    const promiseCheck = checkBikePromises(playerWithMoraleRaw, [playerWithMoraleRaw, ...rivalsWithMorale], { season: seasonNumber, round, totalRounds: CIRCUITS.length });
+    // Promesas de lo que hablaste para ficharle o renovarle: se apuntan al llegar
+    const promiseAttach = attachPendingPromises(settlePastPromises(promiseCheck.team, seasonNumber), game?.persuasion, marketNegotiations, { season: seasonNumber, round, totalRounds: CIRCUITS.length });
+    // Lo que dijiste en rueda de prensa, frente al resultado de la carrera
+    const betJudge = judgePressBets(promiseAttach.team, game?.pressBets, results, { season: seasonNumber, round });
+    betJudge.notes.forEach((text) => notifQueue.push({ type: "race", category, text }));
+    const playerWithMorale = betJudge.team;
+    promiseCheck.notes.forEach((text) => notifQueue.push({ type: "market", category, text }));
 
     const playerResults = results.filter((r) => r.teamId === "player");
     const gridSize = results.length;
@@ -3299,6 +3430,8 @@ export default function MotorbikeManager() {
       // anterior para que la partida no crezca sin límite
       gpHistory: [...(g.gpHistory || []).filter((e) => (e.seasonNumber ?? seasonNumber) >= seasonNumber - 1), gpHistoryEntry],
       marketRumors: marketTick.marketRumors,
+      persuasion: promiseAttach.store,
+      pressBets: betJudge.remaining,
       marketNegotiations: marketTick.marketNegotiations,
     } : g));
 
@@ -4237,7 +4370,7 @@ export default function MotorbikeManager() {
 
   return (
     <div className="min-h-screen w-full relative" style={{ background: COLORS.bg, color: COLORS.text, fontFamily: "Inter, sans-serif" }}>
-      {inGame && phase !== "season" && phase !== "result" && phase !== "qualifying" && phase !== "sprint" && phase !== "preseason" && phase !== "live-race" && phase !== "worldsbk-race1" && phase !== "worldsbk-superpole" && (
+      {inGame && phase !== "season" && phase !== "result" && phase !== "qualifying" && phase !== "sprint" && phase !== "preseason" && phase !== "live-race" && phase !== "press" && phase !== "tyres" && phase !== "worldsbk-race1" && phase !== "worldsbk-superpole" && (
         <div className="fixed top-4 right-4 z-40 flex items-center gap-2">
           {saveOk && <span className="text-xs" style={{ color: COLORS.gold }}>{tx("Guardado ✓")}</span>}
           <button onClick={() => openSaveModal(false)}
@@ -4315,6 +4448,10 @@ export default function MotorbikeManager() {
           onCancelSponsorContract={cancelSponsorContractNow}
         />
       )}
+      {phase === "press" && pressSession && playerTeam && (
+        <PressConferenceScreen session={pressSession} playerTeam={playerTeam} accent={playerTeam.color} onConfirm={confirmPressConference}
+          circuitName={isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]] : CIRCUITS[round]} />
+      )}
       {phase === "qualifying" && pendingQualifying && playerTeam && (
         <QualifyingScreen pendingQualifying={pendingQualifying} accent={playerTeam.color} category={category} onContinue={() => goToSession(category === "motogp" ? "sprint" : isSbkCalendarCategory(category) ? "worldsbk-race1" : "race")} />
       )}
@@ -4386,6 +4523,9 @@ export default function MotorbikeManager() {
         isOwnRider={!!(playerTeam && profileTarget && (playerTeam.riders.some((r) => r.id === profileTarget.rider.id) || playerTeam.testRider?.id === profileTarget.rider.id) && (phase === "season" || phase === "complete-roster"))}
         budget={budget}
         onFireRider={fireRider}
+        onTalkToRider={talkToRider}
+        seasonNumber={seasonNumber}
+        round={round}
         playerTeam={(phase === "season" || phase === "complete-roster") ? playerTeam : null}
         category={category}
         onSignFreeAgent={phase === "season" ? signFreeAgentNow : null}
@@ -4482,7 +4622,14 @@ export default function MotorbikeManager() {
               const pre = (marketNegotiations || []).find((n) => n.riderId === rider.id && n.kind !== "renewal" && n.status === "confirmed" && n.toTeamId !== "player");
               return pre ? { teamName: pre.toTeamName, fee: precontractBreakFee(rider, pre, category) } : null;
             })()}
-            onSendOffer={(teamOfferAmount, riderTerms) => sendNegotiationOffer(rider, categoryKey, teamOfferAmount, riderTerms)}
+            persuasion={persuasionState(game?.persuasion, rider.id, seasonNumber)}
+            persuasionLocks={{ first_rider: persuasionFacts(rider, categoryKey).firstRiderTaken }}
+            onPersuade={(key) => persuadeRider(rider, key, categoryKey)}
+            onSendOffer={(teamOfferAmount, riderTerms) => {
+              // Lo que le has dicho viaja con la oferta (interés y promesas)
+              const pers = persuasionState(game?.persuasion, rider.id, seasonNumber);
+              return sendNegotiationOffer(rider, categoryKey, teamOfferAmount, { ...riderTerms, persuasion: { bonus: pers.bonus, promises: pers.promises } });
+            }}
             onClose={closeNegotiationScreen}
           />
         );
