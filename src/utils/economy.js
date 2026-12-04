@@ -34,7 +34,10 @@
 // size; `gridSize` is kept as a parameter so callers don't need to
 // change, but it no longer affects anything here.
 const BONUS_POSITIONS = 16;
-const BASE_PRIZE_UNIT = 10000;
+// Revisado (economía con staff): el ganador cobraba 16 veces lo del 16º
+// y los de arriba se hacían ricos sin parar; ahora la escala es más plana
+// (unas 5 veces), como el reparto real, que se apoya en el fijo por GP.
+const BASE_PRIZE_UNIT = 5000;
 // Calibrated against the weakest real case: an Independiente team that
 // scores nothing all season (outside the top 15 every single race).
 // 28,000 was the first pass and brought that team to roughly
@@ -52,7 +55,8 @@ const BASE_PRIZE_UNIT = 10000;
 // mismatched roster (an experienced, market-expensive rider on a team
 // that can't back it up in results) is a salary-side problem, not a
 // prize-side one — see teamSalaryCost below.
-const BASE_FLOOR = 10000;
+// Revisado (economía con staff): 20.000, con la escala de premios más plana.
+const BASE_FLOOR = 20000;
 // Revisado (personal con nombre y mantenimiento de fábrica): de los
 // 130.000 € de estructura por GP salen ahora aparte los sueldos del
 // personal técnico (utils/staff.js) y el mantenimiento de la Fábrica
@@ -78,10 +82,32 @@ const TIER_SUPPORT_FACTOR = {
 /** Ayuda fija del organizador a un equipo por GP. */
 // WorldSSP, WorldSPB y WorldSBK: parrillas con sueldos altos (o sin apenas patrocinio) para lo que ingresan;
 // el promotor las apoya algo más para que la mitad baja no se hunda.
-const CATEGORY_SUPPORT_FACTOR = { supersport: 1.6, superbikes: 1.2, sportbike: 1.15 };
+// Revisado (personal con sueldo): con solo 12 GP (6 en WorldWCR) para
+// pagar un año de sueldos, la familia Superbike necesita más apoyo.
+// Moto2 y Moto3: con los premios más planos se reparte un 22-23 % menos
+// por GP. Devolverlo entero dejaba al equipo mediano más rico que antes
+// (el recorte es de los de arriba); con ×1,2 el mediano vuelve a donde estaba.
+const CATEGORY_SUPPORT_FACTOR = { supersport: 1.6, superbikes: 1.3, sportbike: 1.25, worldwcr: 2.4, moto2: 1.2, moto3: 1.2 };
 
 export function organizerSupport(scale, tier, categoryKey = null) {
   return Math.round(BASE_ORGANIZER_SUPPORT * (scale || 0) * (TIER_SUPPORT_FACTOR[tier] ?? 0.8) * (CATEGORY_SUPPORT_FACTOR[categoryKey] ?? 1));
+}
+
+/* Aportación de la marca: un equipo de fábrica no vive de la ayuda del
+   organizador (por eso recibe poca) sino del dinero de su fabricante,
+   que fija el presupuesto del equipo salgan como salgan las carreras.
+   Como en la realidad, lo que traen los patrocinadores (su fijo por GP)
+   es dinero que la marca no tiene que poner: la marca completa hasta su
+   objetivo por GP, y nunca pone menos de una cuarta parte. La familia
+   Superbike, con la mitad de GP, tiene un objetivo mayor por GP. */
+const BASE_BRAND_TARGET = 170000;
+const BRAND_MIN_SHARE = 0.25;
+const CATEGORY_BRAND_FACTOR = { superbikes: 1.2, supersport: 0.6 };
+
+export function manufacturerSupport(scale, tier, categoryKey = null, sponsorFlatPerGp = 0) {
+  if (tier !== "Fábrica") return 0;
+  const target = BASE_BRAND_TARGET * (scale || 0) * (CATEGORY_BRAND_FACTOR[categoryKey] ?? 1);
+  return Math.round(Math.max(target * BRAND_MIN_SHARE, target - (sponsorFlatPerGp || 0)));
 }
 
 /** How much a single rider's result is worth this GP. Positions 1-15
@@ -165,7 +191,13 @@ export function aiSpendingReserve(team, scale, categoryKey = null) {
   return Math.round(Math.max(minimum, (team.budgetTarget || 0) * 0.95));
 }
 
+// WorldWCR solo corre 6 de los 12 fines de semana de Superbike: sus
+// sueldos se pagan en esos 6 GP (antes se repartían entre 22 y solo se
+// pagaba el 27 %).
+const WCR_CALENDAR_ROUNDS = 6;
+
 export function seasonRoundCount(categoryKey) {
+  if (categoryKey === "worldwcr") return WCR_CALENDAR_ROUNDS;
   return (categoryKey === "superbikes" || categoryKey === "supersport" || categoryKey === "sportbike") ? SBK_CALENDAR_ROUNDS : MAIN_LADDER_ROUNDS;
 }
 

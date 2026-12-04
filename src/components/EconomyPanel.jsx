@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Panel } from "./UIPrimitives.jsx";
 import { COLORS } from "../data/colors.js";
+import { SUPERBIKES_RACE_MAIN_ROUNDS } from "../data/superbikesCalendar.js";
+import { WCR_RACE_MAIN_ROUNDS } from "../data/wcrCalendar.js";
 import { tx, txj } from "../i18n/index.js";
 
 const SEASON_ROUNDS = 22;
@@ -83,7 +85,7 @@ function StatRow({ label, value, muted }) {
  * pre-asignados por área (aquí no se reservan de antemano, así que se
  * muestra el gasto real acumulado en su lugar).
  */
-export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyLog, budget, accent, playerTeam, round, seasonNumber, expanded: expandedProp, onToggleExpanded }) {
+export function EconomyPanel({ category = null, lastEconomySummary, seasonEconomyTotals, economyLog, budget, accent, playerTeam, round, seasonNumber, expanded: expandedProp, onToggleExpanded }) {
   // Bug fixed (feature): expanded state used to be entirely internal,
   // with no way for another panel (see the new "Presupuesto" tap
   // target in the Escudería summary card) to open this one directly.
@@ -118,7 +120,7 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
   });
   const cumulative = (arr) => arr.reduce((acc, v, i) => { acc.push((acc[i - 1] || 0) - Math.min(0, v)); return acc; }, []);
 
-  const totalIncome = (seasonEconomyTotals?.prize || 0) + (seasonEconomyTotals?.support || 0) + (seasonEconomyTotals?.sponsors || 0);
+  const totalIncome = (seasonEconomyTotals?.prize || 0) + (seasonEconomyTotals?.support || 0) + (seasonEconomyTotals?.brand || 0) + (seasonEconomyTotals?.sponsors || 0);
   const totalRecurringExpense = (seasonEconomyTotals?.runningCost || 0) + (seasonEconomyTotals?.salaries || 0) + (seasonEconomyTotals?.staffSalaries || 0) + (seasonEconomyTotals?.upkeep || 0);
   const totalOneOffExpense = oneOffTotals.fichajes + oneOffTotals.desarrollo + oneOffTotals.investigacion + oneOffTotals.ojeo;
 
@@ -132,8 +134,14 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
   const secondaryIncome = sponsors.secondary ? (sponsors.secondary.payoutPerGp || 0) : 0;
   const sponsorGpTotal = mainIncome + secondaryIncome;
 
-  const roundsLeft = Math.max(0, SEASON_ROUNDS - round);
-  const netPerGp = round > 0 ? (seasonEconomyTotals?.net || 0) / round : 0;
+  // GP disputados y por disputar en el calendario de su categoría (la
+  // familia Superbike corre 12 de las 22 semanas y WorldWCR solo 6)
+  const raceWeeks = category === "worldwcr" ? WCR_RACE_MAIN_ROUNDS
+    : (category === "superbikes" || category === "supersport" || category === "sportbike") ? SUPERBIKES_RACE_MAIN_ROUNDS
+    : null;
+  const gpsPlayed = raceWeeks ? raceWeeks.filter((w) => w < round).length : round;
+  const roundsLeft = Math.max(0, (raceWeeks ? raceWeeks.length : SEASON_ROUNDS) - gpsPlayed);
+  const netPerGp = gpsPlayed > 0 ? (seasonEconomyTotals?.net || 0) / gpsPlayed : 0;
   const projectedEndOfSeason = (budget || 0) + netPerGp * roundsLeft;
 
   return (
@@ -182,6 +190,7 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
             </div>
             <StatRow label={tx("Premios de carrera")} value={seasonEconomyTotals?.prize || 0} />
             <StatRow label={tx("Ayuda del organizador")} value={seasonEconomyTotals?.support || 0} />
+            {(seasonEconomyTotals?.brand || 0) > 0 && <StatRow label={tx("Aportación de la marca")} value={seasonEconomyTotals.brand} />}
             <StatRow label={tx("Patrocinios")} value={seasonEconomyTotals?.sponsors || 0} />
           </Card>
 

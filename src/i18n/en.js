@@ -1767,4 +1767,5 @@ export const EN = {
   "⚠️ No tienes director deportivo: lo cubre un interino.": "⚠️ You have no sporting director: an interim is covering.",
   "⚠️ No tienes ojeadores: no puedes ojear a ningún piloto.": "⚠️ You have no scouts: you can't scout any rider.",
   "⚠️ {0} personas de tu Dirección deportiva terminan contrato esta temporada.": "⚠️ {0} people in your Sporting department end their contracts this season.",
+  "Aportación de la marca": "Manufacturer funding",
 };
