@@ -117,7 +117,7 @@ export const REAL_SPORTING_DIRECTORS = {
 export const REAL_CREW_CHIEFS = {
   // MotoGP
   "Marc Márquez": { name: "Marco Rigamonti", nat: "🇮🇹", boost: 8 },
-  "Francesco Bagnaia": { name: "Cristian Gabarrini", nat: "🇮🇹", boost: 9 },
+  "Francesco Bagnaia": { name: "Cristian Gabarrini", nat: "🇮🇹", age: 54, boost: 9 },
   "Álex Márquez": { name: "Donatello Giovanotti", nat: "🇮🇹", boost: 4 },
   "Fermín Aldeguer": { name: "Frankie Carchedi", nat: "🇬🇧", boost: 5 },
   "Fabio Di Giannantonio": { name: "Massimo Branchini", nat: "🇮🇹", boost: 4 },
