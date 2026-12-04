@@ -1,6 +1,6 @@
 import { advanceFacilityUpgrades, advanceTeamProjects, aiConsiderFacilityDowngrade, aiConsiderFacilityUpgrade, aiConsiderProject, aiDecidePendingPackages, processApprovedPackages } from "./bikeDevelopment.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
-import { factoryUpkeep, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, organizerSupport } from "./economy.js";
+import { factoryUpkeep, manufacturerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, organizerSupport } from "./economy.js";
 import { staffGpSalaryCost } from "./staff.js";
 import { bumpCareerStats } from "./raceSimulation.js";
 import { photoIdFor, substituteHireCost } from "./riders.js";
@@ -94,7 +94,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   if (!ctx.isPlayer) {
     const prize = teamResults.reduce((s, r) => s + prizeForPosition(r.position, r.crashed, ctx.scale, raceResults.length), 0);
     const runningCost = teamRunningCost(ctx.scale, team.tier, categoryKey);
-    const support = organizerSupport(ctx.scale, team.tier, categoryKey);
+    const support = organizerSupport(ctx.scale, team.tier, categoryKey) + manufacturerSupport(ctx.scale, team.tier, categoryKey, sponsorGpIncome(team, 0));
     const salaryCost = teamSalaryCost(team, categoryKey);
     const sponsorIncome = sponsorGpIncome(team, teamResults.reduce((s, r) => s + (r.points || 0), 0));
     const teamFinishedPositions = teamResults.filter((r) => !r.crashed).map((r) => r.position);

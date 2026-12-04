@@ -125,7 +125,7 @@ import { computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentIn
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
-import { factoryUpkeep, organizerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
+import { factoryUpkeep, manufacturerSupport, organizerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
 import { ensurePoolHasSportingStaff, SPORTING_STAFF_ROLES, staffImprovedSalary, staffStayChance, renewAllExpiringStaff, withStarterStaffContracts, evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
 import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
@@ -3482,11 +3482,13 @@ export default function MotorbikeManager() {
     const staffSalaryCost = staffGpSalaryCost(playerTeamAfterSponsors, seasonRoundCount(category));
     const upkeepCost = factoryUpkeep(playerTeamAfterSponsors, scale);
     const sponsorBreakCompensation = brokenSponsorSlots.reduce((s, b) => s + (b.compensation || 0), 0);
-    const netThisGp = prize + support + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost - staffSalaryCost - upkeepCost;
+    // La marca completa lo que no cubre el fijo de los patrocinadores
+    const brandSupport = manufacturerSupport(scale, playerTeam.tier, category, sponsorGpIncome(playerTeamAfterRenewals, 0));
+    const netThisGp = prize + support + brandSupport + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost - staffSalaryCost - upkeepCost;
     const sponsorFlat = sponsorGpIncome(playerTeamAfterRenewals, 0);
     const lastEconomySummary = {
       circuitName, round,
-      income: { prize, support, sponsorFlat, sponsorBonus: sponsorIncome - sponsorFlat, sponsorTotal: sponsorIncome },
+      income: { prize, support, brand: brandSupport, sponsorFlat, sponsorBonus: sponsorIncome - sponsorFlat, sponsorTotal: sponsorIncome },
       expenses: { runningCost, salaries: salaryCost, staffSalaries: staffSalaryCost, upkeep: upkeepCost },
       net: netThisGp,
     };
@@ -3494,6 +3496,7 @@ export default function MotorbikeManager() {
     const seasonEconomyTotals = {
       prize: prevTotals.prize + prize,
       support: (prevTotals.support || 0) + support,
+      brand: (prevTotals.brand || 0) + brandSupport,
       sponsors: prevTotals.sponsors + sponsorIncome,
       runningCost: prevTotals.runningCost + runningCost,
       salaries: prevTotals.salaries + salaryCost,

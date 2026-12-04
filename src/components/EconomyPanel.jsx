@@ -118,7 +118,7 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
   });
   const cumulative = (arr) => arr.reduce((acc, v, i) => { acc.push((acc[i - 1] || 0) - Math.min(0, v)); return acc; }, []);
 
-  const totalIncome = (seasonEconomyTotals?.prize || 0) + (seasonEconomyTotals?.support || 0) + (seasonEconomyTotals?.sponsors || 0);
+  const totalIncome = (seasonEconomyTotals?.prize || 0) + (seasonEconomyTotals?.support || 0) + (seasonEconomyTotals?.brand || 0) + (seasonEconomyTotals?.sponsors || 0);
   const totalRecurringExpense = (seasonEconomyTotals?.runningCost || 0) + (seasonEconomyTotals?.salaries || 0) + (seasonEconomyTotals?.staffSalaries || 0) + (seasonEconomyTotals?.upkeep || 0);
   const totalOneOffExpense = oneOffTotals.fichajes + oneOffTotals.desarrollo + oneOffTotals.investigacion + oneOffTotals.ojeo;
 
@@ -182,6 +182,7 @@ export function EconomyPanel({ lastEconomySummary, seasonEconomyTotals, economyL
             </div>
             <StatRow label={tx("Premios de carrera")} value={seasonEconomyTotals?.prize || 0} />
             <StatRow label={tx("Ayuda del organizador")} value={seasonEconomyTotals?.support || 0} />
+            {(seasonEconomyTotals?.brand || 0) > 0 && <StatRow label={tx("Aportación de la marca")} value={seasonEconomyTotals.brand} />}
             <StatRow label={tx("Patrocinios")} value={seasonEconomyTotals?.sponsors || 0} />
           </Card>
 
