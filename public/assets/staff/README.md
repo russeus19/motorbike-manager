@@ -65,3 +65,5 @@ Una foto por persona real (directores técnicos, directores deportivos y jefes d
 | Davide Brivio | Director deportivo (Trackhouse) | `davide-brivio.png` |
 | Lucio Cecchinello | Director deportivo (Honda LCR) | `lucio-cecchinello.png` |
 | Nicolas Goyon | Director deportivo (Red Bull KTM Tech3) | `nicolas-goyon.png` |
+| Michele Masini | Director deportivo (Gresini) | `michele-masini.png` |
+| Gino Borsoi | Director deportivo (Pramac) | `gino-borsoi.png` |
