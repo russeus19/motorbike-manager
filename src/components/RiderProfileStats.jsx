@@ -27,7 +27,7 @@ export function attrColor(v) {
   return "#6B7280"; // flojo
 }
 
-function Ring({ value, max = 100, color, size = 76, children }) {
+export function Ring({ value, max = 100, color, size = 76, children }) {
   const r = size / 2 - 5;
   const c = 2 * Math.PI * r;
   const f = Math.max(0, Math.min(1, value / max));
@@ -95,7 +95,7 @@ export function HeadlineStats({ rider, overall, knowsPotential, isOwnRider, scou
   );
 }
 
-function SectionTitle({ children, right }) {
+export function SectionTitle({ children, right }) {
   return (
     <div className="flex items-baseline justify-between mb-2">
       <h4 className="text-sm font-bold" style={{ ...DISPLAY, color: COLORS.text, letterSpacing: "0.02em" }}>{children}</h4>

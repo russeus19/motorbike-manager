@@ -599,3 +599,11 @@ export function resolveStaffOffer(g, offerId, choice) {
 export function staffRenewAsk(member, scale) {
   return Math.max(staffSalaryFor(member, scale), member.salary || 0);
 }
+
+/** Nombre del archivo de su foto: "Gigi Dall'Igna" → "gigi-dalligna"
+ * (public/assets/staff/gigi-dalligna.png). */
+export function staffPhotoSlug(member) {
+  return (member?.name || "")
+    .normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}

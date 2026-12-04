@@ -600,7 +600,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
 }
 
 /** Cifra grande centrada con su etiqueta debajo (Contrato y Trayectoria). */
-function ContractTile({ label, value, sub, color, title }) {
+export function ContractTile({ label, value, sub, color, title }) {
   return (
     <div className="rounded-xl px-2 py-3 text-center min-w-0" title={title} style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
       <div className="text-xl sm:text-2xl font-bold leading-none truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: color || COLORS.text }}>{value}</div>
@@ -615,7 +615,7 @@ function TrajectoryNum({ value, color }) {
 }
 
 /** Acción secundaria de contrato: con borde de color, nombre y coste. */
-function SecondaryAction({ color, onClick, disabled, label, sub }) {
+export function SecondaryAction({ color, onClick, disabled, label, sub }) {
   return (
     <button onClick={onClick} disabled={disabled}
       className="flex-1 min-w-0 rounded-xl px-3 py-2.5 text-left transition hover:brightness-125 disabled:opacity-40"
@@ -627,7 +627,7 @@ function SecondaryAction({ color, onClick, disabled, label, sub }) {
 }
 
 /** 1250000 → €1,25M · 850000 → €850K */
-function compactMoney(v) {
+export function compactMoney(v) {
   const n = Math.round(v || 0);
   if (n >= 1e6) return `€${(n / 1e6).toLocaleString(undefined, { maximumFractionDigits: 2 })}M`;
   if (n >= 1e3) return `€${Math.round(n / 1e3)}K`;
