@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, CloudRain, Gauge, Layers, RotateCw, Sun, Thermometer } from "lucide-react";
+import { ChevronRight, CloudRain, CloudSun, Gauge, Layers, RotateCw, Sun, Thermometer } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { COMPOUNDS, TYRE_KIND_LABEL } from "../data/tyres.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
+import { RiderPhoto } from "../components/RiderPhoto.jsx";
+import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { buildEntries } from "../utils/raceSimulation.js";
 import { bestSource, compoundWindow, defaultTyreChoice, stockLeft, usedWearPercent, wetnessLabel } from "../utils/tyreStrategy.js";
 import { tx, txj, tGp } from "../i18n/index.js";
+
+const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
 
 const SESSION_TITLE = {
   sprint: () => tx("Sprint"),
@@ -71,55 +75,65 @@ export function TyreStrategyScreen({ session, playerTeam, category, circuitName,
   const wearLabel = forecast.abrasion > 1.2 ? tx("Alto") : forecast.abrasion < 0.95 ? tx("Bajo") : tx("Medio");
   const guide = [...new Set([...allocation.dry.front, ...allocation.dry.rear])].sort((a, b) => COMPOUNDS[b].soft - COMPOUNDS[a].soft);
 
+  const sessionLabel = sessionKey === "race" && isSbkCalendar ? tx("Race 2") : (SESSION_TITLE[sessionKey]?.() ?? "");
+  const kindIcon = { dry: Sun, inter: CloudSun, wet: CloudRain };
+  const choiceSummary = (ch) => `${TYRE_KIND_LABEL[ch.kind]} · ${COMPOUNDS[ch.front]?.label ?? "—"} / ${COMPOUNDS[ch.rear]?.label ?? "—"}`;
+
   return (
-    <div className="max-w-3xl mx-auto px-6 py-10">
-      <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>{txj("Estrategia · {0}", sessionKey === "race" && isSbkCalendar ? tx("Race 2") : (SESSION_TITLE[sessionKey]?.() ?? ""))}</div>
-      <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-5">
-        <h2 className="text-2xl font-bold flex items-center gap-2 sm:flex-1 min-w-0" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-          <Gauge size={22} style={{ color: accent }} /> {tGp(circuitName)}
-        </h2>
-        <button onClick={confirm}
-          className="w-full sm:w-auto py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 flex-shrink-0 sm:ml-auto"
-          style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
-          {tx("Salir a pista")} <ChevronRight size={18} />
-        </button>
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-32">
+      {/* Cabecera del muro: sesión, circuito y trazado */}
+      <div className="rounded-2xl overflow-hidden mb-4" style={{ background: `linear-gradient(135deg, ${COLORS.panel2} 0%, ${COLORS.panel} 70%)`, border: `1px solid ${COLORS.rule}` }}>
+        <div className="flex items-center gap-4 px-5 pt-5 pb-4">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 text-sm mb-1" style={{ color: COLORS.muted }}>
+              <Gauge size={16} style={{ color: accent }} />
+              <span>{txj("Estrategia · {0}", sessionLabel)}</span>
+              <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: "rgba(255,255,255,0.06)", border: `1px solid ${COLORS.rule}` }}>{allocation.brand}</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-bold leading-tight" style={DISPLAY}>{tGp(circuitName)}</h2>
+          </div>
+          <TrackOutline circuitName={circuitName} accent={accent} />
+        </div>
+
+        {/* Previsión, estilo retransmisión */}
+        <div className="grid grid-cols-2 sm:grid-cols-5" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
+          <WeatherTile icon={forecast.startWet ? CloudRain : Sun} label={tx("Pista en parrilla")} value={forecast.startWet ? wetnessLabel(forecast.startW ?? 1) : tx("Seca")} sub={forecast.startWet ? `${Math.round((forecast.startW ?? 1) * 100)} %` : null} color={forecast.startWet ? COLORS.ice : COLORS.text} />
+          <WeatherTile icon={forecast.startWet ? Sun : CloudRain} label={forecast.startWet ? tx("Que se seque") : tx("Lluvia en carrera")} value={`${changePct} %`} color={changeColor} />
+          <WeatherTile icon={Thermometer} label={tx("Asfalto")} value={`${forecast.trackTemp} °C`} />
+          <WeatherTile icon={Layers} label={tx("Desgaste del asfalto")} value={wearLabel} />
+          <WeatherTile icon={RotateCw} label={tx("Vueltas")} value={forecast.laps} last />
+        </div>
+
+        {/* Línea de vueltas: cuándo puede cambiar el tiempo */}
+        <div className="px-5 py-4" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
+          <LapTimeline laps={forecast.laps} from={changePct > 0 ? fromLap : null} to={changePct > 0 ? toLap : null}
+            color={forecast.startWet ? COLORS.gold : COLORS.ice} startWet={forecast.startWet} />
+          <p className="text-xs mt-3 leading-relaxed" style={{ color: COLORS.muted }}>
+            {changePct > 0
+              ? txj(forecast.startWet
+                ? "Si deja de llover, se espera hacia las vueltas {0}–{1}, y la pista tarda unas 5 vueltas en secarse. Con neumáticos de lluvia en seco se pierden 2–3 s por vuelta y cada vez más; puedes entrar a boxes a cambiar (unos {2} s)."
+                : "Si llueve, se espera hacia las vueltas {0}–{1}: puede ser llovizna (pista húmeda) o lluvia de verdad. Con slicks se pierden unos 3 s por vuelta en húmedo y más de 10 s en mojado; puedes entrar a boxes a cambiar (unos {2} s).", fromLap, toLap, forecast.pitSeconds ?? 30)
+              : tx("No se espera que cambie el tiempo durante la carrera.")}
+          </p>
+        </div>
       </div>
 
-      {/* Previsión */}
-      <div className="rounded-lg overflow-hidden mb-4" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-        <div className="px-4 py-2 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: COLORS.muted, borderBottom: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
-          {tx("Previsión")} · {allocation.brand}
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5">
-          <Stat icon={forecast.startWet ? CloudRain : Sun} label={tx("Pista en parrilla")} value={forecast.startWet ? `${wetnessLabel(forecast.startW ?? 1)} · ${Math.round((forecast.startW ?? 1) * 100)} %` : tx("Seca")} color={forecast.startWet ? COLORS.ice : COLORS.text} />
-          <Stat icon={forecast.startWet ? Sun : CloudRain} label={forecast.startWet ? tx("Que se seque") : tx("Lluvia en carrera")} value={`${changePct}%`} color={changeColor} />
-          <Stat icon={Thermometer} label={tx("Asfalto")} value={`${forecast.trackTemp} °C`} />
-          <Stat icon={Layers} label={tx("Desgaste del asfalto")} value={wearLabel} />
-          <Stat icon={RotateCw} label={tx("Vueltas")} value={forecast.laps} />
-        </div>
-        <p className="px-4 py-2.5 text-xs" style={{ color: COLORS.muted, borderTop: `1px solid ${COLORS.rule}` }}>
-          {changePct > 0
-            ? txj(forecast.startWet
-              ? "Si deja de llover, se espera hacia las vueltas {0}–{1}, y la pista tarda unas 5 vueltas en secarse. Con neumáticos de lluvia en seco se pierden 2–3 s por vuelta y cada vez más; puedes entrar a boxes a cambiar (unos {2} s)."
-              : "Si llueve, se espera hacia las vueltas {0}–{1}: puede ser llovizna (pista húmeda) o lluvia de verdad. Con slicks se pierden unos 3 s por vuelta en húmedo y más de 10 s en mojado; puedes entrar a boxes a cambiar (unos {2} s).", fromLap, toLap, forecast.pitSeconds ?? 30)
-            : tx("No se espera que cambie el tiempo durante la carrera.")}
-        </p>
-      </div>
-
-      {/* Guía de compuestos de seco */}
-      <div className="rounded-lg p-3 mb-4" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-        <div className="text-[11px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{tx("Compuestos de seco en este GP")}</div>
-        <div className="grid gap-2 sm:grid-cols-2">
+      {/* Compuestos de seco */}
+      <div className="rounded-2xl p-4 mb-4" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
+        <h3 className="text-base font-bold mb-3" style={DISPLAY}>{tx("Compuestos de seco en este GP")}</h3>
+        <div className="grid gap-3 sm:grid-cols-3">
           {guide.map((key) => {
             const w = compoundWindow(key);
             const soft = COMPOUNDS[key].soft;
             const desc = soft >= 0.7 ? tx("Más agarre al principio · se degrada antes") : soft >= 0.45 ? tx("Equilibrio entre agarre y duración") : tx("Menos agarre · aguanta toda la carrera");
+            const inWindow = forecast.trackTemp >= w[0] && forecast.trackTemp <= w[1];
             return (
-              <div key={key} className="flex items-center gap-3">
-                <TyreDot compound={key} size={30} />
+              <div key={key} className="flex items-center gap-3 rounded-xl p-2.5" style={{ background: COLORS.panel2, border: `1px solid ${inWindow ? `${COLORS.success}66` : COLORS.rule}` }}>
+                <TyreDot compound={key} size={44} />
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold" style={{ color: COLORS.text }}>{COMPOUNDS[key].label}</div>
-                  <div className="text-xs" style={{ color: COLORS.muted }}>{desc} · {txj("asfalto ideal {0}–{1} °C", w[0], w[1])}</div>
+                  <div className="text-base font-bold leading-tight" style={{ ...DISPLAY, color: COLORS.text }}>{COMPOUNDS[key].label}</div>
+                  <div className="text-xs leading-snug" style={{ color: COLORS.muted }}>{desc}</div>
+                  <div className="text-xs mt-0.5" style={{ color: inWindow ? COLORS.success : COLORS.muted }}>{txj("asfalto ideal {0}–{1} °C", w[0], w[1])}</div>
                 </div>
               </div>
             );
@@ -127,54 +141,127 @@ export function TyreStrategyScreen({ session, playerTeam, category, circuitName,
         </div>
       </div>
 
-      {/* Elección por piloto */}
-      <div className="space-y-3">
+      {/* Tus pilotos */}
+      <div className="space-y-4">
         {riders.map((r, i) => {
           const ch = choices[r.id];
           const opts = allocation[ch.kind];
           return (
-            <div key={r.id} className="rounded-lg p-3" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-              <div className="flex items-center gap-3 mb-3">
+            <div key={r.id} className="rounded-2xl overflow-hidden" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
+              <div className="flex items-center gap-3 px-4 py-3" style={{ background: `linear-gradient(90deg, ${r.teamColor || accent}26 0%, transparent 60%)`, borderBottom: `1px solid ${COLORS.rule}` }}>
+                <div className="relative flex-shrink-0">
+                  <RiderPhoto riderId={r.photoId ?? r.id} size={46} className="rounded-lg" />
+                </div>
                 <TeamNumberBadge color={r.teamColor} number={r.number} riderId={r.photoId ?? r.id} size={34} />
-                <span className="font-semibold truncate flex-1" style={{ color: COLORS.text }}>{r.name}</span>
+                <span className="text-lg font-bold truncate flex-1" style={{ ...DISPLAY, color: COLORS.text }}>{r.name}</span>
                 {riders.length > 1 && i === 0 && (
-                  <button onClick={() => copyToAll(r.id)} className="text-xs px-2.5 py-1 rounded flex-shrink-0"
-                    style={{ border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx("Aplicar a los dos")}</button>
+                  <button onClick={() => copyToAll(r.id)} className="text-xs font-semibold px-3 py-1.5 rounded-lg flex-shrink-0"
+                    style={{ border: `1px solid ${COLORS.rule}`, color: COLORS.text, background: COLORS.panel2 }}>{tx("Aplicar a los dos")}</button>
                 )}
               </div>
-              <div className="flex gap-1.5 mb-3 flex-wrap">
-                {kinds.map((k) => (
-                  <button key={k} onClick={() => setKind(r.id, k)}
-                    className="text-xs font-bold uppercase tracking-wide px-3 py-1.5 rounded"
-                    style={{
-                      background: ch.kind === k ? `${accent}26` : "transparent",
-                      border: `1px solid ${ch.kind === k ? accent : COLORS.rule}`,
-                      color: ch.kind === k ? COLORS.text : COLORS.muted,
-                      fontFamily: "Rajdhani, sans-serif",
-                    }}>{TYRE_KIND_LABEL[k]}</button>
-                ))}
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <AxlePicker label={tx("Delantero")} axle="front" options={opts.front} value={ch.front} src={ch.srcF} stock={stockOf(r.id)} wearCtx={wearCtx}
-                  onChange={(k) => setCompound(r.id, "front", k)} onSource={(src) => setSource(r.id, "front", src)} accent={accent} />
-                <AxlePicker label={tx("Trasero")} axle="rear" options={opts.rear} value={ch.rear} src={ch.srcR} stock={stockOf(r.id)} wearCtx={wearCtx}
-                  onChange={(k) => setCompound(r.id, "rear", k)} onSource={(src) => setSource(r.id, "rear", src)} accent={accent} />
+
+              <div className="p-4">
+                {/* Tipo de neumático: control segmentado */}
+                <div className="grid rounded-xl p-1 mb-4" style={{ gridTemplateColumns: `repeat(${kinds.length}, minmax(0, 1fr))`, background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+                  {kinds.map((k) => {
+                    const Icon = kindIcon[k];
+                    const on = ch.kind === k;
+                    return (
+                      <button key={k} onClick={() => setKind(r.id, k)}
+                        className="flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-bold transition"
+                        style={{ ...DISPLAY, background: on ? accent : "transparent", color: on ? "#12151A" : COLORS.muted }}>
+                        <Icon size={15} /> {TYRE_KIND_LABEL[k]}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <AxlePicker label={tx("Delantero")} axle="front" options={opts.front} value={ch.front} src={ch.srcF} stock={stockOf(r.id)} wearCtx={wearCtx}
+                    onChange={(k) => setCompound(r.id, "front", k)} onSource={(src) => setSource(r.id, "front", src)} accent={accent} />
+                  <AxlePicker label={tx("Trasero")} axle="rear" options={opts.rear} value={ch.rear} src={ch.srcR} stock={stockOf(r.id)} wearCtx={wearCtx}
+                    onChange={(k) => setCompound(r.id, "rear", k)} onSource={(src) => setSource(r.id, "rear", src)} accent={accent} />
+                </div>
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* Barra fija: resumen y salir a pista */}
+      <div className="fixed inset-x-0 bottom-0 z-30" style={{ background: "rgba(18,21,26,0.92)", borderTop: `1px solid ${COLORS.rule}`, backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }}>
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-4">
+          <div className="hidden sm:block flex-1 min-w-0 text-xs space-y-0.5" style={{ color: COLORS.muted }}>
+            {riders.map((r) => (
+              <div key={r.id} className="truncate"><span className="font-semibold" style={{ color: COLORS.text }}>{r.name}</span> · {choiceSummary(choices[r.id])}</div>
+            ))}
+          </div>
+          <button onClick={confirm}
+            className="w-full sm:w-auto py-3 px-8 rounded-xl text-base font-bold flex items-center justify-center gap-2 flex-shrink-0"
+            style={{ ...DISPLAY, background: accent, color: "#12151A" }}>
+            {tx("Salir a pista")} <ChevronRight size={18} />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
 
-function Stat({ icon: Icon, label, value, color }) {
+/* Silueta del circuito (mismo trazado GPS de la carrera en directo). */
+function TrackOutline({ circuitName, accent }) {
+  const track = trackForCircuit(circuitName);
+  const d = useMemo(() => {
+    if (!track) return null;
+    const p = track.points;
+    return `M${p[0][0]} ${p[0][1]} ` + p.slice(1).map((q) => `L${q[0]} ${q[1]}`).join(" ") + " Z";
+  }, [track]);
+  if (!track) return null;
+  const [, , w, h] = track.viewBox;
+  const pad = Math.max(w, h) * 0.05;
+  const [sx, sy] = track.points[0];
   return (
-    <div className="px-4 py-3" style={{ borderRight: `1px solid ${COLORS.rule}` }}>
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide mb-1" style={{ color: COLORS.muted }}>
-        <Icon size={13} /> {label}
+    <svg viewBox={`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`} preserveAspectRatio="xMidYMid meet" className="flex-shrink-0 w-24 h-16 sm:w-36 sm:h-24" aria-hidden="true">
+      <path d={d} fill="none" stroke="#000" strokeOpacity="0.5" strokeWidth="6" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <path d={d} fill="none" stroke="#FFFFFF" strokeOpacity="0.9" strokeWidth="2.2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      <circle cx={sx} cy={sy} r={Math.max(w, h) * 0.022} fill={accent} stroke="#0B0D11" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function WeatherTile({ icon: Icon, label, value, sub, color, last }) {
+  return (
+    <div className={`px-4 py-3 ${last ? "col-span-2 sm:col-span-1" : ""}`} style={{ borderRight: last ? "none" : `1px solid ${COLORS.rule}`, borderBottom: `1px solid ${COLORS.rule}` }}>
+      <div className="flex items-center gap-2">
+        <Icon size={18} style={{ color: color || COLORS.muted, opacity: 0.9 }} />
+        <span className="text-2xl font-bold leading-none" style={{ ...DISPLAY, color: color || COLORS.text }}>{value}</span>
+        {sub && <span className="text-xs whitespace-nowrap" style={{ color: COLORS.muted }}>{sub}</span>}
       </div>
-      <div className="text-xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: color || COLORS.text }}>{value}</div>
+      <div className="text-xs mt-1.5" style={{ color: COLORS.muted }}>{label}</div>
+    </div>
+  );
+}
+
+/* Las vueltas de la carrera en una línea, con la ventana en la que puede
+   cambiar el tiempo resaltada. */
+function LapTimeline({ laps, from, to, color, startWet }) {
+  const n = Math.max(1, laps || 1);
+  const base = startWet ? COLORS.ice : "#3A404B";
+  return (
+    <div>
+      <div className="flex items-end justify-between text-xs mb-1.5" style={{ color: COLORS.muted }}>
+        <span>{tx("Vuelta 1")}</span>
+        {from != null
+          ? <span className="font-semibold" style={{ color }}>{startWet ? txj("Puede secarse: vueltas {0}–{1}", from, to) : txj("Puede llover: vueltas {0}–{1}", from, to)}</span>
+          : <span>{startWet ? tx("Lluvia toda la carrera") : tx("Seco toda la carrera")}</span>}
+        <span>{txj("Vuelta {0}", n)}</span>
+      </div>
+      <div className="flex gap-[2px] h-3">
+        {Array.from({ length: n }).map((_, i) => {
+          const lap = i + 1;
+          const inWin = from != null && lap >= from && lap <= to;
+          return <span key={i} className="flex-1 rounded-[2px]" style={{ background: inWin ? color : base, opacity: inWin ? 1 : startWet ? 0.45 : 1 }} />;
+        })}
+      </div>
     </div>
   );
 }
@@ -183,30 +270,35 @@ function AxlePicker({ label, axle, options, value, src, stock, wearCtx, onChange
   const left = (key) => (stock ? stockLeft(stock, axle, key) : null);
   const sel = stock?.[axle]?.[value];
   const chip = (active) => ({
-    background: active ? `${accent}1F` : "transparent",
+    background: active ? `${accent}1F` : COLORS.panel2,
     border: `1px solid ${active ? accent : COLORS.rule}`,
     color: active ? COLORS.text : COLORS.muted,
   });
+  const usedSel = src?.used != null;
   return (
-    <div>
-      <div className="text-[11px] uppercase tracking-wide mb-1.5" style={{ color: COLORS.muted }}>{label}</div>
-      <div className="flex gap-2 flex-wrap">
+    <div className="rounded-xl p-3" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+      <div className="flex items-center gap-3 mb-3">
+        <TyreDot compound={value} size={64} />
+        <div className="min-w-0">
+          <div className="text-xs" style={{ color: COLORS.muted }}>{label}</div>
+          <div className="text-xl font-bold leading-tight" style={{ ...DISPLAY, color: COLORS.text }}>{COMPOUNDS[value]?.label}</div>
+          <div className="text-xs" style={{ color: usedSel ? COLORS.gold : COLORS.success }}>
+            {usedSel ? txj("Usado · {0} %", Math.round(usedWearPercent(value, src.used, wearCtx, axle === "front"))) : tx("Juego nuevo")}
+          </div>
+        </div>
+      </div>
+      <div className="flex gap-1.5 flex-wrap">
         {options.map((key) => {
           const active = key === value;
           const n = left(key);
           const empty = n === 0;
           return (
             <button key={key} onClick={() => !empty && onChange(key)} disabled={empty}
-              className="flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-md text-left"
-              style={{
-                background: active ? `${accent}1F` : COLORS.panel2,
-                border: `1px solid ${active ? accent : COLORS.rule}`,
-                color: active ? COLORS.text : COLORS.muted,
-                opacity: empty ? 0.45 : 1,
-              }}>
-              <TyreDot compound={key} size={24} />
+              className="flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-lg text-left"
+              style={{ ...chip(active), opacity: empty ? 0.4 : 1 }}>
+              <TyreDot compound={key} size={22} />
               <span className="leading-tight">
-                <span className="block text-sm font-semibold">{COMPOUNDS[key].label}</span>
+                <span className="block text-xs font-semibold">{COMPOUNDS[key].label}</span>
                 {n != null && <span className="block text-[10px]" style={{ color: COLORS.muted }}>{empty ? tx("sin juegos") : txj("{0} juegos", n)}</span>}
               </span>
             </button>
@@ -216,12 +308,12 @@ function AxlePicker({ label, axle, options, value, src, stock, wearCtx, onChange
       {sel && (sel.new > 0 || sel.used.length > 0) && (
         <div className="flex gap-1.5 flex-wrap mt-2">
           {sel.new > 0 && (
-            <button onClick={() => onSource({ used: null })} className="text-[11px] font-semibold px-2 py-1 rounded" style={chip(src?.used == null)}>
+            <button onClick={() => onSource({ used: null })} className="text-[11px] font-semibold px-2 py-1 rounded-md" style={chip(src?.used == null)}>
               {txj("Nuevo ({0})", sel.new)}
             </button>
           )}
           {[...new Set(sel.used)].sort((a, b) => a - b).map((laps) => (
-            <button key={laps} onClick={() => onSource({ used: laps })} className="text-[11px] font-semibold px-2 py-1 rounded" style={chip(src?.used === laps)}>
+            <button key={laps} onClick={() => onSource({ used: laps })} className="text-[11px] font-semibold px-2 py-1 rounded-md" style={chip(src?.used === laps)}>
               {txj("Usado · {0} %", Math.round(usedWearPercent(value, laps, wearCtx, axle === "front")))}
             </button>
           ))}

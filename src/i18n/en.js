@@ -1599,4 +1599,11 @@ export const EN = {
   "Tenemos cosas que mejorar; a eso venimos": "We have things to improve; that's what we're here for",
   "Lo dijiste en rueda de prensa y {0} cumplió: «{1}».": "You said it at the press conference and {0} delivered: «{1}».",
   "Lo dijiste en rueda de prensa, pero {0} no lo logró: «{1}». Le pesa.": "You said it at the press conference, but {0} didn't manage it: «{1}». It weighs on him.",
+  "Juego nuevo": "New set",
+  "Vuelta 1": "Lap 1",
+  "Vuelta {0}": "Lap {0}",
+  "Puede secarse: vueltas {0}–{1}": "May dry out: laps {0}–{1}",
+  "Puede llover: vueltas {0}–{1}": "Rain possible: laps {0}–{1}",
+  "Lluvia toda la carrera": "Wet the whole race",
+  "Seco toda la carrera": "Dry the whole race",
 };
