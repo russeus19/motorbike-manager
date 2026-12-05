@@ -5071,7 +5071,9 @@ export default function MotorbikeManager() {
           career={game?.career ?? null} teamName={teamDisplayName(playerTeam)} />
       )}
       {phase === "market-summary" && marketSummary && (
-        <MarketSummaryScreen summary={marketSummary} onContinue={() => goToSeasonPreseasonOrSubstitute(playerTeam)} onOpenRiderProfileById={openRiderProfileById} />
+        <MarketSummaryScreen summary={marketSummary} onContinue={() => goToSeasonPreseasonOrSubstitute(playerTeam)} onOpenRiderProfileById={openRiderProfileById}
+          teams={[playerTeam, ...(rivalTeams || []), ...Object.values(otherCategories || {}).flatMap((c) => c?.teams || [])].filter(Boolean)}
+          freeAgents={freeAgents || []} initialCategory={category} />
       )}
       {phase === "preseason" && preseasonState && playerTeam && (
         <PreseasonScreen

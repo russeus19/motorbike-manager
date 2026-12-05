@@ -680,7 +680,8 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       if (riderTerms.salary + (teamOfferAmount || 0) > (buyer.budget || 0)) return;
 
       created.push(createNegotiation({
-        kind: "signing", rider, categoryKey, fromCategoryKey: fromCat && fromCat !== categoryKey ? fromCat : null, fromTeam,
+        // (a un agente libre se le cuenta la categoría de la que viene)
+        kind: "signing", rider, categoryKey, fromCategoryKey: fromCat && fromCat !== categoryKey ? fromCat : (!fromCat && rider._fromCategoryKey && rider._fromCategoryKey !== categoryKey ? rider._fromCategoryKey : null), fromTeam,
         toTeamId: buyer.id, toTeamName: teamDisplayName(buyer),
         teamOfferAmount, riderTerms, round, seasonNumber,
       }));
@@ -1482,7 +1483,11 @@ export function buildMarketSummaryByCategory(marketLog, marketNegotiations, stra
     (marketLog[ck] || []).forEach((e) => {
       const bucket = e.type === "debut" ? "fichaje" : e.type;
       const lastMinute = ["fichaje", "ascenso", "descenso"].includes(bucket);
-      if (groups[bucket]) groups[bucket].push({ text: lastMinute ? tx("Última hora: {0}", e.text) : e.text, riderId: e.riderId, personId: e.personId, riderName: e.riderName });
+      if (groups[bucket]) groups[bucket].push({
+        text: lastMinute ? tx("Última hora: {0}", e.text) : e.text, riderId: e.riderId, personId: e.personId, riderName: e.riderName,
+        lastMinute, fromTeamId: e.fromTeamId ?? null, fromCat: e.fromCat ?? null, toTeamId: e.toTeamId ?? null, toCat: e.toCat ?? null, years: e.years ?? null,
+        endTeamId: e.endTeamId ?? null, endCat: e.endCat ?? null,
+      });
     });
 
     (marketNegotiations || []).filter((n) => n.categoryKey === ck).forEach((n) => {
@@ -1515,13 +1520,18 @@ export function buildMarketSummaryByCategory(marketLog, marketNegotiations, stra
           : n.fromTeamName
             ? tx("{0} ficha por {1} tras una negociación con {2}.", n.riderName, n.toTeamName, n.fromTeamName)
             : tx("{0} firma por {1}.", n.riderName, n.toTeamName);
-        groups[bucket].push({ riderId: n.riderPhotoId, personId: n.riderId, riderName: n.riderName, text });
+        groups[bucket].push({
+          riderId: n.riderPhotoId, personId: n.riderId, riderName: n.riderName, text,
+          fromTeamId: n.fromTeamId ?? null, fromTeamName: n.fromTeamName ?? null, fromCat: from || (n.fromTeamId ? ck : null),
+          toTeamId: n.toTeamId, toTeamName: n.toTeamName, toCat: ck, years: n.riderTerms?.years ?? null,
+        });
       } else if (n.status === "applied" && n.kind === "renewal") {
         const years = n.riderTerms?.years;
         groups.renovacion.push({
           riderId: n.riderPhotoId,
           personId: n.riderId,
           riderName: n.riderName,
+          toTeamId: n.toTeamId, toTeamName: n.toTeamName, toCat: ck, years: years ?? null,
           text: tx("{0} renueva con {1}{2}.", n.riderName, n.toTeamName, years ? tx(" ({0} temporada{1} más)", years, years === 1 ? "" : "s") : ""),
         });
       }

@@ -943,6 +943,37 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     });
   });
 
+  // Para el resumen del mercado: de dónde viene y a dónde va cada piloto
+  // (equipo y categoría), además del texto
+  const finalTeamOf = {};
+  Object.entries(teamsByCategory).forEach(([ck, teams]) => teams.forEach((t) => t.riders.forEach((r) => { finalTeamOf[r.id] = { teamId: t.id, cat: ck }; })));
+  Object.keys(log || {}).forEach((ck) => {
+    log[ck] = (log[ck] || []).map((e) => {
+      if (!e || !e.personId) return e;
+      const dest = finalTeamOf[e.personId];
+      return {
+        ...e,
+        fromTeamId: originTeamById[e.personId] ?? null,
+        fromCat: originCatById[e.personId] ?? null,
+        toTeamId: e.type === "retiro" || e.type === "salida" ? null : (dest?.teamId ?? null),
+        toCat: e.type === "retiro" || e.type === "salida" ? null : (dest?.cat ?? null),
+        years: dest ? (teamsByCategory[dest.cat] || []).find((t) => t.id === dest.teamId)?.riders.find((x) => x.id === e.personId)?.contractYears ?? null : null,
+        // dónde acaba de verdad (también para quien sale de su equipo)
+        endTeamId: dest?.teamId ?? null,
+        endCat: dest?.cat ?? null,
+      };
+    })
+      // Quien sale y vuelve a firmar por su mismo equipo en este mercado no
+      // se ha ido: no es una salida y su "fichaje" es en realidad una renovación
+      .filter((e) => !(e && e.type === "salida" && e.endTeamId && e.endTeamId === e.fromTeamId))
+      .map((e) => {
+        if (!e || e.type !== "fichaje" || !e.toTeamId || e.toTeamId !== e.fromTeamId) return e;
+        const t = (teamsByCategory[e.toCat] || []).find((x) => x.id === e.toTeamId);
+        const y = e.years || 1;
+        return { ...e, type: "renovacion", text: tx("{0} renueva con {1} ({2} temporada{3})", e.riderName, t ? teamDisplayName(t) : "", y, y === 1 ? "" : "s") };
+      });
+  });
+
   return { teamsByCategory, pool, retiredRiders };
 }
 

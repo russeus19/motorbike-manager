@@ -2082,4 +2082,8 @@ export const EN = {
   "{0} baja de {1} a {2} ({3}).": "{0} drops from {1} to {2} ({3}).",
   "{0} pasa de {1} a {2} ({3}).": "{0} switches from {1} to {2} ({3}).",
   "{0} pasa de {1} a {2} ({3})": "{0} switches from {1} to {2} ({3})",
+  "{0} temporada{1}": "{0} season{1}",
+  "Cuelga el casco": "Hangs up the helmet",
+  "Última hora": "Late deal",
+  "Lo más sonado": "Headline moves",
 };
