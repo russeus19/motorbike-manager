@@ -13,7 +13,7 @@ export const FREE_AGENT_LEGENDS_DATA = [
   { name: "Xabier Zurutuza", photoId: 88, nat: "🇪🇸", age: 20, potential: 80, tecnica: 68, ritmo: 72, adelantamientos: 70, mental: 62, adaptabilidad: 66, fisico: 70 , prestige: 32 , number: 64 },
   { name: "Milan Pawelec", photoId: 89, nat: "🇵🇱", age: 20, potential: 64, tecnica: 62, ritmo: 66, adelantamientos: 64, mental: 58, adaptabilidad: 62, fisico: 68 , prestige: 28 , number: 71 },
   { name: "Jacob Roulstone", photoId: 90, nat: "🇦🇺", age: 20, potential: 78, tecnica: 67, ritmo: 71, adelantamientos: 69, mental: 63, adaptabilidad: 65, fisico: 67 , prestige: 34 , number: 82 },
-  { name: "Eduardo Gutiérrez", photoId: 92, nat: "🇪🇸", age: 19, potential: 62, tecnica: 60, ritmo: 62, adelantamientos: 60, mental: 55, adaptabilidad: 58, fisico: 64 , prestige: 24 , number: 45 },
+  // Eduardo Gutiérrez: ahora en Moto3 Junior (Team Laglisse, data/teamsMoto3Junior.js)
   { name: "Marcos Uriarte", photoId: 93, nat: "🇪🇸", age: 18, potential: 66, tecnica: 58, ritmo: 60, adelantamientos: 58, mental: 52, adaptabilidad: 56, fisico: 62 , prestige: 22 , number: 91 },
   { name: "Andrea Iannone", photoId: 120, nat: "🇮🇹", age: 36, potential: 30, tecnica: 79, ritmo: 75, adelantamientos: 73, mental: 71, adaptabilidad: 71, fisico: 69 , prestige: 96 , number: 29 },
   { name: "Tito Rabat", photoId: 121, nat: "🇪🇸", age: 36, potential: 25, tecnica: 72, ritmo: 67, adelantamientos: 64, mental: 71, adaptabilidad: 67, fisico: 61 , prestige: 70 , number: 53 },

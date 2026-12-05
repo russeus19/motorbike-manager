@@ -828,6 +828,21 @@ export default function MotorbikeManager() {
     const missingCategories = CATEGORY_ORDER.filter((k) => k !== category && !otherCategories[k]);
     missingCategories.forEach((k) => { otherCategories[k] = freshCategoryState(k, data.seasonNumber ?? 1); });
     if (missingCategories.includes("moto3junior")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto3JuniorFreeAgents()];
+    // Quien ya existía como libre y ahora tiene equipo en la categoría
+    // nueva (Eduardo Gutiérrez → Team Laglisse) no puede estar en los dos
+    // sitios: se queda en su equipo
+    if (missingCategories.length) {
+      const keyOf = (r) => `${r.name}|${r.photoId}`;
+      // Si en esta partida ya corre en otro equipo, se queda allí
+      const placedKeys = new Set([finalPlayerTeamLoaded, ...(finalRivalTeamsLoaded || []),
+        ...Object.entries(otherCategories).filter(([k]) => !missingCategories.includes(k)).flatMap(([, c]) => c.teams || [])]
+        .filter(Boolean).flatMap((t) => (t.riders || []).map(keyOf)));
+      missingCategories.forEach((k) => {
+        otherCategories[k] = { ...otherCategories[k], teams: otherCategories[k].teams.map((t) => ({ ...t, riders: t.riders.filter((r) => !placedKeys.has(keyOf(r))) })) };
+      });
+      const newKeys = new Set(missingCategories.flatMap((k) => (otherCategories[k].teams || []).flatMap((t) => t.riders.map(keyOf))));
+      repairedFreeAgents = (repairedFreeAgents || []).filter((r) => !newKeys.has(keyOf(r)));
+    }
 
     setGame({
       notifications: emptyNotifications(),
