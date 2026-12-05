@@ -1539,6 +1539,10 @@ export function buildMarketSummaryByCategory(marketLog, marketNegotiations, stra
 
     summary[ck] = groups;
   });
+  // Quien sale de su equipo y ficha por otro ya aparece en su fichaje
+  // (con origen y destino): no se repite como salida
+  const moved = new Set(Object.values(summary).flatMap((g) => [...g.fichaje, ...g.ascenso, ...g.descenso]).map((e) => e.personId).filter(Boolean));
+  Object.values(summary).forEach((g) => { g.salida = g.salida.filter((e) => !e.personId || !moved.has(e.personId)); });
   return summary;
 }
 
