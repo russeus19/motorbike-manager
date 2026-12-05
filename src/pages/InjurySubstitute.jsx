@@ -26,7 +26,7 @@ export function SubstituteScreen({ playerTeam, pendingSubstitution, freeAgents, 
           <strong style={{ color: COLORS.text }}>{injuredRider.name}</strong> {txj("se perderá {0} Gran{1} Premio{2} por una lesión {3} ({4}). Elige un piloto libre para cubrir su asiento hasta que se recupere — al volver, el sustituto regresará automáticamente al mercado de libres.", injuredRider.injury?.gpRemaining, injuredRider.injury?.gpRemaining === 1 ? "" : "es", injuredRider.injury?.gpRemaining === 1 ? "" : "s", injuredRider.injury?.severityLabel, injuredRider.injury?.name?.toLowerCase())}</p>
       )}
       {ageRuleApplies && (
-        <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Solo se muestran agentes libres de 26 años o menos: {0} no ficha veteranos como sustitutos.", CATEGORY_DATA[category].label)}</p>
+        <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Solo se muestran agentes libres de {1} años o menos: {0} no ficha veteranos como sustitutos.", CATEGORY_DATA[category].label, category === "moto2" ? 30 : category === "moto3junior" ? 20 : 25)}</p>
       )}
       <p className="text-xs mb-6" style={{ color: COLORS.muted }}>{tx("Solo aparecen pilotos que vienen de esta categoría o de una cercana: un sustituto sale de su propio paddock.")}</p>
 

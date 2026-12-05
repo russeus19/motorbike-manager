@@ -12,7 +12,7 @@ import { MAX_SCOUTS, SPORTING_STAFF_ROLES, freeScoutSlot, memberInRole, roleLabe
 import { tx, txj } from "../i18n/index.js";
 import { moraleTierForScore, moraleTierInfo } from "../utils/riderMorale.js";
 
-const ROOKIE_CLASS_CATEGORIES = ["moto3", "worldwcr", "supersport", "sportbike", "moto3junior"];
+const ROOKIE_CLASS_CATEGORIES = ["moto3junior", "worldwcr", "supersport", "sportbike"];
 
 function StatChip({ icon: Icon, value, label }) {
   return (
