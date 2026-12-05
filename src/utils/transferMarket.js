@@ -72,7 +72,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   // Categoría en la que corrió cada piloto esta temporada: es la que
   // cuenta para saber cuánto baja, pase por donde pase en este mercado
   const originCatById = {};
-  Object.entries(categoriesData).forEach(([ck, cd]) => (cd.teams || []).forEach((t) => (t.riders || []).forEach((r) => { originCatById[r.id] = ck; })));
+  const originTeamById = {};
+  Object.entries(categoriesData).forEach(([ck, cd]) => (cd.teams || []).forEach((t) => (t.riders || []).forEach((r) => { originCatById[r.id] = ck; originTeamById[r.id] = t.id; })));
   const fromCatOf = (r) => originCatById[r.id] || r._fromCategoryKey;
   // ¿Puede este piloto entrar en esta categoría? Igual o más arriba,
   // siempre; más abajo, solo por su salida natural (MotoGP→WorldSBK,
@@ -528,8 +529,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         // Un equipo no sube a un chaval de abajo si en el mercado hay
         // alguien claramente mejor sin equipo (un piloto consagrado que se
         // ha quedado libre): esa plaza se decide en la Fase 3
+        // (sin contar a quien este mismo equipo acaba de dejar marchar)
         const poolBest = Math.max(-Infinity, ...pool
-          .filter((r) => isFreeAgentEligibleForCategory(r, higher) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), higher, seasonNumber))
+          .filter((r) => originTeamById[r.id] !== teamId && isFreeAgentEligibleForCategory(r, higher) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), higher, seasonNumber))
           .map((r) => scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget }) + seasonAdj(r, higher)));
         const scored = candidatePool
           .map((c, idx) => ({ idx, score: scoreCandidateForTeam(perceivedRiderForAI(c.rider, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget }) + seasonAdj(c.rider, higher) }))

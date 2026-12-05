@@ -632,6 +632,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       const weakestBadScore = badKept.length ? Math.min(...badKept.map((r) => scoreCandidateForTeam(r, buyer, { categoryKey, teamBudget: buyer.budget }))) : Infinity;
       const candidates = pool
         .filter(({ r, cat }) => !closedRiderIds.has(r.id) && Math.max(computeSalary(r, catScale), cat && cat !== categoryKey ? 0 : (r.salary || 0)) <= (buyer.budget || 0))
+        // (a un veterano de 33 o más que hace una temporada horrible no se
+        // le ficha durante el año: si acaso, al final, si no hay nada mejor)
+        .filter((row) => !(row.r.age >= 33 && badSeasonPenalty(row) > 0))
         .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) - badSeasonPenalty(row) }))
         .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || ((cat === lowerKey || cat === crossKey) && s > weakestBadScore + 4));
       if (!candidates.length) return;
@@ -721,6 +724,10 @@ function positionsFrom(riderStandings) {
    evaluación de continuidad de siempre, con una tirada fija por
    temporada: solo cambia si cambia su rendimiento. */
 function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
+  // A uno de los 5 primeros del Mundial no se le deja escapar (salvo que
+  // ya esté al final de su carrera)
+  const isTestRider = t.testRider && r.id === t.testRider.id;
+  if (!isTestRider && (posById[r.id] ?? 99) <= 5 && r.age < 35) return true;
   const tier = teamExpectationTier(t);
   const [r1, r2] = t.riders;
   const isTest = t.testRider && r.id === t.testRider.id;
