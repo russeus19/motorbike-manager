@@ -770,12 +770,13 @@ export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, neg
       open += Math.max(0, p.freeSeats);
       p.softKept.forEach((x) => softRatings.push({ rating: overallRating(x), bad: isBadSeason(hPos[x.id], hGrid) }));
     });
-    // Pasado el 70% del año, quien no tiene ya una oferta de arriba
-    // entiende que este año no sube y vuelve a escuchar en su categoría
-    const late = totalRounds > 0 && round / totalRounds >= 0.7;
+    // Pasado el 70% del año (el 85% si va entre los tres primeros: a esos
+    // se les espera hasta el final), quien no tiene ya una oferta de
+    // arriba entiende que este año no sube y vuelve a escuchar abajo
+    const lateFor = (r) => totalRounds > 0 && round / totalRounds >= ((pos[r.id] ?? 99) <= 3 ? 0.85 : 0.7);
     [...cands].sort((a, b) => promotionValue(b) - promotionValue(a)).forEach((r, i) => {
       if (offerFromAbove(r)) { waiting.add(r.id); return; }
-      if (late) return;
+      if (lateFor(r)) return;
       // Plazas que puede ganarse: las de quien acaba contrato y es
       // claramente peor, o las de quien está haciendo una temporada
       // horrible y no está por encima de lo que él promete
@@ -883,7 +884,7 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
       if (!aiRenewalIntent(t, r, riderStandings, riderPosById, seasonNumber)) return;
       // Temporada horrible y punteros de abajo esperando subir: el equipo
       // no le renueva todavía, se guarda la plaza para el ascenso
-      if (!isThisTestRider && prospectTargets.has(categoryKey) && round / totalRounds < 0.7
+      if (!isThisTestRider && prospectTargets.has(categoryKey) && round / totalRounds < 0.85
         && isBadSeason(riderPosById[r.id], teams.reduce((n, x) => n + x.riders.length, 0))) return;
       // El que espera el ascenso no quiere oír hablar de renovar (y el
       // equipo lo sabe): ya renovará si arriba no hay hueco
