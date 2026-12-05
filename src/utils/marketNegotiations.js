@@ -624,6 +624,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         if (!p) return future;
         return future + (p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0);
       };
+      const refusedThisSeason = new Set([...marketNegotiations, ...created]
+        .filter((n) => n.toTeamId === buyer.id && n.kind === "signing" && n.status === "failed" && n.createdSeason === seasonNumber)
+        .map((n) => n.riderId));
       // Quien está haciendo una temporada horrible en esta categoría (y no
       // es un joven con recorrido) se cotiza menos, más pasados los 33
       const badSeasonPenalty = ({ r, cat }) => ((cat === categoryKey || !cat) && posById[r.id] && isBadSeason(posById[r.id], gridHere) && !isPromisingYoung(r) ? 10 + (r.age >= 33 ? 6 : 0) : 0);
@@ -635,6 +638,8 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         // (a un veterano de 33 o más que hace una temporada horrible no se
         // le ficha durante el año: si acaso, al final, si no hay nada mejor)
         .filter((row) => !(row.r.age >= 33 && badSeasonPenalty(row) > 0))
+        // (quien ya le ha dicho que no este año no vuelve a ser su objetivo)
+        .filter((row) => !refusedThisSeason.has(row.r.id))
         .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) - badSeasonPenalty(row) }))
         .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || ((cat === lowerKey || cat === crossKey) && s > weakestBadScore + 4));
       if (!candidates.length) return;
@@ -1025,7 +1030,10 @@ export function maybeGenerateIncomingOffer(playerTeam, rivalTeams, category, rou
   const { t: suitor, plan } = weightedPickFromArray(suitors, ({ plan: p }) => (p.freeSeats > 0 ? 3 : 1));
   const weakest = plan.freeSeats > 0 ? -Infinity : Math.min(...plan.softKept.map((r) => scoreCandidateForTeam(r, suitor, { categoryKey: category, teamBudget: suitor.budget })));
   const signedAway = new Set((marketNegotiations || []).filter((n) => n.kind !== "renewal" && n.status === "confirmed").map((n) => n.riderId));
+  const gridHere = [playerTeam, ...rivalTeams].reduce((n, t) => n + t.riders.length, 0);
   const candidates = playerTeam.riders.filter((r) => (r.contractYears ?? 0) > 0 && !(r.injury && r.injury.sidelined) && !signedAway.has(r.id)
+    // (un veterano de 33 o más en plena temporada horrible no recibe ofertas)
+    && !(r.age >= 33 && isBadSeason(posById[r.id], gridHere) && !isPromisingYoung(r))
     && !(marketNegotiations || []).some((n) => n.riderId === r.id && n.toTeamId === suitor.id && n.kind !== "renewal" && !["failed", "withdrawn"].includes(n.status))
     && scoreCandidateForTeam(perceivedRiderForAI(r, suitor), suitor, { categoryKey: category, teamBudget: suitor.budget }) > weakest + 15);
   if (!candidates.length) return null;
