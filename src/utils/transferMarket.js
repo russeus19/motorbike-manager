@@ -542,7 +542,17 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   });
   vacancies.sort((a, b) => teamPullingPower(findTeam(teamsByCategory, b.categoryKey, b.teamId), b.categoryKey) - teamPullingPower(findTeam(teamsByCategory, a.categoryKey, a.teamId), a.categoryKey));
 
-  vacancies.forEach(({ categoryKey, teamId }) => {
+  // Quien baja de categoría solo entra en la segunda pasada: primero se
+  // le da la opción de encontrar sitio en su propia categoría (o más
+  // arriba). Bajar dos escalones de golpe (MotoGP→Supersport) nunca.
+  const dropOk = (r, ck, finalPass) => {
+    const from = r._fromCategoryKey;
+    if (!from || from === ck) return true;
+    const d = categoryRankDelta(ck, from);
+    if (d <= -1.5) return false;
+    return finalPass || d >= 0;
+  };
+  const fillVacancy = ({ categoryKey, teamId }, finalPass) => {
     const team = findTeam(teamsByCategory, categoryKey, teamId);
     if (!team || team.riders.length >= 2) return; // already filled by an earlier vacancy in this same pass
 
@@ -557,7 +567,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     // female free agent bypass this entirely. A genuinely capable
     // woman should still be able to find a seat elsewhere; one filling
     // gaps only because nobody else was available should not.
-    const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, seasonNumber));
+    const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && dropOk(r, categoryKey, finalPass) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, seasonNumber));
     const bikeAvgOffered = bikeAvgOf(team);
     const ranked = eligible
       .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
@@ -601,6 +611,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         text = tx("{0} ficha por {1}", newRider.name, teamDisplayName(team));
       }
       log[categoryKey].push({ type: logType, riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text, category: CATEGORY_DATA[categoryKey].label });
+    } else if (!finalPass) {
+      // Primera pasada sin fichaje: el hueco se resuelve en la segunda
     } else if (ROOKIE_ELIGIBLE_CATEGORIES.includes(categoryKey)) {
       // Nobody in the whole pool wanted this seat — a fresh prospect
       // gets their shot instead, exactly like the old rookie fallback.
@@ -661,7 +673,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         // reason; this fallback had the identical gap.
         const feederCandidates = feederTeams
           .filter((t) => t.id !== categoriesData[feeder]?.excludeTeamId)
-          .flatMap((t) => t.riders.filter((r) => !r.isNewTeamThisSeason).map((r) => ({ r, teamId: t.id })));
+          .flatMap((t) => t.riders.filter((r) => !r.isNewTeamThisSeason && !lockedRiderIds.has(r.id)).map((r) => ({ r, teamId: t.id })));
         // Bug fixed: this picked the single best-scoring rider out of
         // the ENTIRE feeder category with no quality floor at all —
         // "best of whoever's left" isn't the same as "actually good
@@ -708,7 +720,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       // should never realistically reach — the seat is simply left
       // open rather than conjuring someone from nothing.
     }
-  });
+  };
+  vacancies.forEach((v) => fillVacancy(v, false));
+  vacancies.forEach((v) => fillVacancy(v, true));
 
   // --- Fase 3.5: "estrella sin equipo" — a standout free agent left in
   // the pool after every genuine vacancy is filled would, in reality,
@@ -750,7 +764,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       const chainSignings = {};
       while (changed) {
         changed = false;
-        const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, ck) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), ck, seasonNumber));
+        const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, ck) && !(r._fromCategoryKey && categoryRankDelta(ck, r._fromCategoryKey) <= -1.5) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), ck, seasonNumber));
         if (!eligible.length) break;
         const teamBudget = liveTeam.budget;
         // Lo cerrado es sagrado: solo se puede soltar a quien no tenga un
