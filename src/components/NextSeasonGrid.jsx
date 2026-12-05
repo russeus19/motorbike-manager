@@ -15,7 +15,7 @@ const SEAT = {
   incoming: { color: "#D4A72C", border: "#D4A72C", label: (s) => (s.fromTeamName ? txj("Fichado · de {0}", s.fromTeamName) : tx("Fichado · agente libre")) },
   doubt: { color: "#E08E45", border: "#E08E45", label: (s) => (s.status?.kind === "negotiating"
     ? (s.status.neg?.kind === "renewal" && (s.status.count ?? 1) === 1 ? tx("Último año · negociando renovación") : txj("Último año · negocia con {0}", s.status.count > 1 ? txj("{0} equipos", s.status.count) : s.status.teamName))
-    : tx("Último año · sin decidir")) },
+    : s.waitingCallUp ? tx("Último año · quiere subir") : tx("Último año · sin decidir")) },
   open: { color: COLORS.muted, border: COLORS.rule, label: () => tx("Plaza libre") },
 };
 
@@ -39,11 +39,16 @@ function SeatChip({ seat, onOpenRider, categoryKey }) {
  * qué plazas quedan libres y quién se marcha. Lo que en la realidad es el
  * tablero del "silly season".
  */
-export function NextSeasonGrid({ category, playerTeam, rivalTeams, otherCategories, marketNegotiations, accent, onOpenRiderProfileById, onOpenTeamProfileById }) {
+export function NextSeasonGrid({ category, playerTeam, rivalTeams, otherCategories, marketNegotiations, callUps = [], accent, onOpenRiderProfileById, onOpenTeamProfileById }) {
   const [expanded, setExpanded] = useState(false);
   const [cat, setCat] = useState(category);
   const teams = cat === category ? [playerTeam, ...(rivalTeams || [])].filter(Boolean) : (otherCategories?.[cat]?.teams || []);
-  const rows = teams.map((t) => ({ team: t, ...nextSeasonSeats(t, marketNegotiations) }));
+  // Los punteros que solo piensan en subir de categoría
+  const waiting = new Set(callUps);
+  const rows = teams.map((t) => {
+    const r = nextSeasonSeats(t, marketNegotiations);
+    return { team: t, ...r, seats: r.seats.map((s) => (s.kind === "doubt" && waiting.has(s.rider?.id ?? s.riderId) ? { ...s, waitingCallUp: true } : s)) };
+  });
   const totals = rows.reduce((acc, r) => {
     r.seats.forEach((s) => { acc[s.kind] = (acc[s.kind] || 0) + 1; });
     return acc;

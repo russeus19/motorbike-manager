@@ -133,6 +133,15 @@ export function categoryRankDelta(toCategoryKey, fromCategoryKey) {
 // jump it might look like on paper.
 const NATURAL_FEEDER = { motogp: "moto2", moto2: "moto3", superbikes: "supersport" };
 
+// Salidas naturales hacia abajo de un piloto que no rinde: MotoGP→WorldSBK,
+// WorldSBK→WorldSSP, Moto2→WorldSSP, Moto3→WorldSPB, WorldSSP→WorldSPB.
+// Es la ÚNICA forma de bajar: nadie vuelve de MotoGP a Moto2 ni de Moto2 a Moto3.
+export const DROP_ROUTE = { motogp: "superbikes", superbikes: "supersport", moto2: "supersport", moto3: "sportbike", supersport: "sportbike" };
+/** ¿Ha hecho una temporada floja? (mitad baja de la clasificación) */
+export function isPoorSeason(pos, gridSize) {
+  return gridSize > 0 && (pos ?? gridSize) > gridSize / 2;
+}
+
 /** The reverse of NATURAL_FEEDER, plus WorldWCR's own crossover paths
  * (which don't fit the "natural feeder" shape at all — WorldWCR isn't
  * feeder-eligible for any of them the way Moto3 is for Moto2). Shared

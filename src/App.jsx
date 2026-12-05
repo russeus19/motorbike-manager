@@ -2927,6 +2927,7 @@ export default function MotorbikeManager() {
       freeAgents: poolRef.pool,
       marketRumors: marketTick.marketRumors,
       marketNegotiations: marketTick.marketNegotiations,
+      marketCallUps: marketTick.callUpWaiting || [],
       notifications: mergeNotificationItems(g.notifications, notifQueue, category),
       lastResult: { ...(g.lastResult || {}), arrivals: playerArrivals },
     } : g));
@@ -3866,6 +3867,7 @@ export default function MotorbikeManager() {
       persuasion: promiseAttach.store,
       pressBets: betJudge.remaining,
       marketNegotiations: marketTick.marketNegotiations,
+      marketCallUps: marketTick.callUpWaiting || [],
     } : g));
     // Personal técnico: ofertas de rivales a los tuyos (las que dejaste
     // sin contestar un GP las decide la persona) y, a veces, una nueva
@@ -4491,7 +4493,12 @@ export default function MotorbikeManager() {
     CATEGORY_ORDER.forEach((ck) => {
       categoriesForMarket[ck] = { teams: catTeams[ck], riderStandings: catRiderStandings[ck], teamStandings: catTeamStandings[ck], excludeTeamId: excludeIds[ck] };
     });
-    const marketResult = resolveSeasonMarketAcrossCategories(categoriesForMarket, poolFreeAgents, retiredIds, marketLog, seasonNumber);
+    // Fichajes y renovaciones cerrados durante la temporada: intocables
+    // (los que van al equipo del jugador ya los ha colocado applyConfirmedNegotiations)
+    const lockedDeals = (marketNegotiations || [])
+      .filter((n) => ["confirmed", "applied"].includes(n.status) && n.toTeamId !== "player" && n.riderTerms?.role !== "probador")
+      .map((n) => ({ riderId: n.riderId, toTeamId: n.toTeamId, categoryKey: n.categoryKey, kind: n.kind, years: n.riderTerms?.years, salary: n.riderTerms?.salary }));
+    const marketResult = resolveSeasonMarketAcrossCategories(categoriesForMarket, poolFreeAgents, retiredIds, marketLog, seasonNumber, lockedDeals);
     CATEGORY_ORDER.forEach((ck) => { catTeams[ck] = marketResult.teamsByCategory[ck]; });
     poolFreeAgents = marketResult.pool;
     if (marketResult.retiredRiders?.length) setRetiredRiders([...retiredRiders, ...marketResult.retiredRiders]);
@@ -4989,7 +4996,7 @@ export default function MotorbikeManager() {
         <SeasonScreen
           initialTab={resumeTab}
           onChangeLanguage={changeLanguage}
-          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null }}
+          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [] }}
           notifCount={(isSbkCalendarCategory(category) ? SBK_CALENDAR_CATEGORIES : CATEGORY_ORDER.filter((ck) => !isSbkCalendarCategory(ck))).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
           onOpenSaveModal={() => openSaveModal(false)}
@@ -5195,6 +5202,8 @@ export default function MotorbikeManager() {
               const pre = (marketNegotiations || []).find((n) => n.riderId === rider.id && n.kind !== "renewal" && n.status === "confirmed" && n.toTeamId !== "player");
               return pre ? { teamName: pre.toTeamName, fee: precontractBreakFee(rider, pre, category) } : null;
             })()}
+            waitingCallUp={(game?.marketCallUps || []).includes(rider.id)}
+            marketPressure={(isUnemployed || (rider.contractYears ?? 0) <= 1) ? Math.max(0, Math.min(0.3, (round / CIRCUITS.length - 0.45) * 0.6)) : 0}
             persuasion={persuasionState(game?.persuasion, rider.id, seasonNumber)}
             persuasionLocks={{ first_rider: persuasionFacts(rider, categoryKey).firstRiderTaken }}
             onPersuade={(key) => persuadeRider(rider, key, categoryKey)}
