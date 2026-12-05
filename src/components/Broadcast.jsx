@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { COLORS } from "../data/colors.js";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 
 /* Piezas comunes del grafismo "de retransmisión" (fin de temporada y
    resumen del mercado): franjas inclinadas con el color de cada equipo,
@@ -55,8 +57,23 @@ export function SectionBar({ children, color = COLORS.gold, count, Icon }) {
   );
 }
 
-/** Número de dorsal enorme y apagado de fondo */
-export function GhostNumber({ number, className = "", style = {} }) {
+/** Dorsal enorme y apagado de fondo. Si el piloto tiene gráfico de
+    dorsal propio (public/assets/numbers/<id>.png) se usa ese; si no, o si
+    falla la carga, el número en texto. `imgSize` es el lado del gráfico
+    (cuadrado, con el número centrado). */
+export function GhostNumber({ number, riderId = null, imgSize = 220, imgOpacity = 0.2, className = "", imgClassName = "", style = {} }) {
+  const original = riderId ? `/assets/numbers/${riderId}.png` : null;
+  const [src, setSrc] = useState(original ? webpOf(original) : null);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { setSrc(original ? webpOf(original) : null); setBroken(false); }, [original]);
+  if (src && !broken) {
+    return (
+      <img src={src} alt="" aria-hidden width={imgSize} height={imgSize} decoding="async" draggable={false}
+        onError={() => { if (!retryOriginal(src, original, setSrc)) setBroken(true); }}
+        className={`absolute select-none pointer-events-none object-contain ${imgClassName}`}
+        style={{ width: imgSize, height: imgSize, opacity: imgOpacity, transform: "skewX(-8deg)" }} />
+    );
+  }
   if (number == null) return null;
   return (
     <span aria-hidden className={`absolute select-none pointer-events-none font-bold italic leading-none ${className}`}
