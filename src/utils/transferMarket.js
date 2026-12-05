@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin } from "./marketAI.js";
-import { assignUniqueNumber, categoryRankDelta, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
+import { DROP_ROUTE, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -550,7 +550,12 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     if (!from || from === ck) return true;
     const d = categoryRankDelta(ck, from);
     if (d <= -1.5) return false;
-    return finalPass || d >= 0;
+    if (d >= 0 || finalPass) return true;
+    // Temporada floja: su salida natural hacia abajo (MotoGP→WorldSBK,
+    // Moto2→WorldSSP...) ya cuenta desde la primera pasada
+    const posMap = riderPosByIdByCategory[from] || {};
+    const gridSize = (categoriesData[from]?.teams || []).reduce((n, t) => n + (t.riders?.length || 0), 0);
+    return DROP_ROUTE[from] === ck && isPoorSeason(posMap[r.id], gridSize);
   };
   const fillVacancy = ({ categoryKey, teamId }, finalPass) => {
     const team = findTeam(teamsByCategory, categoryKey, teamId);
