@@ -2086,4 +2086,11 @@ export const EN = {
   "Cuelga el casco": "Hangs up the helmet",
   "Última hora": "Late deal",
   "Lo más sonado": "Headline moves",
+  "Campeón de {0}": "{0} champion",
+  "puntos": "points",
+  "Así acaba el Mundial": "How the championship ends",
+  "Tu equipo, {0}, terminó {1}.": "Your team, {0}, finished {1}.",
+  "Campeón de equipos": "Teams' champion",
+  "Lo mejor y lo peor del año": "Best and worst of the year",
+  "Clasificación final": "Final standings",
 };

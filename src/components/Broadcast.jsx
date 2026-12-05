@@ -1,0 +1,67 @@
+import { COLORS } from "../data/colors.js";
+
+/* Piezas comunes del grafismo "de retransmisión" (fin de temporada y
+   resumen del mercado): franjas inclinadas con el color de cada equipo,
+   caras recortadas grandes, dorsales y logos. Todo sobre la base del
+   juego: fondo oscuro, dorado y Rajdhani. */
+
+export const RAJ = "Rajdhani, sans-serif";
+
+/** Color con transparencia (#RRGGBB + alfa 0-1) */
+export function withAlpha(hex, a) {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return `rgba(139,146,160,${a})`;
+  return `${hex}${Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0")}`;
+}
+
+/** Fondo de tarjeta con el color del equipo entrando en diagonal */
+export function teamGradient(color, strength = 1) {
+  return `linear-gradient(115deg, ${withAlpha(color, 0.55 * strength)} 0%, ${withAlpha(color, 0.22 * strength)} 38%, ${COLORS.panel} 72%)`;
+}
+
+/** Rayado fino de televisión por encima del color */
+export const SCANLINES = "repeating-linear-gradient(115deg, rgba(255,255,255,0.035) 0 2px, transparent 2px 9px)";
+
+/** Etiqueta inclinada (como los rótulos de la retransmisión) */
+export function SlantTag({ children, color = COLORS.gold, textColor = "#12151A", className = "" }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] ${className}`}
+      style={{ background: color, color: textColor, fontFamily: RAJ, clipPath: "polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)" }}>
+      {children}
+    </span>
+  );
+}
+
+/** Cabecera de pantalla: rótulo inclinado + título grande en cursiva */
+export function BroadcastHeader({ kicker, title, sub, Icon }) {
+  return (
+    <div className="mb-5">
+      <SlantTag>{Icon && <Icon size={12} />}{kicker}</SlantTag>
+      <h2 className="mt-2 text-3xl sm:text-4xl font-bold uppercase italic leading-none tracking-tight" style={{ fontFamily: RAJ }}>{title}</h2>
+      {sub && <p className="text-sm mt-1.5" style={{ color: COLORS.muted }}>{sub}</p>}
+    </div>
+  );
+}
+
+/** Título de sección con franja de color a la izquierda y línea */
+export function SectionBar({ children, color = COLORS.gold, count, Icon }) {
+  return (
+    <div className="flex items-center gap-2 mb-2.5">
+      <span className="h-4 w-1.5" style={{ background: color, transform: "skewX(-18deg)" }} />
+      {Icon && <Icon size={14} style={{ color }} />}
+      <h3 className="text-sm font-bold uppercase italic tracking-wider" style={{ color: COLORS.text, fontFamily: RAJ }}>{children}</h3>
+      {count != null && <span className="text-xs font-semibold" style={{ color }}>{count}</span>}
+      <div className="flex-1 h-px" style={{ background: `linear-gradient(90deg, ${COLORS.rule}, transparent)` }} />
+    </div>
+  );
+}
+
+/** Número de dorsal enorme y apagado de fondo */
+export function GhostNumber({ number, className = "", style = {} }) {
+  if (number == null) return null;
+  return (
+    <span aria-hidden className={`absolute select-none pointer-events-none font-bold italic leading-none ${className}`}
+      style={{ fontFamily: RAJ, color: "rgba(255,255,255,0.06)", ...style }}>
+      {number}
+    </span>
+  );
+}

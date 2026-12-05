@@ -5,10 +5,12 @@ import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { MARKET_LOG_ORDER, MARKET_LOG_TITLES } from "../data/marketLogMeta.js";
 import { RiderPhoto } from "../components/RiderPhoto.jsx";
+import { TeamLogo } from "../components/TeamLogo.jsx";
+import { BroadcastHeader, GhostNumber, RAJ, SCANLINES, SectionBar, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx, txj } from "../i18n/index.js";
 
-// Cada tipo de movimiento con su icono y su color (los mismos tonos del juego)
+// Cada tipo de movimiento con su icono y su color (los tonos del juego)
 const TYPE_META = {
   ascenso: { Icon: ArrowUp, color: COLORS.success },
   descenso: { Icon: ArrowDown, color: COLORS.danger },
@@ -22,105 +24,121 @@ const HEADLINE_TYPES = ["ascenso", "descenso", "fichaje"];
 
 const catLabel = (ck) => CATEGORY_DATA[ck]?.label || ck;
 
-function TeamChip({ team, fallbackName, muted = false }) {
+/** Logo + nombre de un equipo (o solo el nombre si no lo tenemos) */
+function TeamMark({ team, fallbackName, size = 22, muted = false, showName = true }) {
   const name = team ? teamDisplayName(team) : fallbackName;
   if (!name) return null;
   return (
-    <span className="inline-flex items-center gap-1.5 min-w-0 rounded-md px-2 py-0.5 text-xs font-semibold"
-      style={{ background: COLORS.bg, border: `1px solid ${COLORS.rule}`, color: muted ? COLORS.muted : COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>
-      <span className="rounded-full flex-shrink-0" style={{ width: 8, height: 8, background: team?.color || COLORS.muted }} />
-      <span className="truncate">{name}</span>
+    <span className="inline-flex items-center gap-1.5 min-w-0">
+      {team && <TeamLogo team={team} size={size} className="flex-shrink-0" />}
+      {showName && <span className="truncate text-xs font-semibold" style={{ color: muted ? COLORS.muted : COLORS.text, fontFamily: RAJ }}>{name}</span>}
     </span>
   );
 }
 
 function CategoryRoute({ from, to, color }) {
   if (!from || !to || from === to) return null;
-  return (
-    <span className="text-[11px] font-semibold tracking-wide whitespace-nowrap" style={{ color, fontFamily: "Rajdhani, sans-serif" }}>
-      {catLabel(from)} ▸ {catLabel(to)}
-    </span>
-  );
+  return <SlantTag color={withAlpha(color, 0.18)} textColor={color}>{catLabel(from)} ▸ {catLabel(to)}</SlantTag>;
 }
 
 /** La línea "de dónde a dónde" de cada movimiento */
-function MoveRoute({ type, e, teamById }) {
+function MoveRoute({ type, e, teamById, logo = 22 }) {
   const fromTeam = e.fromTeamId ? teamById[e.fromTeamId] : null;
   const toTeam = e.toTeamId ? teamById[e.toTeamId] : null;
   const endTeam = e.endTeamId ? teamById[e.endTeamId] : null;
-  const arrow = <ChevronRight size={14} className="flex-shrink-0" style={{ color: COLORS.muted }} />;
+  const arrow = <ChevronRight size={16} className="flex-shrink-0" style={{ color: TYPE_META[type]?.color || COLORS.muted }} />;
   const yearsTxt = e.years ? txj("{0} temporada{1}", e.years, e.years === 1 ? "" : "s") : null;
+  const note = (t) => <span className="text-xs" style={{ color: COLORS.muted }}>{t}</span>;
 
   if (type === "renovacion") {
     const team = toTeam || fromTeam;
     if (!team && !e.toTeamName) return null;
-    return (
-      <div className="flex items-center gap-2 flex-wrap">
-        <TeamChip team={team} fallbackName={e.toTeamName} />
-        {yearsTxt && <span className="text-xs" style={{ color: COLORS.muted }}>{yearsTxt}</span>}
-      </div>
-    );
+    return <div className="flex items-center gap-2 flex-wrap"><TeamMark team={team} fallbackName={e.toTeamName} size={logo} />{yearsTxt && note(`· ${yearsTxt}`)}</div>;
   }
   if (type === "retiro") {
-    return (
-      <div className="flex items-center gap-2 flex-wrap">
-        {fromTeam && <TeamChip team={fromTeam} />}
-        <span className="text-xs" style={{ color: COLORS.muted }}>{tx("Cuelga el casco")}</span>
-      </div>
-    );
+    return <div className="flex items-center gap-2 flex-wrap">{fromTeam && <TeamMark team={fromTeam} size={logo} muted />}{note(tx("Cuelga el casco"))}</div>;
   }
   if (type === "salida") {
     if (!fromTeam) return null;
     return (
       <div className="flex items-center gap-2 flex-wrap">
-        <TeamChip team={fromTeam} muted />
-        {arrow}
-        {endTeam ? <TeamChip team={endTeam} /> : <span className="text-xs" style={{ color: COLORS.muted }}>{tx("Sin equipo")}</span>}
+        <TeamMark team={fromTeam} size={logo} muted />{arrow}
+        {endTeam ? <TeamMark team={endTeam} size={logo} /> : note(tx("Sin equipo"))}
         {endTeam && e.endCat && e.endCat !== e.fromCat && <CategoryRoute from={e.fromCat} to={e.endCat} color={COLORS.muted} />}
       </div>
     );
   }
-  // Ascensos, bajadas y fichajes
   if (!toTeam && !e.toTeamName) return null;
   return (
     <div className="flex items-center gap-2 flex-wrap">
-      {(fromTeam || e.fromTeamName)
-        ? <TeamChip team={fromTeam} fallbackName={e.fromTeamName} muted />
-        : <span className="text-xs" style={{ color: COLORS.muted }}>{tx("Libre")}</span>}
+      {(fromTeam || e.fromTeamName) ? <TeamMark team={fromTeam} fallbackName={e.fromTeamName} size={logo} muted /> : note(tx("Libre"))}
       {arrow}
-      <TeamChip team={toTeam} fallbackName={e.toTeamName} />
+      <TeamMark team={toTeam} fallbackName={e.toTeamName} size={logo} />
       <CategoryRoute from={e.fromCat} to={e.toCat} color={TYPE_META[type]?.color || COLORS.muted} />
     </div>
   );
 }
 
-function RiderName({ e, tab, onOpenRiderProfileById, big = false }) {
-  const cls = `${big ? "text-lg leading-tight break-words" : "text-sm truncate"} font-bold`;
-  const style = { color: COLORS.text, fontFamily: "Rajdhani, sans-serif" };
+function RiderName({ e, tab, onOpenRiderProfileById, className = "" }) {
+  const style = { color: COLORS.text, fontFamily: RAJ };
+  const cls = `font-bold uppercase italic tracking-tight ${className}`;
   if (e.personId && onOpenRiderProfileById) {
     return <button onClick={() => onOpenRiderProfileById(e.personId, tab)} className={`${cls} hover:underline text-left`} style={style}>{e.riderName}</button>;
   }
   return <span className={cls} style={style}>{e.riderName}</span>;
 }
 
+/** Equipo con el que se queda (o al que llega) el piloto: su color manda */
+function destTeamOf(e, teamById) {
+  return (e.toTeamId && teamById[e.toTeamId]) || (e.endTeamId && teamById[e.endTeamId]) || (e.fromTeamId && teamById[e.fromTeamId]) || null;
+}
+
+/** Ficha grande de "Lo más sonado" */
+function HeadlineCard({ type, e, tab, teamById, riderById, onOpenRiderProfileById }) {
+  const { Icon, color } = TYPE_META[type];
+  const dest = destTeamOf(e, teamById);
+  const rider = riderById[e.personId];
+  return (
+    <div className="relative overflow-hidden rounded-2xl min-h-[150px]"
+      style={{ background: teamGradient(dest?.color), border: `1px solid ${withAlpha(dest?.color, 0.45)}`, boxShadow: "0 10px 30px rgba(0,0,0,0.35)" }}>
+      <div className="absolute inset-0" style={{ background: SCANLINES }} />
+      <GhostNumber number={rider?.number} className="right-2 -bottom-3 text-[110px]" />
+      <div className="absolute inset-x-0 top-0 h-1" style={{ background: dest?.color || color }} />
+      <div className="relative flex items-end gap-1 h-full">
+        <div className="flex-shrink-0 self-end -mb-px" style={{ filter: "drop-shadow(0 6px 14px rgba(0,0,0,0.6))" }}>
+          {e.riderId && <RiderPhoto riderId={e.riderId} size={128} />}
+        </div>
+        <div className="min-w-0 flex-1 py-3 pr-3">
+          <SlantTag color={color}><Icon size={11} />{MARKET_LOG_TITLES[type]}</SlantTag>
+          <div className="mt-1.5 leading-none">
+            <RiderName e={e} tab={tab} onOpenRiderProfileById={onOpenRiderProfileById} className="text-xl leading-none break-words" />
+          </div>
+          <div className="mt-2.5"><MoveRoute type={type} e={e} teamById={teamById} logo={26} /></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Fila tipo rótulo de televisión */
 function MoveRow({ type, e, tab, teamById, onOpenRiderProfileById }) {
   const structured = !!(e.fromTeamId || e.toTeamId || e.toTeamName || e.endTeamId);
+  const dest = destTeamOf(e, teamById);
+  const accent = dest?.color || TYPE_META[type].color;
   return (
-    <li className="flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ background: COLORS.panel2 }}>
-      {e.riderId && <RiderPhoto riderId={e.riderId} size={40} shape="circle" className="flex-shrink-0" />}
-      <div className="min-w-0 flex-1">
+    <li className="relative overflow-hidden rounded-xl flex items-center gap-3 pr-3"
+      style={{ background: `linear-gradient(90deg, ${withAlpha(accent, 0.22)} 0%, ${COLORS.panel2} 32%)`, border: `1px solid ${COLORS.rule}` }}>
+      <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: accent }} />
+      <div className="flex-shrink-0 self-end pl-3">
+        {e.riderId && <RiderPhoto riderId={e.riderId} size={56} />}
+      </div>
+      <div className="min-w-0 flex-1 py-2">
         <div className="flex items-center gap-2 min-w-0">
-          {e.riderName ? <RiderName e={e} tab={tab} onOpenRiderProfileById={onOpenRiderProfileById} /> : null}
-          {e.lastMinute && (
-            <span className="text-[10px] font-semibold rounded px-1.5 py-0.5 flex-shrink-0" style={{ color: COLORS.gold, border: `1px solid ${COLORS.gold}55` }}>
-              {tx("Última hora")}
-            </span>
-          )}
+          {e.riderName ? <RiderName e={e} tab={tab} onOpenRiderProfileById={onOpenRiderProfileById} className="text-base truncate" /> : null}
+          {e.lastMinute && <SlantTag color={withAlpha(COLORS.gold, 0.2)} textColor={COLORS.gold}>{tx("Última hora")}</SlantTag>}
         </div>
         <div className="mt-1">
-          {structured
-            ? <MoveRoute type={type} e={e} teamById={teamById} />
-            : <span className="text-xs" style={{ color: COLORS.muted }}>{e.text}</span>}
+          {structured ? <MoveRoute type={type} e={e} teamById={teamById} /> : <span className="text-xs" style={{ color: COLORS.muted }}>{e.text}</span>}
         </div>
       </div>
     </li>
@@ -135,9 +153,9 @@ export function MarketSummaryScreen({ summary, onContinue, onOpenRiderProfileByI
   const isEmpty = MARKET_LOG_ORDER.every((key) => !groups[key]?.length);
 
   const teamById = useMemo(() => Object.fromEntries(teams.map((t) => [t.id, t])), [teams]);
-  const prestigeById = useMemo(() => {
+  const riderById = useMemo(() => {
     const m = {};
-    [...teams.flatMap((t) => [...(t.riders || []), t.testRider].filter(Boolean)), ...freeAgents].forEach((r) => { m[r.id] = r.prestige ?? 0; });
+    [...teams.flatMap((t) => [...(t.riders || []), t.testRider].filter(Boolean)), ...freeAgents].forEach((r) => { m[r.id] = r; });
     return m;
   }, [teams, freeAgents]);
 
@@ -145,19 +163,15 @@ export function MarketSummaryScreen({ summary, onContinue, onOpenRiderProfileByI
   const headline = useMemo(() => HEADLINE_TYPES
     .flatMap((type) => (groups[type] || []).map((e) => ({ type, e })))
     .filter(({ e }) => e.personId)
-    .sort((a, b) => (prestigeById[b.e.personId] ?? 0) - (prestigeById[a.e.personId] ?? 0))
-    .slice(0, 3), [groups, prestigeById]);
+    .sort((a, b) => (riderById[b.e.personId]?.prestige ?? 0) - (riderById[a.e.personId]?.prestige ?? 0))
+    .slice(0, 3), [groups, riderById]);
 
   const changeTab = (ck) => { setTab(ck); setFilter(null); };
   const visibleKeys = MARKET_LOG_ORDER.filter((key) => groups[key]?.length && (!filter || filter === key));
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
-      <div className="flex items-center gap-2 mb-1">
-        <ArrowLeftRight size={20} style={{ color: COLORS.gold }} />
-        <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Resumen del mercado")}</span>
-      </div>
-      <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Así queda la parrilla")}</h2>
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+      <BroadcastHeader Icon={ArrowLeftRight} kicker={tx("Resumen del mercado")} title={tx("Así queda la parrilla")} />
 
       <CategoryTabSelector value={tab} onChange={changeTab} accent={COLORS.gold}
         renderExtra={(ck) => `(${totalForTab(summary[ck] || {})})`} />
@@ -168,21 +182,22 @@ export function MarketSummaryScreen({ summary, onContinue, onOpenRiderProfileByI
 
       {!isEmpty && (
         <>
-          {/* Contadores: también sirven de filtro */}
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-5">
+          {/* Marcador: también sirve de filtro */}
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mb-6">
             {MARKET_LOG_ORDER.map((key) => {
               const n = groups[key]?.length || 0;
               const { Icon, color } = TYPE_META[key];
               const active = filter === key;
               return (
                 <button key={key} disabled={!n} onClick={() => setFilter(active ? null : key)}
-                  className="rounded-xl px-2 py-2 text-left transition-colors disabled:opacity-35"
-                  style={{ background: active ? `${color}22` : COLORS.panel, border: `1px solid ${active ? color : COLORS.rule}` }}>
-                  <div className="flex items-center gap-1.5">
+                  className="relative overflow-hidden rounded-lg px-3 py-2 text-left transition-transform active:scale-[0.97] disabled:opacity-30"
+                  style={{ background: active ? withAlpha(color, 0.22) : COLORS.panel, border: `1px solid ${active ? color : COLORS.rule}` }}>
+                  <span className="absolute right-0 inset-y-0 w-8" style={{ background: withAlpha(color, 0.12), clipPath: "polygon(40% 0, 100% 0, 100% 100%, 0 100%)" }} />
+                  <div className="relative flex items-center gap-1.5">
                     <Icon size={14} style={{ color }} />
-                    <span className="text-xl font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{n}</span>
+                    <span className="text-2xl font-bold italic leading-none" style={{ fontFamily: RAJ, color: COLORS.text }}>{n}</span>
                   </div>
-                  <div className="text-[11px] mt-1 truncate" style={{ color: COLORS.muted }}>{MARKET_LOG_TITLES[key]}</div>
+                  <div className="relative text-[11px] mt-1 truncate uppercase tracking-wide font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{MARKET_LOG_TITLES[key]}</div>
                 </button>
               );
             })}
@@ -190,50 +205,24 @@ export function MarketSummaryScreen({ summary, onContinue, onOpenRiderProfileByI
 
           {/* Lo más sonado */}
           {!filter && headline.length > 0 && (
-            <div className="mb-5">
-              <h3 className="text-xs tracking-widest uppercase font-semibold mb-2" style={{ color: COLORS.gold, fontFamily: "Rajdhani, sans-serif" }}>{tx("Lo más sonado")}</h3>
-              <div className={`grid gap-2 ${headline.length === 3 ? "sm:grid-cols-3" : headline.length === 2 ? "sm:grid-cols-2" : ""}`}>
-                {headline.map(({ type, e }, i) => {
-                  const { Icon, color } = TYPE_META[type];
-                  const toTeam = e.toTeamId ? teamById[e.toTeamId] : null;
-                  return (
-                    <div key={i} className="rounded-2xl p-3 relative overflow-hidden"
-                      style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, boxShadow: "0 4px 14px rgba(0,0,0,0.18)" }}>
-                      <div className="absolute inset-x-0 top-0" style={{ height: 3, background: toTeam?.color || color }} />
-                      <div className="flex items-center gap-3">
-                        {e.riderId && <RiderPhoto riderId={e.riderId} size={52} shape="circle" className="flex-shrink-0" />}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold" style={{ color, fontFamily: "Rajdhani, sans-serif" }}>
-                            <Icon size={12} /> {MARKET_LOG_TITLES[type]}
-                          </div>
-                          <RiderName e={e} tab={tab} onOpenRiderProfileById={onOpenRiderProfileById} big />
-                        </div>
-                      </div>
-                      <div className="mt-2">
-                        <MoveRoute type={type} e={e} teamById={teamById} />
-                      </div>
-                    </div>
-                  );
-                })}
+            <div className="mb-7">
+              <SectionBar color={COLORS.gold}>{tx("Lo más sonado")}</SectionBar>
+              <div className={`grid gap-3 ${headline.length === 3 ? "md:grid-cols-3" : headline.length === 2 ? "md:grid-cols-2" : ""}`}>
+                {headline.map(({ type, e }, i) => (
+                  <HeadlineCard key={i} type={type} e={e} tab={tab} teamById={teamById} riderById={riderById} onOpenRiderProfileById={onOpenRiderProfileById} />
+                ))}
               </div>
             </div>
           )}
 
           {/* Movimientos por tipo */}
-          <div className="space-y-4 mb-6">
+          <div className="space-y-6 mb-8">
             {visibleKeys.map((key) => {
               const { Icon, color } = TYPE_META[key];
               return (
                 <section key={key}>
-                  <div className="flex items-center gap-2 mb-2">
-                    <Icon size={14} style={{ color }} />
-                    <h3 className="text-xs tracking-widest uppercase font-semibold" style={{ color, fontFamily: "Rajdhani, sans-serif" }}>
-                      {MARKET_LOG_TITLES[key]}
-                    </h3>
-                    <span className="text-xs" style={{ color: COLORS.muted }}>{groups[key].length}</span>
-                    <div className="flex-1 h-px" style={{ background: COLORS.rule }} />
-                  </div>
-                  <ul className="space-y-1.5">
+                  <SectionBar color={color} Icon={Icon} count={groups[key].length}>{MARKET_LOG_TITLES[key]}</SectionBar>
+                  <ul className="grid gap-2 md:grid-cols-2">
                     {groups[key].map((e, i) => (
                       <MoveRow key={i} type={key} e={e} tab={tab} teamById={teamById} onOpenRiderProfileById={onOpenRiderProfileById} />
                     ))}
@@ -246,8 +235,9 @@ export function MarketSummaryScreen({ summary, onContinue, onOpenRiderProfileByI
       )}
 
       <button onClick={onContinue}
-        className="w-full py-3 rounded-md font-semibold flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
-        style={{ background: COLORS.gold, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>{tx("Empezar la nueva temporada")} <ChevronRight size={18} />
+        className="w-full py-3.5 rounded-md font-bold uppercase italic tracking-wider flex items-center justify-center gap-2 transition-transform active:scale-[0.98]"
+        style={{ background: COLORS.gold, color: "#12151A", fontFamily: RAJ, clipPath: "polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)" }}>
+        {tx("Empezar la nueva temporada")} <ChevronRight size={18} />
       </button>
     </div>
   );
