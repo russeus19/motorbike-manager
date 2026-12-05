@@ -550,18 +550,15 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   vacancies.sort((a, b) => ((CATEGORY_RANK[b.categoryKey] ?? 0) - (CATEGORY_RANK[a.categoryKey] ?? 0))
     || (teamPullingPower(findTeam(teamsByCategory, b.categoryKey, b.teamId), b.categoryKey) - teamPullingPower(findTeam(teamsByCategory, a.categoryKey, a.teamId), a.categoryKey)));
 
-  // Quien baja de categoría solo entra en la segunda pasada: primero se
-  // le da la opción de encontrar sitio en su propia categoría (o más
-  // arriba). Bajar dos escalones de golpe (MotoGP→Supersport) nunca.
-  const dropOk = (r, ck, finalPass) => {
+  // ¿Puede este piloto entrar en esta categoría? Igual o más arriba,
+  // siempre; más abajo, solo por su salida natural.
+  const dropOk = (r, ck) => {
     const from = fromCatOf(r);
     if (!from || from === ck) return true;
-    const d = categoryRankDelta(ck, from);
-    if (d <= -1.5) return false;
-    if (d >= 0 || finalPass) return true;
-    // Su salida natural hacia abajo (MotoGP→WorldSBK, Moto2→WorldSSP...)
-    // cuenta desde la primera pasada: un piloto prefiere bajar a quedarse
-    // en paro, y su categoría ya ha repartido sus plazas antes
+    if (categoryRankDelta(ck, from) >= 0) return true;
+    // Bajar, solo por su salida natural (MotoGP→WorldSBK, Moto2→WorldSSP...):
+    // un piloto prefiere eso a quedarse en paro, y su categoría ya ha
+    // repartido sus plazas antes. Nunca MotoGP→Moto2 ni dos escalones.
     return DROP_ROUTE[from] === ck;
   };
   const fillVacancy = ({ categoryKey, teamId }, finalPass) => {
@@ -579,7 +576,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     // female free agent bypass this entirely. A genuinely capable
     // woman should still be able to find a seat elsewhere; one filling
     // gaps only because nobody else was available should not.
-    const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && dropOk(r, categoryKey, finalPass) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, seasonNumber));
+    const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && dropOk(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, seasonNumber));
     const bikeAvgOffered = bikeAvgOf(team);
     const ranked = eligible
       .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
@@ -847,9 +844,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     });
   });
 
-  // --- Fase 3.6: segunda pasada de vacantes. Ahora sí pueden entrar los
-  // que bajan de categoría (un escalón como mucho): ya han tenido su
-  // oportunidad en la propia, también como "estrella sin equipo".
+  // --- Fase 3.6: segunda pasada de vacantes, ya con los pilotos que la
+  // fase de estrellas ha dejado libres; solo aquí se recurre a debutantes
+  // o a llamar de urgencia a alguien de la categoría de abajo.
   vacancies.forEach((v) => fillVacancy(v, true));
 
   // Bug fixed: every rider released to `pool` throughout this whole

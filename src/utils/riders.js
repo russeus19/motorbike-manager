@@ -134,8 +134,9 @@ export function categoryRankDelta(toCategoryKey, fromCategoryKey) {
 const NATURAL_FEEDER = { motogp: "moto2", moto2: "moto3", superbikes: "supersport" };
 
 // Salidas naturales hacia abajo de un piloto que no rinde: MotoGP→WorldSBK,
-// WorldSBK→WorldSSP, Moto2→WorldSSP, Moto3→WorldSPB.
-export const DROP_ROUTE = { motogp: "superbikes", superbikes: "supersport", moto2: "supersport", moto3: "sportbike" };
+// WorldSBK→WorldSSP, Moto2→WorldSSP, Moto3→WorldSPB, WorldSSP→WorldSPB.
+// Es la ÚNICA forma de bajar: nadie vuelve de MotoGP a Moto2 ni de Moto2 a Moto3.
+export const DROP_ROUTE = { motogp: "superbikes", superbikes: "supersport", moto2: "supersport", moto3: "sportbike", supersport: "sportbike" };
 /** ¿Ha hecho una temporada floja? (mitad baja de la clasificación) */
 export function isPoorSeason(pos, gridSize) {
   return gridSize > 0 && (pos ?? gridSize) > gridSize / 2;

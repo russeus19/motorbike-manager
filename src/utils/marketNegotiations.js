@@ -550,6 +550,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // categoría y, si hay plaza libre, los mejores de la categoría de abajo
       const pool = [];
       freeAgents.forEach((r) => {
+        // (bajar de categoría, solo por su salida natural: MotoGP→WorldSBK...)
+        const fromK = r._fromCategoryKey;
+        if (fromK && categoryRankDelta(categoryKey, fromK) < 0 && DROP_ROUTE[fromK] !== categoryKey) return;
         if (!rookieClassStillObserving(r) && isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(r, buyer), categoryKey, seasonNumber)) pool.push({ r, team: null, cat: null });
       });
       // De otros equipos, solo los que acaban contrato (a los que tienen
