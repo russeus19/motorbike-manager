@@ -45,8 +45,11 @@ import { tx, txj, ordinal } from "../i18n/index.js";
  * signing, a rider who sat out hurt, etc.) — shown as a neutral
  * "Novato" label rather than a stale or misleading number.
  */
-function lastSeasonResultFor(rider, seasonNumber) {
-  return (rider?.history || []).find((h) => h.season === seasonNumber - 1) || null;
+function lastSeasonResultFor(rider, seasonNumber, categoryKey) {
+  // Si corrió en varias categorías ese año, la de este equipo; si no, la
+  // principal (la última de ese año)
+  const ofSeason = (rider?.history || []).filter((h) => h.season === seasonNumber - 1);
+  return ofSeason.filter((h) => h.category === categoryKey).pop() || ofSeason.pop() || null;
 }
 
 export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogpSeatTiers, manufacturerPreviousBikes, accent, onConfirm }) {
@@ -94,7 +97,7 @@ export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogp
               const bike = bikeForSeat(team, seatIndex, categoryKey, manufacturerPreviousBikes, motogpSeatTiers);
               const model = bikeModelFor(categoryKey, team.manufacturer, seasonNumber, tier || "factory");
               const avg = Math.round(bikeAvg(bike));
-              const lastSeason = lastSeasonResultFor(r, seasonNumber);
+              const lastSeason = lastSeasonResultFor(r, seasonNumber, categoryKey);
               return (
                 <div key={r?.id ?? riderIndex} className="flex items-center gap-3 rounded-xl p-3" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
                   <RiderPhoto rider={r} size={56} className="rounded-lg flex-shrink-0" />
