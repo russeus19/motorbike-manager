@@ -2098,4 +2098,5 @@ export const EN = {
   "Clasificación · Carrera 1": "Qualifying · Race 1",
   "Modo Carrera · Moto3 Junior": "Career Mode · Moto3 Junior",
   "Empieza desde Moto3 Junior y construye una leyenda.": "Start in Moto3 Junior and build a legend.",
+  "Solo aparecen pilotos que vienen de esta categoría o de una cercana: un sustituto sale de su propio paddock.": "Only riders from this category or a nearby one are shown: a substitute comes from their own paddock.",
 };

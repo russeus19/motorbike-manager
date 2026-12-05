@@ -142,6 +142,51 @@ const NATURAL_FEEDER = { motogp: "moto2", moto2: "moto3", superbikes: "superspor
 // Salidas naturales hacia abajo de un piloto que no rinde: MotoGP→WorldSBK,
 // WorldSBK→WorldSSP, Moto2→WorldSSP, Moto3→WorldSPB, WorldSSP→WorldSPB.
 // Es la ÚNICA forma de bajar: nadie vuelve de MotoGP a Moto2 ni de Moto2 a Moto3.
+/* ------------------------------------------------------------------ */
+/* Sustitutos: de dónde sale realmente un piloto que cubre una lesión. */
+/* Un libre solo sustituye en su categoría o en una cercana (la de su  */
+/* última temporada); un veterano de MotoGP no se va a WorldSPB ni un  */
+/* chaval de Moto3 a WorldSBK.                                          */
+/* ------------------------------------------------------------------ */
+export const SUB_ROUTES = {
+  motogp: ["motogp", "superbikes"],
+  superbikes: ["superbikes", "motogp"],
+  moto2: ["moto2", "motogp", "superbikes", "supersport"],
+  moto3: ["moto3", "moto2", "moto3junior"],
+  moto3junior: ["moto3junior", "moto3"],
+  supersport: ["supersport", "superbikes", "moto2"],
+  sportbike: ["sportbike", "supersport"],
+  worldwcr: ["worldwcr"],
+};
+// Sin temporada previa en el juego (leyendas libres, novatos): según su
+// nivel, que esté dentro de lo normal en esa parrilla (ni muy por debajo
+// ni claramente por encima de la mayoría)
+const SUB_LEVEL = {
+  motogp: [69, 99], superbikes: [56, 78], moto2: [58, 78], supersport: [47, 68],
+  moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54],
+};
+/** Categoría de referencia de un piloto: la de su última temporada. */
+export function subReferenceCategory(rider) {
+  const h = (rider?.history || []).filter((x) => x?.category);
+  if (h.length) return h[h.length - 1].category;
+  // Sin temporada cerrada aún (p. ej. una leyenda libre que ya ha hecho
+  // alguna sustitución este año): donde más carreras lleva
+  const races = Object.entries(rider?.careerRaces || {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+  if (races.length) return races[0][0];
+  return rider?._fromCategoryKey || null;
+}
+/** ¿Es un sustituto creíble para esta categoría? */
+export function isRealisticSubstitute(rider, categoryKey) {
+  // Moto3 Junior: solo chavales, y no uno que ya está muy por encima
+  // del nivel de la categoría (un titular hecho de Moto3)
+  if (categoryKey === "moto3junior" && ((rider.age ?? 99) > 20 || overallRating(rider) > 60)) return false;
+  const ref = subReferenceCategory(rider);
+  if (ref && SUB_ROUTES[ref]) return SUB_ROUTES[ref].includes(categoryKey);
+  const [lo, hi] = SUB_LEVEL[categoryKey] || [0, 99];
+  const ovr = overallRating(rider);
+  return ovr >= lo && ovr <= hi;
+}
+
 export const DROP_ROUTE = { motogp: "superbikes", superbikes: "supersport", moto2: "supersport", moto3: "sportbike", supersport: "sportbike" };
 /** ¿Ha hecho una temporada floja? (mitad baja de la clasificación) */
 export function isPoorSeason(pos, gridSize) {
