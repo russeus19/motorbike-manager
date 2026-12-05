@@ -24,7 +24,7 @@ const SESSION_TITLE = {
  * el tipo de neumático y los compuestos delantero y trasero de cada uno
  * de tus pilotos.
  */
-export function TyreStrategyScreen({ session, playerTeam, category, circuitName, accent, onConfirm, weekendTyres }) {
+export function TyreStrategyScreen({ session, playerTeam, category, circuitName, accent, onConfirm, weekendTyres, hasRace1 = false }) {
   const { sessionKey, forecast } = session;
   const { allocation } = forecast;
   const riders = useMemo(() => buildEntries([playerTeam]), [playerTeam]);
@@ -36,7 +36,8 @@ export function TyreStrategyScreen({ session, playerTeam, category, circuitName,
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
-  const isSbkCalendar = ["superbikes", "supersport", "sportbike", "worldwcr"].includes(category);
+  // Hay una Carrera 1 antes: la principal es la "Race 2"
+  const isSbkCalendar = hasRace1;
   const kinds = ["dry", ...(allocation.inter ? ["inter"] : []), "wet"];
   const setKind = (id, kind) => {
     const opts = allocation[kind];

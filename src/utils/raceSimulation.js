@@ -152,7 +152,7 @@ export function rollInjury(r, circuit, isWet, roundsLeftInSeason) {
  * ~8-9% slower — matching the gaps actually seen on a real MotoGP
  * weekend, not a flat, arbitrary number.
  */
-const CATEGORY_SPEED_FACTOR = { motogp: 1, moto2: 0.965, moto3: 0.915 };
+const CATEGORY_SPEED_FACTOR = { motogp: 1, moto2: 0.965, moto3: 0.915, moto3junior: 0.905 };
 
 export function estimateAvgSpeedKmh(circuit, categoryKey) {
   if (!circuit) return 155;
@@ -167,8 +167,28 @@ export function estimateAvgSpeedKmh(circuit, categoryKey) {
   return baseSpeed * (CATEGORY_SPEED_FACTOR[categoryKey] ?? 1);
 }
 
+/** Referencia de tiempos de una categoría en un circuito. Moto3 Junior
+ * no tiene registros propios: corre con motos de Moto3 algo menos
+ * evolucionadas, así que toma los de Moto3 un 1,5 % más lentos y unas
+ * carreras más cortas (~80 % de vueltas). */
+export function lapRecordFor(circuit, categoryKey) {
+  const own = circuit?.records?.[categoryKey];
+  if (own || categoryKey !== "moto3junior") return own;
+  const m3 = circuit?.records?.moto3;
+  if (!m3) return null;
+  const slow = (v) => (v ? v * 1.015 : v);
+  const laps = m3.laps ? Math.max(10, Math.round(m3.laps * 0.8)) : null;
+  return {
+    laps,
+    poleSeconds: slow(m3.poleSeconds),
+    worstQualiSeconds: slow(m3.worstQualiSeconds),
+    winnerSeconds: m3.winnerSeconds && m3.laps && laps ? slow(m3.winnerSeconds / m3.laps) * laps : null,
+    worstGapSeconds: m3.worstGapSeconds,
+  };
+}
+
 export function estimateLapSeconds(circuit, categoryKey, isQualifying = false) {
-  const real = circuit?.records?.[categoryKey];
+  const real = lapRecordFor(circuit, categoryKey);
   if (real) {
     // The real figure is a reference point, not a fixed constant — every
     // simulated qualifying/race jitters around it (roughly ±1.8%) so a
@@ -244,7 +264,7 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
   // now genuinely varies by category, not just by circuit length.
   const lapSeconds = estimateLapSeconds(circuit, categoryKey, true);
   const bestPace = clean.length ? clean[0].pace : 0;
-  const realRecord = circuit?.records?.[categoryKey];
+  const realRecord = lapRecordFor(circuit, categoryKey);
   const qualiGapCeiling = (realRecord?.worstQualiSeconds && realRecord?.poleSeconds)
     ? realRecord.worstQualiSeconds - realRecord.poleSeconds
     : 3.5;
@@ -514,8 +534,9 @@ export function bumpCareerStats(rider, categoryKey, position, crashed, points, i
 
 
 export function estimateLaps(circuit, categoryKey) {
-  const real = circuit?.records?.[categoryKey]?.laps;
+  const real = lapRecordFor(circuit, categoryKey)?.laps;
   if (real) return real;
+  if (categoryKey === "moto3junior") return Math.max(10, Math.round(80 / circuit.lengthKm));
   return Math.max(10, Math.round(112 / circuit.lengthKm));
 }
 
@@ -542,7 +563,7 @@ export function buildClassificationDisplay(results, circuit, fastestLapRiderId =
   const winnerTotal = laps * lapSeconds;
   const finishers = results.filter((r) => !r.crashed);
   const bestPerf = finishers.length ? finishers[0].perf : 0;
-  const gapCeiling = (circuit?.records?.[categoryKey]?.worstGapSeconds ?? 95) * (isSprint ? 0.5 : 1);
+  const gapCeiling = (lapRecordFor(circuit, categoryKey)?.worstGapSeconds ?? 95) * (isSprint ? 0.5 : 1);
   return results.map((r) => {
     const isFastestLap = fastestLapRiderId != null && r.id === fastestLapRiderId;
     if (r.crashed) {

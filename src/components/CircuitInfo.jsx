@@ -6,9 +6,7 @@ import { CategoryTabSelector } from "./CategoryTabSelector.jsx";
 import { ATTRS } from "../data/attributes.js";
 import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
 import { CIRCUITS, CIRCUIT_PROFILES, dateForRound } from "../data/circuits.js";
-import { SUPERBIKES_CIRCUITS, SUPERBIKES_CIRCUIT_PROFILES } from "../data/circuitsSuperbikes.js";
-import { SUPERBIKES_RACE_MAIN_ROUNDS } from "../data/superbikesCalendar.js";
-import { WCR_RACE_SBK_ROUNDS, WCR_RACE_MAIN_ROUNDS } from "../data/wcrCalendar.js";
+import { calendarKindOf, circuitListFor, circuitProfileListFor, dateForCategoryWeek, hasRace1Session, isSideCalendarCategory, raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { COLORS } from "../data/colors.js";
 import { findGpHistoryEntry } from "../utils/raceHistory.js";
 import { tx, txj } from "../i18n/index.js";
@@ -102,9 +100,7 @@ const MONTH_NAMES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "jul
  * 6 of the 12) — see data/superbikesCalendar.js and data/wcrCalendar.js,
  * already used by the old list view this replaces. */
 function raceMasterRoundsForCategory(category) {
-  if (category === "worldwcr") return new Set(WCR_RACE_MAIN_ROUNDS);
-  if (category === "superbikes" || category === "supersport" || category === "sportbike") return new Set(SUPERBIKES_RACE_MAIN_ROUNDS);
-  return new Set(Array.from({ length: 22 }, (_, i) => i)); // motogp/moto2/moto3 — every week
+  return new Set(raceMainRoundsFor(category));
 }
 
 /** The real session structure this game actually simulates for a race
@@ -115,8 +111,15 @@ function raceMasterRoundsForCategory(category) {
  * shown as a placeholder on the weekdays of an active race week, ready
  * for whenever that mechanic exists, rather than pretending it's real
  * today. */
-function sessionLabelsForCategory(category) {
+function sessionLabelsForCategory(category, masterRound) {
   if (category === "motogp") return { saturday: tx("Clasificación · Sprint"), sunday: tx("Carrera") };
+  // Moto3 Junior: Carrera 1 el sábado y Carrera 2 el domingo; en las
+  // rondas de una sola carrera, como Moto2/Moto3
+  if (calendarKindOf(category) === "junior") {
+    return hasRace1Session(category, masterRound)
+      ? { saturday: tx("Clasificación · Carrera 1"), sunday: tx("Carrera 2") }
+      : { saturday: tx("Clasificación"), sunday: tx("Carrera") };
+  }
   if (category === "moto2" || category === "moto3") return { saturday: tx("Clasificación"), sunday: tx("Carrera") };
   if (category === "superbikes") return { saturday: tx("Superpole · Carrera 1"), sunday: tx("Superpole Race · Carrera 2") };
   return { saturday: tx("Superpole · Carrera 1"), sunday: tx("Carrera 2") }; // supersport/sportbike/worldwcr
@@ -163,7 +166,6 @@ function DayCell({ date, inMonth, isToday, raceInfo, accent, onOpenRace }) {
 
 function GeneralCalendarView({ viewDate, accent, gpHistory, seasonNumber, category, round, playerTeam, circuitsShort, onOpenRace }) {
   const raceMasterRounds = raceMasterRoundsForCategory(category);
-  const sessionLabels = sessionLabelsForCategory(category);
   const today = dateForRound(round, seasonNumber);
 
   // Standard month grid: Monday-start weeks, always 6 rows so the
@@ -176,7 +178,7 @@ function GeneralCalendarView({ viewDate, accent, gpHistory, seasonNumber, catego
   // Map every Sunday date across the season to its master round, so any
   // day in the visible grid can be tested against it directly.
   const sundayToMasterRound = new Map();
-  for (let mr = 0; mr < 22; mr++) sundayToMasterRound.set(dateForRound(mr, seasonNumber).getTime(), mr);
+  for (let mr = 0; mr < 22; mr++) if (raceMasterRounds.has(mr)) sundayToMasterRound.set(dateForCategoryWeek(category, mr, seasonNumber).getTime(), mr);
 
   const cells = Array.from({ length: 42 }, (_, i) => {
     const date = new Date(gridStart);
@@ -189,6 +191,7 @@ function GeneralCalendarView({ viewDate, accent, gpHistory, seasonNumber, catego
       if (masterRound != null && raceMasterRounds.has(masterRound)) {
         const played = masterRound < round;
         const entry = played ? findGpHistoryEntry(gpHistory, seasonNumber, masterRound) : null;
+        const sessionLabels = sessionLabelsForCategory(category, masterRound);
         raceInfo = {
           kind: "race",
           label: dow === 6 ? sessionLabels.saturday : sessionLabels.sunday,
@@ -235,11 +238,10 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
   const [selectedRound, setSelectedRound] = useState(null);
   const [selectedSession, setSelectedSession] = useState("main");
 
-  const isSbkCalendar = category === "superbikes" || category === "supersport" || category === "sportbike" || category === "worldwcr";
-  const isWcr = category === "worldwcr";
-  const circuitsList = isWcr ? WCR_RACE_SBK_ROUNDS.map((i) => SUPERBIKES_CIRCUITS[i]) : isSbkCalendar ? SUPERBIKES_CIRCUITS : CIRCUITS;
-  const profilesList = isWcr ? WCR_RACE_SBK_ROUNDS.map((i) => SUPERBIKES_CIRCUIT_PROFILES[i]) : isSbkCalendar ? SUPERBIKES_CIRCUIT_PROFILES : CIRCUIT_PROFILES;
-  const masterRoundFor = (i) => (isWcr ? WCR_RACE_MAIN_ROUNDS[i] : isSbkCalendar ? SUPERBIKES_RACE_MAIN_ROUNDS[i] : i);
+  const isSbkCalendar = isSideCalendarCategory(category);
+  const circuitsList = circuitListFor(category);
+  const profilesList = circuitProfileListFor(category);
+  const masterRoundFor = (i) => raceMainRoundsFor(category)[i];
 
   // The General tab's grid is addressed by master round (0-21, the
   // shared 22-week clock); the Carreras list and GpResultModal are
@@ -347,7 +349,7 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
                       <span className="truncate">{tx(c.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim())}</span>
                     </span>
                     <span className="flex items-center gap-2 flex-shrink-0 ml-2">
-                      <span className="text-xs font-mono" style={{ color: COLORS.muted }}>{formatShortDate(dateForRound(masterRound, seasonNumber))}</span>
+                      <span className="text-xs font-mono" style={{ color: COLORS.muted }}>{formatShortDate(dateForCategoryWeek(category, masterRound, seasonNumber))}</span>
                       <span className="text-xs font-semibold" style={{ color: statusColor }}>{status}</span>
                     </span>
                   </button>
@@ -391,11 +393,12 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
  * have a given session at all if it never runs one (Moto2/Moto3 have
  * no sprint, Supersport/Sportbike/WorldWCR have no superpole race). */
 function availableSessions(entry, tabCategory) {
-  const mainLabel = ["superbikes", "supersport", "sportbike", "worldwcr"].includes(tabCategory) ? tx("Carrera 2") : tx("Carrera");
+  const twoRaces = calendarKindOf(tabCategory) === "sbk" || (calendarKindOf(tabCategory) === "junior" && entry?.race1?.[tabCategory]?.length);
+  const mainLabel = twoRaces ? tx("Carrera 2") : tx("Carrera");
   const sessions = [];
   if (entry?.qualifying?.[tabCategory]?.length) sessions.push({ key: "qualifying", label: tx("Clasificación") });
   if (tabCategory === "motogp" && entry?.sprint?.[tabCategory]?.length) sessions.push({ key: "sprint", label: tx("Sprint") });
-  if (["superbikes", "supersport", "sportbike", "worldwcr"].includes(tabCategory) && entry?.race1?.[tabCategory]?.length) sessions.push({ key: "race1", label: tx("Carrera 1") });
+  if (calendarKindOf(tabCategory) !== "main" && entry?.race1?.[tabCategory]?.length) sessions.push({ key: "race1", label: tx("Carrera 1") });
   if (tabCategory === "superbikes" && entry?.superpole?.[tabCategory]?.length) sessions.push({ key: "superpole", label: tx("Superpole Race") });
   sessions.push({ key: "main", label: mainLabel });
   return sessions;

@@ -6,6 +6,7 @@ import { ensureSportingStaff, ensureTeamStaff, syncCrewToRiders } from "./staff.
 import { ensureSportingDirector } from "./scouting.js";
 import { makeRookie } from "./riderGeneration.js";
 import { initWarehouse } from "./warehouseEngine.js";
+import { rosterSize } from "./riders.js";
 import { tx } from "../i18n/index.js";
 
 /**
@@ -129,7 +130,7 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
     seenIds.add(r.id);
     return true;
   });
-  while (padRosterTo2 && riders.length < 2) {
+  while (padRosterTo2 && riders.length < rosterSize(team)) {
     // Bug fixed: this emergency-fill rookie always defaulted to male,
     // even for WorldWCR — the one category in the game that requires
     // every rider to be female. Harmless everywhere else, but a real
@@ -153,9 +154,9 @@ export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, catego
     riders.push(makeRookie(scale ?? 1, categoryKey, categoryKey === "worldwcr" ? "F" : "M"));
     issues.push(tx("plaza vacía cubierta con un piloto de emergencia"));
   }
-  if (riders.length > 2) {
-    riders = riders.slice(0, 2);
-    issues.push(tx("exceso de pilotos recortado a 2"));
+  if (riders.length > rosterSize(team)) {
+    riders = riders.slice(0, rosterSize(team));
+    issues.push(tx("exceso de pilotos recortado a las plazas del equipo"));
   }
   riders = riders.map((r) => (
     (!Number.isFinite(r.contractYears) || r.contractYears < 0) ? { ...r, contractYears: 1 } : r

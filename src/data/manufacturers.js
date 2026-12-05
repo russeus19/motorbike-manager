@@ -25,6 +25,9 @@ export const MANUFACTURERS = {
   Kalex: { nat: "🇩🇪", id: "kalex" },
   Boscoscuro: { nat: "🇮🇹", id: "boscoscuro" },
   Forward: { nat: "🇮🇹", id: "forward" },
+  // Moto3 Junior
+  CFMoto: { nat: "🇨🇳", id: "cfmoto" },
+  Husqvarna: { nat: "🇸🇪", id: "husqvarna" },
 };
 
 /** A manufacturer's own data, or a safe empty fallback if a name isn't

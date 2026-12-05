@@ -2,8 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Panel } from "./UIPrimitives.jsx";
 import { COLORS } from "../data/colors.js";
-import { SUPERBIKES_RACE_MAIN_ROUNDS } from "../data/superbikesCalendar.js";
-import { WCR_RACE_MAIN_ROUNDS } from "../data/wcrCalendar.js";
+import { isSideCalendarCategory, raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { tx, txj } from "../i18n/index.js";
 
 const SEASON_ROUNDS = 22;
@@ -136,9 +135,7 @@ export function EconomyPanel({ category = null, lastEconomySummary, seasonEconom
 
   // GP disputados y por disputar en el calendario de su categoría (la
   // familia Superbike corre 12 de las 22 semanas y WorldWCR solo 6)
-  const raceWeeks = category === "worldwcr" ? WCR_RACE_MAIN_ROUNDS
-    : (category === "superbikes" || category === "supersport" || category === "sportbike") ? SUPERBIKES_RACE_MAIN_ROUNDS
-    : null;
+  const raceWeeks = isSideCalendarCategory(category) ? raceMainRoundsFor(category) : null;
   const gpsPlayed = raceWeeks ? raceWeeks.filter((w) => w < round).length : round;
   const roundsLeft = Math.max(0, (raceWeeks ? raceWeeks.length : SEASON_ROUNDS) - gpsPlayed);
   const netPerGp = gpsPlayed > 0 ? (seasonEconomyTotals?.net || 0) / gpsPlayed : 0;

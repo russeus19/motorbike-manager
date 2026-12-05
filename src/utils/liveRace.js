@@ -1,3 +1,4 @@
+import { lapRecordFor } from "./raceSimulation.js";
 import { tx } from "../i18n/index.js";
 /**
  * A "bridge" random walk: starts at 0, ends at 0, but wanders freely in
@@ -176,6 +177,6 @@ export function applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjustByI
  * la categoría), para la vista 2D. null si no hay dato: entonces la
  * vista usa el tiempo que sale del propio trazado. */
 export function referenceLapSeconds(circuit, categoryKey) {
-  const r = circuit?.records?.[categoryKey];
+  const r = lapRecordFor(circuit, categoryKey);
   return r?.winnerSeconds && r?.laps ? r.winnerSeconds / r.laps : null;
 }

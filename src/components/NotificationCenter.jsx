@@ -2,13 +2,13 @@ import { useState } from "react";
 import { Bell, Flag, X } from "lucide-react";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
+import { sameGroupCategories } from "../data/categoryCalendar.js";
 import { COLORS } from "../data/colors.js";
 import { NOTIF_ICON } from "../data/notificationIcons.js";
 import { tx, txj } from "../i18n/index.js";
 
 export function NotificationCenterModal({ notifications, category, onClose }) {
-  const isSbkCalendarCategory = (ck) => ck === "superbikes" || ck === "supersport" || ck === "sportbike" || ck === "worldwcr";
-  const visibleCategories = isSbkCalendarCategory(category) ? ["superbikes", "supersport", "sportbike", "worldwcr"] : CATEGORY_ORDER.filter((ck) => !isSbkCalendarCategory(ck));
+  const visibleCategories = sameGroupCategories(category);
   const [tab, setTab] = useState(category);
   const items = notifications[tab] || [];
 

@@ -58,6 +58,7 @@ export function tyreAllocation(categoryKey, { hardEvent = false, superpole = fal
         wet: { front: ["pi-scr1"], rear: ["pi-scr1"] },
       };
     case "moto3":
+    case "moto3junior": // FIM MotoJunior: mismas gomas que Moto3
       return {
         brand: "Pirelli",
         dry: { front: ["pi-sc1", "pi-sc2"], rear: ["pi-sc1", "pi-sc2"] },

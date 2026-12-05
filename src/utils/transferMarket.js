@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin, isPromisingYoung } from "./marketAI.js";
-import { CATEGORY_RANK, DROP_ROUTE, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, rosterSize, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -53,12 +53,14 @@ function stripRiderFromAllRosters(teamsByCategory, riderId, exceptCategoryKey, e
   });
 }
 
-const GP_LADDER = new Set(["moto3", "moto2", "motogp"]);
+const GP_LADDER = new Set(["moto3junior", "moto3", "moto2", "motogp"]);
 const SBK_LADDER = new Set(["sportbike", "supersport", "superbikes"]);
 /** ¿Tiene talento y edad para acabar en MotoGP? (Moto2 / Moto3) */
 function hasGpFuture(r, fromCategoryKey) {
   const pa = r.pa ?? r.potential ?? 0;
   if (fromCategoryKey === "moto3") return r.age <= 23 && (pa >= 65 || isPromisingYoung(r));
+  // Moto3 Junior: chavales con potencial para llegar al Mundial
+  if (fromCategoryKey === "moto3junior") return r.age <= 21 && (pa >= 64 || isPromisingYoung(r));
   return r.age <= 26 && (pa >= 70 || isPromisingYoung(r));
 }
 
@@ -219,7 +221,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     const { _fromCategoryKey, _fromBikeAvg, ...clean } = rider;
     // La plaza la ocupa todavía alguien que acaba contrato y no tiene nada
     // cerrado: sale él (es justo a quien venía a sustituir)
-    while (dest && dest.riders.length >= 2) {
+    while (dest && dest.riders.length >= rosterSize(dest)) {
       const out = dest.riders.filter((r) => (r.contractYears ?? 0) <= 0 && !lockedRiderIds.has(r.id))
         .sort((a, b) => overallRating(a) - overallRating(b))[0];
       if (!out) break;
@@ -228,7 +230,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       log[ck].push({ type: "salida", riderId: photoIdFor(out), personId: out.id, riderName: out.name, text: tx("{0} deja {1}, que ya tenía cerrado su relevo", out.name, teamDisplayName(dest)), category: CATEGORY_DATA[ck].label });
       dest = findTeam(teamsByCategory, ck, d.toTeamId);
     }
-    if (!dest || dest.riders.length >= 2) { pool.push(rider); return; }
+    if (!dest || dest.riders.length >= rosterSize(dest)) { pool.push(rider); return; }
     applyRiderToTeam(teamsByCategory, ck, dest.id, { ...clean, contractYears: Math.max(1, d.years || clean.contractYears || 1), salary: d.salary || clean.salary, isNewTeamThisSeason: d.kind === "signing", seasonsUnsigned: 0 });
   });
 
@@ -247,6 +249,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     { higher: "motogp", lower: "moto2" }, { higher: "moto2", lower: "moto3" },
     { higher: "superbikes", lower: "supersport" }, { higher: "supersport", lower: "sportbike" },
     { higher: "supersport", lower: "worldwcr" }, { higher: "moto3", lower: "worldwcr" }, { higher: "sportbike", lower: "worldwcr" },
+    // Moto3 Junior, la cantera: primero Moto3; quien no tenga sitio (o
+    // potencial para el Mundial) se va a WorldSPB
+    { higher: "moto3", lower: "moto3junior" }, { higher: "sportbike", lower: "moto3junior" },
   ];
   // Reverse lookup: for a given lower category, which higher one(s) it
   // can feed into, in the SAME priority order as PROMOTION_PAIRS itself
@@ -541,7 +546,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
 
     higherTeamsOrder.forEach(({ id: teamId }) => {
       let liveTeam = findTeam(teamsByCategory, higher, teamId);
-      while (liveTeam && liveTeam.riders.length < 2 && candidatePool.length) {
+      while (liveTeam && liveTeam.riders.length < rosterSize(liveTeam) && candidatePool.length) {
         // Un equipo no sube a un chaval de abajo si en el mercado hay
         // alguien claramente mejor sin equipo (un piloto consagrado que se
         // ha quedado libre): esa plaza se decide en la Fase 3
@@ -608,7 +613,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   Object.entries(teamsByCategory).forEach(([ck, teams]) => {
     teams.forEach((t) => {
       if (t.id === categoriesData[ck].excludeTeamId) return;
-      for (let i = t.riders.length; i < 2; i++) vacancies.push({ categoryKey: ck, teamId: t.id });
+      for (let i = t.riders.length; i < rosterSize(t); i++) vacancies.push({ categoryKey: ck, teamId: t.id });
     });
   });
   // Primero se cierran las categorías de arriba: así quien se queda sin
@@ -618,7 +623,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
 
   const fillVacancy = ({ categoryKey, teamId }, finalPass) => {
     const team = findTeam(teamsByCategory, categoryKey, teamId);
-    if (!team || team.riders.length >= 2) return; // already filled by an earlier vacancy in this same pass
+    if (!team || team.riders.length >= rosterSize(team)) return; // already filled by an earlier vacancy in this same pass
 
     // Same tightening as the promotion-pairs pass above, and for the
     // same reason: this pool is shared across every category. Checking
@@ -810,7 +815,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
 
     teamsOrder.forEach(({ id: teamId }) => {
       let liveTeam = findTeam(teamsByCategory, ck, teamId);
-      if (!liveTeam || liveTeam.riders.length < 2) return; // a genuine vacancy already got first pick in Fase 3
+      if (!liveTeam || liveTeam.riders.length < rosterSize(liveTeam)) return; // a genuine vacancy already got first pick in Fase 3
       let changed = true;
       // Bug fixed: this loop can run several times in a row for the
       // same team — each pass compares the CURRENT weakest rider
@@ -845,7 +850,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         // (ni a quien acaba de fichar en este mismo mercado: nadie ficha a
         // alguien para soltarlo al momento)
         const riderScores = liveTeam.riders.map((r) => (lockedRiderIds.has(r.id) || r.isNewTeamThisSeason ? Infinity : scoreCandidateForTeam(r, liveTeam, { categoryKey: ck, teamBudget })));
-        const weakestIdx = riderScores[0] <= riderScores[1] ? 0 : 1;
+        // (equipos de 1 a 3 plazas: el más flojo de todos)
+        const weakestIdx = riderScores.reduce((best, v, i) => (v < riderScores[best] ? i : best), 0);
         if (riderScores[weakestIdx] === Infinity) break;
         const weakest = liveTeam.riders[weakestIdx];
         if (weakest.injury && weakest.injury.sidelined) break; // never mid-treatment — same rule the in-season version already follows
@@ -919,7 +925,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     const left = [];
     Object.entries(teamsByCategory).forEach(([ck, teams]) => teams.forEach((t) => {
       if (t.id === categoriesData[ck]?.excludeTeamId) return;
-      for (let i = t.riders.length; i < 2; i++) left.push({ categoryKey: ck, teamId: t.id });
+      for (let i = t.riders.length; i < rosterSize(t); i++) left.push({ categoryKey: ck, teamId: t.id });
     }));
     if (!left.length) break;
     left.sort((a, b) => (CATEGORY_RANK[b.categoryKey] ?? 0) - (CATEGORY_RANK[a.categoryKey] ?? 0));
@@ -963,14 +969,14 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   Object.keys(teamsByCategory).forEach((ck) => {
     teamsByCategory[ck] = teamsByCategory[ck].map((t) => {
       if (t.id === categoriesData[ck]?.excludeTeamId) return t; // the player's own roster decisions are theirs alone
-      if (t.riders.length <= 2) return t;
+      if (t.riders.length <= rosterSize(t)) return t;
       const sorted = [...t.riders].sort((a, b) => (lockedRiderIds.has(b.id) - lockedRiderIds.has(a.id)) || (overallRating(b) - overallRating(a)));
-      const bumped = sorted.slice(2);
+      const bumped = sorted.slice(rosterSize(t));
       bumped.forEach((r) => {
         pool.push({ ...r, contractYears: 0, isNewTeamThisSeason: false, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(t) });
         log[ck]?.push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} queda libre: {1} no podía mantener a los tres pilotos que había reunido para la próxima temporada.", r.name, teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
       });
-      return { ...t, riders: sorted.slice(0, 2) };
+      return { ...t, riders: sorted.slice(0, rosterSize(t)) };
     });
   });
 
@@ -1155,7 +1161,7 @@ export function aiMaybeFireRider(team, categoryKey, ctx, poolRef, notifQueue) {
   // never just raw CA) — not only genuine disasters get reconsidered,
   // any real upgrade opportunity does.
   const scored = team.riders.map((r) => scoreCandidateForTeam(r, team, { categoryKey, teamBudget }));
-  const weakestIdx = scored[0] <= scored[1] ? 0 : 1;
+  const weakestIdx = scored.reduce((best, v, i) => (v < scored[best] ? i : best), 0);
   const weakest = team.riders[weakestIdx];
   if (weakest.injury && weakest.injury.sidelined) return team; // never mid-treatment
   // Quien ya tiene contrato (o renovación) para el año que viene no se

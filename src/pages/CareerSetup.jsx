@@ -42,7 +42,7 @@ export function CareerPickerScreen({ choices, onChoose }) {
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
       <div className="flex items-center gap-2 mb-2">
         <Rocket size={20} style={{ color: COLORS.gold }} />
-        <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Modo Carrera · Moto3")}</span>
+        <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Modo Carrera · Moto3 Junior")}</span>
       </div>
       <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Empieza desde abajo, acaba en lo más alto")}</h2>
       <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("Vas a empezar con uno de los equipos más humildes de la categoría más baja. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.")}</p>

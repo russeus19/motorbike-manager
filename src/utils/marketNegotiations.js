@@ -1,7 +1,7 @@
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { managerRiderOfferBonus, repRiderOfferBonus } from "./managerProfile.js";
 import { clamp, pick, randInt } from "./random.js";
-import { DROP_ROUTE, categoryRankDelta, computeMarketValue, isPoorSeason, computeSalary, isFreeAgentEligibleForCategory, isPlausibleCrossoverSuitor, overallRating, passesCrossoverGate, photoIdFor } from "./riders.js";
+import { DROP_ROUTE, rosterSize, categoryRankDelta, computeMarketValue, isPoorSeason, computeSalary, isFreeAgentEligibleForCategory, isPlausibleCrossoverSuitor, overallRating, passesCrossoverGate, photoIdFor } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { moraleTierInfo } from "./riderMorale.js";
@@ -773,7 +773,7 @@ function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
    cola. Cuando ven que arriba no hay hueco, vuelven a escuchar ofertas
    de su categoría (y a renovar).
    ------------------------------------------------------------------ */
-export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes" };
+export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes", moto3junior: "moto3" };
 const CALL_UP_TOP = 6;
 // De arriba abajo: la cola de una categoría depende de quién se va de la
 // de arriba. Los 3 primeros de WorldSBK (hasta 30 años) también miran a
@@ -784,6 +784,7 @@ const CALL_UP_LADDERS = [
   { from: "moto3", to: "moto2", top: CALL_UP_TOP },
   { from: "supersport", to: "superbikes", top: CALL_UP_TOP },
   { from: "sportbike", to: "supersport", top: CALL_UP_TOP },
+  { from: "moto3junior", to: "moto3", top: CALL_UP_TOP },
 ];
 
 export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, negotiations, seasonNumber, round, totalRounds }) {
@@ -868,10 +869,11 @@ function nextSeasonPlan(team, negs, riderStandings, posById, seasonNumber, round
   const incoming = negs.filter((n) => n.toTeamId === team.id && n.kind === "signing" && !["failed", "withdrawn", "applied"].includes(n.status) && n.riderTerms?.role !== "probador").length;
   // Cada fichaje en marcha desplaza a uno de los que están en el aire
   // (al más flojo): solo quedan los que caben
-  const room = Math.max(0, 2 - firm.length - incoming);
+  const seats = rosterSize(team);
+  const room = Math.max(0, seats - firm.length - incoming);
   const softKept = [...soft].sort((a, b) => overallRating(b) - overallRating(a)).slice(0, room);
   const kept = [...firm, ...softKept];
-  return { kept, firm, softKept, incoming, freeSeats: 2 - firm.length - incoming - softKept.length };
+  return { kept, firm, softKept, incoming, freeSeats: seats - firm.length - incoming - softKept.length };
 }
 
 const RENEWAL_MAX_TRIES = 3;
@@ -1261,7 +1263,7 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
       if (neg.riderTerms?.role === "probador") {
         if (!nextPlayerTestRider) { nextPlayerTestRider = signedRider; placed = true; }
         else strandedRiders.push(finalizeStrandedHistory(signedRider, standingsByCategory, neg.categoryKey, neg.createdSeason));
-      } else if (nextPlayerRiders.length < 2) { nextPlayerRiders.push(signedRider); placed = true; }
+      } else if (nextPlayerRiders.length < rosterSize(playerTeam)) { nextPlayerRiders.push(signedRider); placed = true; }
       else strandedRiders.push(finalizeStrandedHistory(signedRider, standingsByCategory, neg.categoryKey, neg.createdSeason));
     } else {
       // AI-vs-AI deals always happen within a single category (see
@@ -1269,10 +1271,10 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
       // in that same category — rivals for the played one, or the
       // matching background category's own teams otherwise.
       const destTeam = findTeamInCategory(neg.toTeamId, neg.categoryKey);
-      if (destTeam && destTeam.riders.length < 2) {
+      if (destTeam && destTeam.riders.length < rosterSize(destTeam)) {
         destTeam.riders.push(signedRider);
         placed = true;
-      } else if (destTeam && destTeam.riders.length >= 2) {
+      } else if (destTeam && destTeam.riders.length >= rosterSize(destTeam)) {
         // Bug fixed: a genuinely CONFIRMED deal (both sides already
         // agreed — the rider's profile has been showing "ha firmado
         // por X" for a while) used to get silently stranded here
@@ -1358,24 +1360,24 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
   // stuck squeezed onto a team with no room, and never displaced all
   // the way down into some other category the way an overcommitted
   // MotoGP-caliber rider was before this existed.
-  function capRosterAt2(riders) {
-    if (riders.length <= 2) return { kept: riders, bumped: [] };
+  function capRosterAt2(riders, seats = 2) {
+    if (riders.length <= seats) return { kept: riders, bumped: [] };
     // Primero quien tiene un acuerdo cerrado, luego quien tiene contrato
     // para el año que viene; sale antes el que acaba contrato y, a
     // igualdad, el de menos nivel
     const rank = (r) => (closedIds.has(r.id) ? 2 : 0) + ((r.contractYears ?? 0) > 1 ? 1 : 0);
     const sorted = [...riders].sort((a, b) => rank(b) - rank(a) || overallRating(b) - overallRating(a));
-    return { kept: sorted.slice(0, 2), bumped: sorted.slice(2) };
+    return { kept: sorted.slice(0, seats), bumped: sorted.slice(seats) };
   }
   nextRivals.forEach((t) => {
-    const { kept, bumped } = capRosterAt2(t.riders);
+    const { kept, bumped } = capRosterAt2(t.riders, rosterSize(t));
     if (!bumped.length) return;
     t.riders = kept;
     bumped.forEach((r) => nextFreeAgents.push({ ...r, contractYears: 0, isNewTeamThisSeason: false, seasonsUnsigned: 0 }));
   });
   Object.values(nextOther).forEach((catState) => {
     catState.teams.forEach((t) => {
-      const { kept, bumped } = capRosterAt2(t.riders);
+      const { kept, bumped } = capRosterAt2(t.riders, rosterSize(t));
       if (!bumped.length) return;
       t.riders = kept;
       bumped.forEach((r) => nextFreeAgents.push({ ...r, contractYears: 0, isNewTeamThisSeason: false, seasonsUnsigned: 0 }));

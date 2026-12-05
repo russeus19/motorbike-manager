@@ -144,4 +144,10 @@ export const INITIAL_SPONSORS_BY_CATEGORY = {
     "YVS Sabadell Diva Racing": { main: "YVS Sabadell", secondary: null },
     "Terra & Vita GRT Yamaha WorldWCR": { main: "Terra & Vita", secondary: null },
   },
+  // Moto3 Junior — solo los que llevan el patrocinador en su nombre real
+  moto3junior: {
+    "Team Monlau Motul": { main: null, secondary: "Motul" },
+    "Team Echovit Pasini Racing": { main: null, secondary: "Echovit" },
+    "American Talent Team – GRYD Racing": { main: null, secondary: "GRYD" },
+  },
 };

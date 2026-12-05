@@ -12,7 +12,7 @@ export function SubstituteScreen({ playerTeam, pendingSubstitution, freeAgents, 
   const injuredRider = playerTeam.riders.find((r) => r.id === pendingSubstitution.riderId);
   const eligible = freeAgents.filter((r) => isFreeAgentEligibleForCategory(r, category) && !(r.injury && r.injury.sidelined && r.injury.gpRemaining > 0));
   const sorted = [...eligible].sort((a, b) => overallRating(b) - overallRating(a));
-  const ageRuleApplies = category === "moto2" || category === "moto3";
+  const ageRuleApplies = category === "moto2" || category === "moto3" || category === "moto3junior";
 
   return (
     <div className="max-w-3xl mx-auto px-6 py-10">

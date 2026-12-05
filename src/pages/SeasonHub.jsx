@@ -31,12 +31,10 @@ import { WarehousePanel } from "../components/WarehousePanel.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
 import { CIRCUITS, CIRCUIT_PROFILES, dateForRound } from "../data/circuits.js";
-import { SUPERBIKES_CIRCUITS, SUPERBIKES_CIRCUIT_PROFILES } from "../data/circuitsSuperbikes.js";
-import { SUPERBIKES_RACE_MAIN_ROUNDS, SUPERBIKES_ROUND_MAP, isSuperbikesRaceWeek } from "../data/superbikesCalendar.js";
-import { isWorldWcrRaceWeek, WCR_RACE_MAIN_ROUNDS } from "../data/wcrCalendar.js";
+import { circuitAssetFor, circuitNameFor, circuitProfileFor, dateForCategoryWeek, isCategoryRaceWeek, isSideCalendarCategory, raceMainRoundsFor, seasonRoundCountFor } from "../data/categoryCalendar.js";
 import { COLORS } from "../data/colors.js";
 import { WAREHOUSE_LABELS, WAREHOUSE_PARTS } from "../data/warehouseParts.js";
-import { raceLineup } from "../utils/raceSimulation.js";
+import { lapRecordFor, raceLineup } from "../utils/raceSimulation.js";
 import { buildPriorityAlerts } from "../utils/priorityAlerts.js";
 import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
@@ -67,7 +65,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
     // element that isn't there yet.
     setTimeout(() => document.getElementById("sponsors-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
   };
-  const isSbkCalendarCategory = category === "superbikes" || category === "supersport" || category === "sportbike" || category === "worldwcr";
+  const isSbkCalendarCategory = isSideCalendarCategory(category);
   // WorldWCR races on a narrower 6-round subset of Superbikes' own
   // 12-round calendar (see data/wcrCalendar.js) — everywhere below that
   // needs "is this category's race week" or "which main-calendar rounds
@@ -75,8 +73,8 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // of the four SBK-family categories is being played, instead of
   // assuming all four share Superbikes' own weeks exactly like
   // Supersport and Sportbike do.
-  const isRaceWeekNow = category === "worldwcr" ? isWorldWcrRaceWeek(round) : isSuperbikesRaceWeek(round);
-  const raceMainRounds = category === "worldwcr" ? WCR_RACE_MAIN_ROUNDS : SUPERBIKES_RACE_MAIN_ROUNDS;
+  const isRaceWeekNow = isCategoryRaceWeek(category, round);
+  const raceMainRounds = raceMainRoundsFor(category);
   const isRestWeek = isSbkCalendarCategory && !isRaceWeekNow;
   // On a rest week there's no round of THIS category this exact week,
   // but the player still benefits from seeing where their NEXT round
@@ -98,14 +96,15 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
     ? [...raceMainRounds].reverse().find((r) => r < round) ?? null
     : (round > 0 ? round - 1 : null);
   const daysUntilNextRace = lastRaceMainRound != null && superbikesRoundForDisplay != null
-    ? Math.round((dateForRound(superbikesRoundForDisplay, seasonNumber) - dateForRound(lastRaceMainRound, seasonNumber)) / (1000 * 60 * 60 * 24))
+    ? Math.round((dateForCategoryWeek(category, superbikesRoundForDisplay, seasonNumber) - dateForCategoryWeek(category, lastRaceMainRound, seasonNumber)) / (1000 * 60 * 60 * 24))
     : null;
   const circuit = isSbkCalendarCategory
-    ? (superbikesRoundForDisplay != null ? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[superbikesRoundForDisplay]] : null)
+    ? (superbikesRoundForDisplay != null ? circuitNameFor(category, superbikesRoundForDisplay) : null)
     : CIRCUITS[round];
   const circuitProfile = isSbkCalendarCategory
-    ? (superbikesRoundForDisplay != null ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[superbikesRoundForDisplay]] : CIRCUIT_PROFILES[round])
+    ? (superbikesRoundForDisplay != null ? circuitProfileFor(category, superbikesRoundForDisplay) : CIRCUIT_PROFILES[round])
     : CIRCUIT_PROFILES[round];
+  const circuitAsset = circuitAssetFor(category, superbikesRoundForDisplay ?? round);
   const [seasonTab, setSeasonTab] = useState(initialTab || "inicio");
   const ridersNeeded = raceLineup(playerTeam).length || 1;
   const warehouse = playerTeam.warehouse || initWarehouse();
@@ -229,10 +228,10 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
                 gpName={tx(circuit.split("—")[0].trim())}
                 circuitName={(circuit.split("—")[1] || "").trim()}
                 circuitProfile={circuitProfile}
-                ladder={isSbkCalendarCategory ? "superbikes" : "motogp"}
-                assetIndex={isSbkCalendarCategory ? SUPERBIKES_ROUND_MAP[superbikesRoundForDisplay] : round}
+                ladder={circuitAsset.ladder}
+                assetIndex={circuitAsset.index}
                 accent={accent}
-                laps={circuitProfile?.records?.[category]?.laps}
+                laps={lapRecordFor(circuitProfile, category)?.laps}
                 daysLabel={daysUntilNextRace != null ? (daysUntilNextRace <= 0 ? tx("Esta semana") : daysUntilNextRace === 1 ? tx("Mañana") : tx("Quedan {0} días", daysUntilNextRace)) : null}
               />
             </div>
