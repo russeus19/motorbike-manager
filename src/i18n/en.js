@@ -2076,4 +2076,6 @@ export const EN = {
   "{0} ya no forma parte de {1}.": "{0} is no longer part of {1}.",
   "Último año · quiere subir": "Last year · wants to move up",
   "Solo piensa en subir de categoría: mientras tenga opciones arriba, no negociará": "Only thinking about moving up: while there are options above, he won't negotiate",
+  "un equipo (probador o sustituto)": "a team (test rider or substitute)",
+  "otro equipo": "another team",
 };

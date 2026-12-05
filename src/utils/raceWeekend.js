@@ -129,6 +129,18 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   // last.
   let substitutes = { ...(afterAI.substitutes || {}) };
   let budgetAfterSubs = afterAI.budget;
+  // El probador del equipo, al dejar de sustituir, vuelve a su puesto de
+  // probador: nunca al mercado de libres (si no, otro equipo podía
+  // ficharlo y acababa corriendo dos veces en el mismo GP)
+  let testRiderBack = null;
+  const releaseSub = (s) => {
+    if (s && afterAI.testRider && s.id === afterAI.testRider.id) {
+      const { isNewTeamThisSeason, seatOwnerId, seatOwnerName, ...back } = s;
+      testRiderBack = { ...afterAI.testRider, ...back, role: afterAI.testRider.role };
+      return;
+    }
+    poolRef.pool = [...poolRef.pool, s];
+  };
   Object.entries({ ...substitutes }).forEach(([ownerId, subOriginal]) => {
     const subResult = teamResults.find((x) => x.seatOwnerId === ownerId);
     let sub = subOriginal;
@@ -166,11 +178,11 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
           // exactly like the original rider's own injury did.
           const originalRider = afterAI.riders.find((r) => r.id === ownerId);
           const originalName = originalRider?.name || tx("tu piloto");
-          poolRef.pool = [...poolRef.pool, sub];
+          releaseSub(sub);
           delete substitutes[ownerId];
           notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(sub), text: tx("{0} se lesiona sustituyendo a {1} en {2} y también causa baja — hace falta un nuevo sustituto.", sub.name, originalName, teamDisplayName(team)) });
-          if (aiTestRiderAvailable(team, substitutes)) {
-            const tr = team.testRider;
+          if (aiTestRiderAvailable(testRiderBack ? { ...team, testRider: testRiderBack } : team, substitutes)) {
+            const tr = testRiderBack || team.testRider;
             substitutes[ownerId] = { ...tr, isNewTeamThisSeason: true };
             notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(tr), text: tx("{0}, piloto probador de {1}, releva a {2} como sustituto de {3}.", tr.name, teamDisplayName(team), sub.name, originalName) });
           } else if (ctx.isPlayer) {
@@ -211,8 +223,8 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
         notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} sufre una caída y se diagnostica {1} (lesión {2}).", next.name, inj.name.toLowerCase(), inj.severityLabel) });
         if (inj.sidelined) {
           notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} se perderá {1} Gran{2} Premio{3} con {4}.", next.name, inj.gpTotal, inj.gpTotal === 1 ? "" : "es", inj.gpTotal === 1 ? "" : "s", teamDisplayName(team)) });
-          if (aiTestRiderAvailable(team, substitutes)) {
-            const tr = team.testRider;
+          if (aiTestRiderAvailable(testRiderBack ? { ...team, testRider: testRiderBack } : team, substitutes)) {
+            const tr = testRiderBack || team.testRider;
             substitutes[next.id] = { ...tr, isNewTeamThisSeason: true };
             notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(tr), text: tx("{0}, piloto probador de {1}, sustituye a {2} hasta su recuperación.", tr.name, teamDisplayName(team), next.name) });
           } else if (ctx.isPlayer) {
@@ -252,7 +264,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
       if (gpRemaining <= 0) {
         notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} recibe el alta médica y vuelve a competir con {1}.", next.name, teamDisplayName(team)) });
         if (substitutes[next.id]) {
-          poolRef.pool = [...poolRef.pool, substitutes[next.id]];
+          releaseSub(substitutes[next.id]);
           delete substitutes[next.id];
         }
         next = { ...next, injury: null };
@@ -265,8 +277,8 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
         // to arrange anything before Sunday.
         if (wasDeferred && !substitutes[next.id]) {
           notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} seguirá de baja {1} Gran{2} Premio{3} tras la caída de este fin de semana.", next.name, next.injury.gpTotal, next.injury.gpTotal === 1 ? "" : "es", next.injury.gpTotal === 1 ? "" : "s") });
-          if (aiTestRiderAvailable(team, substitutes)) {
-            const tr = team.testRider;
+          if (aiTestRiderAvailable(testRiderBack ? { ...team, testRider: testRiderBack } : team, substitutes)) {
+            const tr = testRiderBack || team.testRider;
             substitutes[next.id] = { ...tr, isNewTeamThisSeason: true };
             notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(tr), text: tx("{0}, piloto probador de {1}, sustituye a {2} hasta su recuperación.", tr.name, teamDisplayName(team), next.name) });
           } else if (ctx.isPlayer) {
@@ -290,7 +302,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   });
 
   let finalBudget = ctx.isPlayer ? afterAI.budget : budgetAfterSubs;
-  let midTeam = { ...afterAI, riders, substitutes, warehouse, budget: finalBudget };
+  let midTeam = { ...afterAI, riders, substitutes, warehouse, budget: finalBudget, ...(testRiderBack ? { testRider: testRiderBack } : {}) };
   if (!ctx.isPlayer) midTeam = aiMaybeFireRider(midTeam, categoryKey, ctx, poolRef, notifQueue);
 
   // Everything from here on — warehouse production, R&D, facilities,

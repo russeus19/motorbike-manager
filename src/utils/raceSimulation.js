@@ -79,9 +79,12 @@ export function raceLineup(team) {
 
 export function buildEntries(teamsList) {
   const entries = [];
+  const seen = new Set(); // un mismo piloto nunca sale dos veces en parrilla
   teamsList.forEach((t) => {
     const bAvg = bikeAvg(t.bike);
     raceLineup(t).forEach((r) => {
+      if (seen.has(r.id)) return;
+      seen.add(r.id);
       // Su jefe de mecánicos (el del puesto: un sustituto hereda el del titular)
       const crew = crewChiefForRider(t, r.seatOwnerId || r.id);
       entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: t.bike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true) });

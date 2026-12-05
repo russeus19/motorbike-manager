@@ -48,12 +48,49 @@ export function validateGlobalRiderIntegrity({ playerTeam, rivalTeams, otherCate
       teams: catState.teams.map((t) => ({ ...t, riders: t.riders.filter((r) => claim(r, `${key}/${t.name}`)) })),
     };
   });
-  const cleanedFreeAgents = (freeAgents || []).filter((r) => claim(r, tx("agentes libres")));
+  // Probadores y sustitutos tienen equipo: nunca pueden estar además en
+  // el mercado de libres (un probador que se colaba ahí acababa fichado
+  // como sustituto por otro equipo y corría dos veces en el mismo GP)
+  const allTeams = [playerTeam, ...rivalTeams, ...Object.values(otherCategories || {}).flatMap((c) => c.teams || [])].filter(Boolean);
+  const heldIds = new Set();
+  allTeams.forEach((t) => {
+    if (t.testRider) heldIds.add(t.testRider.id);
+    Object.values(t.substitutes || {}).forEach((s) => s && heldIds.add(s.id));
+  });
+  const cleanedFreeAgents = (freeAgents || []).filter((r) => {
+    if (heldIds.has(r.id)) {
+      issues.push(tx("Piloto duplicado detectado: {0} ({1}) ya estaba en {2}, también encontrado en {3} — se ha eliminado la copia duplicada.", r.name, r.id, tx("un equipo (probador o sustituto)"), tx("agentes libres")));
+      return false;
+    }
+    return claim(r, tx("agentes libres"));
+  });
+
+  // Un sustituto que en realidad es el probador de OTRO equipo (o un
+  // titular de otro equipo) se descarta: esa plaza vuelve a quedar libre
+  const testerTeamById = new Map();
+  allTeams.forEach((t) => { if (t.testRider) testerTeamById.set(t.testRider.id, t.id); });
+  const rosterIds = new Set(seenAt.keys());
+  const cleanSubs = (t) => {
+    const subs = t.substitutes || {};
+    const kept = {};
+    let changed = false;
+    Object.entries(subs).forEach(([ownerId, sub]) => {
+      const otherTester = sub && testerTeamById.has(sub.id) && testerTeamById.get(sub.id) !== t.id;
+      const rostered = sub && rosterIds.has(sub.id);
+      if (!sub || otherTester || rostered) {
+        changed = true;
+        if (sub) issues.push(tx("Piloto duplicado detectado: {0} ({1}) ya estaba en {2}, también encontrado en {3} — se ha eliminado la copia duplicada.", sub.name, sub.id, tx("otro equipo"), t.name));
+        return;
+      }
+      kept[ownerId] = sub;
+    });
+    return changed ? { ...t, substitutes: kept } : t;
+  };
 
   return {
-    playerTeam: cleanedPlayerTeam,
-    rivalTeams: cleanedRivalTeams,
-    otherCategories: cleanedOtherCategories,
+    playerTeam: cleanSubs(cleanedPlayerTeam),
+    rivalTeams: cleanedRivalTeams.map(cleanSubs),
+    otherCategories: Object.fromEntries(Object.entries(cleanedOtherCategories).map(([k, c]) => [k, { ...c, teams: c.teams.map(cleanSubs) }])),
     freeAgents: cleanedFreeAgents,
     issues,
   };

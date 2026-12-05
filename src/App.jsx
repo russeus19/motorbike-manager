@@ -852,9 +852,13 @@ export default function MotorbikeManager() {
       restoredPhase = (data.round ?? 0) >= CIRCUITS.length ? "seasonend" : "season";
     }
     if (restoredPhase === "season") {
-      const riderNeeding = findRiderNeedingSubstitute(playerTeam);
-      if (riderNeeding) {
-        setPendingSubstitution({ teamId: playerTeam.id, riderId: riderNeeding.id, riderName: riderNeeding.name });
+      const riderNeeding = findRiderNeedingSubstitute(finalPlayerTeamLoaded);
+      if (riderNeeding && testRiderAvailable(finalPlayerTeamLoaded)) {
+        // El probador del equipo entra solo, igual que durante la temporada
+        const tr = finalPlayerTeamLoaded.testRider;
+        setPlayerTeam((t) => ({ ...t, substitutes: { ...(t.substitutes || {}), [riderNeeding.id]: { ...tr, isNewTeamThisSeason: true } } }));
+      } else if (riderNeeding) {
+        setPendingSubstitution({ teamId: finalPlayerTeamLoaded.id, riderId: riderNeeding.id, riderName: riderNeeding.name });
         restoredPhase = "substitute-select";
       }
     }
