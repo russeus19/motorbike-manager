@@ -545,7 +545,8 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       const gridHere = allTeamsHere.reduce((n, t) => n + t.riders.length, 0);
       // (al joven con recorrido se le tiene paciencia: no se le busca relevo)
       const badKept = plan.softKept.filter((r) => isBadSeason(posById[r.id], gridHere) && !isPromisingYoung(r));
-      const prospectsBelow = !!lowerKey && (teamsByCategory[lowerKey] || []).some((t) => t.riders.some((r) => waitingIds.has(r.id)));
+      const prospectsBelow = [lowerKey, CROSS_UP_FROM[categoryKey]].filter(Boolean)
+        .some((k) => (teamsByCategory[k] || []).some((t) => t.riders.some((r) => waitingIds.has(r.id))));
       const hunting = !urgent && badKept.length > 0 && prospectsBelow;
       // Sin plaza libre, cambiar a uno de los tuyos es la excepción
       if (Math.random() > heat * (urgent ? 0.9 : hunting ? 0.45 : 0.12)) return;
@@ -589,9 +590,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // también son candidatos (como Toprak, o los Bulega y Lecuona de turno)
       const crossKey = CROSS_UP_FROM[categoryKey] || null;
       const crossPos = crossKey ? positionsFrom(standingsByCategory[crossKey] || {}) : {};
-      if (crossKey && (urgent || hunting)) {
+      if (crossKey && (urgent || hunting || (teamsByCategory[crossKey] || []).some((t) => t.riders.some((r) => waitingIds.has(r.id))))) {
         (teamsByCategory[crossKey] || []).forEach((t) => t.riders.forEach((r) => {
-          if ((r.contractYears ?? 0) > 1 || r.age > 30 || (crossPos[r.id] ?? 99) > 3) return;
+          if ((r.contractYears ?? 0) > 1 || r.age > 30 || ((crossPos[r.id] ?? 99) > 3 && !waitingIds.has(r.id))) return;
           const tagged = { ...r, _fromCategoryKey: crossKey };
           if (isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(tagged, buyer), categoryKey, seasonNumber)) pool.push({ r: tagged, team: t, cat: crossKey });
         }));
@@ -755,16 +756,24 @@ function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
    de su categoría (y a renovar).
    ------------------------------------------------------------------ */
 export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes" };
-// De arriba abajo: la cola de una categoría depende de quién se va de la de arriba
-const CALL_UP_ORDER = ["moto2", "moto3", "supersport", "sportbike"];
 const CALL_UP_TOP = 6;
+// De arriba abajo: la cola de una categoría depende de quién se va de la
+// de arriba. Los 3 primeros de WorldSBK (hasta 30 años) también miran a
+// MotoGP, compitiendo por las mismas plazas que los de Moto2.
+const CALL_UP_LADDERS = [
+  { from: "moto2", to: "motogp", top: CALL_UP_TOP },
+  { from: "superbikes", to: "motogp", top: 3, maxAge: 30, crossover: true },
+  { from: "moto3", to: "moto2", top: CALL_UP_TOP },
+  { from: "supersport", to: "superbikes", top: CALL_UP_TOP },
+  { from: "sportbike", to: "supersport", top: CALL_UP_TOP },
+];
 
 export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, negotiations, seasonNumber, round, totalRounds }) {
   const waiting = new Set();
   const negs = negotiations || [];
   const closed = new Set(negs.filter((n) => ["confirmed", "applied"].includes(n.status)).map((n) => n.riderId));
-  CALL_UP_ORDER.forEach((ck) => {
-    const higher = CALL_UP_TO[ck];
+  const claimed = {}; // plazas de arriba que ya esperan punteros de otra escalera
+  CALL_UP_LADDERS.forEach(({ from: ck, to: higher, top, maxAge, crossover }) => {
     const teams = teamsByCategory[ck] || [];
     const higherTeams = (teamsByCategory[higher] || []).filter((t) => t.id !== "player");
     if (!teams.length || !higherTeams.length) return;
@@ -772,8 +781,10 @@ export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, neg
     const cands = [];
     teams.forEach((t) => t.riders.forEach((r) => {
       if ((r.contractYears ?? 0) > 1 || closed.has(r.id)) return;
-      if ((pos[r.id] ?? 99) > CALL_UP_TOP) return;
+      if ((pos[r.id] ?? 99) > top) return;
+      if (maxAge && r.age > maxAge) return;
       if (!isFreeAgentEligibleForCategory(r, higher)) return;
+      if (crossover && !passesCrossoverGate({ ...r, _fromCategoryKey: ck }, higher, seasonNumber)) return;
       cands.push(r);
     }));
     if (!cands.length) return;
@@ -800,8 +811,9 @@ export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, neg
       // horrible y no está por encima de lo que él promete
       const val = promotionValue(r);
       const upgradable = softRatings.filter((v) => (v.bad ? v.rating - 3 <= val : v.rating + 5 < val)).length;
-      if (open + upgradable - i > 0) waiting.add(r.id);
+      if (open + upgradable - (claimed[higher] || 0) - i > 0) waiting.add(r.id);
     });
+    claimed[higher] = (claimed[higher] || 0) + cands.filter((r) => waiting.has(r.id)).length;
   });
   return waiting;
 }
@@ -2074,8 +2086,8 @@ export function tickMarket({ marketRumors, marketNegotiations }, { playerTeam, r
   // (mid-season, provisional) standings and salary scale.
   // Categorías con punteros de abajo esperando plaza
   const prospectTargets = new Set();
-  CALL_UP_ORDER.forEach((lk) => {
-    if ((teamsByCategory[lk] || []).some((t) => t.riders.some((r) => callUpWaiting.has(r.id)))) prospectTargets.add(CALL_UP_TO[lk]);
+  CALL_UP_LADDERS.forEach(({ from: lk, to }) => {
+    if ((teamsByCategory[lk] || []).some((t) => t.riders.some((r) => callUpWaiting.has(r.id)))) prospectTargets.add(to);
   });
   CATEGORY_ORDER.forEach((ck) => {
     const renewals = maybeGenerateAIRenewalNegotiations(teamsByCategory[ck] || [], ck, riderStandingsByCategory[ck], round, totalRounds, seasonNumber, CATEGORY_DATA[ck]?.scale ?? scale, withIncoming, callUpWaiting, prospectTargets);
