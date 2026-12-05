@@ -407,7 +407,7 @@ export function scoreRiderOfferAcceptance(rider, toTeam, terms, ctx) {
     fromCategoryKey: fromCategoryKey ?? toCategoryKey,
     bikeAvgOffered: offeredBike,
     currentBikeAvg: currentTeam?.bike ? bikeAvg(currentTeam.bike) : offeredBike,
-    isUnemployed: !currentTeam,
+    isUnemployed: !currentTeam || !!ctx.seatGone,
     seasonsUnsigned: rider.seasonsUnsigned || 0,
     isRenewal: !!isRenewal,
     years: terms.years,
@@ -1718,7 +1718,10 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
     if (status === "pending_rider") {
       const toTeam = findTeam(neg.toTeamId, destCat);
       const currentTeam = neg.fromTeamId ? findTeam(neg.fromTeamId, originCat) : null;
-      let result = scoreRiderOfferAcceptance(rider, toTeam, riderTerms, { fromCategoryKey: originCat, toCategoryKey: destCat, currentTeam, negotiation: neg, waitingCallUp: resolveCtx.callUpWaiting?.has(neg.riderId), seasonProgress: resolveCtx.seasonProgress });
+      // Si en su equipo ya no hay sitio para él el año que viene, negocia
+      // como quien se ha quedado sin equipo
+      const seatGone = !!currentTeam && neg.kind !== "renewal" && currentTeam.id !== "player" && committedSeatsFor(currentTeam, list) >= 2;
+      let result = scoreRiderOfferAcceptance(rider, toTeam, riderTerms, { fromCategoryKey: originCat, toCategoryKey: destCat, currentTeam, negotiation: neg, waitingCallUp: resolveCtx.callUpWaiting?.has(neg.riderId), seasonProgress: resolveCtx.seasonProgress, seatGone });
       // Romper un precontrato: solo por una oferta claramente mejor que la
       // que ya firmó
       if (breaking && result.accept) {
