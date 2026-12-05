@@ -32,7 +32,7 @@ function ChampionHero({ rider, team, row, categoryKey, onOpen }) {
       style={{ background: teamGradient(color, 1.2), border: `1px solid ${withAlpha(color, 0.5)}`, boxShadow: "0 18px 40px rgba(0,0,0,0.45)" }}>
       <div className="absolute inset-0" style={{ background: SCANLINES }} />
       <div className="absolute inset-y-0 right-0 w-1/2" style={{ background: `radial-gradient(ellipse at 80% 30%, ${withAlpha(COLORS.gold, 0.16)}, transparent 65%)` }} />
-      <GhostNumber number={rider?.number} className="right-3 -bottom-6 text-[150px] sm:text-[210px]" />
+      <GhostNumber number={rider?.number} riderId={rider?.photoId || rider?.id} imgSize={300} imgOpacity={0.22} imgClassName="-right-8 -bottom-14 sm:-right-4 sm:-bottom-8" className="right-3 -bottom-6 text-[150px] sm:text-[210px]" />
       <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: `linear-gradient(90deg, ${color}, ${COLORS.gold})` }} />
       <div className="relative flex items-end">
         <button onClick={onOpen} className="self-end -mb-px hover:opacity-95">
@@ -68,11 +68,12 @@ function PodiumCard({ pos, rider, team, row, gap, onOpen }) {
       style={{ background: teamGradient(color, 0.9), border: `1px solid ${withAlpha(color, 0.4)}` }}>
       <div className="absolute inset-0" style={{ background: SCANLINES }} />
       <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: medal }} />
+      <GhostNumber number={rider?.number} riderId={rider?.photoId || rider?.id} imgSize={150} imgClassName="-right-6 -bottom-9" className="right-2 -bottom-3 text-[80px]" />
       <div className="relative flex items-end gap-1">
         <Cutout rider={rider} size={96} className="self-end -mb-px ml-2" />
         <div className="min-w-0 flex-1 py-3 pr-3">
           <div className="text-3xl font-bold italic leading-none" style={{ fontFamily: RAJ, color: medal }}>{ordinal(pos)}</div>
-          <div className="text-base font-bold uppercase italic leading-tight truncate mt-1" style={{ fontFamily: RAJ }}>{row?.name}</div>
+          <div className="text-base font-bold uppercase italic leading-tight truncate pr-1 mt-1" style={{ fontFamily: RAJ }}>{row?.name}</div>
           <div className="flex items-center gap-1.5 mt-1 min-w-0">
             {team && <TeamLogo team={team} size={20} />}
             <span className="text-xs truncate" style={{ color: COLORS.muted }}>{row?.points ?? 0} {tx("pts")}{gap > 0 ? ` · -${gap}` : ""}</span>
@@ -92,6 +93,7 @@ function AwardCard({ title, up, rider, team, line, onOpen, emptyText, isTeam }) 
     <div className="relative overflow-hidden rounded-xl min-h-[104px]"
       style={{ background: rider || isTeam ? teamGradient(color, 0.7) : COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
       <div className="absolute inset-0" style={{ background: SCANLINES }} />
+      {rider && <GhostNumber number={rider.number} riderId={rider.photoId || rider.id} imgSize={140} imgClassName="-right-6 -bottom-8" className="right-2 -bottom-3 text-[72px]" />}
       <div className="relative p-3 pb-0">
         <SlantTag color={tone} textColor="#fff"><Icon size={11} />{title}</SlantTag>
       </div>
@@ -99,7 +101,7 @@ function AwardCard({ title, up, rider, team, line, onOpen, emptyText, isTeam }) 
         <button onClick={onOpen} className="relative w-full flex items-end gap-2 text-left hover:brightness-110">
           {rider ? <Cutout rider={rider} size={72} className="self-end ml-2" /> : <div className="p-3"><TeamLogo team={team} size={52} /></div>}
           <div className="min-w-0 flex-1 py-2.5 pr-3">
-            <div className="text-base font-bold uppercase italic leading-tight truncate" style={{ fontFamily: RAJ }}>{rider ? rider.name : teamDisplayName(team)}</div>
+            <div className="text-base font-bold uppercase italic leading-tight truncate pr-1" style={{ fontFamily: RAJ }}>{rider ? rider.name : teamDisplayName(team)}</div>
             <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
               {rider && team && <TeamLogo team={team} size={18} />}
               <span className="text-xs truncate" style={{ color: COLORS.muted }}>{line}</span>
@@ -170,7 +172,7 @@ export function SeasonEndScreen({ riderStandings, teamStandings, playerTeam, riv
           {champTeamObj && <TeamLogo team={champTeamObj} size={48} className="relative" />}
           <div className="relative min-w-0 flex-1">
             <SlantTag color={withAlpha(COLORS.gold, 0.22)} textColor={COLORS.gold}><Trophy size={11} />{tx("Campeón de equipos")}</SlantTag>
-            <div className="text-lg font-bold uppercase italic leading-tight truncate mt-1" style={{ fontFamily: RAJ }}>{champTeamRow.name}</div>
+            <div className="text-lg font-bold uppercase italic leading-tight truncate pr-1 mt-1" style={{ fontFamily: RAJ }}>{champTeamRow.name}</div>
           </div>
           <div className="relative text-right">
             <div className="text-2xl font-bold italic leading-none" style={{ fontFamily: RAJ, color: COLORS.gold }}>{champTeamRow.points}</div>

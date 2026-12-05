@@ -102,7 +102,7 @@ function HeadlineCard({ type, e, tab, teamById, riderById, onOpenRiderProfileByI
     <div className="relative overflow-hidden rounded-2xl min-h-[150px]"
       style={{ background: teamGradient(dest?.color), border: `1px solid ${withAlpha(dest?.color, 0.45)}`, boxShadow: "0 10px 30px rgba(0,0,0,0.35)" }}>
       <div className="absolute inset-0" style={{ background: SCANLINES }} />
-      <GhostNumber number={rider?.number} className="right-2 -bottom-3 text-[110px]" />
+      <GhostNumber number={rider?.number} riderId={e.riderId} imgSize={200} imgClassName="-right-6 -bottom-11" className="right-2 -bottom-3 text-[110px]" />
       <div className="absolute inset-x-0 top-0 h-1" style={{ background: dest?.color || color }} />
       <div className="relative flex items-end gap-1 h-full">
         <div className="flex-shrink-0 self-end -mb-px" style={{ filter: "drop-shadow(0 6px 14px rgba(0,0,0,0.6))" }}>
@@ -121,7 +121,7 @@ function HeadlineCard({ type, e, tab, teamById, riderById, onOpenRiderProfileByI
 }
 
 /** Fila tipo rótulo de televisión */
-function MoveRow({ type, e, tab, teamById, onOpenRiderProfileById }) {
+function MoveRow({ type, e, tab, teamById, riderById, onOpenRiderProfileById }) {
   const structured = !!(e.fromTeamId || e.toTeamId || e.toTeamName || e.endTeamId);
   const dest = destTeamOf(e, teamById);
   const accent = dest?.color || TYPE_META[type].color;
@@ -129,12 +129,13 @@ function MoveRow({ type, e, tab, teamById, onOpenRiderProfileById }) {
     <li className="relative overflow-hidden rounded-xl flex items-center gap-3 pr-3"
       style={{ background: `linear-gradient(90deg, ${withAlpha(accent, 0.22)} 0%, ${COLORS.panel2} 32%)`, border: `1px solid ${COLORS.rule}` }}>
       <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: accent }} />
-      <div className="flex-shrink-0 self-end pl-3">
+      <GhostNumber number={riderById?.[e.personId]?.number} riderId={e.riderId} imgSize={112} imgOpacity={0.16} imgClassName="-right-4 -bottom-7" className="right-2 -bottom-2 text-[56px]" />
+      <div className="relative flex-shrink-0 self-end pl-3">
         {e.riderId && <RiderPhoto riderId={e.riderId} size={56} />}
       </div>
-      <div className="min-w-0 flex-1 py-2">
+      <div className="relative min-w-0 flex-1 py-2">
         <div className="flex items-center gap-2 min-w-0">
-          {e.riderName ? <RiderName e={e} tab={tab} onOpenRiderProfileById={onOpenRiderProfileById} className="text-base truncate" /> : null}
+          {e.riderName ? <RiderName e={e} tab={tab} onOpenRiderProfileById={onOpenRiderProfileById} className="text-base truncate pr-1.5 min-w-0" /> : null}
           {e.lastMinute && <SlantTag color={withAlpha(COLORS.gold, 0.2)} textColor={COLORS.gold}>{tx("Última hora")}</SlantTag>}
         </div>
         <div className="mt-1">
@@ -224,7 +225,7 @@ export function MarketSummaryScreen({ summary, onContinue, onOpenRiderProfileByI
                   <SectionBar color={color} Icon={Icon} count={groups[key].length}>{MARKET_LOG_TITLES[key]}</SectionBar>
                   <ul className="grid gap-2 md:grid-cols-2">
                     {groups[key].map((e, i) => (
-                      <MoveRow key={i} type={key} e={e} tab={tab} teamById={teamById} onOpenRiderProfileById={onOpenRiderProfileById} />
+                      <MoveRow key={i} type={key} e={e} tab={tab} teamById={teamById} riderById={riderById} onOpenRiderProfileById={onOpenRiderProfileById} />
                     ))}
                   </ul>
                 </section>
