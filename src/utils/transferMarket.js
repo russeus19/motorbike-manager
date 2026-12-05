@@ -53,6 +53,15 @@ function stripRiderFromAllRosters(teamsByCategory, riderId, exceptCategoryKey, e
   });
 }
 
+const GP_LADDER = new Set(["moto3", "moto2", "motogp"]);
+const SBK_LADDER = new Set(["sportbike", "supersport", "superbikes"]);
+/** ¿Tiene talento y edad para acabar en MotoGP? (Moto2 / Moto3) */
+function hasGpFuture(r, fromCategoryKey) {
+  const pa = r.pa ?? r.potential ?? 0;
+  if (fromCategoryKey === "moto3") return r.age <= 23 && (pa >= 65 || isPromisingYoung(r));
+  return r.age <= 26 && (pa >= 70 || isPromisingYoung(r));
+}
+
 export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPool, retiredIds, log, seasonNumber = 1, lockedDeals = []) {
   // lockedDeals: fichajes y renovaciones cerrados durante la temporada
   // ({ riderId, toTeamId, categoryKey, kind, years, salary }). Lo cerrado
@@ -73,6 +82,11 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   const dropOk = (r, ck, late = true) => {
     const from = fromCatOf(r);
     if (!from || from === ck) return true;
+    // Del Mundial (Moto3/Moto2) a la familia Superbike: quien tiene
+    // talento para llegar a MotoGP sigue en su escalera mientras haya
+    // sitio; solo se pasa al Superbike si no lo encuentra (o si no tiene
+    // ese potencial, que es lo normal en el paddock real)
+    if (!late && GP_LADDER.has(from) && SBK_LADDER.has(ck) && hasGpFuture(r, from)) return false;
     if (categoryRankDelta(ck, from) >= 0) return true;
     if (DROP_ROUTE[from] !== ck) return false;
     if (late) return true;
