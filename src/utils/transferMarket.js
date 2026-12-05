@@ -94,6 +94,24 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     // (un joven con recorrido espera antes su sitio en la categoría)
     return isPoorSeason(riderPosByIdByCategory[from]?.[r.id], gridSize) && !isPromisingYoung(r);
   };
+  // Lo hecho ESTA temporada al valorar a un candidato (la valoración base
+  // mira el año pasado): el puntero de abajo que sube suma su temporada y,
+  // si es joven, lo que promete; el de la propia categoría que ha hecho una
+  // temporada horrible resta (más pasados los 33), salvo un joven con recorrido
+  const seasonAdj = (r, ck) => {
+    const from = fromCatOf(r);
+    if (!from) return 0;
+    const pos = riderPosByIdByCategory[from]?.[r.id];
+    if (categoryRankDelta(ck, from) > 0) {
+      const ca = overallRating(r);
+      let b = !pos ? 0 : pos <= 3 ? 14 : pos <= 6 ? 9 : pos <= 10 ? 4 : 0;
+      if (r.age <= 24) b += Math.max(0, Math.min(20, (r.pa ?? ca) - ca)) * 0.4;
+      return b;
+    }
+    const grid = (categoriesData[from]?.teams || []).reduce((n, t) => n + (t.riders?.length || 0), 0);
+    if (from === ck && grid && (pos ?? grid) > grid * 0.6 && !isPromisingYoung(r)) return -10 - (r.age >= 33 ? 6 : 0);
+    return 0;
+  };
   let pool = [...freeAgentPool];
   const teamsByCategory = {};
   const teamExpectationVerdictById = {};
@@ -511,9 +529,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         // ha quedado libre): esa plaza se decide en la Fase 3
         const poolBest = Math.max(-Infinity, ...pool
           .filter((r) => isFreeAgentEligibleForCategory(r, higher) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), higher, seasonNumber))
-          .map((r) => scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget })));
+          .map((r) => scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget }) + seasonAdj(r, higher)));
         const scored = candidatePool
-          .map((c, idx) => ({ idx, score: scoreCandidateForTeam(perceivedRiderForAI(c.rider, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget }) }))
+          .map((c, idx) => ({ idx, score: scoreCandidateForTeam(perceivedRiderForAI(c.rider, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget }) + seasonAdj(c.rider, higher) }))
           .filter(({ score }) => score >= poolBest - 5)
           .sort((a, b) => b.score - a.score);
         let signedIdx = null, signedSalary = null;
@@ -597,7 +615,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && dropOk(r, categoryKey, finalPass) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, seasonNumber));
     const bikeAvgOffered = bikeAvgOf(team);
     const ranked = eligible
-      .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
+      .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) + seasonAdj(r, categoryKey) }))
       .sort((a, b) => b.score - a.score);
 
     let signed = null;
@@ -807,7 +825,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         const weakestScore = riderScores[weakestIdx];
 
         const ranked = eligible
-          .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: ck, teamBudget }) }))
+          .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: ck, teamBudget }) + seasonAdj(r, ck) }))
           .filter(({ score }) => score > weakestScore + UPGRADE_MARGIN)
           .sort((a, b) => b.score - a.score);
 

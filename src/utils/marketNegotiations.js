@@ -612,12 +612,15 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         if (!p) return future;
         return future + (p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0);
       };
+      // Quien está haciendo una temporada horrible en esta categoría (y no
+      // es un joven con recorrido) se cotiza menos, más pasados los 33
+      const badSeasonPenalty = ({ r, cat }) => ((cat === categoryKey || !cat) && posById[r.id] && isBadSeason(posById[r.id], gridHere) && !isPromisingYoung(r) ? 10 + (r.age >= 33 ? 6 : 0) : 0);
       // Para relevar a uno que está haciendo una temporada horrible basta
       // con que el de abajo sea mejor apuesta, no muchísimo mejor
       const weakestBadScore = badKept.length ? Math.min(...badKept.map((r) => scoreCandidateForTeam(r, buyer, { categoryKey, teamBudget: buyer.budget }))) : Infinity;
       const candidates = pool
         .filter(({ r, cat }) => !closedRiderIds.has(r.id) && Math.max(computeSalary(r, catScale), cat && cat !== categoryKey ? 0 : (r.salary || 0)) <= (buyer.budget || 0))
-        .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) }))
+        .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) - badSeasonPenalty(row) }))
         .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || (cat === lowerKey && s > weakestBadScore + 4));
       if (!candidates.length) return;
       // Cada equipo va a por lo mejor que tiene a su alcance: el encaje
