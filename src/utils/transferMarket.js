@@ -764,10 +764,11 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         // seat, not something any real team would ever announce about
         // its own signing. Worded now exactly like any other promotion/
         // signing announcement elsewhere in this same summary.
-        const text = fromCat && fromCat !== categoryKey
-          ? tx("{0} asciende de {1} a {2} ({3})", newRider.name, CATEGORY_DATA[fromCat].label, CATEGORY_DATA[categoryKey].label, teamDisplayName(team))
-          : tx("{0} ficha por {1}", newRider.name, teamDisplayName(team));
-        log[categoryKey].push({ type: "ascenso", riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text, category: CATEGORY_DATA[categoryKey].label });
+        // (si al final es uno de la propia categoría, es un fichaje, no un ascenso)
+        const mv = fromCat && fromCat !== categoryKey && !originCatById[forced.id]
+          ? moveLog({ ...forced, _fromCategoryKey: fromCat }, categoryKey, team, "")
+          : moveLog(forced, categoryKey, team, tx("{0} ficha por {1}", newRider.name, teamDisplayName(team)));
+        log[categoryKey].push({ type: mv.type, riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text: mv.text, category: CATEGORY_DATA[categoryKey].label });
       }
       // If there's truly nobody anywhere — an extreme edge case this
       // should never realistically reach — the seat is simply left
