@@ -339,7 +339,22 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
       let target = list.find((t) => t.id === p.targetTeamId && isConvertible(t) && (t.id !== "player" || wantsPlayer));
       if (!target) target = pick(list.filter((t) => isConvertible(t) && t.id !== "player")) || null;
       if (target) {
-        const converted = convertToWorksTeam(target, p.brand, list);
+        let converted = convertToWorksTeam(target, p.brand, list);
+        // Un equipo oficial nunca empieza con una sola moto: si le falta
+        // piloto, lo completa con el mejor libre con experiencia
+        if ((converted.riders || []).length < 2) {
+          const need = 2 - (converted.riders || []).length;
+          const extra = pickEntryRiders(pool, seasonNumber).slice(0, need);
+          const taken = list.flatMap((t) => (t.riders || []).map((r) => r.number)).filter(Boolean);
+          const signed = extra.map((r) => {
+            const { _fromCategoryKey, _fromBikeAvg, ...clean } = r;
+            const number = taken.includes(clean.number) ? assignUniqueNumber(taken) : clean.number;
+            taken.push(number);
+            return { ...clean, number, contractYears: 2, salary: computeSalary(clean, CATEGORY_DATA.motogp.scale), isNewTeamThisSeason: true, seasonsUnsigned: 0, releasedAtSeasonEnd: false };
+          });
+          pool = pool.filter((r) => !signed.some((x) => x.id === r.id));
+          converted = { ...converted, riders: [...(converted.riders || []), ...signed] };
+        }
         list = list.map((t) => (t.id === target.id ? converted : t));
         tiersMap[target.name] = (target.riders || []).map(() => "factory");
         if (tiersMap[target.name].length < 2) tiersMap[target.name] = ["factory", "factory"];
