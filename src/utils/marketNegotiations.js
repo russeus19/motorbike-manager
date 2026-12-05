@@ -539,8 +539,15 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // (nunca a uno con contrato firmado, ni con las dos plazas ya
       // comprometidas con fichajes)
       if (!urgent && !plan.softKept.length) return;
+      // Uno de los suyos que acaba contrato está haciendo una temporada
+      // horrible y abajo hay punteros esperando el ascenso: el equipo se
+      // mueve (es justo lo que pasa en el paddock real)
+      const gridHere = allTeamsHere.reduce((n, t) => n + t.riders.length, 0);
+      const badKept = plan.softKept.filter((r) => isBadSeason(posById[r.id], gridHere));
+      const prospectsBelow = !!lowerKey && (teamsByCategory[lowerKey] || []).some((t) => t.riders.some((r) => waitingIds.has(r.id)));
+      const hunting = !urgent && badKept.length > 0 && prospectsBelow;
       // Sin plaza libre, cambiar a uno de los tuyos es la excepción
-      if (Math.random() > heat * (urgent ? 0.9 : 0.12)) return;
+      if (Math.random() > heat * (urgent ? 0.9 : hunting ? 0.45 : 0.12)) return;
       const scoreFor = (r) => scoreCandidateForTeam(perceivedRiderForAI(r, buyer), buyer, { categoryKey, teamBudget: buyer.budget });
       const ownFormBonus = (r) => { const p = posById[r.id]; return !p ? 0 : p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0; };
       const weakestOwnScore = urgent ? -Infinity : Math.min(...plan.softKept.map((r) => scoreCandidateForTeam(r, buyer, { categoryKey, teamBudget: buyer.budget }) + ownFormBonus(r)));
@@ -599,13 +606,18 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // base solo mira el año pasado): un puntero de ahora se cotiza
       const formBonus = ({ r, cat }) => {
         const p = cat === lowerKey ? lowerPos[r.id] : cat === categoryKey ? posById[r.id] : null;
-        if (!p) return 0;
-        return p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0;
+        // Quien sube se ficha también por lo que puede llegar a ser
+        const future = cat === lowerKey && r.age <= 24 ? clamp((r.pa ?? overallRating(r)) - overallRating(r), 0, 20) * 0.4 : 0;
+        if (!p) return future;
+        return future + (p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0);
       };
+      // Para relevar a uno que está haciendo una temporada horrible basta
+      // con que el de abajo sea mejor apuesta, no muchísimo mejor
+      const weakestBadScore = badKept.length ? Math.min(...badKept.map((r) => scoreCandidateForTeam(r, buyer, { categoryKey, teamBudget: buyer.budget }))) : Infinity;
       const candidates = pool
         .filter(({ r, cat }) => !closedRiderIds.has(r.id) && Math.max(computeSalary(r, catScale), cat && cat !== categoryKey ? 0 : (r.salary || 0)) <= (buyer.budget || 0))
         .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) }))
-        .filter(({ s }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN);
+        .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || (cat === lowerKey && s > weakestBadScore + 4));
       if (!candidates.length) return;
       // Cada equipo va a por lo mejor que tiene a su alcance: el encaje
       // (ambición, perfil) decide entre candidatos parecidos, nunca por
@@ -668,6 +680,18 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
  * immediately rather than waiting for the season to end.
  */
 /* Posición de cada piloto en la clasificación. */
+/** Temporada muy floja: en el 40% de abajo de la clasificación */
+function isBadSeason(pos, gridSize) {
+  return gridSize > 0 && (pos ?? gridSize) > gridSize * 0.6;
+}
+
+/** Lo que vale un candidato al ascenso: su nivel de hoy y, si es joven,
+ * también lo que puede llegar a ser (los equipos de arriba fichan futuro) */
+function promotionValue(r) {
+  const ca = overallRating(r);
+  return ca + (r.age <= 24 ? clamp((r.pa ?? ca) - ca, 0, 20) * 0.3 : 0);
+}
+
 function positionsFrom(riderStandings) {
   const pos = {};
   Object.entries(riderStandings || {}).sort((a, b) => b[1].points - a[1].points).forEach(([id], i) => { pos[id] = i + 1; });
@@ -740,19 +764,23 @@ export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, neg
     const hPos = positionsFrom(hStand);
     let open = 0;
     const softRatings = [];
+    const hGrid = (teamsByCategory[higher] || []).reduce((n, t) => n + t.riders.length, 0);
     higherTeams.forEach((t) => {
       const p = nextSeasonPlan(t, negs, hStand, hPos, seasonNumber, round, totalRounds, waiting);
       open += Math.max(0, p.freeSeats);
-      p.softKept.forEach((x) => softRatings.push(overallRating(x)));
+      p.softKept.forEach((x) => softRatings.push({ rating: overallRating(x), bad: isBadSeason(hPos[x.id], hGrid) }));
     });
     // Pasado el 70% del año, quien no tiene ya una oferta de arriba
     // entiende que este año no sube y vuelve a escuchar en su categoría
     const late = totalRounds > 0 && round / totalRounds >= 0.7;
-    [...cands].sort((a, b) => overallRating(b) - overallRating(a)).forEach((r, i) => {
+    [...cands].sort((a, b) => promotionValue(b) - promotionValue(a)).forEach((r, i) => {
       if (offerFromAbove(r)) { waiting.add(r.id); return; }
       if (late) return;
-      const rating = overallRating(r);
-      const upgradable = softRatings.filter((v) => v + 5 < rating).length;
+      // Plazas que puede ganarse: las de quien acaba contrato y es
+      // claramente peor, o las de quien está haciendo una temporada
+      // horrible y no está por encima de lo que él promete
+      const val = promotionValue(r);
+      const upgradable = softRatings.filter((v) => (v.bad ? v.rating - 3 <= val : v.rating + 5 < val)).length;
       if (open + upgradable - i > 0) waiting.add(r.id);
     });
   });
@@ -808,7 +836,7 @@ function stableRoll(...parts) {
   return (h % 100000) / 100000;
 }
 
-export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStandings, round, totalRounds, seasonNumber, scale, marketNegotiations, waitingIds = new Set()) {
+export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStandings, round, totalRounds, seasonNumber, scale, marketNegotiations, waitingIds = new Set(), prospectTargets = new Set()) {
   if (round / Math.max(1, totalRounds - 1) < 0.5) return [];
 
   const riderRows = Object.entries(riderStandings || {}).sort((a, b) => b[1].points - a[1].points);
@@ -853,6 +881,10 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
       }
 
       if (!aiRenewalIntent(t, r, riderStandings, riderPosById, seasonNumber)) return;
+      // Temporada horrible y punteros de abajo esperando subir: el equipo
+      // no le renueva todavía, se guarda la plaza para el ascenso
+      if (!isThisTestRider && prospectTargets.has(categoryKey) && round / totalRounds < 0.7
+        && isBadSeason(riderPosById[r.id], teams.reduce((n, x) => n + x.riders.length, 0))) return;
       // El que espera el ascenso no quiere oír hablar de renovar (y el
       // equipo lo sabe): ya renovará si arriba no hay hueco
       if (!isThisTestRider && waitingIds.has(r.id)) return;
@@ -2021,8 +2053,13 @@ export function tickMarket({ marketRumors, marketNegotiations }, { playerTeam, r
 
   // Proactive AI renewals — every category, using that category's own
   // (mid-season, provisional) standings and salary scale.
+  // Categorías con punteros de abajo esperando plaza
+  const prospectTargets = new Set();
+  CALL_UP_ORDER.forEach((lk) => {
+    if ((teamsByCategory[lk] || []).some((t) => t.riders.some((r) => callUpWaiting.has(r.id)))) prospectTargets.add(CALL_UP_TO[lk]);
+  });
   CATEGORY_ORDER.forEach((ck) => {
-    const renewals = maybeGenerateAIRenewalNegotiations(teamsByCategory[ck] || [], ck, riderStandingsByCategory[ck], round, totalRounds, seasonNumber, CATEGORY_DATA[ck]?.scale ?? scale, withIncoming, callUpWaiting);
+    const renewals = maybeGenerateAIRenewalNegotiations(teamsByCategory[ck] || [], ck, riderStandingsByCategory[ck], round, totalRounds, seasonNumber, CATEGORY_DATA[ck]?.scale ?? scale, withIncoming, callUpWaiting, prospectTargets);
     withIncoming = [...withIncoming, ...renewals];
   });
 
