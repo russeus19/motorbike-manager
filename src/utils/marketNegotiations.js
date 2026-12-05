@@ -1502,14 +1502,20 @@ export function buildMarketSummaryByCategory(marketLog, marketNegotiations, stra
         // actually moved them belongs in the report.
         if (seenConfirmedRiderIds.has(n.riderId)) return;
         seenConfirmedRiderIds.add(n.riderId);
-        groups.fichaje.push({
-          riderId: n.riderPhotoId,
-          personId: n.riderId,
-          riderName: n.riderName,
-          text: n.fromTeamName
+        // Si viene de otra categoría, es un ascenso o una bajada (o un
+        // cambio de escalera, que se cuenta como fichaje diciendo de dónde llega)
+        const from = n.fromCategoryKey && n.fromCategoryKey !== ck && CATEGORY_DATA[n.fromCategoryKey] ? n.fromCategoryKey : null;
+        const d = from ? categoryRankDelta(ck, from) : 0;
+        const bucket = d > 0 ? "ascenso" : d < 0 ? "descenso" : "fichaje";
+        const fromLabel = from ? CATEGORY_DATA[from].label : null;
+        const text = from
+          ? (d > 0 ? tx("{0} asciende de {1} a {2} ({3}).", n.riderName, fromLabel, CATEGORY_DATA[ck].label, n.toTeamName)
+            : d < 0 ? tx("{0} baja de {1} a {2} ({3}).", n.riderName, fromLabel, CATEGORY_DATA[ck].label, n.toTeamName)
+            : tx("{0} pasa de {1} a {2} ({3}).", n.riderName, fromLabel, CATEGORY_DATA[ck].label, n.toTeamName))
+          : n.fromTeamName
             ? tx("{0} ficha por {1} tras una negociación con {2}.", n.riderName, n.toTeamName, n.fromTeamName)
-            : tx("{0} firma por {1}.", n.riderName, n.toTeamName),
-        });
+            : tx("{0} firma por {1}.", n.riderName, n.toTeamName);
+        groups[bucket].push({ riderId: n.riderPhotoId, personId: n.riderId, riderName: n.riderName, text });
       } else if (n.status === "applied" && n.kind === "renewal") {
         const years = n.riderTerms?.years;
         groups.renovacion.push({

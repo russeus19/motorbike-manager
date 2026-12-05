@@ -2078,4 +2078,8 @@ export const EN = {
   "Solo piensa en subir de categoría: mientras tenga opciones arriba, no negociará": "Only thinking about moving up: while there are options above, he won't negotiate",
   "un equipo (probador o sustituto)": "a team (test rider or substitute)",
   "otro equipo": "another team",
+  "{0} asciende de {1} a {2} ({3}).": "{0} moves up from {1} to {2} ({3}).",
+  "{0} baja de {1} a {2} ({3}).": "{0} drops from {1} to {2} ({3}).",
+  "{0} pasa de {1} a {2} ({3}).": "{0} switches from {1} to {2} ({3}).",
+  "{0} pasa de {1} a {2} ({3})": "{0} switches from {1} to {2} ({3})",
 };
