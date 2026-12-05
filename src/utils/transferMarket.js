@@ -60,6 +60,11 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   // acaban en el equipo con el que firmaron. Este mercado solo resuelve a
   // los que siguen sin equipo.
   const lockedRiderIds = new Set(lockedDeals.map((d) => d.riderId));
+  // Categoría en la que corrió cada piloto esta temporada: es la que
+  // cuenta para saber cuánto baja, pase por donde pase en este mercado
+  const originCatById = {};
+  Object.entries(categoriesData).forEach(([ck, cd]) => (cd.teams || []).forEach((t) => (t.riders || []).forEach((r) => { originCatById[r.id] = ck; })));
+  const fromCatOf = (r) => originCatById[r.id] || r._fromCategoryKey;
   let pool = [...freeAgentPool];
   const teamsByCategory = {};
   const teamExpectationVerdictById = {};
@@ -549,7 +554,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   // le da la opción de encontrar sitio en su propia categoría (o más
   // arriba). Bajar dos escalones de golpe (MotoGP→Supersport) nunca.
   const dropOk = (r, ck, finalPass) => {
-    const from = r._fromCategoryKey;
+    const from = fromCatOf(r);
     if (!from || from === ck) return true;
     const d = categoryRankDelta(ck, from);
     if (d <= -1.5) return false;
@@ -770,12 +775,16 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       const chainSignings = {};
       while (changed) {
         changed = false;
-        const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, ck) && !(r._fromCategoryKey && categoryRankDelta(ck, r._fromCategoryKey) < 0) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), ck, seasonNumber));
+        // Bajar de categoría aquí solo por la salida natural (un equipo de
+        // WorldSBK cambia a su piloto más flojo por uno de MotoGP sin sitio)
+        const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, ck) && !(fromCatOf(r) && categoryRankDelta(ck, fromCatOf(r)) < 0 && DROP_ROUTE[fromCatOf(r)] !== ck) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), ck, seasonNumber));
         if (!eligible.length) break;
         const teamBudget = liveTeam.budget;
         // Lo cerrado es sagrado: solo se puede soltar a quien no tenga un
         // acuerdo cerrado esta temporada
-        const riderScores = liveTeam.riders.map((r) => (lockedRiderIds.has(r.id) ? Infinity : scoreCandidateForTeam(r, liveTeam, { categoryKey: ck, teamBudget })));
+        // (ni a quien acaba de fichar en este mismo mercado: nadie ficha a
+        // alguien para soltarlo al momento)
+        const riderScores = liveTeam.riders.map((r) => (lockedRiderIds.has(r.id) || r.isNewTeamThisSeason ? Infinity : scoreCandidateForTeam(r, liveTeam, { categoryKey: ck, teamBudget })));
         const weakestIdx = riderScores[0] <= riderScores[1] ? 0 : 1;
         if (riderScores[weakestIdx] === Infinity) break;
         const weakest = liveTeam.riders[weakestIdx];
