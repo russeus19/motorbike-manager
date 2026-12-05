@@ -69,6 +69,13 @@ export function riderPersonality(rider) {
  *   expectation tier, one comparing the team's constructor finish
  *   against its own.
  */
+/** Joven con recorrido: el equipo le tiene paciencia tras una mala
+ * temporada (no así a uno que ya pasa de la treintena). */
+export function isPromisingYoung(rider) {
+  const upside = (rider.pa ?? overallRating(rider)) - overallRating(rider);
+  return (rider.age <= 23 && upside >= 5) || (rider.age <= 25 && upside >= 10);
+}
+
 export function computeContinuityScore(rider, team, ctx) {
   const {
     points = 0, teammatePoints = null, tier = "midfield",
@@ -80,7 +87,11 @@ export function computeContinuityScore(rider, team, ctx) {
 
   // Resultados deportivos: el factor de mayor peso, tal como se pide.
   const evalLabel = evaluateRiderSeason(rider, points, teammatePoints ?? points, tier, crashes);
-  score += { "Excelente": 26, "Buena": 13, "Aceptable": 0, "Mala": -17, "Desastrosa": -32 }[evalLabel] ?? 0;
+  const resultsDelta = { "Excelente": 26, "Buena": 13, "Aceptable": 0, "Mala": -17, "Desastrosa": -32 }[evalLabel] ?? 0;
+  // Paciencia: a un joven con recorrido una mala temporada le pesa la
+  // mitad; a uno que pasa de la treintena, algo más
+  const promising = isPromisingYoung(rider);
+  score += resultsDelta < 0 ? resultsDelta * (promising ? 0.5 : rider.age >= 30 ? 1.15 : 1) : resultsDelta;
 
   // Cumplimiento de la expectativa personal del piloto.
   if (riderExpectationVerdict === "extraordinaria") score += 9;
@@ -107,8 +118,10 @@ export function computeContinuityScore(rider, team, ctx) {
   // Edad y potencial — apostar por el futuro de un piloto joven con
   // recorrido, o empezar a dudar de uno que ya no tiene margen de mejora.
   const upside = (rider.pa ?? overallRating(rider)) - overallRating(rider);
-  if (rider.age <= 23 && upside >= 12) score += 10;
+  if (rider.age <= 23 && upside >= 12) score += 14;
+  else if (promising) score += 12;
   else if (upside >= 18) score += 5;
+  if (rider.age >= 30) score -= 3;
   if (rider.age >= 33) score -= 8;
   if (rider.age >= 37) score -= 10;
 
