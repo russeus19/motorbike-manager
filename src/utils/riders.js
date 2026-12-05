@@ -311,7 +311,10 @@ export function passesCrossoverGate(rider, targetCategoryKey, seasonNumber = 1) 
     // least as much as future promise. Both need to clear the bar.
     if (fromCat !== targetCategoryKey) {
       const floor = naturalFeederPotentialFloor(targetCategoryKey, seasonNumber);
-      if ((rider.potential ?? 0) < floor || overallRating(rider) < floor) return false;
+      // Un piloto hecho (poco margen de mejora, pero ya muy bueno hoy)
+      // también vale: lo que cuenta es su nivel, no lo que le queda por crecer
+      const ca = overallRating(rider);
+      if (ca < floor || ((rider.potential ?? 0) < floor && ca < floor + 8)) return false;
     }
   }
 

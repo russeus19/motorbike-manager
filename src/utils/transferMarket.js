@@ -53,6 +53,15 @@ function stripRiderFromAllRosters(teamsByCategory, riderId, exceptCategoryKey, e
   });
 }
 
+const GP_LADDER = new Set(["moto3", "moto2", "motogp"]);
+const SBK_LADDER = new Set(["sportbike", "supersport", "superbikes"]);
+/** ¿Tiene talento y edad para acabar en MotoGP? (Moto2 / Moto3) */
+function hasGpFuture(r, fromCategoryKey) {
+  const pa = r.pa ?? r.potential ?? 0;
+  if (fromCategoryKey === "moto3") return r.age <= 23 && (pa >= 65 || isPromisingYoung(r));
+  return r.age <= 26 && (pa >= 70 || isPromisingYoung(r));
+}
+
 export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPool, retiredIds, log, seasonNumber = 1, lockedDeals = []) {
   // lockedDeals: fichajes y renovaciones cerrados durante la temporada
   // ({ riderId, toTeamId, categoryKey, kind, years, salary }). Lo cerrado
@@ -63,7 +72,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   // Categoría en la que corrió cada piloto esta temporada: es la que
   // cuenta para saber cuánto baja, pase por donde pase en este mercado
   const originCatById = {};
-  Object.entries(categoriesData).forEach(([ck, cd]) => (cd.teams || []).forEach((t) => (t.riders || []).forEach((r) => { originCatById[r.id] = ck; })));
+  const originTeamById = {};
+  Object.entries(categoriesData).forEach(([ck, cd]) => (cd.teams || []).forEach((t) => (t.riders || []).forEach((r) => { originCatById[r.id] = ck; originTeamById[r.id] = t.id; })));
   const fromCatOf = (r) => originCatById[r.id] || r._fromCategoryKey;
   // ¿Puede este piloto entrar en esta categoría? Igual o más arriba,
   // siempre; más abajo, solo por su salida natural (MotoGP→WorldSBK,
@@ -73,12 +83,39 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   const dropOk = (r, ck, late = true) => {
     const from = fromCatOf(r);
     if (!from || from === ck) return true;
+    // Del Mundial (Moto3/Moto2) a la familia Superbike: quien tiene
+    // talento para llegar a MotoGP sigue en su escalera mientras haya
+    // sitio; solo se pasa al Superbike si no lo encuentra (o si no tiene
+    // ese potencial, que es lo normal en el paddock real)
+    // Del Superbike a Moto2/Moto3 solo vuelve un chaval (un piloto hecho
+    // de WorldSBK no se mete en Moto2)
+    if (SBK_LADDER.has(from) && (ck === "moto2" || ck === "moto3") && r.age > 23) return false;
+    if (!late && GP_LADDER.has(from) && SBK_LADDER.has(ck)
+      && (hasGpFuture(r, from) || (riderPosByIdByCategory[from]?.[r.id] ?? 99) <= 3)) return false;
     if (categoryRankDelta(ck, from) >= 0) return true;
     if (DROP_ROUTE[from] !== ck) return false;
     if (late) return true;
     const gridSize = (categoriesData[from]?.teams || []).reduce((n, t) => n + (t.riders?.length || 0), 0);
     // (un joven con recorrido espera antes su sitio en la categoría)
     return isPoorSeason(riderPosByIdByCategory[from]?.[r.id], gridSize) && !isPromisingYoung(r);
+  };
+  // Lo hecho ESTA temporada al valorar a un candidato (la valoración base
+  // mira el año pasado): el puntero de abajo que sube suma su temporada y,
+  // si es joven, lo que promete; el de la propia categoría que ha hecho una
+  // temporada horrible resta (más pasados los 33), salvo un joven con recorrido
+  const seasonAdj = (r, ck) => {
+    const from = fromCatOf(r);
+    if (!from) return 0;
+    const pos = riderPosByIdByCategory[from]?.[r.id];
+    if (categoryRankDelta(ck, from) > 0) {
+      const ca = overallRating(r);
+      let b = !pos ? 0 : pos <= 3 ? 14 : pos <= 6 ? 9 : pos <= 10 ? 4 : 0;
+      if (r.age <= 24) b += Math.max(0, Math.min(20, (r.pa ?? ca) - ca)) * 0.4;
+      return b;
+    }
+    const grid = (categoriesData[from]?.teams || []).reduce((n, t) => n + (t.riders?.length || 0), 0);
+    if (from === ck && grid && (pos ?? grid) > grid * 0.6 && !isPromisingYoung(r)) return -10 - (r.age >= 33 ? 6 : 0);
+    return 0;
   };
   let pool = [...freeAgentPool];
   const teamsByCategory = {};
@@ -495,11 +532,12 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         // Un equipo no sube a un chaval de abajo si en el mercado hay
         // alguien claramente mejor sin equipo (un piloto consagrado que se
         // ha quedado libre): esa plaza se decide en la Fase 3
+        // (sin contar a quien este mismo equipo acaba de dejar marchar)
         const poolBest = Math.max(-Infinity, ...pool
-          .filter((r) => isFreeAgentEligibleForCategory(r, higher) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), higher, seasonNumber))
-          .map((r) => scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget })));
+          .filter((r) => originTeamById[r.id] !== teamId && isFreeAgentEligibleForCategory(r, higher) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), higher, seasonNumber))
+          .map((r) => scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget }) + seasonAdj(r, higher)));
         const scored = candidatePool
-          .map((c, idx) => ({ idx, score: scoreCandidateForTeam(perceivedRiderForAI(c.rider, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget }) }))
+          .map((c, idx) => ({ idx, score: scoreCandidateForTeam(perceivedRiderForAI(c.rider, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget }) + seasonAdj(c.rider, higher) }))
           .filter(({ score }) => score >= poolBest - 5)
           .sort((a, b) => b.score - a.score);
         let signedIdx = null, signedSalary = null;
@@ -583,7 +621,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && dropOk(r, categoryKey, finalPass) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, seasonNumber));
     const bikeAvgOffered = bikeAvgOf(team);
     const ranked = eligible
-      .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
+      .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) + seasonAdj(r, categoryKey) }))
       .sort((a, b) => b.score - a.score);
 
     let signed = null;
@@ -793,7 +831,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         const weakestScore = riderScores[weakestIdx];
 
         const ranked = eligible
-          .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: ck, teamBudget }) }))
+          .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: ck, teamBudget }) + seasonAdj(r, ck) }))
           .filter(({ score }) => score > weakestScore + UPGRADE_MARGIN)
           .sort((a, b) => b.score - a.score);
 
