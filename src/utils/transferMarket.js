@@ -1,7 +1,7 @@
 import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js";
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
-import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin } from "./marketAI.js";
+import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin, isPromisingYoung } from "./marketAI.js";
 import { CATEGORY_RANK, DROP_ROUTE, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
@@ -77,7 +77,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     if (DROP_ROUTE[from] !== ck) return false;
     if (late) return true;
     const gridSize = (categoriesData[from]?.teams || []).reduce((n, t) => n + (t.riders?.length || 0), 0);
-    return isPoorSeason(riderPosByIdByCategory[from]?.[r.id], gridSize);
+    // (un joven con recorrido espera antes su sitio en la categoría)
+    return isPoorSeason(riderPosByIdByCategory[from]?.[r.id], gridSize) && !isPromisingYoung(r);
   };
   let pool = [...freeAgentPool];
   const teamsByCategory = {};

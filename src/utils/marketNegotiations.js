@@ -6,7 +6,7 @@ import { perceivedRiderForAI } from "./scouting.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { moraleTierInfo } from "./riderMorale.js";
 import { riderPrestigeInterest, teamPrestigeAppeal } from "./prestige.js";
-import { computeContinuityScore, computeJoinScore, continuityToRenewalProbability, proposedContractYears, scoreCandidateForTeam } from "./marketAI.js";
+import { computeContinuityScore, computeJoinScore, continuityToRenewalProbability, isPromisingYoung, proposedContractYears, scoreCandidateForTeam } from "./marketAI.js";
 import { thermometerZone } from "./negotiationDialogue.js";
 import { teamDisplayName } from "./teamNaming.js";
 import { buildSeasonHistoryEntry, teamExpectationTier } from "./seasonHistory.js";
@@ -543,7 +543,8 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // horrible y abajo hay punteros esperando el ascenso: el equipo se
       // mueve (es justo lo que pasa en el paddock real)
       const gridHere = allTeamsHere.reduce((n, t) => n + t.riders.length, 0);
-      const badKept = plan.softKept.filter((r) => isBadSeason(posById[r.id], gridHere));
+      // (al joven con recorrido se le tiene paciencia: no se le busca relevo)
+      const badKept = plan.softKept.filter((r) => isBadSeason(posById[r.id], gridHere) && !isPromisingYoung(r));
       const prospectsBelow = !!lowerKey && (teamsByCategory[lowerKey] || []).some((t) => t.riders.some((r) => waitingIds.has(r.id)));
       const hunting = !urgent && badKept.length > 0 && prospectsBelow;
       // Sin plaza libre, cambiar a uno de los tuyos es la excepción
@@ -596,7 +597,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
           srcTeams.forEach((t) => t.riders.forEach((r) => {
             if ((r.contractYears ?? 0) > 1 || waitingIds.has(r.id)) return;
             const seatGone = committedSeatsFor(t, [...marketNegotiations, ...created]) >= 2;
-            if (!seatGone && !isPoorSeason(srcPos[r.id], gridSize)) return;
+            if (!seatGone && (!isPoorSeason(srcPos[r.id], gridSize) || isPromisingYoung(r))) return;
             const tagged = { ...r, _fromCategoryKey: srcKey };
             if (isFreeAgentEligibleForCategory(r, categoryKey)) pool.push({ r: tagged, team: t, cat: srcKey });
           }));
@@ -768,7 +769,7 @@ export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, neg
     higherTeams.forEach((t) => {
       const p = nextSeasonPlan(t, negs, hStand, hPos, seasonNumber, round, totalRounds, waiting);
       open += Math.max(0, p.freeSeats);
-      p.softKept.forEach((x) => softRatings.push({ rating: overallRating(x), bad: isBadSeason(hPos[x.id], hGrid) }));
+      p.softKept.forEach((x) => softRatings.push({ rating: overallRating(x), bad: isBadSeason(hPos[x.id], hGrid) && !isPromisingYoung(x) }));
     });
     // Pasado el 70% del año (el 85% si va entre los tres primeros: a esos
     // se les espera hasta el final), quien no tiene ya una oferta de
@@ -885,7 +886,7 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
       // Temporada horrible y punteros de abajo esperando subir: el equipo
       // no le renueva todavía, se guarda la plaza para el ascenso
       if (!isThisTestRider && prospectTargets.has(categoryKey) && round / totalRounds < 0.85
-        && isBadSeason(riderPosById[r.id], teams.reduce((n, x) => n + x.riders.length, 0))) return;
+        && isBadSeason(riderPosById[r.id], teams.reduce((n, x) => n + x.riders.length, 0)) && !isPromisingYoung(r)) return;
       // El que espera el ascenso no quiere oír hablar de renovar (y el
       // equipo lo sabe): ya renovará si arriba no hay hueco
       if (!isThisTestRider && waitingIds.has(r.id)) return;
