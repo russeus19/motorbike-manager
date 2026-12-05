@@ -29,7 +29,7 @@ function TeamMark({ team, fallbackName, size = 22, muted = false, showName = tru
   const name = team ? teamDisplayName(team) : fallbackName;
   if (!name) return null;
   return (
-    <span className="inline-flex items-center gap-1.5 min-w-0">
+    <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
       {team && <TeamLogo team={team} size={size} className="flex-shrink-0" />}
       {showName && <span className="truncate text-xs font-semibold" style={{ color: muted ? COLORS.muted : COLORS.text, fontFamily: RAJ }}>{name}</span>}
     </span>
@@ -58,23 +58,25 @@ function MoveRoute({ type, e, teamById, logo = 22 }) {
   if (type === "retiro") {
     return <div className="flex items-center gap-2 flex-wrap">{fromTeam && <TeamMark team={fromTeam} size={logo} muted />}{note(tx("Cuelga el casco"))}</div>;
   }
+  // Origen en una línea y destino en la siguiente: así los nombres largos
+  // no parten la fila en líneas sueltas y todas las tarjetas quedan iguales
+  const line = (children) => <div className="flex items-center gap-1 min-w-0">{children}</div>;
   if (type === "salida") {
     if (!fromTeam) return null;
     return (
-      <div className="flex items-center gap-2 flex-wrap">
-        <TeamMark team={fromTeam} size={logo} muted />{arrow}
-        {endTeam ? <TeamMark team={endTeam} size={logo} /> : note(tx("Sin equipo"))}
-        {endTeam && e.endCat && e.endCat !== e.fromCat && <CategoryRoute from={e.fromCat} to={e.endCat} color={COLORS.muted} />}
+      <div className="flex flex-col gap-1 min-w-0">
+        {line(<TeamMark team={fromTeam} size={logo} muted />)}
+        {line(<>{arrow}{endTeam ? <TeamMark team={endTeam} size={logo} /> : note(tx("Sin equipo"))}</>)}
+        {endTeam && e.endCat && e.endCat !== e.fromCat && <div><CategoryRoute from={e.fromCat} to={e.endCat} color={COLORS.muted} /></div>}
       </div>
     );
   }
   if (!toTeam && !e.toTeamName) return null;
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      {(fromTeam || e.fromTeamName) ? <TeamMark team={fromTeam} fallbackName={e.fromTeamName} size={logo} muted /> : note(tx("Libre"))}
-      {arrow}
-      <TeamMark team={toTeam} fallbackName={e.toTeamName} size={logo} />
-      <CategoryRoute from={e.fromCat} to={e.toCat} color={TYPE_META[type]?.color || COLORS.muted} />
+    <div className="flex flex-col gap-1 min-w-0">
+      {line((fromTeam || e.fromTeamName) ? <TeamMark team={fromTeam} fallbackName={e.fromTeamName} size={logo} muted /> : note(tx("Libre")))}
+      {line(<>{arrow}<TeamMark team={toTeam} fallbackName={e.toTeamName} size={logo} /></>)}
+      {e.fromCat && e.toCat && e.fromCat !== e.toCat && <div className="mt-0.5"><CategoryRoute from={e.fromCat} to={e.toCat} color={TYPE_META[type]?.color || COLORS.muted} /></div>}
     </div>
   );
 }
@@ -129,9 +131,9 @@ function MoveRow({ type, e, tab, teamById, riderById, onOpenRiderProfileById }) 
     <li className="relative overflow-hidden rounded-xl flex items-center gap-3 pr-3"
       style={{ background: `linear-gradient(90deg, ${withAlpha(accent, 0.22)} 0%, ${COLORS.panel2} 32%)`, border: `1px solid ${COLORS.rule}` }}>
       <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: accent }} />
-      <GhostNumber number={riderById?.[e.personId]?.number} riderId={e.riderId} imgSize={112} imgOpacity={0.16} imgClassName="-right-4 -bottom-7" className="right-2 -bottom-2 text-[56px]" />
-      <div className="relative flex-shrink-0 self-end pl-3">
-        {e.riderId && <RiderPhoto riderId={e.riderId} size={56} />}
+      <GhostNumber number={riderById?.[e.personId]?.number} riderId={e.riderId} imgSize={130} imgOpacity={0.16} imgClassName="-right-5 -bottom-8" className="right-2 -bottom-2 text-[56px]" />
+      <div className="relative flex-shrink-0 self-end pl-3" style={{ filter: "drop-shadow(0 4px 10px rgba(0,0,0,0.5))" }}>
+        {e.riderId && <RiderPhoto riderId={e.riderId} size={92} />}
       </div>
       <div className="relative min-w-0 flex-1 py-2">
         <div className="flex items-center gap-2 min-w-0">
