@@ -26,6 +26,9 @@ export function buildSeasonArchiveEntry(seasonNumber, categoriesData, playerCont
     const riders = Object.entries(data.riderStandings || {})
       .map(([id, v]) => ({
         id, name: v.name, teamName: v.teamName, points: v.points,
+        // Carreras disputadas (las filas de pilotos que empezaron el año
+        // en una plantilla existen desde el principio aunque no corran)
+        ...(Number.isFinite(v.starts) ? { starts: v.starts } : {}),
         age: ridersById[id]?.age ?? null,
         wins: data.riderWins?.[id] ?? 0,
         podiums: data.riderPodiums?.[id] ?? 0,
@@ -48,7 +51,7 @@ export function buildSeasonArchiveEntry(seasonNumber, categoriesData, playerCont
     categories[catKey] = { riders, teams: teamRows, constructors };
   });
 
-  return { seasonNumber, categories, playerContext };
+  return { seasonNumber, categories, playerContext, tracksStarts: true };
 }
 
 /** Your own managerial career, season by season — built entirely from
@@ -150,5 +153,99 @@ export function computeHallOfFame(seasonArchive) {
   return {
     topByTitles, topByWins, topByPodiums, youngestChampion, oldestChampion,
     topTeam: topTeam ? { name: topTeam[0], titles: topTeam[1] } : null,
+  };
+}
+
+/* ---------------------------------------------------------------------
+ * Historial de temporadas a partir del archivo.
+ *
+ * El archivo guarda la clasificación final de TODAS las categorías de
+ * cada temporada (cualquiera que corrió al menos un GP tiene su fila,
+ * con el equipo con el que corrió). Algunos caminos dejaban a pilotos
+ * sin su entrada en `rider.history` aunque sí corrieron: un sustituto
+ * que volvió a su equipo de otra categoría, el sustituto del jugador
+ * que pasa a la bolsa al acabar el año, etc. Esto rellena lo que falte
+ * —una entrada por temporada y categoría—, así que quien corrió en dos
+ * categorías el mismo año tiene las dos.
+ * ------------------------------------------------------------------- */
+
+function buildArchiveRiderIndex(seasonArchive) {
+  const index = {};
+  (seasonArchive || []).forEach((entry) => {
+    Object.entries(entry?.categories || {}).forEach(([categoryKey, cat]) => {
+      (cat?.riders || []).forEach((row, i) => {
+        if (!row?.id) return;
+        const position = i + 1;
+        (index[row.id] ||= []).push({
+          _starts: row.starts ?? 0, _tracked: !!entry.tracksStarts,
+          name: row.name, season: entry.seasonNumber, category: categoryKey, position,
+          teamName: row.teamName || "Agente libre", points: row.points ?? 0,
+          badge: position === 1 ? "campeon" : position === 2 ? "subcampeon" : position === 3 ? "tercero" : null,
+        });
+      });
+    });
+  });
+  return index;
+}
+
+function backfillRider(rider, index) {
+  if (!rider?.id || !index[rider.id]) return rider;
+  const history = rider.history || [];
+  // El nombre también tiene que coincidir: así un id reutilizado por un
+  // piloto nuevo nunca hereda temporadas de otro
+  // Y tiene que haber corrido de verdad: la clasificación arranca con una
+  // fila a 0 para cada titular, aunque luego cambie de equipo sin correr.
+  // Archivos antiguos (sin carreras contadas): con puntos, o si es la única
+  // vez que aparece en esa categoría y consta que ha corrido en ella.
+  const raced = (e) => e._starts > 0 || e.points > 0
+    || (!e._tracked && (rider.careerRaces?.[e.category] || 0) > 0
+      && !history.some((h) => h.category === e.category)
+      && index[rider.id].filter((x) => x.category === e.category).length === 1);
+  const missing = index[rider.id]
+    .filter((e) => !e.name || e.name === rider.name)
+    .filter(raced)
+    .filter((e) => !history.some((h) => h.season === e.season && h.category === e.category))
+    .map(({ name, _starts, _tracked, ...e }) => e);
+  if (!missing.length) return rider;
+  // Orden cronológico. Dentro de un mismo año, lo recuperado va antes que
+  // lo que ya estaba (y de menos a más puntos): la última entrada de cada
+  // año sigue siendo la temporada principal del piloto, que es la que
+  // mira el mercado
+  const keyed = [
+    ...missing.sort((a, b) => a.points - b.points).map((h, i) => ({ h, k: 0, i })),
+    ...history.map((h, i) => ({ h, k: 1, i })),
+  ];
+  const merged = keyed
+    .sort((a, b) => ((a.h.season ?? 0) - (b.h.season ?? 0)) || (a.k - b.k) || (a.i - b.i))
+    .map(({ h }) => h);
+  return { ...rider, history: merged };
+}
+
+function backfillTeam(team, index) {
+  if (!team) return team;
+  const riders = (team.riders || []).map((r) => backfillRider(r, index));
+  const testRider = team.testRider ? backfillRider(team.testRider, index) : team.testRider;
+  let substitutes = team.substitutes;
+  if (substitutes) {
+    substitutes = Object.fromEntries(Object.entries(substitutes).map(([k, s]) => [k, backfillRider(s, index)]));
+  }
+  return { ...team, riders, testRider, ...(team.substitutes ? { substitutes } : {}) };
+}
+
+/** Aplica el relleno a toda la partida (plantillas, probadores,
+ * sustitutos, libres y retirados). */
+export function backfillGameHistories(g) {
+  if (!g?.seasonArchive?.length) return g;
+  const index = buildArchiveRiderIndex(g.seasonArchive);
+  const otherCategories = g.otherCategories
+    ? Object.fromEntries(Object.entries(g.otherCategories).map(([k, cs]) => [k, { ...cs, teams: (cs.teams || []).map((t) => backfillTeam(t, index)) }]))
+    : g.otherCategories;
+  return {
+    ...g,
+    playerTeam: backfillTeam(g.playerTeam, index),
+    rivalTeams: (g.rivalTeams || []).map((t) => backfillTeam(t, index)),
+    otherCategories,
+    freeAgents: (g.freeAgents || []).map((r) => backfillRider(r, index)),
+    retiredRiders: (g.retiredRiders || []).map((r) => backfillRider(r, index)),
   };
 }
