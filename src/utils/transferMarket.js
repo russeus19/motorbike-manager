@@ -741,6 +741,14 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           .map(({ r, teamId: ftId }) => ({ r, teamId: ftId, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
           .sort((a, b) => b.score - a.score)[0];
         if (bestFeeder) { forced = bestFeeder.r; forcedFromTeamId = bestFeeder.teamId; }
+        // Nadie del mercado ni de abajo llega al listón: antes que correr
+        // con un solo piloto, el mejor de la categoría de abajo
+        if (!bestFeeder && !ranked.length && feederCandidates.length) {
+          const best = feederCandidates
+            .map(({ r, teamId: ftId }) => ({ r, teamId: ftId, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
+            .sort((a, b) => b.score - a.score)[0];
+          if (best) { forced = best.r; forcedFromTeamId = best.teamId; }
+        }
       }
       if (!forced) forced = ranked[0]?.r ?? null;
       if (forced) {
@@ -894,6 +902,19 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   // fase de estrellas ha dejado libres; solo aquí se recurre a debutantes
   // o a llamar de urgencia a alguien de la categoría de abajo.
   vacancies.forEach((v) => fillVacancy(v, true));
+  // Un ascenso de urgencia deja un hueco en el equipo de abajo, y ese
+  // hueco no estaba en la lista: se repasan las plazas hasta que no quede
+  // ningún equipo de la IA con menos de dos pilotos (o nadie a quien fichar)
+  for (let round = 0; round < 4; round++) {
+    const left = [];
+    Object.entries(teamsByCategory).forEach(([ck, teams]) => teams.forEach((t) => {
+      if (t.id === categoriesData[ck]?.excludeTeamId) return;
+      for (let i = t.riders.length; i < 2; i++) left.push({ categoryKey: ck, teamId: t.id });
+    }));
+    if (!left.length) break;
+    left.sort((a, b) => (CATEGORY_RANK[b.categoryKey] ?? 0) - (CATEGORY_RANK[a.categoryKey] ?? 0));
+    left.forEach((v) => fillVacancy(v, true));
+  }
 
   // Bug fixed: every rider released to `pool` throughout this whole
   // function (age-outs, non-renewals, roster upgrades, substitute
