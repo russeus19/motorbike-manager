@@ -724,8 +724,12 @@ export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, neg
       open += Math.max(0, p.freeSeats);
       p.softKept.forEach((x) => softRatings.push(overallRating(x)));
     });
+    // Pasado el 70% del año, quien no tiene ya una oferta de arriba
+    // entiende que este año no sube y vuelve a escuchar en su categoría
+    const late = totalRounds > 0 && round / totalRounds >= 0.7;
     [...cands].sort((a, b) => overallRating(b) - overallRating(a)).forEach((r, i) => {
       if (offerFromAbove(r)) { waiting.add(r.id); return; }
+      if (late) return;
       const rating = overallRating(r);
       const upgradable = softRatings.filter((v) => v + 5 < rating).length;
       if (open + upgradable - i > 0) waiting.add(r.id);

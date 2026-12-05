@@ -722,7 +722,6 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     }
   };
   vacancies.forEach((v) => fillVacancy(v, false));
-  vacancies.forEach((v) => fillVacancy(v, true));
 
   // --- Fase 3.5: "estrella sin equipo" — a standout free agent left in
   // the pool after every genuine vacancy is filled would, in reality,
@@ -764,7 +763,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       const chainSignings = {};
       while (changed) {
         changed = false;
-        const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, ck) && !(r._fromCategoryKey && categoryRankDelta(ck, r._fromCategoryKey) <= -1.5) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), ck, seasonNumber));
+        const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, ck) && !(r._fromCategoryKey && categoryRankDelta(ck, r._fromCategoryKey) < 0) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), ck, seasonNumber));
         if (!eligible.length) break;
         const teamBudget = liveTeam.budget;
         // Lo cerrado es sagrado: solo se puede soltar a quien no tenga un
@@ -832,6 +831,11 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     });
   });
 
+  // --- Fase 3.6: segunda pasada de vacantes. Ahora sí pueden entrar los
+  // que bajan de categoría (un escalón como mucho): ya han tenido su
+  // oportunidad en la propia, también como "estrella sin equipo".
+  vacancies.forEach((v) => fillVacancy(v, true));
+
   // Bug fixed: every rider released to `pool` throughout this whole
   // function (age-outs, non-renewals, roster upgrades, substitute
   // releases — every pool.push above) kept their season's real result
@@ -870,7 +874,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     teamsByCategory[ck] = teamsByCategory[ck].map((t) => {
       if (t.id === categoriesData[ck]?.excludeTeamId) return t; // the player's own roster decisions are theirs alone
       if (t.riders.length <= 2) return t;
-      const sorted = [...t.riders].sort((a, b) => overallRating(b) - overallRating(a));
+      const sorted = [...t.riders].sort((a, b) => (lockedRiderIds.has(b.id) - lockedRiderIds.has(a.id)) || (overallRating(b) - overallRating(a)));
       const bumped = sorted.slice(2);
       bumped.forEach((r) => {
         pool.push({ ...r, contractYears: 0, isNewTeamThisSeason: false, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(t) });
