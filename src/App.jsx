@@ -4430,7 +4430,9 @@ export default function MotorbikeManager() {
     // becomes a free agent right here. ---
     let finalRoster = evolvedOwn.filter((r) => (r.contractYears ?? 0) > 0);
     const ownExpired = evolvedOwn.filter((r) => (r.contractYears ?? 0) <= 0);
-    poolFreeAgents = [...poolFreeAgents, ...ownExpired];
+    // (con la categoría en la que corrieron: el mercado la necesita para
+    // saber si un fichaje suyo es un ascenso, una bajada o un fichaje)
+    poolFreeAgents = [...poolFreeAgents, ...ownExpired.map((r) => ({ ...r, _fromCategoryKey: r._fromCategoryKey || ctxCategory }))];
 
     // Bug fixed (feature): same contract-truth rule as titulares right
     // above, applied to the team's own test rider — without this,
@@ -4444,7 +4446,7 @@ export default function MotorbikeManager() {
     // released one already does, so they go back into the pool as an
     // ordinary signable rider, not stuck labeled "probador" forever.
     const ownTestRiderExpired = evolvedOwnTestRider && (evolvedOwnTestRider.contractYears ?? 0) <= 0;
-    if (ownTestRiderExpired) poolFreeAgents = [...poolFreeAgents, { ...evolvedOwnTestRider, role: "titular" }];
+    if (ownTestRiderExpired) poolFreeAgents = [...poolFreeAgents, { ...evolvedOwnTestRider, role: "titular", _fromCategoryKey: evolvedOwnTestRider._fromCategoryKey || ctxCategory }];
     const finalTestRider = ownTestRiderExpired ? null : evolvedOwnTestRider;
 
     // Substitutes never carry a real contract into a new season either.
@@ -5071,7 +5073,9 @@ export default function MotorbikeManager() {
           career={game?.career ?? null} teamName={teamDisplayName(playerTeam)} />
       )}
       {phase === "market-summary" && marketSummary && (
-        <MarketSummaryScreen summary={marketSummary} onContinue={() => goToSeasonPreseasonOrSubstitute(playerTeam)} onOpenRiderProfileById={openRiderProfileById} />
+        <MarketSummaryScreen summary={marketSummary} onContinue={() => goToSeasonPreseasonOrSubstitute(playerTeam)} onOpenRiderProfileById={openRiderProfileById}
+          teams={[playerTeam, ...(rivalTeams || []), ...Object.values(otherCategories || {}).flatMap((c) => c?.teams || [])].filter(Boolean)}
+          freeAgents={freeAgents || []} initialCategory={category} />
       )}
       {phase === "preseason" && preseasonState && playerTeam && (
         <PreseasonScreen
