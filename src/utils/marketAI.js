@@ -1,7 +1,7 @@
 import { clamp, randInt } from "./random.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PERSONALITIES } from "../data/personalities.js";
-import { CATEGORY_RANK, DROP_ROUTE, categoryRankDelta, computeMarketValue, overallRating } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, categoryRankDelta, computeMarketValue, computeSalary, overallRating } from "./riders.js";
 import { evaluateRiderSeason } from "./seasonHistory.js";
 
 /**
@@ -335,10 +335,15 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // Sin equipo, esa brecha pesa mucho menos — la alternativa real no es
   // "seguir en un proyecto mejor", es "no correr esta temporada".
   const gap = teamPrestige - riderPrestige;
-  score += gap * (isUnemployed ? 0.003 : 0.009);
+  score += isUnemployed ? Math.max(gap * 0.003, -0.08) : gap * 0.009;
 
-  // Salario: puede compensar un proyecto menos atractivo.
-  const fairSalary = rider.salary || 1;
+  // Salario: puede compensar un proyecto menos atractivo. Quien baja de
+  // categoría sabe que allí se cobra menos: lo compara con lo que se
+  // paga en esa categoría, no con su sueldo de arriba
+  const goingDown = categoryRankDelta(categoryKey, fromCategoryKey) < 0;
+  const fairSalary = goingDown
+    ? Math.max(1, Math.min(rider.salary || Infinity, computeSalary(rider, CATEGORY_DATA[categoryKey]?.scale ?? 1)))
+    : (rider.salary || 1);
   const salaryRatio = offeredSalary / fairSalary;
   score += clamp((salaryRatio - 1) * 0.5, -0.3, 0.4);
 
