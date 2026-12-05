@@ -86,7 +86,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     // talento para llegar a MotoGP sigue en su escalera mientras haya
     // sitio; solo se pasa al Superbike si no lo encuentra (o si no tiene
     // ese potencial, que es lo normal en el paddock real)
-    if (!late && GP_LADDER.has(from) && SBK_LADDER.has(ck) && hasGpFuture(r, from)) return false;
+    if (!late && GP_LADDER.has(from) && SBK_LADDER.has(ck)
+      && (hasGpFuture(r, from) || (riderPosByIdByCategory[from]?.[r.id] ?? 99) <= 3)) return false;
     if (categoryRankDelta(ck, from) >= 0) return true;
     if (DROP_ROUTE[from] !== ck) return false;
     if (late) return true;

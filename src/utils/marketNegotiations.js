@@ -585,6 +585,17 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
           if (isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(tagged, buyer), categoryKey, seasonNumber)) pool.push({ r: tagged, team: t, cat: lowerKey });
         }));
       }
+      // Del Superbike a MotoGP: los punteros de WorldSBK que acaban contrato
+      // también son candidatos (como Toprak, o los Bulega y Lecuona de turno)
+      const crossKey = CROSS_UP_FROM[categoryKey] || null;
+      const crossPos = crossKey ? positionsFrom(standingsByCategory[crossKey] || {}) : {};
+      if (crossKey && (urgent || hunting)) {
+        (teamsByCategory[crossKey] || []).forEach((t) => t.riders.forEach((r) => {
+          if ((r.contractYears ?? 0) > 1 || r.age > 30 || (crossPos[r.id] ?? 99) > 3) return;
+          const tagged = { ...r, _fromCategoryKey: crossKey };
+          if (isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(tagged, buyer), categoryKey, seasonNumber)) pool.push({ r: tagged, team: t, cat: crossKey });
+        }));
+      }
       // Pilotos de arriba que acaban contrato y no rinden, o que ya se han
       // quedado sin sitio en su equipo: pasada la mitad del año les tienta
       // su salida natural hacia abajo (MotoGP→WorldSBK, Moto2→WorldSSP...)
@@ -606,9 +617,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // Lo que está haciendo esta temporada también cuenta (la valoración
       // base solo mira el año pasado): un puntero de ahora se cotiza
       const formBonus = ({ r, cat }) => {
-        const p = cat === lowerKey ? lowerPos[r.id] : cat === categoryKey ? posById[r.id] : null;
+        const p = cat === lowerKey ? lowerPos[r.id] : cat === crossKey ? crossPos[r.id] : cat === categoryKey ? posById[r.id] : null;
         // Quien sube se ficha también por lo que puede llegar a ser
-        const future = cat === lowerKey && r.age <= 24 ? clamp((r.pa ?? overallRating(r)) - overallRating(r), 0, 20) * 0.4 : 0;
+        const future = (cat === lowerKey || cat === crossKey) && r.age <= 24 ? clamp((r.pa ?? overallRating(r)) - overallRating(r), 0, 20) * 0.4 : 0;
         if (!p) return future;
         return future + (p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0);
       };
@@ -621,7 +632,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       const candidates = pool
         .filter(({ r, cat }) => !closedRiderIds.has(r.id) && Math.max(computeSalary(r, catScale), cat && cat !== categoryKey ? 0 : (r.salary || 0)) <= (buyer.budget || 0))
         .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) - badSeasonPenalty(row) }))
-        .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || (cat === lowerKey && s > weakestBadScore + 4));
+        .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || ((cat === lowerKey || cat === crossKey) && s > weakestBadScore + 4));
       if (!candidates.length) return;
       // Cada equipo va a por lo mejor que tiene a su alcance: el encaje
       // (ambición, perfil) decide entre candidatos parecidos, nunca por
@@ -684,6 +695,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
  * immediately rather than waiting for the season to end.
  */
 /* Posición de cada piloto en la clasificación. */
+/** Saltos entre escaleras hacia arriba que se dan en el paddock real */
+const CROSS_UP_FROM = { motogp: "superbikes" };
+
 /** Temporada muy floja: en el 40% de abajo de la clasificación */
 function isBadSeason(pos, gridSize) {
   return gridSize > 0 && (pos ?? gridSize) > gridSize * 0.6;
