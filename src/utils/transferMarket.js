@@ -65,6 +65,17 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   const originCatById = {};
   Object.entries(categoriesData).forEach(([ck, cd]) => (cd.teams || []).forEach((t) => (t.riders || []).forEach((r) => { originCatById[r.id] = ck; })));
   const fromCatOf = (r) => originCatById[r.id] || r._fromCategoryKey;
+  // ¿Puede este piloto entrar en esta categoría? Igual o más arriba,
+  // siempre; más abajo, solo por su salida natural.
+  const dropOk = (r, ck) => {
+    const from = fromCatOf(r);
+    if (!from || from === ck) return true;
+    if (categoryRankDelta(ck, from) >= 0) return true;
+    // Bajar, solo por su salida natural (MotoGP→WorldSBK, Moto2→WorldSSP...):
+    // un piloto prefiere eso a quedarse en paro, y su categoría ya ha
+    // repartido sus plazas antes. Nunca MotoGP→Moto2 ni dos escalones.
+    return DROP_ROUTE[from] === ck;
+  };
   let pool = [...freeAgentPool];
   const teamsByCategory = {};
   const teamExpectationVerdictById = {};
@@ -294,7 +305,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       if (isAmbitious) { kept.push({ ...r, _awaitingPromotion: true }); return; }
 
       // The market gets first look, always — before any renewal roll.
-      const eligiblePool = pool.filter((p) => isFreeAgentEligibleForCategory(p, ck));
+      const eligiblePool = pool.filter((p) => isFreeAgentEligibleForCategory(p, ck) && dropOk(p, ck));
       const ownScore = scoreCandidateForTeam(r, t, { categoryKey: ck, teamBudget: t.budget });
       const bestOutside = eligiblePool
         .map((p) => ({ p, score: scoreCandidateForTeam(perceivedRiderForAI(p, t), t, { categoryKey: ck, teamBudget: t.budget }) }))
@@ -550,17 +561,6 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   vacancies.sort((a, b) => ((CATEGORY_RANK[b.categoryKey] ?? 0) - (CATEGORY_RANK[a.categoryKey] ?? 0))
     || (teamPullingPower(findTeam(teamsByCategory, b.categoryKey, b.teamId), b.categoryKey) - teamPullingPower(findTeam(teamsByCategory, a.categoryKey, a.teamId), a.categoryKey)));
 
-  // ¿Puede este piloto entrar en esta categoría? Igual o más arriba,
-  // siempre; más abajo, solo por su salida natural.
-  const dropOk = (r, ck) => {
-    const from = fromCatOf(r);
-    if (!from || from === ck) return true;
-    if (categoryRankDelta(ck, from) >= 0) return true;
-    // Bajar, solo por su salida natural (MotoGP→WorldSBK, Moto2→WorldSSP...):
-    // un piloto prefiere eso a quedarse en paro, y su categoría ya ha
-    // repartido sus plazas antes. Nunca MotoGP→Moto2 ni dos escalones.
-    return DROP_ROUTE[from] === ck;
-  };
   const fillVacancy = ({ categoryKey, teamId }, finalPass) => {
     const team = findTeam(teamsByCategory, categoryKey, teamId);
     if (!team || team.riders.length >= 2) return; // already filled by an earlier vacancy in this same pass
@@ -774,7 +774,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         changed = false;
         // Bajar de categoría aquí solo por la salida natural (un equipo de
         // WorldSBK cambia a su piloto más flojo por uno de MotoGP sin sitio)
-        const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, ck) && !(fromCatOf(r) && categoryRankDelta(ck, fromCatOf(r)) < 0 && DROP_ROUTE[fromCatOf(r)] !== ck) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), ck, seasonNumber));
+        const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, ck) && dropOk(r, ck) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), ck, seasonNumber));
         if (!eligible.length) break;
         const teamBudget = liveTeam.budget;
         // Lo cerrado es sagrado: solo se puede soltar a quien no tenga un
@@ -1054,7 +1054,9 @@ export function aiMaybeFireRider(team, categoryKey, ctx, poolRef, notifQueue) {
   // toca: lo cerrado es sagrado
   if ((weakest.contractYears ?? 0) > 1) return team;
 
-  const eligiblePool = poolRef.pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, ctx.seasonNumber));
+  const eligiblePool = poolRef.pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey)
+    && !(r._fromCategoryKey && categoryRankDelta(categoryKey, r._fromCategoryKey) < 0 && DROP_ROUTE[r._fromCategoryKey] !== categoryKey)
+    && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, ctx.seasonNumber));
   const ranked = eligiblePool
     .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget }) }))
     .filter(({ score }) => score > scored[weakestIdx] + 15)
