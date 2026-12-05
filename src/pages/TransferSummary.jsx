@@ -95,7 +95,7 @@ function MoveRoute({ type, e, teamById }) {
 }
 
 function RiderName({ e, tab, onOpenRiderProfileById, big = false }) {
-  const cls = `${big ? "text-lg" : "text-sm"} font-bold truncate`;
+  const cls = `${big ? "text-lg leading-tight break-words" : "text-sm truncate"} font-bold`;
   const style = { color: COLORS.text, fontFamily: "Rajdhani, sans-serif" };
   if (e.personId && onOpenRiderProfileById) {
     return <button onClick={() => onOpenRiderProfileById(e.personId, tab)} className={`${cls} hover:underline text-left`} style={style}>{e.riderName}</button>;
