@@ -53,7 +53,7 @@ function MoveRoute({ type, e, teamById, logo = 22 }) {
   if (type === "renovacion") {
     const team = toTeam || fromTeam;
     if (!team && !e.toTeamName) return null;
-    return <div className="flex items-center gap-2 flex-wrap"><TeamMark team={team} fallbackName={e.toTeamName} size={logo} />{yearsTxt && note(`· ${yearsTxt}`)}</div>;
+    return <div className="flex flex-col gap-1 min-w-0"><div className="flex items-center min-w-0"><TeamMark team={team} fallbackName={e.toTeamName} size={logo} /></div>{yearsTxt && note(yearsTxt)}</div>;
   }
   if (type === "retiro") {
     return <div className="flex items-center gap-2 flex-wrap">{fromTeam && <TeamMark team={fromTeam} size={logo} muted />}{note(tx("Cuelga el casco"))}</div>;
