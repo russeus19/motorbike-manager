@@ -1,6 +1,9 @@
 import { CATEGORY_DATA } from "../data/categories.js";
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { FREE_AGENT_LEGENDS_DATA } from "../data/freeAgentLegends.js";
+import { MOTO3JUNIOR_FREE_AGENTS } from "../data/teamsMoto3Junior.js";
+// (escala de Moto3 Junior; ver data/categories.js)
+const CATEGORY_DATA_SCALE_MOTO3JUNIOR = 0.18;
 import { pickRookieNat, pickRookieName } from "../data/rookieNames.js";
 import { pickFemaleRookieNat, pickFemaleRookieName } from "../data/rookieNamesFemale.js";
 import { getRegenFaceRegion, REGEN_FACES_PER_REGION, REGEN_FEMALE_FACES_PER_REGION } from "../data/regenFaceRegions.js";
@@ -28,6 +31,7 @@ function buildTeamFromData(t, i, categoryKey, scale, forcedId = null) {
       tier: t.tier,
       manufacturer: t.manufacturer || null,
       color: t.color,
+      ...(Number.isFinite(t.seats) ? { seats: t.seats } : {}),
       bike: { ...t.bike },
       budget: t.budget,
       baseBudget: t.budget,
@@ -118,10 +122,12 @@ const ROOKIE_BASE_RANGES = {
 };
 const ROOKIE_MAX_SHIFT = 26; // how much higher a MotoGP-tier rookie's baseline sits versus a Moto3-tier one
 
-function rookieAttrRoll(attr, scale) {
+function rookieAttrRoll(attr, scale, categoryKey = null) {
   const [lo, hi] = ROOKIE_BASE_RANGES[attr];
   const t = clamp((scale - 0.32) / (1 - 0.32), 0, 1); // 0 at Moto3's own scale, 1 at MotoGP's
-  const shift = Math.round(t * ROOKIE_MAX_SHIFT);
+  // Moto3 Junior: chavales de 14-15 años, un escalón por debajo de un
+  // novato de Moto3
+  const shift = categoryKey === "moto3junior" ? -7 : Math.round(t * ROOKIE_MAX_SHIFT);
   return randInt(lo + shift, hi + shift);
 }
 
@@ -134,14 +140,14 @@ export function makeRookie(scale, categoryKey, gender = "M") {
     name: isFemale ? pickFemaleRookieName(nat) : pickRookieName(nat),
     nat,
     gender,
-    age: randInt(16, 18),
+    age: resolvedCategoryKey === "moto3junior" ? randInt(14, 15) : randInt(16, 18),
     potential: rollRookiePotential(),
-    tecnica: rookieAttrRoll("tecnica", resolvedScale),
-    ritmo: rookieAttrRoll("ritmo", resolvedScale),
-    adelantamientos: rookieAttrRoll("adelantamientos", resolvedScale),
-    mental: rookieAttrRoll("mental", resolvedScale),
-    adaptabilidad: rookieAttrRoll("adaptabilidad", resolvedScale),
-    fisico: rookieAttrRoll("fisico", resolvedScale),
+    tecnica: rookieAttrRoll("tecnica", resolvedScale, resolvedCategoryKey),
+    ritmo: rookieAttrRoll("ritmo", resolvedScale, resolvedCategoryKey),
+    adelantamientos: rookieAttrRoll("adelantamientos", resolvedScale, resolvedCategoryKey),
+    mental: rookieAttrRoll("mental", resolvedScale, resolvedCategoryKey),
+    adaptabilidad: rookieAttrRoll("adaptabilidad", resolvedScale, resolvedCategoryKey),
+    fisico: rookieAttrRoll("fisico", resolvedScale, resolvedCategoryKey),
     seasonPoints: 0,
     number: assignUniqueNumber([]),
     // Rolled once, right here, and never touched again — from this
@@ -204,9 +210,16 @@ export function generateRookieClass(seasonNumber) {
   // size that actually feels like a notable, scoutable "class" rather
   // than a flood. 8 shared across the three male entry categories, 3
   // for WorldWCR.
-  for (let i = 0; i < 8; i++) {
+  // Moto3 Junior es ahora la cantera principal: la mayoría de los chavales
+  // nuevos (14-15 años) empiezan allí; el resto, algo mayores, siguen
+  // pudiendo debutar en Moto3, WorldSSP o WorldSPB
+  for (let i = 0; i < 6; i++) {
     const rookie = makeRookie(neutralScale, null, "M");
     rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: SHARED_MALE_CATEGORIES });
+  }
+  for (let i = 0; i < 8; i++) {
+    const rookie = makeRookie(CATEGORY_DATA.moto3junior.scale, "moto3junior", "M");
+    rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: ["moto3junior"] });
   }
   for (let i = 0; i < 3; i++) {
     const rookie = makeRookie(CATEGORY_DATA.worldwcr.scale, "worldwcr", "F");
@@ -250,7 +263,12 @@ export function makeLegend(base) {
 
 
 export function seedLegendFreeAgents() {
-  return FREE_AGENT_LEGENDS_DATA.map(makeLegend);
+  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents()];
+}
+
+/** Pilotos de Moto3 Junior 2026 sin plaza fija al empezar la partida. */
+export function seedMoto3JuniorFreeAgents() {
+  return MOTO3JUNIOR_FREE_AGENTS.map((r) => makeLegend({ ...r, scale: CATEGORY_DATA_SCALE_MOTO3JUNIOR, prestige: 14, _fromCategoryKey: "moto3junior" }));
 }
 
 /* One-off signing fee for bringing in a substitute — a team with no

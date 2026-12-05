@@ -58,6 +58,7 @@ const CATEGORY_SPONSOR_TIER_CEILING = {
   supersport: 3, // Internacional
   sportbike: 1,  // Regional
   worldwcr: 0,   // Local — campeonato aún más pequeño y reciente que Sportbike
+  moto3junior: 1, // Regional — cantera con patrocinadores modestos
 };
 function categoryTierCeiling(categoryKey) {
   return CATEGORY_SPONSOR_TIER_CEILING[categoryKey] ?? SPONSOR_TIERS.length - 1;
@@ -68,7 +69,7 @@ function categoryTierCeiling(categoryKey) {
 // now it means "Local" for everyone unless this says otherwise). Only
 // Sportbike's own floor is actually "Local"; everything else keeps
 // bottoming out at Regional exactly like before this tier was added.
-const CATEGORY_SPONSOR_TIER_FLOOR = { sportbike: 0, worldwcr: 0 }; // Local
+const CATEGORY_SPONSOR_TIER_FLOOR = { sportbike: 0, worldwcr: 0, moto3junior: 0 }; // Local
 function categoryTierFloor(categoryKey) {
   return CATEGORY_SPONSOR_TIER_FLOOR[categoryKey] ?? 1; // Regional, the pre-existing default for everyone
 }

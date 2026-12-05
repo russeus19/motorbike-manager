@@ -43,7 +43,7 @@ export function baseTrackTemp(circuitName) {
 export function pitLossSeconds(categoryKey) {
   // MotoGP cambia de moto; Moto2, Moto3 y las de Superbikes cambian ruedas.
   if (categoryKey === "motogp") return 27;
-  if (categoryKey === "moto2" || categoryKey === "moto3") return 38;
+  if (categoryKey === "moto2" || categoryKey === "moto3" || categoryKey === "moto3junior") return 38;
   return 33;
 }
 
@@ -249,7 +249,7 @@ export function compoundWindow(key) {
 /* Juegos de neumáticos del fin de semana                              */
 /* ------------------------------------------------------------------ */
 
-const isGpClass = (cat) => cat === "motogp" || cat === "moto2" || cat === "moto3";
+const isGpClass = (cat) => cat === "motogp" || cat === "moto2" || cat === "moto3" || cat === "moto3junior";
 
 /**
  * Juegos con los que cada piloto llega a las carreras del fin de semana,

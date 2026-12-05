@@ -5,13 +5,15 @@ import { SUPERBIKES_TEAMS_DATA } from "./teamsSuperbikes.js";
 import { SUPERSPORT_TEAMS_DATA } from "./teamsSupersport.js";
 import { SPORTBIKE_TEAMS_DATA } from "./teamsSportbike.js";
 import { WORLDWCR_TEAMS_DATA } from "./teamsWorldWCR.js";
+import { MOTO3JUNIOR_TEAMS_DATA } from "./teamsMoto3Junior.js";
 
 export const CATEGORY_DATA = {
   motogp: { key: "motogp", label: "MotoGP", lower: "moto2", scale: 1, teams: MOTOGP_TEAMS_DATA },
   moto2: { key: "moto2", label: "Moto2", lower: "moto3", scale: 0.55, teams: MOTO2_TEAMS_DATA },
   superbikes: { key: "superbikes", label: "WorldSBK", lower: "supersport", scale: 0.5, teams: SUPERBIKES_TEAMS_DATA },
   supersport: { key: "supersport", label: "WorldSSP", lower: "sportbike", scale: 0.38, teams: SUPERSPORT_TEAMS_DATA },
-  moto3: { key: "moto3", label: "Moto3", lower: null, scale: 0.32, teams: MOTO3_TEAMS_DATA },
+  // Moto3 se nutre de Moto3 Junior (FIM MotoJunior)
+  moto3: { key: "moto3", label: "Moto3", lower: "moto3junior", scale: 0.32, teams: MOTO3_TEAMS_DATA },
   // WorldSPB — el escalón de acceso por debajo de WorldSSP/WorldSBK,
   // equivalente a lo que Moto3 es para Moto2/MotoGP. Comparte fin de
   // semana y circuitos con Superbikes/Supersport (ver
@@ -26,12 +28,16 @@ export const CATEGORY_DATA = {
   // mapea sobre el propio espacio de rondas de Superbikes, no
   // directamente sobre las 22 del calendario principal.
   worldwcr: { key: "worldwcr", label: "WorldWCR", lower: null, scale: 0.15, teams: WORLDWCR_TEAMS_DATA },
+  // FIM MotoJunior — Moto3 Junior: la cantera de todo, el primer paso
+  // antes de Moto3 o de WorldSPB/WorldSSP. Calendario propio de 7 rondas
+  // y 12 carreras (data/motoJuniorCalendar.js).
+  moto3junior: { key: "moto3junior", label: "Moto3 Junior", lower: null, scale: 0.18, teams: MOTO3JUNIOR_TEAMS_DATA },
 };
-export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr"];
+export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior"];
 
 // Nobody debuts straight into MotoGP, Moto2 or WorldSBK — every real
 // rider works their way up through an entry-level category first.
 // These four are the only ones a brand-new regen can ever be created
 // in directly; the other three only ever receive riders who were
 // already racing somewhere below them.
-export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto3", "sportbike", "supersport", "worldwcr"];
+export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto3", "sportbike", "supersport", "worldwcr", "moto3junior"];

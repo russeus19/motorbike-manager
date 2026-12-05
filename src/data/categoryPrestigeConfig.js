@@ -16,6 +16,8 @@ export const CATEGORY_PRESTIGE_CONFIG = {
   moto3: { min: 40, max: 90 },
   sportbike: { min: 20, max: 70 },
   worldwcr: { min: 15, max: 60 },
+  // Moto3 Junior: la cantera, por debajo de todo salvo WorldWCR en lo alto
+  moto3junior: { min: 8, max: 55 },
 };
 
 // Anything not explicitly configured above (a future feeder category
@@ -45,6 +47,7 @@ export const COMPETITION_PRESTIGE = {
   moto3: 140,
   sportbike: 100,
   worldwcr: 80,
+  moto3junior: 70,
 };
 
 export function competitionPrestige(categoryKey) {

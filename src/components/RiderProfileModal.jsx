@@ -7,7 +7,7 @@ import { TeamNumberBadge } from "./TeamNumberBadge.jsx";
 import { AttributesBlock, FormStrip, HeadlineStats, MoralePanel, ObjectiveRow, TalkPanel } from "./RiderProfileStats.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
-import { badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeSalary, fireRiderCost, isFreeAgentEligibleForCategory, overallRating } from "../utils/riders.js";
+import { rosterSize, badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeSalary, fireRiderCost, isFreeAgentEligibleForCategory, overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { nextSeasonCommittedRiderCount } from "../utils/marketNegotiations.js";
 import { precontractBreakFee, riderMarketStatus } from "../utils/marketStatus.js";
@@ -126,7 +126,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   const fireCost = fireRiderCost(rider);
   const releaseCost = computeReleaseAtSeasonEndCost(rider, scale || 1);
   const isFreeAgent = teamName === "Agente libre";
-  const hasVacancy = !!(playerTeam && playerTeam.riders.length < 2);
+  const hasVacancy = !!(playerTeam && playerTeam.riders.length < rosterSize(playerTeam));
   const signEligible = isFreeAgent && hasVacancy && !isOwnRider && isFreeAgentEligibleForCategory(rider, category);
   const signCost = Math.round(overallRating(rider) * 5000);
   const scoutReport = playerTeam?.scoutReports?.[rider.id];

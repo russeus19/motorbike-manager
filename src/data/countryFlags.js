@@ -10,6 +10,10 @@
  * other file needs to change.
  */
 export const EMOJI_TO_COUNTRY_ID = {
+  "🇰🇬": "kyrgyzstan",
+  "🇲🇹": "malta",
+  "🇻🇪": "venezuela",
+  "🇪🇨": "ecuador",
   "🇦🇷": "argentina",
   "🇦🇩": "andorra",
   "🇦🇹": "austria",

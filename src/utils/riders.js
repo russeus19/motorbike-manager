@@ -3,6 +3,12 @@ import { PERSONALITIES } from "../data/personalities.js";
 import { clamp, pick, randInt, weightedPick } from "./random.js";
 import { tx } from "../i18n/index.js";
 
+/** Plazas de un equipo: 2 en todas las categorías salvo los equipos de
+ * Moto3 Junior, que llevan las suyas reales (de 1 a 3), en `seats`. */
+export function rosterSize(team) {
+  return Number.isFinite(team?.seats) && team.seats > 0 ? team.seats : 2;
+}
+
 export function overallRating(r) {
   const sum = ATTRS.reduce((s, a) => s + r[a.key], 0);
   return Math.round(sum / ATTRS.length);
@@ -117,7 +123,7 @@ export function crossoverPotentialFloor(targetCategoryKey, seasonNumber = 1) {
  * Superbikes would accept an offer from a WorldWCR team exactly as
  * readily as one from Superbikes itself, since nothing there ever
  * checked how far down that actually is. */
-export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2 };
+export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2, moto3junior: 0.3 };
 
 export function categoryRankDelta(toCategoryKey, fromCategoryKey) {
   return (CATEGORY_RANK[toCategoryKey] ?? 2) - (CATEGORY_RANK[fromCategoryKey ?? toCategoryKey] ?? 2);

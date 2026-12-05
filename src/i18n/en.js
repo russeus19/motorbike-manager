@@ -348,6 +348,7 @@ export const EN = {
   "Está por debajo del nivel que necesita tu equipo ahora mismo.": "Below the level your team needs right now.",
   "Excelente": "Excellent",
   "exceso de pilotos recortado a 2": "excess riders trimmed to 2",
+  "exceso de pilotos recortado a las plazas del equipo": "excess riders trimmed to the team's seats",
   "Exigencia al piloto": "Rider demands",
   "Exigencia técnica": "Technical demands",
   "Exigente en chasis": "Chassis-demanding",
@@ -2093,4 +2094,8 @@ export const EN = {
   "Campeón de equipos": "Teams' champion",
   "Lo mejor y lo peor del año": "Best and worst of the year",
   "Clasificación final": "Final standings",
+  "MotoJunior": "MotoJunior",
+  "Clasificación · Carrera 1": "Qualifying · Race 1",
+  "Modo Carrera · Moto3 Junior": "Career Mode · Moto3 Junior",
+  "Empieza desde Moto3 Junior y construye una leyenda.": "Start in Moto3 Junior and build a legend.",
 };

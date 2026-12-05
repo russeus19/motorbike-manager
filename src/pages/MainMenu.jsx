@@ -124,7 +124,7 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk, onChangeLangu
         {/* CARDS */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 -mt-16 relative z-10">
           <HomeCard icon={Zap} title={tx("Partida rápida")} description={tx("Compite inmediatamente eligiendo categoría y escudería.")} onClick={onQuick} delay={80} imageUrl={QUICK_CARD_IMAGE_URL} focalPosition="center 42%" />
-          <HomeCard icon={Rocket} title={tx("Modo carrera")} description={tx("Empieza desde Moto3 y construye una leyenda.")} onClick={onCareer} delay={180} imageUrl={CAREER_CARD_IMAGE_URL} focalPosition="center 20%" />
+          <HomeCard icon={Rocket} title={tx("Modo carrera")} description={tx("Empieza desde Moto3 Junior y construye una leyenda.")} onClick={onCareer} delay={180} imageUrl={CAREER_CARD_IMAGE_URL} focalPosition="center 20%" />
           <HomeCard icon={FolderOpen} title={tx("Cargar partida")} description={tx("Continúa cualquiera de tus partidas guardadas.")} onClick={onLoad} delay={280} imageUrl={LOAD_CARD_IMAGE_URL} focalPosition="center 35%" />
         </div>
 

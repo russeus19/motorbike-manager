@@ -18,12 +18,8 @@ import { NegotiationScreen } from "./components/NegotiationScreen.jsx";
 import { TeamNegotiationScreen } from "./components/TeamNegotiationScreen.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "./data/categories.js";
 import { CIRCUITS, CIRCUIT_PROFILES } from "./data/circuits.js";
-import { SUPERBIKES_CIRCUITS, SUPERBIKES_CIRCUIT_PROFILES } from "./data/circuitsSuperbikes.js";
 import { competitionPrestige } from "./data/categoryPrestigeConfig.js";
-import { SUPERBIKES_ROUND_MAP, isSuperbikesRaceWeek } from "./data/superbikesCalendar.js";
-import { isSupersportRaceWeek } from "./data/supersportCalendar.js";
-import { isSportbikeRaceWeek } from "./data/sportbikeCalendar.js";
-import { isWorldWcrRaceWeek, wcrRoundsLeftInSeason } from "./data/wcrCalendar.js";
+import { circuitNameFor, circuitProfileFor, hasRace1Session, isCategoryRaceWeek, roundsLeftForCategory, sameGroupCategories } from "./data/categoryCalendar.js";
 import { COLORS } from "./data/colors.js";
 
 // Superbikes, Supersport and Sportbike all run on the exact same
@@ -46,19 +42,8 @@ import { COLORS } from "./data/colors.js";
 // (main calendar → Superbikes' 12 → WorldWCR's own 6). The three
 // helpers below are the single place that nesting is handled; every
 // other branch in this file calls these instead of re-deriving it.
-const SBK_CALENDAR_CATEGORIES = ["superbikes", "supersport", "sportbike", "worldwcr"];
-const isSbkCalendarCategory = (key) => SBK_CALENDAR_CATEGORIES.includes(key);
-
-function isCategoryRaceWeek(key, round) {
-  if (key === "worldwcr") return isWorldWcrRaceWeek(round);
-  if (isSbkCalendarCategory(key)) return isSuperbikesRaceWeek(round);
-  return true;
-}
-function roundsLeftForCategory(key, round) {
-  if (key === "worldwcr") return wcrRoundsLeftInSeason(round);
-  if (isSbkCalendarCategory(key)) return 12 - (SUPERBIKES_ROUND_MAP[round] + 1);
-  return CIRCUITS.length - round;
-}
+// (Ahora todo esto vive en data/categoryCalendar.js, que también conoce
+// el calendario de FIM MotoJunior.)
 
 
 /** Runs advanceSponsorContractsForSeasonEnd across a whole category's
@@ -117,11 +102,11 @@ import { precontractBreakFee } from "./utils/marketStatus.js";
 import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatience, negotiationThermometer, pickNegotiationLine, teamNegotiationThermometer } from "./utils/negotiationDialogue.js";
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
-import { generateRookieClass, instantiateTeams, seedLegendFreeAgents } from "./utils/riderGeneration.js";
+import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto3JuniorFreeAgents } from "./utils/riderGeneration.js";
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
-import { computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
+import { rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
@@ -160,6 +145,18 @@ function finalizePlayerDepartureHistory(rider, teamName, standingsForCategory, c
   const entry = buildSeasonHistoryEntry(rider.id, teamName, standingsForCategory, categoryKey, seasonNum);
   if (!entry) return rider;
   return { ...rider, history: [...(rider.history || []), entry] };
+}
+
+/** Estado inicial de una categoría de fondo: sus equipos reales con
+ * expectativas y patrocinadores, y clasificaciones a cero. */
+const CAREER_START_CATEGORY = "moto3junior";
+
+function freshCategoryState(k, seasonNumber = 1) {
+  const t = assignSeasonExpectations(validateAndRepairTeams(instantiateTeams(k), CATEGORY_DATA[k].scale, k).teams, false)
+    .map((team) => seedInitialSponsors(team, k, CATEGORY_DATA[k].scale));
+  const rs = {}; t.forEach((team) => team.riders.forEach((r) => { rs[r.id] = { name: r.name, teamName: teamDisplayName(team), points: 0 }; }));
+  const tts = {}; t.forEach((team) => { tts[team.id] = 0; });
+  return { teams: t, riderStandings: rs, teamStandings: tts, riderWins: {}, riderPodiums: {}, sprintWins: {}, sprintPodiums: {}, seasonNumber };
 }
 
 export default function MotorbikeManager() {
@@ -825,6 +822,28 @@ export default function MotorbikeManager() {
     (data.seasonArchive || []).forEach((e) => Object.values(e?.categories || {}).forEach((c) => (c?.riders || []).forEach((r) => allPersistedRiderIds.push(r.id))));
     ensureIdCounterAbovePersistedIds(allPersistedRiderIds);
 
+    // Categorías nuevas (p. ej. Moto3 Junior) en una partida guardada
+    // antes de que existieran: se crean desde cero, después de reservar
+    // los ids ya usados para que no choquen
+    const missingCategories = CATEGORY_ORDER.filter((k) => k !== category && !otherCategories[k]);
+    missingCategories.forEach((k) => { otherCategories[k] = freshCategoryState(k, data.seasonNumber ?? 1); });
+    if (missingCategories.includes("moto3junior")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto3JuniorFreeAgents()];
+    // Quien ya existía como libre y ahora tiene equipo en la categoría
+    // nueva (Eduardo Gutiérrez → Team Laglisse) no puede estar en los dos
+    // sitios: se queda en su equipo
+    if (missingCategories.length) {
+      const keyOf = (r) => `${r.name}|${r.photoId}`;
+      // Si en esta partida ya corre en otro equipo, se queda allí
+      const placedKeys = new Set([finalPlayerTeamLoaded, ...(finalRivalTeamsLoaded || []),
+        ...Object.entries(otherCategories).filter(([k]) => !missingCategories.includes(k)).flatMap(([, c]) => c.teams || [])]
+        .filter(Boolean).flatMap((t) => (t.riders || []).map(keyOf)));
+      missingCategories.forEach((k) => {
+        otherCategories[k] = { ...otherCategories[k], teams: otherCategories[k].teams.map((t) => ({ ...t, riders: t.riders.filter((r) => !placedKeys.has(keyOf(r))) })) };
+      });
+      const newKeys = new Set(missingCategories.flatMap((k) => (otherCategories[k].teams || []).flatMap((t) => t.riders.map(keyOf))));
+      repairedFreeAgents = (repairedFreeAgents || []).filter((r) => !newKeys.has(keyOf(r)));
+    }
+
     setGame({
       notifications: emptyNotifications(),
       pendingSubstitution: null,
@@ -890,7 +909,8 @@ export default function MotorbikeManager() {
 
   function submitCareerName(nameOverride = null) {
     if (!(nameOverride ?? draftManagerName).trim()) return;
-    const moto3Teams = validateAndRepairTeams(instantiateTeams("moto3"), CATEGORY_DATA.moto3.scale, "moto3").teams.map((t) => seedInitialSponsors(t, "moto3", CATEGORY_DATA.moto3.scale));
+    // El modo carrera empieza desde abajo del todo: Moto3 Junior
+    const moto3Teams = validateAndRepairTeams(instantiateTeams(CAREER_START_CATEGORY), CATEGORY_DATA[CAREER_START_CATEGORY].scale, CAREER_START_CATEGORY).teams.map((t) => seedInitialSponsors(t, CAREER_START_CATEGORY, CATEGORY_DATA[CAREER_START_CATEGORY].scale));
     const ranked = [...moto3Teams].sort((a, b) => bikeAvg(a.bike) - bikeAvg(b.bike));
     const worst = ranked.slice(0, 6);
     const shuffled = [...worst].sort(() => Math.random() - 0.5).slice(0, 3);
@@ -904,23 +924,17 @@ export default function MotorbikeManager() {
     // Season 1 has no research history yet, so it's excluded from the
     // strength calculation here (see computeTeamStrengthScore).
     const [chosenTeamExp, ...rivalsExp] = assignSeasonExpectations([chosenTeamRaw, ...rivalsRaw], false);
-    const chosenTeam = seedInitialSponsors(chosenTeamExp, "moto3", CATEGORY_DATA.moto3.scale);
-    const rivals = rivalsExp.map((t) => seedInitialSponsors(t, "moto3", CATEGORY_DATA.moto3.scale));
+    const chosenTeam = seedInitialSponsors(chosenTeamExp, CAREER_START_CATEGORY, CATEGORY_DATA[CAREER_START_CATEGORY].scale);
+    const rivals = rivalsExp.map((t) => seedInitialSponsors(t, CAREER_START_CATEGORY, CATEGORY_DATA[CAREER_START_CATEGORY].scale));
     const rsFixed = {};
     chosenTeam.riders.forEach((r) => { rsFixed[r.id] = { name: r.name, teamName: teamDisplayName(chosenTeam), points: 0 }; });
     rivals.forEach((t) => t.riders.forEach((r) => { rsFixed[r.id] = { name: r.name, teamName: teamDisplayName(t), points: 0 }; }));
     const ts = { player: 0 };
     rivals.forEach((t) => { ts[t.id] = 0; });
 
-    const otherKeys = CATEGORY_ORDER.filter((k) => k !== "moto3");
+    const otherKeys = CATEGORY_ORDER.filter((k) => k !== CAREER_START_CATEGORY);
     const initOther = {};
-    otherKeys.forEach((k) => {
-      const t = assignSeasonExpectations(validateAndRepairTeams(instantiateTeams(k), CATEGORY_DATA[k].scale, k).teams, false)
-        .map((team) => seedInitialSponsors(team, k, CATEGORY_DATA[k].scale));
-      const rs = {}; t.forEach((team) => team.riders.forEach((r) => { rs[r.id] = { name: r.name, teamName: teamDisplayName(team), points: 0 }; }));
-      const tts = {}; t.forEach((team) => { tts[team.id] = 0; });
-      initOther[k] = { teams: t, riderStandings: rs, teamStandings: tts, riderWins: {}, riderPodiums: {}, sprintWins: {}, sprintPodiums: {}, seasonNumber: 1 };
-    });
+    otherKeys.forEach((k) => { initOther[k] = freshCategoryState(k, 1); });
     // Real MotoGP factory test riders (Pirro, Savadori, Pol Espargaró,
     // Fernández, Nakagami) start the game signed to their real teams —
     // see utils/testRiders.js's own comment for why this has to pull
@@ -938,7 +952,7 @@ export default function MotorbikeManager() {
       gameMode: "career",
       managerName: draftManagerName.trim(),
       manager: draftManager ? managerSnapshot(draftManager) : null,
-      category: "moto3",
+      category: CAREER_START_CATEGORY,
       playerTeam: withStarterStaffContracts({ ...chosenTeam, id: "player" }),
       rivalTeams: rivals,
       otherCategories: initOther,
@@ -1004,7 +1018,8 @@ export default function MotorbikeManager() {
     // category now (CATEGORY_DATA.superbikes.lower), so a Supersport
     // rider's route upward is the ordinary top-3 "promotion" offer
     // above, exactly like Moto2 into MotoGP, not this random side door.
-    if (category !== "superbikes" && category !== "supersport" && category !== "sportbike" && otherCategories.superbikes) {
+    // (desde Moto3 Junior no se salta directamente a WorldSBK/WorldSSP)
+    if (category !== "superbikes" && category !== "supersport" && category !== "sportbike" && category !== "moto3junior" && otherCategories.superbikes) {
       const gap = competitionPrestige(category) - competitionPrestige("superbikes");
       const posThreshold = gap <= 0 ? 6 : gap <= 20 ? 3 : 1;
       const chance = gap <= 0 ? 0.5 : gap <= 20 ? 0.35 : 0.18;
@@ -1028,7 +1043,7 @@ export default function MotorbikeManager() {
     // not an opportunity worth surfacing as a curated career offer —
     // if it happens at all, it happens through the ordinary market/
     // relegation flow, same as any other released rider.
-    if (category !== "supersport" && category !== "superbikes" && otherCategories.supersport) {
+    if (category !== "supersport" && category !== "superbikes" && category !== "moto3junior" && otherCategories.supersport) {
       const gap = competitionPrestige(category) - competitionPrestige("supersport");
       const posThreshold = gap <= 0 ? 6 : gap <= 20 ? 3 : 1;
       const chance = gap <= 0 ? 0.5 : gap <= 20 ? 0.35 : 0.18;
@@ -1054,6 +1069,17 @@ export default function MotorbikeManager() {
     // Moto3 is the more natural landing spot (closer in level), Moto2
     // is the bigger reach — same gap/chance model as everywhere else,
     // just evaluated against each target's own competition prestige.
+    // Moto3 Junior: la otra salida de la cantera es WorldSPB
+    if (category === "moto3junior" && otherCategories.sportbike && myPos <= 6 && Math.random() < 0.4) {
+      const spbTeams = otherCategories.sportbike.teams;
+      const sorted = [...spbTeams].sort((a, b) => bikeAvg(b.bike) - bikeAvg(a.bike));
+      const third = Math.max(1, Math.ceil(sorted.length / 3));
+      const bracket = myPos === 1 ? sorted.slice(0, third) : myPos <= 3 ? sorted.slice(third, third * 2) : sorted.slice(third * 2);
+      const pickFrom = bracket.length ? bracket : sorted;
+      const spbTeam = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+      if (spbTeam) offers.push({ kind: "salto", team: spbTeam, categoryKey: "sportbike" });
+    }
+
     if (category === "sportbike" && otherCategories.moto3) {
       const gap = competitionPrestige(category) - competitionPrestige("moto3");
       const posThreshold = gap <= 0 ? 6 : gap <= 20 ? 3 : 1;
@@ -1262,13 +1288,7 @@ export default function MotorbikeManager() {
 
     const otherKeys = CATEGORY_ORDER.filter((k) => k !== draftCategory);
     const initOther = {};
-    otherKeys.forEach((k) => {
-      const t = assignSeasonExpectations(validateAndRepairTeams(instantiateTeams(k), CATEGORY_DATA[k].scale, k).teams, false)
-        .map((team) => seedInitialSponsors(team, k, CATEGORY_DATA[k].scale));
-      const rs = {}; t.forEach((team) => team.riders.forEach((r) => { rs[r.id] = { name: r.name, teamName: teamDisplayName(team), points: 0 }; }));
-      const tts = {}; t.forEach((team) => { tts[team.id] = 0; });
-      initOther[k] = { teams: t, riderStandings: rs, teamStandings: tts, riderWins: {}, riderPodiums: {}, sprintWins: {}, sprintPodiums: {}, seasonNumber: 1 };
-    });
+    otherKeys.forEach((k) => { initOther[k] = freshCategoryState(k, 1); });
     // Real MotoGP factory test riders (see utils/testRiders.js) — this
     // "quick" mode can start the player directly IN MotoGP (unlike the
     // career picker above, which always starts in Moto3), so the
@@ -1400,7 +1420,7 @@ export default function MotorbikeManager() {
       if (phase === "season") startWeekend();
       else if (phase === "qualifying") {
         if (category === "motogp") runSprint();
-        else if (isSbkCalendarCategory(category)) runSuperbikesRace1();
+        else if (hasRace1Session(category, round)) runSuperbikesRace1();
         else runRace();
       } else if (phase === "live-race") finishLiveRace();
       else if (phase === "sprint") runRace();
@@ -1414,7 +1434,7 @@ export default function MotorbikeManager() {
   /* ---- Carrera del mánager (utils/managerCareer.js): reputación,
      contrato, objetivos de la directiva, ultimátum y despido ---- */
   const isCareerGame = game?.gameMode === "career";
-  const isRaceRound = (r) => !isSbkCalendarCategory(category) || isCategoryRaceWeek(category, r);
+  const isRaceRound = (r) => isCategoryRaceWeek(category, r);
   const careerRoundHelpers = {
     totalRounds: CIRCUITS.length,
     roundAfterRaces: (r, k) => { let n = 0; for (let i = r; i < CIRCUITS.length; i++) { if (isRaceRound(i) && ++n === k) return i + 1; } return null; },
@@ -1504,7 +1524,7 @@ export default function MotorbikeManager() {
       if (phase === "season") { if (round < CIRCUITS.length) startWeekend(false); }
       else if (phase === "qualifying") {
         if (category === "motogp") runSprint();
-        else if (isSbkCalendarCategory(category)) runSuperbikesRace1();
+        else if (hasRace1Session(category, round)) runSuperbikesRace1();
         else runRace();
       } else if (phase === "live-race") finishLiveRace();
       else if (phase === "sprint") runRace();
@@ -1521,7 +1541,7 @@ export default function MotorbikeManager() {
 
   // El interino completa la plantilla con los mejores agentes libres
   function autoCompleteRoster() {
-    const need = 2 - (playerTeam?.riders?.length || 0);
+    const need = rosterSize(playerTeam) - (playerTeam?.riders?.length || 0);
     if (need <= 0) { goToSeasonPreseasonOrSubstitute(playerTeam); return; }
     const picks = (freeAgents || []).filter((r) => isFreeAgentEligibleForCategory(r, category))
       .sort((a, b) => overallRating(b) - overallRating(a)).slice(0, need)
@@ -1529,7 +1549,7 @@ export default function MotorbikeManager() {
     const team = { ...playerTeam, riders: [...playerTeam.riders, ...picks] };
     const ids = new Set(picks.map((r) => r.id));
     setGame((g) => (g ? { ...g, playerTeam: { ...g.playerTeam, riders: [...g.playerTeam.riders, ...picks] }, freeAgents: (g.freeAgents || []).filter((r) => !ids.has(r.id)) } : g));
-    if (team.riders.length >= 2) goToSeasonPreseasonOrSubstitute(team);
+    if (team.riders.length >= rosterSize(team)) goToSeasonPreseasonOrSubstitute(team);
   }
 
   // Títulos del jugador en la temporada que se cierra
@@ -1893,7 +1913,7 @@ export default function MotorbikeManager() {
      contracted rider from another team, and never mid-season for a seat
      that isn't actually open. */
   function signFreeAgentNow(rider) {
-    if (!playerTeam || playerTeam.riders.length >= 2) return;
+    if (!playerTeam || playerTeam.riders.length >= rosterSize(playerTeam)) return;
     if (!isFreeAgentEligibleForCategory(rider, category)) return;
     const cost = Math.round(overallRating(rider) * 5000);
     if (cost > budget) return;
@@ -2030,7 +2050,7 @@ export default function MotorbikeManager() {
     // probador (ya es suya)
     const renewingTestRider = isRenewal && playerTeam.testRider?.id === rider.id;
     const offeringTestRiderRole = riderTerms?.role === "probador" && !renewingTestRider;
-    if (!offeringTestRiderRole && !renewingTestRider && nextSeasonPlayerRiderCount() >= 2) {
+    if (!offeringTestRiderRole && !renewingTestRider && nextSeasonPlayerRiderCount() >= rosterSize(playerTeam)) {
       pushNotifications([{ type: "market", category: categoryKey, text: isRenewal
         ? tx("No podéis renovar a {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name)
         : tx("No podéis ofertar por {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
@@ -2195,7 +2215,7 @@ export default function MotorbikeManager() {
         // below: apply it right here, right now, exactly like
         // createRosterCompletionOffer used to for this same screen.
         setGame((g) => {
-          if (!g || !g.playerTeam || g.playerTeam.riders.length >= 2) return g;
+          if (!g || !g.playerTeam || g.playerTeam.riders.length >= rosterSize(g.playerTeam)) return g;
           const nextFreeAgents = (g.freeAgents || []).filter((r) => r.id !== rider.id);
           const signedRider = { ...rider, contractYears: riderTerms.years, salary: riderTerms.salary, isNewTeamThisSeason: true };
           return { ...g, playerTeam: { ...g.playerTeam, riders: [...g.playerTeam.riders, signedRider] }, freeAgents: nextFreeAgents };
@@ -2363,7 +2383,7 @@ export default function MotorbikeManager() {
     // the destination (the player's own team), never on wherever this
     // particular rider happens to have come from.
     const hasOpenTestRiderSlot = category === "motogp" && playerTeam && !testRiderSlotTaken() && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers);
-    if (!isRenewal && !hasOpenTestRiderSlot && nextSeasonPlayerRiderCount() >= 2) {
+    if (!isRenewal && !hasOpenTestRiderSlot && nextSeasonPlayerRiderCount() >= rosterSize(playerTeam)) {
       pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis negociar con {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
       return;
     }
@@ -2629,7 +2649,7 @@ export default function MotorbikeManager() {
     let nextPlayerTeam = g.playerTeam;
     let nextFreeAgents = g.freeAgents;
     const finalNegotiations = pass.negotiations.map((n) => {
-      if (n.status === "confirmed" && n.toTeamId === "player" && !n.fromTeamId && nextPlayerTeam.riders.length < 2) {
+      if (n.status === "confirmed" && n.toTeamId === "player" && !n.fromTeamId && nextPlayerTeam.riders.length < rosterSize(nextPlayerTeam)) {
         const rider = nextFreeAgents.find((r) => r.id === n.riderId);
         if (rider) {
           nextPlayerTeam = { ...nextPlayerTeam, riders: [...nextPlayerTeam.riders, { ...rider, contractYears: n.riderTerms.years, salary: n.riderTerms.salary, isNewTeamThisSeason: true }] };
@@ -2676,7 +2696,7 @@ export default function MotorbikeManager() {
     // bypassed by reopening the screen or reloading a save.
     // Doesn't apply to the test rider seat at all — that's a completely
     // separate slot from the 2-titular roster this check protects.
-    if (!isTestRider && !released && nextSeasonPlayerRiderCount() >= 2) return;
+    if (!isTestRider && !released && nextSeasonPlayerRiderCount() >= rosterSize(playerTeam)) return;
     // Su propia plaza, en cambio, sí puede estar ya prometida a otro probador
     if (isTestRider && !released && (marketNegotiations || []).some((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.riderTerms?.role === "probador"
       && !["failed", "withdrawn", "applied"].includes(n.status))) return;
@@ -2812,14 +2832,18 @@ export default function MotorbikeManager() {
       // of 22 weeks) or WorldSPB/WorldSSP (12 of 22) lost that
       // administrative progress on every single week they didn't race,
       // while MotoGP/Moto2/Moto3 (racing every week) never lost any.
-      if (isSbkCalendarCategory(key) && !isCategoryRaceWeek(key, round)) {
+      if (!isCategoryRaceWeek(key, round)) {
         const catScale = CATEGORY_DATA[key].scale;
         const weeklyTeams = catState.teams.map((t) => withScoutingAdvanced(processTeamWeeklyProgress(t, key, { isPlayer: false, scale: catScale }, notifQueue).team).team);
         nextOther[key] = { ...catState, teams: weeklyTeams };
         return;
       }
+      // Cada categoría en su propio circuito de esta semana (con tu
+      // categoría parada pueden correr otras de calendario distinto)
+      const catCircuitProfile = circuitProfileFor(key, round);
+      const catRoundsLeft = roundsLeftForCategory(key, round);
       const qEntries = buildEntries(catState.teams);
-      const q = simulateQualifying(qEntries, circuitProfile, isWet, roundsLeft, key);
+      const q = simulateQualifying(qEntries, catCircuitProfile, isWet, catRoundsLeft, key);
       const qInjuries = applyWeekInjuries(q.results);
       let teams = catState.teams.map((t) => applyInjuriesToTeam(t, qInjuries));
 
@@ -2828,6 +2852,23 @@ export default function MotorbikeManager() {
       let sW = { ...(catState.sprintWins || {}) };
       let sP = { ...(catState.sprintPodiums || {}) };
       let raceTeams = teams;
+
+      // Carrera 1 (y la Superpole Race de WorldSBK), igual que en una
+      // semana normal
+      if (hasRace1Session(key, round)) {
+        const race1Outcome = simulateSprintForTeams(teams, catCircuitProfile, isWet, q.gridPositionById, key, notifQueue, POINTS, 1, false, catRoundsLeft, null, tx("la Race 1"));
+        raceTeams = race1Outcome.teams;
+        race1Outcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+        race1Outcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+      }
+      if (key === "superbikes") {
+        const superpoleOutcome = simulateSprintForTeams(raceTeams, catCircuitProfile, isWet, q.gridPositionById, key, notifQueue, SPRINT_POINTS, 0.6, true, catRoundsLeft, null, tx("la Superpole Race"));
+        raceTeams = superpoleOutcome.teams;
+        superpoleOutcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+        superpoleOutcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+        superpoleOutcome.results.forEach((r) => { if (r.position === 1 && !r.crashed) sW[r.id] = (sW[r.id] || 0) + 1; });
+        superpoleOutcome.results.forEach((r) => { if (r.position <= 3 && !r.crashed) sP[r.id] = (sP[r.id] || 0) + 1; });
+      }
 
       if (key === "motogp") {
         const sprintOutcome = simulateSprintForTeams(teams, circuitProfile, isWet, q.gridPositionById, key, notifQueue);
@@ -2839,7 +2880,7 @@ export default function MotorbikeManager() {
       }
 
       const preRaceSnapshot = { ...tS };
-      const { results: catResults } = simulateFullGridRound(raceTeams, circuitProfile, isWet, roundsLeft, q.gridPositionById);
+      const { results: catResults } = simulateFullGridRound(raceTeams, catCircuitProfile, isWet, catRoundsLeft, q.gridPositionById);
       catResults.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
       catResults.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       const rW = { ...catState.riderWins };
@@ -2949,11 +2990,11 @@ export default function MotorbikeManager() {
   // managed = true → "Gestionar GP": antes de cada carrera del fin de
   // semana se elige la estrategia de neumáticos. false → simular como siempre.
   function startWeekend(managed = false) {
-    if (isSbkCalendarCategory(category) && !isCategoryRaceWeek(category, round)) {
+    if (!isCategoryRaceWeek(category, round)) {
       advanceRestWeek();
     } else if (managed === true) {
       // GP gestionado: primero la rueda de prensa (simulando, no hay)
-      const profile = isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]] : CIRCUIT_PROFILES[round];
+      const profile = circuitProfileFor(category, round);
       const questions = generatePressConference({
         playerTeam, standings: riderStandings, season: seasonNumber, round,
         categoryTeams: [playerTeam, ...(rivalTeams || [])], marketNegotiations, lastTopics: game?.lastPressTopics || [],
@@ -3011,8 +3052,8 @@ export default function MotorbikeManager() {
 
   function runQualifying(managed = false) {
     const mainCircuitProfile = CIRCUIT_PROFILES[round];
-    const circuitName = isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]] : CIRCUITS[round];
-    const circuitProfile = isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]] : mainCircuitProfile;
+    const circuitName = circuitNameFor(category, round);
+    const circuitProfile = circuitProfileFor(category, round);
     const isWet = Math.random() * 100 < circuitProfile.wetPct;
     const roundsLeft = roundsLeftForCategory(category, round);
     const notifQueue = [];
@@ -3053,11 +3094,8 @@ export default function MotorbikeManager() {
     const resultByCategory = { [category]: playedQuali.results };
     const nextOtherCategories = { ...otherCategories };
     Object.entries(otherCategories).forEach(([key, catState]) => {
-      if (key === "superbikes" && !isSuperbikesRaceWeek(round)) return; // no session this week — team stays untouched
-      if (key === "supersport" && !isSupersportRaceWeek(round)) return; // no session this week — team stays untouched
-      if (key === "sportbike" && !isSportbikeRaceWeek(round)) return; // no session this week — team stays untouched
-      if (key === "worldwcr" && !isWorldWcrRaceWeek(round)) return; // no session this week — team stays untouched
-      const catCircuit = isSbkCalendarCategory(key) ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]] : mainCircuitProfile;
+      if (!isCategoryRaceWeek(key, round)) return; // no session this week — team stays untouched
+      const catCircuit = circuitProfileFor(key, round);
       const catRoundsLeft = roundsLeftForCategory(key, round);
       const entries = buildEntries(catState.teams).map((r) => ({ ...r, categoryKeyForNotif: key }));
       const q = simulateQualifying(entries, catCircuit, isWet, catRoundsLeft, key);
@@ -3419,10 +3457,10 @@ export default function MotorbikeManager() {
    */
   function runSuperbikesRace1(strategy = null) {
     const strat = strategy?.tyreCtx ? strategy : null;
-    const circuitProfile = pendingQualifying?.circuitProfile ?? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]];
+    const circuitProfile = pendingQualifying?.circuitProfile ?? circuitProfileFor(category, round);
     const isWet = strat ? strat.isWet : (pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct));
     const gridByCategory = pendingQualifying?.gridByCategory ?? {};
-    const circuitName = pendingQualifying?.circuitName ?? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]];
+    const circuitName = pendingQualifying?.circuitName ?? circuitNameFor(category, round);
     const superbikesRoundsLeft = roundsLeftForCategory(category, round);
     const notifQueue = [];
 
@@ -3479,10 +3517,10 @@ export default function MotorbikeManager() {
    */
   function runSuperpoleRace(strategy = null) {
     const strat = strategy?.tyreCtx ? strategy : null;
-    const circuitProfile = pendingQualifying?.circuitProfile ?? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]];
+    const circuitProfile = pendingQualifying?.circuitProfile ?? circuitProfileFor(category, round);
     const isWet = strat ? strat.isWet : (pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct));
     const gridByCategory = pendingQualifying?.gridByCategory ?? {};
-    const circuitName = pendingQualifying?.circuitName ?? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]];
+    const circuitName = pendingQualifying?.circuitName ?? circuitNameFor(category, round);
     const superbikesRoundsLeft = roundsLeftForCategory(category, round);
     const notifQueue = [];
 
@@ -3536,7 +3574,7 @@ export default function MotorbikeManager() {
     const strat = strategy?.tyreCtx ? strategy : null;
     const mainCircuitProfile = CIRCUIT_PROFILES[round];
     const circuitProfile = pendingQualifying?.circuitProfile ?? mainCircuitProfile;
-    const circuitName = pendingQualifying?.circuitName ?? (isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]] : CIRCUITS[round]);
+    const circuitName = pendingQualifying?.circuitName ?? circuitNameFor(category, round);
     const isWet = strat ? strat.isWet : (pendingQualifying?.isWet ?? (Math.random() * 100 < circuitProfile.wetPct));
     const gridByCategory = pendingQualifying?.gridByCategory ?? {};
     const roundsLeft = roundsLeftForCategory(category, round);
@@ -3629,23 +3667,11 @@ export default function MotorbikeManager() {
     const otherSuperpoleByCat = {};
     let motogpSprintResultsForHistory = null;
     Object.entries(otherCategories).forEach(([key, catState]) => {
-      if (key === "superbikes" && !isSuperbikesRaceWeek(round)) {
+      if (!isCategoryRaceWeek(key, round)) {
         nextOtherCategories[key] = catState;
         return;
       }
-      if (key === "supersport" && !isSupersportRaceWeek(round)) {
-        nextOtherCategories[key] = catState;
-        return;
-      }
-      if (key === "sportbike" && !isSportbikeRaceWeek(round)) {
-        nextOtherCategories[key] = catState;
-        return;
-      }
-      if (key === "worldwcr" && !isWorldWcrRaceWeek(round)) {
-        nextOtherCategories[key] = catState;
-        return;
-      }
-      const catCircuit = isSbkCalendarCategory(key) ? SUPERBIKES_CIRCUIT_PROFILES[SUPERBIKES_ROUND_MAP[round]] : mainCircuitProfile;
+      const catCircuit = circuitProfileFor(key, round);
       const catRoundsLeft = roundsLeftForCategory(key, round);
       let raceTeams = catState.teams;
       let rS = { ...catState.riderStandings };
@@ -3675,7 +3701,7 @@ export default function MotorbikeManager() {
       // Race 1 leg here — Race 2 is the ordinary simulateFullGridRound
       // call right after this block, same as it is for every other
       // category.
-      if (key === "superbikes" || key === "supersport" || key === "sportbike" || key === "worldwcr") {
+      if (hasRace1Session(key, round)) {
         const race1Outcome = simulateSprintForTeams(catState.teams, catCircuit, isWet, gridByCategory[key], key, notifQueue, POINTS, 1, false, catRoundsLeft, null, tx("la Race 1"));
         raceTeams = race1Outcome.teams;
         otherRace1ByCat[key] = race1Outcome.results;
@@ -3890,7 +3916,7 @@ export default function MotorbikeManager() {
      read — this only flips a flag on each item, nothing is ever removed
      from the history. */
   function openNotificationCenter() {
-    const visibleCategories = isSbkCalendarCategory(category) ? SBK_CALENDAR_CATEGORIES : CATEGORY_ORDER.filter((ck) => !isSbkCalendarCategory(ck));
+    const visibleCategories = sameGroupCategories(category);
     setNotifications((prev) => markAllNotificationsRead(prev, visibleCategories));
     setShowNotifications(true);
   }
@@ -3923,7 +3949,7 @@ export default function MotorbikeManager() {
   }
 
   function goToSeasonOrOfferSubstitute(team, fromTransition = false) {
-    if (team.riders.length < 2) {
+    if (team.riders.length < rosterSize(team)) {
       setPhase("complete-roster");
       return;
     }
@@ -3958,7 +3984,7 @@ export default function MotorbikeManager() {
   // research completed earlier that same season and is still sitting in
   // pendingPrototypes waiting for the actual transition.
   function goToSeasonPreseasonOrSubstitute(team) {
-    if (team.riders.length < 2 || findRiderNeedingSubstitute(team)) {
+    if (team.riders.length < rosterSize(team) || findRiderNeedingSubstitute(team)) {
       goToSeasonOrOfferSubstitute(team, true);
       return;
     }
@@ -5013,7 +5039,7 @@ export default function MotorbikeManager() {
           initialTab={resumeTab}
           onChangeLanguage={changeLanguage}
           {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [] }}
-          notifCount={(isSbkCalendarCategory(category) ? SBK_CALENDAR_CATEGORIES : CATEGORY_ORDER.filter((ck) => !isSbkCalendarCategory(ck))).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
+          notifCount={sameGroupCategories(category).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
           onOpenSaveModal={() => openSaveModal(false)}
           onExitGame={() => setShowExitConfirm(true)}
@@ -5041,14 +5067,14 @@ export default function MotorbikeManager() {
       )}
       {phase === "press" && pressSession && playerTeam && (
         <PressConferenceScreen session={pressSession} playerTeam={playerTeam} accent={playerTeam.color} onConfirm={confirmPressConference}
-          circuitName={isSbkCalendarCategory(category) ? SUPERBIKES_CIRCUITS[SUPERBIKES_ROUND_MAP[round]] : CIRCUITS[round]} />
+          circuitName={circuitNameFor(category, round)} />
       )}
       {phase === "qualifying" && pendingQualifying && playerTeam && (
-        <QualifyingScreen pendingQualifying={pendingQualifying} accent={playerTeam.color} category={category} onContinue={() => goToSession(category === "motogp" ? "sprint" : isSbkCalendarCategory(category) ? "worldsbk-race1" : "race")} />
+        <QualifyingScreen pendingQualifying={pendingQualifying} accent={playerTeam.color} category={category} race1Next={hasRace1Session(category, round)} onContinue={() => goToSession(category === "motogp" ? "sprint" : hasRace1Session(category, round) ? "worldsbk-race1" : "race")} />
       )}
       {phase === "tyres" && pendingTyreSession && playerTeam && (
         <TyreStrategyScreen session={pendingTyreSession} playerTeam={playerTeam} category={category}
-          circuitName={pendingQualifying?.circuitName} accent={playerTeam.color} onConfirm={confirmTyreStrategy} weekendTyres={game?.weekendTyres} />
+          circuitName={pendingQualifying?.circuitName} accent={playerTeam.color} onConfirm={confirmTyreStrategy} weekendTyres={game?.weekendTyres} hasRace1={hasRace1Session(category, round)} />
       )}
       {phase === "live-race" && pendingLiveRace && playerTeam && (
         <LiveRaceScreen pendingLiveRace={pendingLiveRace} accent={playerTeam.color} onFinish={finishLiveRace} onProgress={saveManagedLive} />
@@ -5130,8 +5156,8 @@ export default function MotorbikeManager() {
         marketNegotiations={marketNegotiations}
         canStartNewOffer={
           phase === "season"
-            ? nextSeasonPlayerRiderCount() < 2 || (category === "motogp" && playerTeam && !testRiderSlotTaken() && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers))
-            : phase === "complete-roster" && playerTeam && playerTeam.riders.length < 2
+            ? nextSeasonPlayerRiderCount() < rosterSize(playerTeam) || (category === "motogp" && playerTeam && !testRiderSlotTaken() && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers))
+            : phase === "complete-roster" && playerTeam && playerTeam.riders.length < rosterSize(playerTeam)
         }
         onMarkReleaseAtSeasonEnd={markReleaseAtSeasonEnd}
         onAcceptCounterOffer={phase === "complete-roster" ? acceptRosterCompletionCounter : acceptCounterOfferAction}

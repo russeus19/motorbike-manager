@@ -4,12 +4,13 @@ import { COLORS } from "../data/colors.js";
 import { CategoryTabSelector } from "../components/CategoryTabSelector.jsx";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { tx, txj, tGp } from "../i18n/index.js";
+import { isSbkCalendarCategory as isSbkCalendarCategoryKey } from "../data/categoryCalendar.js";
 
-export function QualifyingScreen({ pendingQualifying, accent, category, onContinue }) {
+export function QualifyingScreen({ pendingQualifying, accent, category, onContinue, race1Next = false }) {
   const { circuitName, isWet, resultByCategory } = pendingQualifying;
   const [tab, setTab] = useState(category);
-  const isSbkCalendarCategory = category === "superbikes" || category === "supersport" || category === "sportbike" || category === "worldwcr";
-  const continueLabel = category === "motogp" ? tx("Continuar al Sprint") : isSbkCalendarCategory ? tx("Continuar a la Race 1") : tx("Continuar a la carrera");
+  const isSbkCalendarCategory = isSbkCalendarCategoryKey(category);
+  const continueLabel = category === "motogp" ? tx("Continuar al Sprint") : race1Next ? tx("Continuar a la Race 1") : tx("Continuar a la carrera");
 
   useEffect(() => {
     window.scrollTo(0, 0);
