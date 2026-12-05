@@ -53,7 +53,13 @@ function stripRiderFromAllRosters(teamsByCategory, riderId, exceptCategoryKey, e
   });
 }
 
-export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPool, retiredIds, log, seasonNumber = 1) {
+export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPool, retiredIds, log, seasonNumber = 1, lockedDeals = []) {
+  // lockedDeals: fichajes y renovaciones cerrados durante la temporada
+  // ({ riderId, toTeamId, categoryKey, kind, years, salary }). Lo cerrado
+  // es sagrado: esos pilotos no se retiran, no ascienden ni se mueven, y
+  // acaban en el equipo con el que firmaron. Este mercado solo resuelve a
+  // los que siguen sin equipo.
+  const lockedRiderIds = new Set(lockedDeals.map((d) => d.riderId));
   let pool = [...freeAgentPool];
   const teamsByCategory = {};
   const teamExpectationVerdictById = {};
@@ -96,7 +102,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           isOfficial: t.tier === "Fábrica" || t.tier === "Puntero",
           recentSevereInjury: !!(r.injury && (r.injury.severity === "grave" || r.injury.severity === "muyGrave")),
         };
-        if (shouldRetire(r, retireCtx)) {
+        if (!lockedRiderIds.has(r.id) && shouldRetire(r, retireCtx)) {
           retiredIds?.add(r.id);
           retiredRiders.push({ ...r, retired: true, retiredSeasonNumber: seasonNumber, lastCategoryKey: ck, lastTeamName: teamDisplayName(t) });
           log[ck].push({ type: "retiro", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} se retira", r.name), category: CATEGORY_DATA[ck].label });
@@ -106,6 +112,55 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       });
       return { ...t, riders };
     });
+  });
+
+  // --- Fase 1.5: cada acuerdo cerrado, cumplido. Si el piloto no está en
+  // el equipo con el que firmó (se quedó libre por el camino, o sigue en
+  // otro), se le lleva allí mientras haya plaza ---
+  // En dos pasos para que el orden no importe: primero se saca a cada
+  // piloto de donde no debe estar; después se le coloca donde firmó.
+  const moving = [];
+  lockedDeals.forEach((d) => {
+    const ck = d.categoryKey;
+    const dest = findTeam(teamsByCategory, ck, d.toTeamId);
+    if (!dest || dest.id === categoriesData[ck]?.excludeTeamId || retiredIds?.has(d.riderId)) return;
+    const onDest = dest.riders.find((r) => r.id === d.riderId);
+    if (onDest) {
+      if ((onDest.contractYears ?? 0) < 1) {
+        teamsByCategory[ck] = teamsByCategory[ck].map((t) => (t.id === dest.id ? { ...t, riders: t.riders.map((r) => (r.id === d.riderId ? { ...r, contractYears: Math.max(1, d.years || 1) } : r)) } : t));
+      }
+      return;
+    }
+    let rider = pool.find((r) => r.id === d.riderId) || null;
+    if (!rider) {
+      Object.entries(teamsByCategory).forEach(([k, ts]) => ts.forEach((t) => {
+        if (rider || t.id === categoriesData[k]?.excludeTeamId) return;
+        const r = t.riders.find((x) => x.id === d.riderId);
+        if (r) rider = r;
+      }));
+    }
+    if (!rider) return;
+    pool = pool.filter((r) => r.id !== d.riderId);
+    stripRiderFromAllRosters(teamsByCategory, d.riderId, null, null);
+    moving.push({ d, rider });
+  });
+  moving.forEach(({ d, rider }) => {
+    const ck = d.categoryKey;
+    let dest = findTeam(teamsByCategory, ck, d.toTeamId);
+    const { _fromCategoryKey, _fromBikeAvg, ...clean } = rider;
+    // La plaza la ocupa todavía alguien que acaba contrato y no tiene nada
+    // cerrado: sale él (es justo a quien venía a sustituir)
+    while (dest && dest.riders.length >= 2) {
+      const out = dest.riders.filter((r) => (r.contractYears ?? 0) <= 0 && !lockedRiderIds.has(r.id))
+        .sort((a, b) => overallRating(a) - overallRating(b))[0];
+      if (!out) break;
+      teamsByCategory[ck] = teamsByCategory[ck].map((t) => (t.id === dest.id ? { ...t, riders: t.riders.filter((r) => r.id !== out.id) } : t));
+      pool.push({ ...out, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(dest) });
+      log[ck].push({ type: "salida", riderId: photoIdFor(out), personId: out.id, riderName: out.name, text: tx("{0} deja {1}, que ya tenía cerrado su relevo", out.name, teamDisplayName(dest)), category: CATEGORY_DATA[ck].label });
+      dest = findTeam(teamsByCategory, ck, d.toTeamId);
+    }
+    if (!dest || dest.riders.length >= 2) { pool.push(rider); return; }
+    applyRiderToTeam(teamsByCategory, ck, dest.id, { ...clean, contractYears: Math.max(1, d.years || clean.contractYears || 1), salary: d.salary || clean.salary, isNewTeamThisSeason: d.kind === "signing", seasonsUnsigned: 0 });
   });
 
   // Hoisted above Fase 2 (used to live inside Fase 2.5 only) so both
@@ -193,6 +248,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       }
       // Contract truth: still under contract, no market decision needed.
       if ((r.contractYears ?? 0) > 0) { kept.push(r); return; }
+      // Acuerdo cerrado durante la temporada: se cumple
+      if (lockedRiderIds.has(r.id)) { kept.push({ ...r, contractYears: 1 }); return; }
 
       // Bug fixed: a genuine star having a great season in a lower
       // category almost always just renewed with their own team for
@@ -225,6 +282,11 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       const teammatePts = r.id === r1?.id ? (riderStandings?.[r2?.id]?.points || 0) : (riderStandings?.[r1?.id]?.points || 0);
       const points = riderStandings?.[r.id]?.points || 0;
       const crashes = r.crashesThisSeason || 0;
+
+      // Puntero sin contrato de una categoría con otra por encima: antes
+      // de decidir nada, espera a ver si le llaman de arriba (Fase 2.5).
+      // Si nadie le sube, después se decide si renueva o sale.
+      if (isAmbitious) { kept.push({ ...r, _awaitingPromotion: true }); return; }
 
       // The market gets first look, always — before any renewal roll.
       const eligiblePool = pool.filter((p) => isFreeAgentEligibleForCategory(p, ck));
@@ -395,7 +457,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           if (t.id === categoriesData[lower]?.excludeTeamId) break;
           const r = t.riders[idx];
           if (isWcrSource && (r.potential ?? 0) < wcrPotentialFloor) break;
-          if (!r.isNewTeamThisSeason && isFreeAgentEligibleForCategory(r, higher)) candidatePool.push({ rider: r, fromTeamId: t.id });
+          // Solo los punteros que acaban contrato y siguen sin decidir
+          if (r._awaitingPromotion && !lockedRiderIds.has(r.id) && !r.isNewTeamThisSeason && isFreeAgentEligibleForCategory(r, higher)) candidatePool.push({ rider: r, fromTeamId: t.id });
           break;
         }
       }
@@ -426,12 +489,34 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         const { rider, fromTeamId } = candidatePool[signedIdx];
         teamsByCategory[lower] = teamsByCategory[lower].map((t) => (t.id === fromTeamId ? { ...t, riders: t.riders.filter((r) => r.id !== rider.id) } : t));
         const years = proposedContractYears(rider);
-        const newRider = { ...rider, contractYears: years, salary: signedSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
+        const { _awaitingPromotion, ...riderClean } = rider;
+        const newRider = { ...riderClean, contractYears: years, salary: signedSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
         applyRiderToTeam(teamsByCategory, higher, teamId, newRider);
         log[higher].push({ type: "ascenso", riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text: tx("{0} asciende de {1} a {2} ({3})", newRider.name, CATEGORY_DATA[lower].label, CATEGORY_DATA[higher].label, teamDisplayName(findTeam(teamsByCategory, higher, teamId))), category: CATEGORY_DATA[higher].label });
         candidatePool.splice(signedIdx, 1);
         liveTeam = findTeam(teamsByCategory, higher, teamId);
       }
+    });
+  });
+
+  // --- Fase 2.6: los punteros a los que nadie ha subido deciden ahora:
+  // renuevan un año con su equipo o salen al mercado ---
+  Object.entries(teamsByCategory).forEach(([ck, teams]) => {
+    teamsByCategory[ck] = teams.map((t) => {
+      if (!t.riders.some((r) => r._awaitingPromotion)) return t;
+      const riders = [];
+      t.riders.forEach((r) => {
+        if (!r._awaitingPromotion) { riders.push(r); return; }
+        const { _awaitingPromotion, ...clean } = r;
+        if (riderWantsToStay(clean, t, ck) && Math.random() < 0.8) {
+          riders.push({ ...clean, contractYears: 1, salary: Math.round(computeSalary(clean, CATEGORY_DATA[ck].scale) * (1 + Math.random() * 0.15)) });
+          log[ck].push({ type: "renovacion", riderId: photoIdFor(clean), personId: clean.id, riderName: clean.name, text: tx("{0} renueva con {1} ({2} temporada{3})", clean.name, teamDisplayName(t), 1, ""), category: CATEGORY_DATA[ck].label });
+        } else {
+          pool.push({ ...clean, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(t) });
+          log[ck].push({ type: "salida", riderId: photoIdFor(clean), personId: clean.id, riderName: clean.name, text: tx("{0} decide no continuar en {1} pese a la renovación ofrecida", clean.name, teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
+        }
+      });
+      return { ...t, riders };
     });
   });
 
@@ -656,8 +741,11 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, ck) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), ck, seasonNumber));
         if (!eligible.length) break;
         const teamBudget = liveTeam.budget;
-        const riderScores = liveTeam.riders.map((r) => scoreCandidateForTeam(r, liveTeam, { categoryKey: ck, teamBudget }));
+        // Lo cerrado es sagrado: solo se puede soltar a quien no tenga un
+        // acuerdo cerrado esta temporada
+        const riderScores = liveTeam.riders.map((r) => (lockedRiderIds.has(r.id) ? Infinity : scoreCandidateForTeam(r, liveTeam, { categoryKey: ck, teamBudget })));
         const weakestIdx = riderScores[0] <= riderScores[1] ? 0 : 1;
+        if (riderScores[weakestIdx] === Infinity) break;
         const weakest = liveTeam.riders[weakestIdx];
         if (weakest.injury && weakest.injury.sidelined) break; // never mid-treatment — same rule the in-season version already follows
         const weakestScore = riderScores[weakestIdx];
@@ -919,6 +1007,9 @@ export function aiMaybeFireRider(team, categoryKey, ctx, poolRef, notifQueue) {
   const weakestIdx = scored[0] <= scored[1] ? 0 : 1;
   const weakest = team.riders[weakestIdx];
   if (weakest.injury && weakest.injury.sidelined) return team; // never mid-treatment
+  // Quien ya tiene contrato (o renovación) para el año que viene no se
+  // toca: lo cerrado es sagrado
+  if ((weakest.contractYears ?? 0) > 1) return team;
 
   const eligiblePool = poolRef.pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, ctx.seasonNumber));
   const ranked = eligiblePool
@@ -949,7 +1040,9 @@ export function aiMaybeFireRider(team, categoryKey, ctx, poolRef, notifQueue) {
     poolRef.pool = [...poolRef.pool, { ...weakest, contractYears: 0, isNewTeamThisSeason: false, _fromCategoryKey: categoryKey, _fromBikeAvg: bikeAvgVal }];
     notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(weakest), personId: weakest.id, riderName: weakest.name, text: tx("{0} rescinde el contrato de {1} en plena temporada y ficha a {2} para reforzar la plantilla.", teamDisplayName(team), weakest.name, better.name) });
 
-    const years = proposedContractYears(better);
+    // Fichaje de urgencia: hasta final de temporada. El año que viene se
+    // decide en el mercado, como el de cualquier otro
+    const years = 1;
     const { _fromCategoryKey, _fromBikeAvg, ...cleanBetter } = better;
     const remaining = team.riders.filter((r) => r.id !== weakest.id);
     return {

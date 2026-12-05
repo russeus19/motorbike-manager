@@ -4491,7 +4491,12 @@ export default function MotorbikeManager() {
     CATEGORY_ORDER.forEach((ck) => {
       categoriesForMarket[ck] = { teams: catTeams[ck], riderStandings: catRiderStandings[ck], teamStandings: catTeamStandings[ck], excludeTeamId: excludeIds[ck] };
     });
-    const marketResult = resolveSeasonMarketAcrossCategories(categoriesForMarket, poolFreeAgents, retiredIds, marketLog, seasonNumber);
+    // Fichajes y renovaciones cerrados durante la temporada: intocables
+    // (los que van al equipo del jugador ya los ha colocado applyConfirmedNegotiations)
+    const lockedDeals = (marketNegotiations || [])
+      .filter((n) => ["confirmed", "applied"].includes(n.status) && n.toTeamId !== "player" && n.riderTerms?.role !== "probador")
+      .map((n) => ({ riderId: n.riderId, toTeamId: n.toTeamId, categoryKey: n.categoryKey, kind: n.kind, years: n.riderTerms?.years, salary: n.riderTerms?.salary }));
+    const marketResult = resolveSeasonMarketAcrossCategories(categoriesForMarket, poolFreeAgents, retiredIds, marketLog, seasonNumber, lockedDeals);
     CATEGORY_ORDER.forEach((ck) => { catTeams[ck] = marketResult.teamsByCategory[ck]; });
     poolFreeAgents = marketResult.pool;
     if (marketResult.retiredRiders?.length) setRetiredRiders([...retiredRiders, ...marketResult.retiredRiders]);

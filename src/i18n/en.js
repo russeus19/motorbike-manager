@@ -2071,4 +2071,7 @@ export const EN = {
   "{0} se siente valorado; a {1} no le hace gracia.": "{0} feels valued; {1} isn't amused.",
   "{0} toma nota. A la directiva no le gusta perder ese dinero.": "{0} takes note. The board doesn't like losing that money.",
   "{0} · {1} %": "{0} · {1}%",
+  "{0} deja {1}, que ya tenía cerrado su relevo": "{0} leaves {1}, which had already lined up a replacement",
+  "{0} ya tiene la plantilla cerrada para el año que viene.": "{0} already has next year's line-up settled.",
+  "{0} ya no forma parte de {1}.": "{0} is no longer part of {1}.",
 };
