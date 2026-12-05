@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin } from "./marketAI.js";
-import { CATEGORY_RANK, DROP_ROUTE, assignUniqueNumber, categoryRankDelta, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -66,15 +66,18 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   Object.entries(categoriesData).forEach(([ck, cd]) => (cd.teams || []).forEach((t) => (t.riders || []).forEach((r) => { originCatById[r.id] = ck; })));
   const fromCatOf = (r) => originCatById[r.id] || r._fromCategoryKey;
   // ¿Puede este piloto entrar en esta categoría? Igual o más arriba,
-  // siempre; más abajo, solo por su salida natural.
-  const dropOk = (r, ck) => {
+  // siempre; más abajo, solo por su salida natural (MotoGP→WorldSBK,
+  // Moto2→WorldSSP...), nunca MotoGP→Moto2 ni dos escalones. Quien ha
+  // hecho mala temporada baja en cuanto hay plaza; el resto, solo cuando
+  // ya no le queda sitio en su categoría (late): antes que el paro, bajar.
+  const dropOk = (r, ck, late = true) => {
     const from = fromCatOf(r);
     if (!from || from === ck) return true;
     if (categoryRankDelta(ck, from) >= 0) return true;
-    // Bajar, solo por su salida natural (MotoGP→WorldSBK, Moto2→WorldSSP...):
-    // un piloto prefiere eso a quedarse en paro, y su categoría ya ha
-    // repartido sus plazas antes. Nunca MotoGP→Moto2 ni dos escalones.
-    return DROP_ROUTE[from] === ck;
+    if (DROP_ROUTE[from] !== ck) return false;
+    if (late) return true;
+    const gridSize = (categoriesData[from]?.teams || []).reduce((n, t) => n + (t.riders?.length || 0), 0);
+    return isPoorSeason(riderPosByIdByCategory[from]?.[r.id], gridSize);
   };
   let pool = [...freeAgentPool];
   const teamsByCategory = {};
@@ -305,7 +308,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       if (isAmbitious) { kept.push({ ...r, _awaitingPromotion: true }); return; }
 
       // The market gets first look, always — before any renewal roll.
-      const eligiblePool = pool.filter((p) => isFreeAgentEligibleForCategory(p, ck) && dropOk(p, ck));
+      const eligiblePool = pool.filter((p) => isFreeAgentEligibleForCategory(p, ck) && dropOk(p, ck, false));
       const ownScore = scoreCandidateForTeam(r, t, { categoryKey: ck, teamBudget: t.budget });
       const bestOutside = eligiblePool
         .map((p) => ({ p, score: scoreCandidateForTeam(perceivedRiderForAI(p, t), t, { categoryKey: ck, teamBudget: t.budget }) }))
@@ -576,7 +579,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     // female free agent bypass this entirely. A genuinely capable
     // woman should still be able to find a seat elsewhere; one filling
     // gaps only because nobody else was available should not.
-    const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && dropOk(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, seasonNumber));
+    const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && dropOk(r, categoryKey, finalPass) && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, seasonNumber));
     const bikeAvgOffered = bikeAvgOf(team);
     const ranked = eligible
       .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
