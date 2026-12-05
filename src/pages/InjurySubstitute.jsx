@@ -4,13 +4,13 @@ import { RiderPhoto } from "../components/RiderPhoto.jsx";
 import { AttrGrid, OverallBadge, RiderNameButton } from "../components/UIPrimitives.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
-import { isFreeAgentEligibleForCategory, overallRating, substituteHireCost } from "../utils/riders.js";
+import { isFreeAgentEligibleForCategory, isRealisticSubstitute, overallRating, substituteHireCost } from "../utils/riders.js";
 import { tx, txj } from "../i18n/index.js";
 
 export function SubstituteScreen({ playerTeam, pendingSubstitution, freeAgents, category, budget, scale, onConfirm, onSkip, openProfile }) {
   const accent = playerTeam.color;
   const injuredRider = playerTeam.riders.find((r) => r.id === pendingSubstitution.riderId);
-  const eligible = freeAgents.filter((r) => isFreeAgentEligibleForCategory(r, category) && !(r.injury && r.injury.sidelined && r.injury.gpRemaining > 0));
+  const eligible = freeAgents.filter((r) => isFreeAgentEligibleForCategory(r, category) && isRealisticSubstitute(r, category) && !(r.injury && r.injury.sidelined && r.injury.gpRemaining > 0));
   const sorted = [...eligible].sort((a, b) => overallRating(b) - overallRating(a));
   const ageRuleApplies = category === "moto2" || category === "moto3" || category === "moto3junior";
 
@@ -26,9 +26,9 @@ export function SubstituteScreen({ playerTeam, pendingSubstitution, freeAgents, 
           <strong style={{ color: COLORS.text }}>{injuredRider.name}</strong> {txj("se perderá {0} Gran{1} Premio{2} por una lesión {3} ({4}). Elige un piloto libre para cubrir su asiento hasta que se recupere — al volver, el sustituto regresará automáticamente al mercado de libres.", injuredRider.injury?.gpRemaining, injuredRider.injury?.gpRemaining === 1 ? "" : "es", injuredRider.injury?.gpRemaining === 1 ? "" : "s", injuredRider.injury?.severityLabel, injuredRider.injury?.name?.toLowerCase())}</p>
       )}
       {ageRuleApplies && (
-        <p className="text-xs mb-6" style={{ color: COLORS.muted }}>{txj("Solo se muestran agentes libres de 26 años o menos: {0} no ficha veteranos como sustitutos.", CATEGORY_DATA[category].label)}</p>
+        <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Solo se muestran agentes libres de 26 años o menos: {0} no ficha veteranos como sustitutos.", CATEGORY_DATA[category].label)}</p>
       )}
-      {!ageRuleApplies && <div className="mb-6" />}
+      <p className="text-xs mb-6" style={{ color: COLORS.muted }}>{tx("Solo aparecen pilotos que vienen de esta categoría o de una cercana: un sustituto sale de su propio paddock.")}</p>
 
       <div className="grid sm:grid-cols-2 gap-3 mb-6">
         {sorted.map((r) => {

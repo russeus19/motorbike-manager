@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin, isPromisingYoung } from "./marketAI.js";
-import { CATEGORY_RANK, DROP_ROUTE, rosterSize, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, rosterSize, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -1106,7 +1106,7 @@ export function pickBestFreeAgentSub(pool, categoryKey, budget, scale, team, mar
   const spokenForIds = new Set((marketNegotiations || [])
     .filter((n) => !["failed", "withdrawn"].includes(n.status))
     .map((n) => n.riderId));
-  const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && substituteHireCost(r, scale) <= (budget ?? 0) && !(r.injury && r.injury.sidelined && r.injury.gpRemaining > 0) && !spokenForIds.has(r.id));
+  const eligible = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && isRealisticSubstitute(r, categoryKey) && substituteHireCost(r, scale) <= (budget ?? 0) && !(r.injury && r.injury.sidelined && r.injury.gpRemaining > 0) && !spokenForIds.has(r.id));
   if (!eligible.length) return null;
   const scored = eligible.map((r) => ({
     r,
