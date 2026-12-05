@@ -1,7 +1,7 @@
 import { clamp, randInt } from "./random.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PERSONALITIES } from "../data/personalities.js";
-import { CATEGORY_RANK, categoryRankDelta, computeMarketValue, overallRating } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, categoryRankDelta, computeMarketValue, overallRating } from "./riders.js";
 import { evaluateRiderSeason } from "./seasonHistory.js";
 
 /**
@@ -395,6 +395,9 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
     // Caer dos peldaños (MotoGP→Moto3, WorldSBK→WorldSPB...) no se lo
     // plantea nadie con nivel para estar arriba
     if (catDelta <= -1.5) dropPenalty += 0.7;
+    // Sin equipo, correr es lo primero: su salida natural hacia abajo
+    // (MotoGP→WorldSBK, Moto2→WorldSSP...) antes que el paro
+    else if (isUnemployed) dropPenalty = Math.min(dropPenalty, DROP_ROUTE[fromCategoryKey] === categoryKey ? 0.02 : 0.12);
     score -= dropPenalty;
   }
 

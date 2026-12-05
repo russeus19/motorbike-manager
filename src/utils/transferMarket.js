@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin } from "./marketAI.js";
-import { DROP_ROUTE, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, assignUniqueNumber, categoryRankDelta, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -540,7 +540,10 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       for (let i = t.riders.length; i < 2; i++) vacancies.push({ categoryKey: ck, teamId: t.id });
     });
   });
-  vacancies.sort((a, b) => teamPullingPower(findTeam(teamsByCategory, b.categoryKey, b.teamId), b.categoryKey) - teamPullingPower(findTeam(teamsByCategory, a.categoryKey, a.teamId), a.categoryKey));
+  // Primero se cierran las categorías de arriba: así quien se queda sin
+  // sitio en MotoGP ya lo sabe cuando WorldSBK reparte sus plazas
+  vacancies.sort((a, b) => ((CATEGORY_RANK[b.categoryKey] ?? 0) - (CATEGORY_RANK[a.categoryKey] ?? 0))
+    || (teamPullingPower(findTeam(teamsByCategory, b.categoryKey, b.teamId), b.categoryKey) - teamPullingPower(findTeam(teamsByCategory, a.categoryKey, a.teamId), a.categoryKey)));
 
   // Quien baja de categoría solo entra en la segunda pasada: primero se
   // le da la opción de encontrar sitio en su propia categoría (o más
@@ -551,11 +554,10 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     const d = categoryRankDelta(ck, from);
     if (d <= -1.5) return false;
     if (d >= 0 || finalPass) return true;
-    // Temporada floja: su salida natural hacia abajo (MotoGP→WorldSBK,
-    // Moto2→WorldSSP...) ya cuenta desde la primera pasada
-    const posMap = riderPosByIdByCategory[from] || {};
-    const gridSize = (categoriesData[from]?.teams || []).reduce((n, t) => n + (t.riders?.length || 0), 0);
-    return DROP_ROUTE[from] === ck && isPoorSeason(posMap[r.id], gridSize);
+    // Su salida natural hacia abajo (MotoGP→WorldSBK, Moto2→WorldSSP...)
+    // cuenta desde la primera pasada: un piloto prefiere bajar a quedarse
+    // en paro, y su categoría ya ha repartido sus plazas antes
+    return DROP_ROUTE[from] === ck;
   };
   const fillVacancy = ({ categoryKey, teamId }, finalPass) => {
     const team = findTeam(teamsByCategory, categoryKey, teamId);

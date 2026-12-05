@@ -574,17 +574,19 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
           if (isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(tagged, buyer), categoryKey, seasonNumber)) pool.push({ r: tagged, team: t, cat: lowerKey });
         }));
       }
-      // Pilotos de arriba que no rinden y acaban contrato: pasada la mitad
-      // del año, un equipo con plaza libre les tienta con su salida
-      // natural hacia abajo (MotoGP→WorldSBK, Moto2→WorldSSP...)
-      if (urgent && round / totalRounds >= 0.5) {
+      // Pilotos de arriba que acaban contrato y no rinden, o que ya se han
+      // quedado sin sitio en su equipo: pasada la mitad del año les tienta
+      // su salida natural hacia abajo (MotoGP→WorldSBK, Moto2→WorldSSP...)
+      if (round / totalRounds >= 0.5) {
         Object.entries(DROP_ROUTE).forEach(([srcKey, dest]) => {
           if (dest !== categoryKey) return;
           const srcTeams = teamsByCategory[srcKey] || [];
           const srcPos = positionsFrom(standingsByCategory[srcKey] || {});
           const gridSize = srcTeams.reduce((n, t) => n + t.riders.length, 0);
           srcTeams.forEach((t) => t.riders.forEach((r) => {
-            if ((r.contractYears ?? 0) > 1 || waitingIds.has(r.id) || !isPoorSeason(srcPos[r.id], gridSize)) return;
+            if ((r.contractYears ?? 0) > 1 || waitingIds.has(r.id)) return;
+            const seatGone = committedSeatsFor(t, [...marketNegotiations, ...created]) >= 2;
+            if (!seatGone && !isPoorSeason(srcPos[r.id], gridSize)) return;
             const tagged = { ...r, _fromCategoryKey: srcKey };
             if (isFreeAgentEligibleForCategory(r, categoryKey)) pool.push({ r: tagged, team: t, cat: srcKey });
           }));
