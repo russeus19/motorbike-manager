@@ -562,6 +562,8 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         // (bajar de categoría, solo por su salida natural: MotoGP→WorldSBK...)
         const fromK = r._fromCategoryKey;
         if (fromK && categoryRankDelta(categoryKey, fromK) < 0 && DROP_ROUTE[fromK] !== categoryKey) return;
+        // (del Superbike a Moto2/Moto3 solo un chaval)
+        if (["sportbike", "supersport", "superbikes"].includes(fromK) && (categoryKey === "moto2" || categoryKey === "moto3") && r.age > 23) return;
         if (!rookieClassStillObserving(r) && isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(r, buyer), categoryKey, seasonNumber)) pool.push({ r, team: null, cat: null });
       });
       // De otros equipos, solo los que acaban contrato (a los que tienen
@@ -624,8 +626,11 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         if (!p) return future;
         return future + (p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0);
       };
+      // (quien le dijo que no hace menos de 4 GP no vuelve a ser su objetivo
+      // todavía; más adelante, con el año avanzando, puede pensárselo)
       const refusedThisSeason = new Set([...marketNegotiations, ...created]
-        .filter((n) => n.toTeamId === buyer.id && n.kind === "signing" && n.status === "failed" && n.createdSeason === seasonNumber)
+        .filter((n) => n.toTeamId === buyer.id && n.kind === "signing" && n.status === "failed" && n.createdSeason === seasonNumber
+          && round - Math.max(n.createdRound ?? 0, ...(n.history || []).map((h) => h.round ?? 0)) < 4)
         .map((n) => n.riderId));
       // Quien está haciendo una temporada horrible en esta categoría (y no
       // es un joven con recorrido) se cotiza menos, más pasados los 33

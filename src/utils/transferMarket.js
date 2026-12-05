@@ -87,6 +87,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     // talento para llegar a MotoGP sigue en su escalera mientras haya
     // sitio; solo se pasa al Superbike si no lo encuentra (o si no tiene
     // ese potencial, que es lo normal en el paddock real)
+    // Del Superbike a Moto2/Moto3 solo vuelve un chaval (un piloto hecho
+    // de WorldSBK no se mete en Moto2)
+    if (SBK_LADDER.has(from) && (ck === "moto2" || ck === "moto3") && r.age > 23) return false;
     if (!late && GP_LADDER.has(from) && SBK_LADDER.has(ck)
       && (hasGpFuture(r, from) || (riderPosByIdByCategory[from]?.[r.id] ?? 99) <= 3)) return false;
     if (categoryRankDelta(ck, from) >= 0) return true;
