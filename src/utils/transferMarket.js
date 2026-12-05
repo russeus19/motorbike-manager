@@ -742,15 +742,25 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           .sort((a, b) => b.score - a.score)[0];
         if (bestFeeder) { forced = bestFeeder.r; forcedFromTeamId = bestFeeder.teamId; }
         // Nadie del mercado ni de abajo llega al listón: antes que correr
-        // con un solo piloto, el mejor de la categoría de abajo
-        if (!bestFeeder && !ranked.length && feederCandidates.length) {
-          const best = feederCandidates
+        // con un solo piloto, el mejor de la categoría de abajo que siga en
+        // su equipo de siempre (aunque fichara por él el año pasado)
+        if (!bestFeeder && !ranked.length) {
+          const desperate = feederTeams
+            .filter((t) => t.id !== categoriesData[feeder]?.excludeTeamId)
+            .flatMap((t) => t.riders.filter((r) => !lockedRiderIds.has(r.id) && originTeamById[r.id] === t.id).map((r) => ({ r, teamId: t.id })));
+          const best = desperate
             .map(({ r, teamId: ftId }) => ({ r, teamId: ftId, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
             .sort((a, b) => b.score - a.score)[0];
           if (best) { forced = best.r; forcedFromTeamId = best.teamId; }
         }
       }
       if (!forced) forced = ranked[0]?.r ?? null;
+      // Último recurso: cualquier libre que pueda correr en la categoría
+      if (!forced) {
+        const anyFree = pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey) && !(fromCatOf(r) && categoryRankDelta(categoryKey, fromCatOf(r)) <= -1.5))
+          .sort((a, b) => overallRating(b) - overallRating(a))[0];
+        if (anyFree) forced = anyFree;
+      }
       if (forced) {
         pool = pool.filter((r) => r.id !== forced.id);
         const years = proposedContractYears(forced);
