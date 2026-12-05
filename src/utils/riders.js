@@ -42,7 +42,19 @@ export function makeAffinity() {
    MotoGP, Superbikes, Supersport and Sportbike have no limit at all.
    Moto3 keeps the 25-or-under restriction. Moto2 is more permissive:
    up to and including 30. */
+/** Piloto generado por el juego (regen) que todavía no ha corrido nunca
+ * en ninguna categoría. */
+export function isUnprovenRegen(rider) {
+  const m = /^r(\d+)$/.exec(rider?.id || "");
+  if (!m || parseInt(m[1], 10) < 5000) return false;
+  const races = Object.values(rider.careerRaces || {}).reduce((a, n) => a + (n || 0), 0);
+  return races === 0 && !(rider.history || []).length;
+}
+
 export function isFreeAgentEligibleForCategory(rider, categoryKey) {
+  // Nadie generado por el juego debuta directamente en el Mundial: a
+  // Moto3 se llega desde Moto3 Junior (y de ahí hacia arriba)
+  if ((categoryKey === "moto3" || categoryKey === "moto2" || categoryKey === "motogp") && isUnprovenRegen(rider)) return false;
   // WorldWCR is the only competition in the game with a gender
   // requirement — every rider in the game carries a `gender` field
   // (defaulting to "M" for the huge majority never explicitly set),
@@ -59,6 +71,16 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // no age restriction at all, same as MotoGP/Superbikes/Supersport.
   if (categoryKey === "motogp" || categoryKey === "superbikes" || categoryKey === "supersport" || categoryKey === "sportbike") return true;
   if (categoryKey === "moto2") return rider.age <= 30;
+  // Moto3 Junior es la cantera: chavales hasta los 20 años (a partir de
+  // ahí, o se ha subido a Moto3 o se busca sitio en el Superbike)
+  // Y nadie ya hecho baja a ella: quien no viene de la propia Moto3 Junior
+  // tiene que estar a su nivel (un piloto de Moto2 o del Superbike de 20
+  // años no vuelve a la cantera)
+  if (categoryKey === "moto3junior") {
+    if (rider.age > 20) return false;
+    const fromJunior = (rider.careerRaces?.moto3junior || 0) > 0 || (rider.history || []).some((h) => h.category === "moto3junior");
+    return fromJunior || overallRating(rider) <= 60;
+  }
   return rider.age <= 25;
 }
 

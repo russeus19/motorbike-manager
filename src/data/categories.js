@@ -40,4 +40,6 @@ export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supers
 // These four are the only ones a brand-new regen can ever be created
 // in directly; the other three only ever receive riders who were
 // already racing somewhere below them.
-export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto3", "sportbike", "supersport", "worldwcr", "moto3junior"];
+// Moto3 ya no: desde que existe FIM MotoJunior, los chavales nuevos
+// llegan a Moto3 ascendiendo desde Moto3 Junior
+export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto3junior", "sportbike", "supersport", "worldwcr"];

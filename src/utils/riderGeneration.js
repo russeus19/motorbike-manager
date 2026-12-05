@@ -202,7 +202,8 @@ export function makeRookie(scale, categoryKey, gender = "M") {
  * as it was — a genuine last resort for whatever the market (now
  * including this fresh class) still doesn't manage to place. */
 export function generateRookieClass(seasonNumber) {
-  const SHARED_MALE_CATEGORIES = ["moto3", "supersport", "sportbike"];
+  // (Moto3 ya no: a Moto3 se llega desde Moto3 Junior)
+  const SHARED_MALE_CATEGORIES = ["supersport", "sportbike"];
   const neutralScale = SHARED_MALE_CATEGORIES.reduce((sum, ck) => sum + CATEGORY_DATA[ck].scale, 0) / SHARED_MALE_CATEGORIES.length;
   const rookies = [];
   // Bug fixed (feature): 15+5 turned out to be far too many fresh
