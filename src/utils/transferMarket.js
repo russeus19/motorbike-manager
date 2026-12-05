@@ -472,8 +472,15 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     higherTeamsOrder.forEach(({ id: teamId }) => {
       let liveTeam = findTeam(teamsByCategory, higher, teamId);
       while (liveTeam && liveTeam.riders.length < 2 && candidatePool.length) {
+        // Un equipo no sube a un chaval de abajo si en el mercado hay
+        // alguien claramente mejor sin equipo (un piloto consagrado que se
+        // ha quedado libre): esa plaza se decide en la Fase 3
+        const poolBest = Math.max(-Infinity, ...pool
+          .filter((r) => isFreeAgentEligibleForCategory(r, higher) && passesCrossoverGate(perceivedRiderForAI(r, liveTeam), higher, seasonNumber))
+          .map((r) => scoreCandidateForTeam(perceivedRiderForAI(r, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget })));
         const scored = candidatePool
           .map((c, idx) => ({ idx, score: scoreCandidateForTeam(perceivedRiderForAI(c.rider, liveTeam), liveTeam, { categoryKey: higher, teamBudget: liveTeam.budget }) }))
+          .filter(({ score }) => score >= poolBest - 5)
           .sort((a, b) => b.score - a.score);
         let signedIdx = null, signedSalary = null;
         for (const { idx } of scored) {
@@ -505,10 +512,15 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     teamsByCategory[ck] = teams.map((t) => {
       if (!t.riders.some((r) => r._awaitingPromotion)) return t;
       const riders = [];
+      const nonAwaiting = t.riders.filter((x) => !x._awaitingPromotion).length;
+      let renewedHere = 0;
       t.riders.forEach((r) => {
         if (!r._awaitingPromotion) { riders.push(r); return; }
         const { _awaitingPromotion, ...clean } = r;
-        if (riderWantsToStay(clean, t, ck) && Math.random() < 0.8) {
+        // Solo si aún le queda sitio: durante el año el equipo, contando
+        // con perderle, puede haber cerrado ya sus dos plazas
+        if (nonAwaiting + renewedHere < 2 && riderWantsToStay(clean, t, ck) && Math.random() < 0.8) {
+          renewedHere += 1;
           riders.push({ ...clean, contractYears: 1, salary: Math.round(computeSalary(clean, CATEGORY_DATA[ck].scale) * (1 + Math.random() * 0.15)) });
           log[ck].push({ type: "renovacion", riderId: photoIdFor(clean), personId: clean.id, riderName: clean.name, text: tx("{0} renueva con {1} ({2} temporada{3})", clean.name, teamDisplayName(t), 1, ""), category: CATEGORY_DATA[ck].label });
         } else {

@@ -2074,4 +2074,6 @@ export const EN = {
   "{0} deja {1}, que ya tenía cerrado su relevo": "{0} leaves {1}, which had already lined up a replacement",
   "{0} ya tiene la plantilla cerrada para el año que viene.": "{0} already has next year's line-up settled.",
   "{0} ya no forma parte de {1}.": "{0} is no longer part of {1}.",
+  "Último año · quiere subir": "Last year · wants to move up",
+  "Solo piensa en subir de categoría: mientras tenga opciones arriba, no negociará": "Only thinking about moving up: while there are options above, he won't negotiate",
 };

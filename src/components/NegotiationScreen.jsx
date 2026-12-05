@@ -31,7 +31,7 @@ export function NegotiationScreen({
   rider, categoryKey, playerTeam, currentTeamName, isUnemployed, contractYearsLeft, isRenewal,
   playerBikeAvg, currentTeamBikeAvg, releaseFee, scale, onSendOffer, onClose,
   motogpSeatTiers, manufacturerPreviousBikes, playerCategoryKey, breakDeal = null,
-  persuasion = null, persuasionLocks = {}, onPersuade = null,
+  persuasion = null, persuasionLocks = {}, onPersuade = null, waitingCallUp = false, marketPressure = 0,
 }) {
   const personality = riderPersonality(rider);
   const fairSalary = rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15);
@@ -119,7 +119,9 @@ export function NegotiationScreen({
     isRenewal,
     offeredRole: offeredRoleEff,
     persuasionBonus: persuasion?.bonus || 0,
-  }), [rider, playerTeam, categoryKey, effectivePlayerCategoryKey, isUnemployed, effectivePlayerBikeAvg, currentTeamBikeAvg, isRenewal, offeredRoleEff, persuasion?.bonus]);
+    waitingCallUp,
+    marketPressure,
+  }), [rider, playerTeam, categoryKey, effectivePlayerCategoryKey, isUnemployed, effectivePlayerBikeAvg, currentTeamBikeAvg, isRenewal, offeredRoleEff, persuasion?.bonus, waitingCallUp, marketPressure]);
   const askRange = useMemo(() => {
     if (!brief.ask) return null;
     if (isRenewal) return [brief.ask, brief.ask];
@@ -333,6 +335,7 @@ const REASON_LABEL = {
   persuaded: tx("Le ha convencido lo que le has dicho"),
   distrust: tx("No se ha creído lo que le has dicho"),
   second_rider: tx("No sería vuestro piloto de referencia"),
+  wants_promotion: tx("Solo piensa en subir de categoría: mientras tenga opciones arriba, no negociará"),
 };
 
 /* Dos intentos por temporada para convencerle. Los argumentos se

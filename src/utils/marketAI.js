@@ -1,4 +1,5 @@
 import { clamp, randInt } from "./random.js";
+import { CATEGORY_DATA } from "../data/categories.js";
 import { PERSONALITIES } from "../data/personalities.js";
 import { CATEGORY_RANK, categoryRankDelta, computeMarketValue, overallRating } from "./riders.js";
 import { evaluateRiderSeason } from "./seasonHistory.js";
@@ -147,13 +148,16 @@ export function computeContinuityScore(rider, team, ctx) {
  * aleatorio para que dos temporadas idénticas nunca se resuelvan igual. */
 export function continuityToRenewalProbability(score, noisy = true) {
   let base;
-  if (score >= 90) base = 0.94;
-  else if (score >= 80) base = 0.85;
-  else if (score >= 70) base = 0.72;
-  else if (score >= 60) base = 0.55;
-  else if (score >= 50) base = 0.4;
-  else if (score >= 40) base = 0.27;
-  else if (score >= 30) base = 0.15;
+  // Un piloto que cumple sin más ("Aceptable", ~52) suele seguir: los
+  // equipos no cambian por cambiar (antes solo renovaba 4 de cada 10 y el
+  // mercado se llenaba de cambios sin sentido)
+  if (score >= 90) base = 0.95;
+  else if (score >= 80) base = 0.88;
+  else if (score >= 70) base = 0.8;
+  else if (score >= 60) base = 0.68;
+  else if (score >= 50) base = 0.55;
+  else if (score >= 40) base = 0.35;
+  else if (score >= 30) base = 0.18;
   else base = 0.05;
   const noise = noisy ? (Math.random() - 0.5) * 0.12 : 0;
   return clamp(base + noise, 0.02, 0.97);
@@ -358,6 +362,10 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // rejecting offers a rider in their exact position should almost
   // always accept.
   const catDelta = categoryRankDelta(categoryKey, fromCategoryKey);
+  // Puntero que espera el ascenso: mientras tenga opciones arriba, ni
+  // renueva ni se cambia de equipo en su categoría (marketNegotiations,
+  // computeCallUpWaiting)
+  if (ctx.waitingCallUp && catDelta <= 0) return ctx.raw ? -1 : 0.03;
   if (catDelta > 0) score += clamp(catDelta * 0.15, 0, 0.35);
   else if (catDelta < 0) {
     // Bajar de categoría rara vez tiene sentido para alguien ya asentado
@@ -377,6 +385,16 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
     else dropPenalty = 0.12;
     dropPenalty *= Math.abs(catDelta);
     if (!isUnemployed) dropPenalty += 0.15 * Math.abs(catDelta);
+    // Volver a la categoría de la que se subió (MotoGP→Moto2, Moto2→Moto3,
+    // WorldSBK→WorldSSP...) es un paso atrás mucho más claro que cambiar
+    // de campeonato (un piloto de MotoGP sin sitio prefiere WorldSBK)
+    if (CATEGORY_DATA[fromCategoryKey]?.lower === categoryKey) dropPenalty += rider.age < 30 ? 0.3 : 0.15;
+    // De MotoGP a WorldSBK es la salida natural de un piloto de MotoGP
+    // que se queda sin sitio, no un fracaso
+    if (fromCategoryKey === "motogp" && categoryKey === "superbikes") dropPenalty *= 0.4;
+    // Caer dos peldaños (MotoGP→Moto3, WorldSBK→WorldSPB...) no se lo
+    // plantea nadie con nivel para estar arriba
+    if (catDelta <= -1.5) dropPenalty += 0.7;
     score -= dropPenalty;
   }
 
@@ -388,6 +406,8 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   const moraleShift = { muy_baja: 0.18, baja: 0.08, normal: 0, alta: -0.02, muy_alta: -0.05 }[moraleTier] ?? 0;
   if (isRenewal) score -= moraleShift * 0.8 - clamp(rider.teamTrust || 0, -1, 0) * 0.15;
   else score += moraleShift;
+
+  score += ctx.marketPressure || 0;
 
   // Sin equipo: cuanto más tiempo lleva sin encontrar sitio, más
   // dispuesto está a aceptar cualquier oferta razonable — nadie se
@@ -537,6 +557,7 @@ export function agentBriefing(rider, team, categoryKey, ctx = {}) {
 /* Lo que más pesa a favor y en contra de venir (para que el
    representante lo explique). Mismos factores que computeJoinScore. */
 function joinReasons(rider, team, categoryKey, ctx) {
+  if (ctx.waitingCallUp && categoryRankDelta(categoryKey, ctx.fromCategoryKey ?? categoryKey) <= 0) return [{ key: "wants_promotion", w: -1 }];
   const out = [];
   const gap = (team.prestige ?? 60) - (rider.prestige ?? 60);
   if (!ctx.isRenewal && Math.abs(gap) >= 10) out.push({ key: gap > 0 ? "prestige_up" : "prestige_down", w: gap * 0.009 });

@@ -413,6 +413,10 @@ export function scoreRiderOfferAcceptance(rider, toTeam, terms, ctx) {
     years: terms.years,
     offeredRole: terms.role,
     persuasionBonus: terms.persuasion?.bonus || 0,
+    waitingCallUp: !!ctx.waitingCallUp,
+    // Con el año avanzando y sin asiento asegurado, cada vez se es menos
+    // exigente (nadie quiere quedarse fuera de la parrilla)
+    marketPressure: (ctx.seasonProgress != null && (!currentTeam || (rider.contractYears ?? 0) <= 1)) ? clamp((ctx.seasonProgress - 0.45) * 0.6, 0, 0.3) : 0,
   };
   const team = toTeam || { prestige: 60, riders: [] };
   const extra = (salary) => {
@@ -504,11 +508,11 @@ function weightedPickFromArray(items, weightFn) {
   return items[items.length - 1];
 }
 
-export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents, round, totalRounds, seasonNumber, scale, marketNegotiations, standingsByCategory = {}) {
+export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents, round, totalRounds, seasonNumber, scale, marketNegotiations, standingsByCategory = {}, waitingIds = new Set()) {
   // Con la plantilla del año que viene completa, solo se ficha a alguien
   // claramente mejor que el más flojo de los que siguen (mismo listón
   // que el mercado de fin de temporada, Fase 3.5).
-  const UPGRADE_MARGIN = 15;
+  const UPGRADE_MARGIN = 20;
   const heat = marketHeat(round, totalRounds);
   const created = [];
   // Lo cerrado es sagrado: quien ya ha firmado o renovado esta temporada
@@ -529,15 +533,17 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
     teams.forEach((buyer) => {
       // Cada equipo mira cuántas plazas tendrá libres el año que viene:
       // con una plaza libre busca con urgencia; si no, solo mejoras claras
-      const plan = nextSeasonPlan(buyer, [...marketNegotiations, ...created], standings, posById, seasonNumber, round, totalRounds);
+      const plan = nextSeasonPlan(buyer, [...marketNegotiations, ...created], standings, posById, seasonNumber, round, totalRounds, waitingIds);
       const urgent = plan.freeSeats > 0;
       // Sin plaza: solo se mejora sustituyendo a uno que acaba contrato
       // (nunca a uno con contrato firmado, ni con las dos plazas ya
       // comprometidas con fichajes)
       if (!urgent && !plan.softKept.length) return;
-      if (Math.random() > heat * (urgent ? 0.9 : 0.35)) return;
+      // Sin plaza libre, cambiar a uno de los tuyos es la excepción
+      if (Math.random() > heat * (urgent ? 0.9 : 0.12)) return;
       const scoreFor = (r) => scoreCandidateForTeam(perceivedRiderForAI(r, buyer), buyer, { categoryKey, teamBudget: buyer.budget });
-      const weakestOwnScore = urgent ? -Infinity : Math.min(...plan.softKept.map((r) => scoreCandidateForTeam(r, buyer, { categoryKey, teamBudget: buyer.budget })));
+      const ownFormBonus = (r) => { const p = posById[r.id]; return !p ? 0 : p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0; };
+      const weakestOwnScore = urgent ? -Infinity : Math.min(...plan.softKept.map((r) => scoreCandidateForTeam(r, buyer, { categoryKey, teamBudget: buyer.budget }) + ownFormBonus(r)));
       const ambition = buyerAmbition(buyer);
 
       // Candidatos: agentes libres, pilotos de los demás equipos de la
@@ -550,7 +556,8 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // contrato firmado para el año que viene no se les toca)
       allTeamsHere.forEach((t) => {
         if (t.id === buyer.id) return;
-        t.riders.forEach((r) => { if ((r.contractYears ?? 0) <= 1 && isFreeAgentEligibleForCategory(r, categoryKey)) pool.push({ r, team: t, cat: categoryKey }); });
+        // (y nunca a quien solo piensa en subir de categoría)
+        t.riders.forEach((r) => { if ((r.contractYears ?? 0) <= 1 && !waitingIds.has(r.id) && isFreeAgentEligibleForCategory(r, categoryKey)) pool.push({ r, team: t, cat: categoryKey }); });
       });
       // Ascensos durante la temporada: los mejores de la categoría de
       // abajo que acaban contrato (con plaza libre, o como mejora clara)
@@ -559,19 +566,35 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         (teamsByCategory[lowerKey] || []).forEach((t) => t.riders.forEach((r) => {
           if ((r.contractYears ?? 0) > 1) return;
           const tagged = { ...r, _fromCategoryKey: lowerKey };
-          if (!urgent && (lowerPos[r.id] ?? 99) > 6) return;
-          if ((lowerPos[r.id] ?? 99) > 6 && scoreFor(tagged) < ownWorst) return;
+          // Punteros de abajo (los que esperan el ascenso), o cualquiera
+          // claramente mejor que el peor propio si hay plaza libre
+          const isPuntero = waitingIds.has(r.id) || (lowerPos[r.id] ?? 99) <= CALL_UP_TOP;
+          if (!urgent && !isPuntero) return;
+          if (!isPuntero && scoreFor(tagged) < ownWorst) return;
           if (isFreeAgentEligibleForCategory(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(tagged, buyer), categoryKey, seasonNumber)) pool.push({ r: tagged, team: t, cat: lowerKey });
         }));
       }
-      const candidates = pool.filter(({ r }) => !closedRiderIds.has(r.id) && (urgent || scoreFor(r) > weakestOwnScore + UPGRADE_MARGIN));
+      // Lo que está haciendo esta temporada también cuenta (la valoración
+      // base solo mira el año pasado): un puntero de ahora se cotiza
+      const formBonus = ({ r, cat }) => {
+        const p = cat === lowerKey ? lowerPos[r.id] : cat === categoryKey ? posById[r.id] : null;
+        if (!p) return 0;
+        return p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0;
+      };
+      const candidates = pool
+        .filter(({ r, cat }) => !closedRiderIds.has(r.id) && Math.max(computeSalary(r, catScale), cat && cat !== categoryKey ? 0 : (r.salary || 0)) <= (buyer.budget || 0))
+        .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) }))
+        .filter(({ s }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN);
       if (!candidates.length) return;
-      // Más interés por los que acaban contrato (sin traspaso) y por los
-      // que están a disgusto en su equipo
-      const pickRow = weightedPickFromArray(candidates, ({ r, team }) => {
-        let w = candidateFitForBuyer(perceivedRiderForAI(r, buyer), ambition, categoryKey);
-        if (team && (r.contractYears ?? 0) <= 1) w *= 2;
-        if (team && isUnhappy(r)) w *= 1.5;
+      // Cada equipo va a por lo mejor que tiene a su alcance: el encaje
+      // (ambición, perfil) decide entre candidatos parecidos, nunca por
+      // encima de una diferencia clara de nivel. Más interés por los que
+      // acaban contrato (sin traspaso) y por los que están a disgusto
+      const bestS = Math.max(...candidates.map((c) => c.s));
+      const pickRow = weightedPickFromArray(candidates, ({ r, team, s }) => {
+        let w = candidateFitForBuyer(perceivedRiderForAI(r, buyer), ambition, categoryKey) * Math.exp((s - bestS) / 6);
+        if (team && (r.contractYears ?? 0) <= 1) w *= 1.5;
+        if (team && isUnhappy(r)) w *= 1.3;
         return w;
       });
       const { r: rider, team: fromTeam, cat: fromCat } = pickRow;
@@ -582,7 +605,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       const marketValue = computeMarketValue(rider, catScale);
       const needsComp = needsTeamCompensation(rider, fromTeam?.id ?? null, buyer.id);
       const teamOfferAmount = needsComp ? Math.round(marketValue * (0.85 + Math.random() * 0.35)) : null;
-      const fairSalary = computeSalary(rider, catScale);
+      // Lo que gana ahora es el punto de partida (nadie cambia de equipo
+      // para cobrar menos); para quien sube de categoría manda su valor arriba
+      const fairSalary = Math.max(computeSalary(rider, catScale), fromCat && fromCat !== categoryKey ? 0 : (rider.salary || 0));
       const riderTerms = {
         salary: Math.round(fairSalary * (0.95 + Math.random() * 0.25)),
         years: proposedContractYears(rider),
@@ -653,11 +678,60 @@ function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
  * renovarle) y cuántas quedan libres contando los fichajes ya en marcha.
  * Antes de mitad de temporada nadie da por perdido a nadie.
  */
-/** Piloto puntero de una categoría con otra por encima a la que podría subir. */
-const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", supersport: "superbikes", sportbike: "supersport", worldwcr: "sportbike" };
-function isWaitingForCallUp(r, categoryKey, posById) {
-  const higher = CALL_UP_TO[categoryKey];
-  return !!higher && (posById?.[r.id] ?? 99) <= 6 && isFreeAgentEligibleForCategory(r, higher);
+/* ------------------------------------------------------------------
+   Esperando el ascenso
+
+   Los punteros de una categoría con otra por encima (Moto3→Moto2,
+   Moto2→MotoGP, WorldSPB→WorldSSP, WorldSSP→WorldSBK) que acaban
+   contrato solo quieren subir: mientras tengan opciones reales arriba no
+   renuevan ni se cambian de equipo en su categoría. Opciones reales =
+   una oferta de arriba en marcha, o plazas que se pueden abrir arriba
+   (plazas libres del año que viene y pilotos en el aire claramente
+   peores) para las que no haya otros punteros mejores por delante en la
+   cola. Cuando ven que arriba no hay hueco, vuelven a escuchar ofertas
+   de su categoría (y a renovar).
+   ------------------------------------------------------------------ */
+export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes" };
+// De arriba abajo: la cola de una categoría depende de quién se va de la de arriba
+const CALL_UP_ORDER = ["moto2", "moto3", "supersport", "sportbike"];
+const CALL_UP_TOP = 6;
+
+export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, negotiations, seasonNumber, round, totalRounds }) {
+  const waiting = new Set();
+  const negs = negotiations || [];
+  const closed = new Set(negs.filter((n) => ["confirmed", "applied"].includes(n.status)).map((n) => n.riderId));
+  CALL_UP_ORDER.forEach((ck) => {
+    const higher = CALL_UP_TO[ck];
+    const teams = teamsByCategory[ck] || [];
+    const higherTeams = (teamsByCategory[higher] || []).filter((t) => t.id !== "player");
+    if (!teams.length || !higherTeams.length) return;
+    const pos = positionsFrom(standingsByCategory[ck] || {});
+    const cands = [];
+    teams.forEach((t) => t.riders.forEach((r) => {
+      if ((r.contractYears ?? 0) > 1 || closed.has(r.id)) return;
+      if ((pos[r.id] ?? 99) > CALL_UP_TOP) return;
+      if (!isFreeAgentEligibleForCategory(r, higher)) return;
+      cands.push(r);
+    }));
+    if (!cands.length) return;
+    const offerFromAbove = (r) => negs.some((n) => n.riderId === r.id && n.kind === "signing" && n.categoryKey === higher && !["failed", "withdrawn", "applied"].includes(n.status));
+    const hStand = standingsByCategory[higher] || {};
+    const hPos = positionsFrom(hStand);
+    let open = 0;
+    const softRatings = [];
+    higherTeams.forEach((t) => {
+      const p = nextSeasonPlan(t, negs, hStand, hPos, seasonNumber, round, totalRounds, waiting);
+      open += Math.max(0, p.freeSeats);
+      p.softKept.forEach((x) => softRatings.push(overallRating(x)));
+    });
+    [...cands].sort((a, b) => overallRating(b) - overallRating(a)).forEach((r, i) => {
+      if (offerFromAbove(r)) { waiting.add(r.id); return; }
+      const rating = overallRating(r);
+      const upgradable = softRatings.filter((v) => v + 5 < rating).length;
+      if (open + upgradable - i > 0) waiting.add(r.id);
+    });
+  });
+  return waiting;
 }
 
 /** Plazas comprometidas para el año que viene de un equipo de la IA:
@@ -672,7 +746,7 @@ function committedSeatsFor(team, negs) {
   return stay + incoming;
 }
 
-function nextSeasonPlan(team, negs, riderStandings, posById, seasonNumber, round, totalRounds) {
+function nextSeasonPlan(team, negs, riderStandings, posById, seasonNumber, round, totalRounds, waitingIds = null) {
   const windowOpen = round / Math.max(1, totalRounds - 1) >= 0.5;
   const leaving = (r) => negs.some((n) => n.riderId === r.id && n.toTeamId !== team.id && n.kind !== "renewal" && n.status === "confirmed");
   // Fijos: contrato largo, ya renovados o con la renovación en marcha
@@ -682,6 +756,8 @@ function nextSeasonPlan(team, negs, riderStandings, posById, seasonNumber, round
   // En el aire: último año y el equipo, de momento, quiere que sigan
   const soft = team.riders.filter((r) => {
     if (leaving(r) || firm.includes(r)) return false;
+    // El que espera el ascenso: el equipo cuenta con perderle
+    if (waitingIds?.has(r.id)) return false;
     if (!windowOpen) return true;
     const fails = negs.filter((n) => n.kind === "renewal" && n.riderId === r.id && n.toTeamId === team.id && n.createdSeason === seasonNumber && n.status === "failed").length;
     if (fails >= RENEWAL_MAX_TRIES) return false;
@@ -707,7 +783,7 @@ function stableRoll(...parts) {
   return (h % 100000) / 100000;
 }
 
-export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStandings, round, totalRounds, seasonNumber, scale, marketNegotiations) {
+export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStandings, round, totalRounds, seasonNumber, scale, marketNegotiations, waitingIds = new Set()) {
   if (round / Math.max(1, totalRounds - 1) < 0.5) return [];
 
   const riderRows = Object.entries(riderStandings || {}).sort((a, b) => b[1].points - a[1].points);
@@ -752,9 +828,9 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
       }
 
       if (!aiRenewalIntent(t, r, riderStandings, riderPosById, seasonNumber)) return;
-      // Los mejores de una categoría con otra por encima esperan a ver si
-      // les llaman de arriba antes de renovar (hasta el 80 % del año)
-      if (!isThisTestRider && isWaitingForCallUp(r, categoryKey, riderPosById) && round < Math.floor(totalRounds * 0.8)) return;
+      // El que espera el ascenso no quiere oír hablar de renovar (y el
+      // equipo lo sabe): ya renovará si arriba no hay hueco
+      if (!isThisTestRider && waitingIds.has(r.id)) return;
       // Si ya ha cerrado a otros dos para el año que viene, no hay sitio
       if (!isThisTestRider) {
         // Compañeros que siguen: contrato largo o renovación en marcha/hecha
@@ -765,7 +841,7 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
         if (others + signed >= 2) return;
       }
 
-      const fairSalary = computeSalary(r, scale);
+      const fairSalary = Math.max(computeSalary(r, scale), r.salary || 0);
       const lastSalary = lastTry?.riderTerms?.salary ?? 0;
       const riderTerms = {
         salary: Math.max(Math.round(fairSalary * (1 + Math.random() * 0.15)), Math.round(lastSalary * 1.1)),
@@ -1534,13 +1610,13 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
     if (status === "pending_rider") {
       const toTeam = findTeam(neg.toTeamId, destCat);
       const currentTeam = neg.fromTeamId ? findTeam(neg.fromTeamId, originCat) : null;
-      let result = scoreRiderOfferAcceptance(rider, toTeam, riderTerms, { fromCategoryKey: originCat, toCategoryKey: destCat, currentTeam, negotiation: neg });
+      let result = scoreRiderOfferAcceptance(rider, toTeam, riderTerms, { fromCategoryKey: originCat, toCategoryKey: destCat, currentTeam, negotiation: neg, waitingCallUp: resolveCtx.callUpWaiting?.has(neg.riderId), seasonProgress: resolveCtx.seasonProgress });
       // Romper un precontrato: solo por una oferta claramente mejor que la
       // que ya firmó
       if (breaking && result.accept) {
         const pre = list.find((n) => n.id === neg.breakPrecontractId);
         const preTeam = findTeam(pre.toTeamId, pre.categoryKey);
-        const preScore = scoreRiderOfferAcceptance(rider, preTeam, pre.riderTerms, { fromCategoryKey: originCat, toCategoryKey: pre.categoryKey, currentTeam, negotiation: pre }).score;
+        const preScore = scoreRiderOfferAcceptance(rider, preTeam, pre.riderTerms, { fromCategoryKey: originCat, toCategoryKey: pre.categoryKey, currentTeam, negotiation: pre, waitingCallUp: resolveCtx.callUpWaiting?.has(neg.riderId), seasonProgress: resolveCtx.seasonProgress }).score;
         if (result.score < preScore + 0.12) {
           result = { accept: false, counterTerms: null, score: result.score, keepsWord: pre.toTeamName };
         }
@@ -1587,7 +1663,7 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
         // still prefer a DIFFERENT team's offer that's also ready this
         // same round.
         status = "rider_deciding";
-        const scored = scoreRiderOfferAcceptance(rider, buyerTeam, riderTerms, { fromCategoryKey: originCat, toCategoryKey: destCat, currentTeam: neg.fromTeamId ? findTeam(neg.fromTeamId, originCat) : null, negotiation: neg });
+        const scored = scoreRiderOfferAcceptance(rider, buyerTeam, riderTerms, { fromCategoryKey: originCat, toCategoryKey: destCat, currentTeam: neg.fromTeamId ? findTeam(neg.fromTeamId, originCat) : null, negotiation: neg, waitingCallUp: resolveCtx.callUpWaiting?.has(neg.riderId), seasonProgress: resolveCtx.seasonProgress });
         riderDecisionScore = scored.score;
         logAdd.push({ round, text: tx("{0} acepta las condiciones de {1}.", neg.toTeamName, neg.riderName) });
         historyAdd.push({ round, actor: "buyer", type: "accept", riderTerms });
@@ -1888,8 +1964,16 @@ export function tickMarket({ marketRumors, marketNegotiations }, { playerTeam, r
     ...Object.fromEntries(CATEGORY_ORDER.filter((k) => k !== category).map((k) => [k, otherCategories[k]?.riderStandings || {}])),
   };
   const isLastRound = round >= totalRounds - 1;
+  const teamsByCategory = {
+    [category]: allTeamsThisCategory,
+    ...Object.fromEntries(CATEGORY_ORDER.filter((k) => k !== category).map((k) => [k, otherCategories[k]?.teams || []])),
+  };
+  // Quién espera el ascenso (antes de resolver: decide cómo responden)
+  let callUpWaiting = computeCallUpWaiting({ teamsByCategory, standingsByCategory: riderStandingsByCategory, negotiations: marketNegotiations, seasonNumber, round, totalRounds });
   const resolveCtx = {
+    callUpWaiting,
     findTeam, findRider, riderStandings, scale, standingsByCategory: riderStandingsByCategory, noHold: isLastRound,
+    seasonProgress: round / Math.max(1, totalRounds),
     destCategoryFor: (n) => (n.toTeamId === "player" ? category : n.categoryKey),
     originCategoryFor: (n) => n.fromCategoryKey ?? (n.fromTeamId === "player" ? category : n.categoryKey),
   };
@@ -1904,17 +1988,16 @@ export function tickMarket({ marketRumors, marketNegotiations }, { playerTeam, r
 
   // AI-vs-AI dealing: every category, including the two the player isn't
   // currently playing in, using the exact same negotiation lifecycle.
-  const teamsByCategory = {
-    [category]: allTeamsThisCategory,
-    ...Object.fromEntries(CATEGORY_ORDER.filter((k) => k !== category).map((k) => [k, otherCategories[k]?.teams || []])),
-  };
-  const aiNegotiations = maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents, round, totalRounds, seasonNumber, scale, withIncoming, riderStandingsByCategory);
+  // La cola del ascenso, otra vez con lo que se acaba de cerrar
+  callUpWaiting = computeCallUpWaiting({ teamsByCategory, standingsByCategory: riderStandingsByCategory, negotiations: withIncoming, seasonNumber, round, totalRounds });
+  resolveCtx.callUpWaiting = callUpWaiting;
+  const aiNegotiations = maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents, round, totalRounds, seasonNumber, scale, withIncoming, riderStandingsByCategory, callUpWaiting);
   withIncoming = [...withIncoming, ...aiNegotiations];
 
   // Proactive AI renewals — every category, using that category's own
   // (mid-season, provisional) standings and salary scale.
   CATEGORY_ORDER.forEach((ck) => {
-    const renewals = maybeGenerateAIRenewalNegotiations(teamsByCategory[ck] || [], ck, riderStandingsByCategory[ck], round, totalRounds, seasonNumber, CATEGORY_DATA[ck]?.scale ?? scale, withIncoming);
+    const renewals = maybeGenerateAIRenewalNegotiations(teamsByCategory[ck] || [], ck, riderStandingsByCategory[ck], round, totalRounds, seasonNumber, CATEGORY_DATA[ck]?.scale ?? scale, withIncoming, callUpWaiting);
     withIncoming = [...withIncoming, ...renewals];
   });
 
@@ -1970,5 +2053,7 @@ export function tickMarket({ marketRumors, marketNegotiations }, { playerTeam, r
     notifications,
     justConfirmedRenewals,
     payments,
+    // Para la pantalla de negociación: quién solo piensa en subir
+    callUpWaiting: [...callUpWaiting],
   };
 }
