@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Minus, Plus, Trash2, UserPlus, Briefcase } from "lucide-react";
 import { CountryFlag } from "../components/CountryFlag.jsx";
 import { ManagerAttrBar, ManagerAttrMini, ManagerPhoto, managerAttrColor, palmaresSummary } from "../components/ManagerProfileCard.jsx";
@@ -129,8 +129,16 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
   const [saving, setSaving] = useState(false);
   // Al sumar/quitar puntos la página se queda donde está: se guarda la
   // posición al pulsar y, si algo la mueve al redibujar, se devuelve
+  // (también si el salto llega un poco después: durante 1 s tras pulsar,
+  // cualquier salto grande que no venga del dedo se deshace)
   const keepScroll = useRef(null);
-  const rememberScroll = () => { keepScroll.current = window.scrollY; };
+  const guardUntil = useRef(0);
+  const anchorY = useRef(0);
+  const rememberScroll = () => {
+    keepScroll.current = window.scrollY;
+    anchorY.current = window.scrollY;
+    guardUntil.current = performance.now() + 1000;
+  };
   useLayoutEffect(() => {
     const y = keepScroll.current;
     if (y == null) return;
@@ -139,6 +147,49 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
     const raf = requestAnimationFrame(() => { restore(); keepScroll.current = null; });
     return () => cancelAnimationFrame(raf);
   });
+  const [dbg, setDbg] = useState([]);
+  useEffect(() => {
+    const debug = /debug=scroll/.test(window.location.search);
+    const t0 = { v: 0 };
+    const log = (m) => debug && setDbg((d) => [...d.slice(-9), `${Math.round(performance.now() - t0.v)}ms ${m}`]);
+    const tag = (el) => el ? `${el.tagName}${el.getAttribute?.("aria-label") ? `[${el.getAttribute("aria-label")}]` : ""}` : "-";
+    let touching = false;
+    let lastY = window.scrollY;
+    const onTouchStart = () => { touching = true; };
+    const onTouchEnd = () => { touching = false; };
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (Math.abs(y - lastY) > 100) log(`scroll ${lastY}→${y} foco=${tag(document.activeElement)} dedo=${touching}`);
+      lastY = y;
+      // Un dedo que arrastra cancela la protección: el jugador quiere moverse
+      if (touching) { guardUntil.current = 0; return; }
+      if (performance.now() < guardUntil.current && Math.abs(y - anchorY.current) > 120) {
+        window.scrollTo(0, anchorY.current);
+        log(`devuelto a ${anchorY.current}`);
+      }
+    };
+    const onDown = (e) => { t0.v = performance.now(); log(`toque ${tag(e.target.closest?.("button,input") || e.target)} y=${window.scrollY}`); };
+    const onFocus = (e) => log(`foco ${tag(e.target)}`);
+    const onVV = () => log(`viewport ${Math.round(window.visualViewport.height)}px`);
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    if (debug) {
+      window.addEventListener("pointerdown", onDown, true);
+      window.addEventListener("focusin", onFocus, true);
+      window.visualViewport?.addEventListener("resize", onVV);
+    }
+    return () => {
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("focusin", onFocus, true);
+      window.visualViewport?.removeEventListener("resize", onVV);
+    };
+  }, []);
 
   const base = MANAGER_BACKGROUNDS[background].attrs;
   const spent = Object.values(extra).reduce((s, v) => s + v, 0);
@@ -177,6 +228,11 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+      {dbg.length > 0 && (
+        <div className="fixed bottom-0 left-0 right-0 z-50 p-2 text-[10px] leading-tight font-mono pointer-events-none" style={{ background: "rgba(0,0,0,0.85)", color: "#9f9" }}>
+          {dbg.map((l, i) => <div key={i}>{l}</div>)}
+        </div>
+      )}
       <button onClick={onBack} className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("← Volver")}</button>
       <ModeHeader modeLabel={modeLabel} />
       <h2 className="text-3xl font-bold mb-2" style={DISPLAY}>{tx("Nuevo mánager")}</h2>
