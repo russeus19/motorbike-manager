@@ -91,7 +91,7 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
         sorted.length === 0 ? (
           <p className="text-sm" style={{ color: COLORS.muted }}>{txj("No hay pilotos libres elegibles ahora mismo para {0}.", CATEGORY_DATA[category].label)}</p>
         ) : (
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <style>{`
               @keyframes freeAgentCardIn {
                 from { opacity: 0; transform: translateY(12px); }
@@ -100,15 +100,15 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
             `}</style>
             {sorted.map((r, i) => (
               <button key={r.id} onClick={() => openProfile(r, "Agente libre", r._fromCategoryKey || null)}
-                className="relative text-left rounded-2xl border p-3.5 transition-transform duration-150 active:scale-[0.98] hover:scale-[1.012] group"
+                className="relative min-w-0 text-left rounded-2xl border p-3.5 pr-11 transition-transform duration-150 active:scale-[0.98] hover:scale-[1.012] group"
                 style={{ background: COLORS.panel2, borderColor: COLORS.rule, animation: "freeAgentCardIn 0.4s ease-out both", animationDelay: `${Math.min(i, 8) * 40}ms` }}>
                 <div className="flex items-center gap-2.5 mb-2">
                   <RiderPhoto rider={r} size={44} shape="circle" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold truncate flex items-center gap-1.5">
-                      {r.nat && <CountryFlag nat={r.nat} width={15} />}
-                      {r.name}
-                      <OverallBadge value={overallRating(r)} accent={accent} />
+                    <div className="text-sm font-semibold flex items-center gap-1.5 min-w-0">
+                      {r.nat && <span className="shrink-0 flex"><CountryFlag nat={r.nat} width={15} /></span>}
+                      <span className="truncate pr-0.5">{r.name}</span>
+                      <span className="shrink-0"><OverallBadge value={overallRating(r)} accent={accent} /></span>
                     </div>
                     <div className="text-xs truncate mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} años · PA {1} · antes en {2}", r.age, knownPotentialLabel(r, playerTeam), lastTeamName(r))}</div>
                   </div>

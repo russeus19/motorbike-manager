@@ -2102,4 +2102,6 @@ export const EN = {
   "Solo se muestran agentes libres de {1} años o menos: {0} no ficha veteranos como sustitutos.": "Only free agents aged {1} or under are shown: {0} doesn't sign veterans as substitutes.",
   "No podéis renovarle: ya tenéis todas las plazas cubiertas para la próxima temporada.": "You cannot renew him: every seat is already filled for next season.",
   "No tenéis plaza libre para la próxima temporada: todos vuestros pilotos tienen contrato o están renovando. Si uno acaba contrato y no le renováis, su plaza queda libre; también podéis designarle para quedar libre.": "You have no free seat for next season: all your riders are under contract or renewing. If one's contract is ending and you don't renew him, his seat becomes free; you can also designate him to leave.",
+  "A vuestro equipo le faltan {0} pilotos con contrato en vigor.": "Your team is {0} riders short of a valid contract.",
+  "tres fichajes": "three signings",
 };
