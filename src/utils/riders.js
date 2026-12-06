@@ -84,13 +84,14 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   if (categoryKey === "motogp" || categoryKey === "superbikes" || categoryKey === "supersport" || categoryKey === "sportbike") return true;
   if (categoryKey === "moto2") return rider.age <= 30;
   // Moto2 ECh: quien ya corre en el Europeo sigue hasta los 30; de fuera
-  // llegan pilotos jóvenes (hasta 25) que aún buscan el Mundial y con
-  // nivel de la categoría (un veterano de Moto2 se va al Superbike, no
-  // al Europeo; un chaval verde de la cantera tampoco da el nivel)
+  // llegan pilotos jóvenes (de 16 a 25) que aún buscan el Mundial y con
+  // el nivel de la categoría: ni un veterano o un titular hecho de Moto2
+  // (se va al Superbike) ni un chaval verde de la cantera
   if (categoryKey === "moto2ech") {
     const fromEch = (rider.careerRaces?.moto2ech || 0) > 0 || (rider.history || []).some((h) => h.category === "moto2ech");
     if (fromEch) return rider.age <= 30;
-    return rider.age <= 25 && overallRating(rider) >= 46;
+    const ovr = overallRating(rider);
+    return rider.age >= 16 && rider.age <= 25 && ovr >= 46 && ovr <= 69;
   }
   // Moto3 Junior es la cantera: chavales hasta los 20 años (a partir de
   // ahí, o se ha subido a Moto3 o se busca sitio en el Superbike)

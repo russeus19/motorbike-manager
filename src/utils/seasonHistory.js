@@ -40,6 +40,13 @@ function buildHistoryEntryIfRaced(rider, teamName, standingsForCategory, posById
   }
   const pos = posById[cleanRider.id];
   if (!pos) return cleanRider;
+  // La clasificación arranca con una fila a cero para cada titular: quien
+  // no llegó a correr (lesionado todo el año, fichado sin debutar) no
+  // ha hecho esa temporada
+  // (solo si la partida ya cuenta las carreras: si alguna fila las tiene)
+  const row = standingsForCategory[cleanRider.id];
+  const tracked = Object.values(standingsForCategory).some((x) => Number.isFinite(x?.starts));
+  if (tracked && !((row?.starts || 0) > 0) && !((row?.points || 0) > 0)) return cleanRider;
   const points = standingsForCategory[cleanRider.id]?.points ?? 0;
   const badge = pos === 1 ? "campeon" : pos === 2 ? "subcampeon" : pos === 3 ? "tercero" : null;
   const entry = { season: seasonNum, category: categoryKey, position: pos, teamName: _racedForTeamName || teamName, points, badge };
@@ -70,7 +77,9 @@ export function recordSeasonHistory(teams, standingsForCategory, categoryKey, se
       // would never contain them and would otherwise read as "didn't
       // race at all this season".
       const usingPending = !!r._pendingHistoryEntry;
-      const pos = usingPending ? r._pendingHistoryEntry.position : posById[r.id];
+      // Solo cuenta si de verdad corrió aquí este año (la entrada recién apuntada)
+      const racedHere = usingPending || (lastEntry?.season === seasonNum && lastEntry?.category === categoryKey);
+      const pos = usingPending ? r._pendingHistoryEntry.position : racedHere ? posById[r.id] : undefined;
       const teammatePoints = teammatePointsOf(t.riders, r.id, standingsForCategory) ?? undefined;
       const prestige = evolveRiderPrestigeForSeason(withHistory, {
         position: pos, totalRiders, points: usingPending ? r._pendingHistoryEntry.points : (standingsForCategory[r.id]?.points ?? 0),
