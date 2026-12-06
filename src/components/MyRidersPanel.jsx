@@ -76,11 +76,13 @@ export function RiderRow({ rider, isSubstitute, ownerName, substituteFor, points
               <span className="text-xs truncate" style={{ color: "rgba(255,255,255,0.75)" }}>
                 {isSubstitute
                   ? txj("Sustituto de {0}", ownerName || tx("piloto lesionado"))
-                  : [txj("{0} años", rider.age), txj("Contrato {0} año{1}", rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s"), status].filter(Boolean).join(" · ")}
+                  : [txj("{0} años", rider.age), status].filter(Boolean).join(" · ")}
               </span>
             </div>
             {!isSubstitute && (
-              <div className="text-[11px] mt-1 truncate" style={{ color: COLORS.muted }}>{txj("€{0}/año", (rider.salary || 0).toLocaleString())}</div>
+              <div className="text-[11px] mt-1 truncate" style={{ color: COLORS.muted }}>
+                {[txj("Contrato {0} año{1}", rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s"), txj("€{0}/año", (rider.salary || 0).toLocaleString())].join(" · ")}
+              </div>
             )}
             {injured && (
               <div className="text-xs mt-1 flex items-center gap-1" style={{ color: "#FF8A8A" }}>
