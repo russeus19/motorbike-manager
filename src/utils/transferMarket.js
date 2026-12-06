@@ -53,7 +53,7 @@ function stripRiderFromAllRosters(teamsByCategory, riderId, exceptCategoryKey, e
   });
 }
 
-const GP_LADDER = new Set(["moto4ec", "moto3junior", "moto3", "moto2", "motogp", "moto2ech"]);
+const GP_LADDER = new Set(["moto4ec", "moto3junior", "moto3", "moto2", "motogp", "moto2ech", "stockech"]);
 const SBK_LADDER = new Set(["r3cup", "sportbike", "supersport", "superbikes"]);
 /** ¿Tiene talento y edad para acabar en MotoGP? (Moto2 / Moto3) */
 function hasGpFuture(r, fromCategoryKey) {
@@ -65,6 +65,8 @@ function hasGpFuture(r, fromCategoryKey) {
   if (fromCategoryKey === "moto2ech") return r.age <= 23 && (pa >= 66 || isPromisingYoung(r));
   // Moto4 EC: los chavales con potencial siguen por Moto3 Junior
   if (fromCategoryKey === "moto4ec") return r.age <= 18 && (pa >= 62 || isPromisingYoung(r));
+  // Stock ECh: la puerta de Moto2 ECh (y de ahí, de Moto2)
+  if (fromCategoryKey === "stockech") return r.age <= 22 && (pa >= 66 || isPromisingYoung(r));
   return r.age <= 26 && (pa >= 70 || isPromisingYoung(r));
 }
 
@@ -262,6 +264,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     { higher: "moto3", lower: "moto4ec" }, { higher: "moto3junior", lower: "moto4ec" }, { higher: "moto2ech", lower: "moto4ec" }, { higher: "sportbike", lower: "moto4ec" },
     // R3 World Cup: a WorldSPB (a WorldSSP solo un fuera de serie)
     { higher: "supersport", lower: "r3cup" }, { higher: "sportbike", lower: "r3cup" },
+    // Stock ECh: sobre todo a Moto2 ECh; si no, WorldSSP
+    { higher: "moto2ech", lower: "stockech" }, { higher: "supersport", lower: "stockech" },
   ];
   // Reverse lookup: for a given lower category, which higher one(s) it
   // can feed into, in the SAME priority order as PROMOTION_PAIRS itself

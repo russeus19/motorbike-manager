@@ -731,7 +731,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
 /** Saltos entre escaleras hacia arriba que se dan en el paddock real */
 const CROSS_UP_FROM = { motogp: "superbikes" };
 /** Canteras además de la categoría de abajo (CATEGORY_DATA.lower). */
-const EXTRA_FEEDERS = { moto2: ["moto2ech"], supersport: ["moto2ech"] };
+const EXTRA_FEEDERS = { moto2: ["moto2ech"], supersport: ["moto2ech", "stockech"], moto2ech: ["stockech"] };
 
 /** Temporada muy floja: en el 40% de abajo de la clasificación */
 function isBadSeason(pos, gridSize) {
@@ -792,7 +792,7 @@ function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
    cola. Cuando ven que arriba no hay hueco, vuelven a escuchar ofertas
    de su categoría (y a renovar).
    ------------------------------------------------------------------ */
-export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes", moto3junior: "moto3", moto2ech: "moto2", moto4ec: "moto3junior", r3cup: "sportbike" };
+export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes", moto3junior: "moto3", moto2ech: "moto2", moto4ec: "moto3junior", r3cup: "sportbike", stockech: "moto2ech" };
 const CALL_UP_TOP = 6;
 // De arriba abajo: la cola de una categoría depende de quién se va de la
 // de arriba. Los 3 primeros de WorldSBK (hasta 30 años) también miran a
@@ -808,6 +808,8 @@ const CALL_UP_LADDERS = [
   { from: "moto3junior", to: "moto3", top: CALL_UP_TOP },
   // Moto4 EC: los primeros esperan su sitio en Moto3 Junior
   { from: "moto4ec", to: "moto3junior", top: CALL_UP_TOP },
+  // Stock ECh: los primeros esperan su sitio en Moto2 ECh
+  { from: "stockech", to: "moto2ech", top: 4, maxAge: 24 },
   // R3 World Cup: los primeros esperan su sitio en WorldSPB
   { from: "r3cup", to: "sportbike", top: CALL_UP_TOP },
 ];

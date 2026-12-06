@@ -9,7 +9,7 @@ import { tx } from "../i18n/index.js";
 export const CATEGORY_LADDERS = {
   motogp: { label: tx("MotoGP"), categories: ["motogp", "moto2", "moto3"] },
   worldsbk: { label: tx("WorldSBK"), categories: ["superbikes", "supersport", "sportbike", "worldwcr", "r3cup"] },
-  motojunior: { label: tx("MotoJunior"), categories: ["moto3junior", "moto2ech", "moto4ec"] },
+  motojunior: { label: tx("MotoJunior"), categories: ["moto3junior", "moto2ech", "moto4ec", "stockech"] },
 };
 
 function ladderOf(categoryKey) {

@@ -290,7 +290,7 @@ export function growManagerAtSeasonEnd(manager, season) {
 }
 
 // Mejor puesto por equipos: cuenta antes la categoría más alta
-const CATEGORY_RANK = { motogp: 0, superbikes: 1, moto2: 2, supersport: 3, moto3: 4, sportbike: 5, worldwcr: 6, moto2ech: 6.5, moto3junior: 7, moto4ec: 8, r3cup: 7.5 };
+const CATEGORY_RANK = { motogp: 0, superbikes: 1, moto2: 2, supersport: 3, moto3: 4, sportbike: 5, worldwcr: 6, moto2ech: 6.5, moto3junior: 7, moto4ec: 8, r3cup: 7.5, stockech: 6.7 };
 function betterPosition(a, b) {
   if (!b) return a;
   if (!a) return b;

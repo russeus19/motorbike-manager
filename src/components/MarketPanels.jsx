@@ -9,7 +9,7 @@ import { TeamLogo } from "./TeamLogo.jsx";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { tx, txj } from "../i18n/index.js";
 
-const CATEGORY_ORDER_FOR_RUMORS = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech", "moto4ec", "r3cup"];
+const CATEGORY_ORDER_FOR_RUMORS = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech", "moto4ec", "r3cup", "stockech"];
 
 const RUMOR_KIND_LABEL = {
   interest: tx("Interés"), renewal: tx("Renovación"), departure: tx("Posible salida"),

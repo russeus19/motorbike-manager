@@ -9,6 +9,7 @@ import { MOTO3JUNIOR_TEAMS_DATA } from "./teamsMoto3Junior.js";
 import { MOTO2ECH_TEAMS_DATA } from "./teamsMoto2ECH.js";
 import { MOTO4EC_TEAMS_DATA } from "./teamsMoto4EC.js";
 import { R3CUP_TEAMS_DATA } from "./teamsR3Cup.js";
+import { STOCKECH_TEAMS_DATA } from "./teamsStockECH.js";
 
 export const CATEGORY_DATA = {
   motogp: { key: "motogp", label: "MotoGP", lower: "moto2", scale: 1, teams: MOTOGP_TEAMS_DATA },
@@ -48,8 +49,11 @@ export const CATEGORY_DATA = {
   // FIM Yamaha R3 bLU cRU World Cup: la cantera de WorldSBK (de aquí se
   // sube a WorldSPB). 6 rondas de WorldSBK con 2 carreras (data/r3Calendar.js)
   r3cup: { key: "r3cup", label: "R3 World Cup", lower: null, scale: 0.1, teams: R3CUP_TEAMS_DATA },
+  // FIM MotoJunior — Stock European Championship: motos de serie de 600,
+  // 7 rondas con una carrera. Sobre todo la puerta de Moto2 ECh
+  stockech: { key: "stockech", label: "Stock ECh", lower: null, scale: 0.2, teams: STOCKECH_TEAMS_DATA },
 };
-export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech", "moto4ec", "r3cup"];
+export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech", "moto4ec", "r3cup", "stockech"];
 
 // Nobody debuts straight into MotoGP, Moto2 or WorldSBK — every real
 // rider works their way up through an entry-level category first.

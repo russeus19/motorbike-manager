@@ -156,6 +156,12 @@ export const INITIAL_SPONSORS_BY_CATEGORY = {
     "Top Surface Aspar Team": { main: "Top Surface", secondary: null },
     "Team Stylobike Yamaha Philippines": { main: "Stylobike", secondary: null },
   },
+  // Stock ECh — los que llevan el patrocinador en el nombre
+  stockech: {
+    "GV Tamoil Racing": { main: "Tamoil", secondary: null },
+    "Ravenol Motorsport by Planam": { main: "Ravenol", secondary: null },
+    "Top Surface Aspar Team": { main: "Top Surface", secondary: null },
+  },
   // R3 World Cup — los que llevan el patrocinador en el nombre
   r3cup: {
     "Panattoni BGR Smrz Racing": { main: "Panattoni", secondary: null },

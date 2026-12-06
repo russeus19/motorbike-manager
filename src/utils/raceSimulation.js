@@ -152,7 +152,7 @@ export function rollInjury(r, circuit, isWet, roundsLeftInSeason) {
  * ~8-9% slower — matching the gaps actually seen on a real MotoGP
  * weekend, not a flat, arbitrary number.
  */
-const CATEGORY_SPEED_FACTOR = { motogp: 1, moto2: 0.965, moto3: 0.915, moto3junior: 0.905, moto2ech: 0.955, moto4ec: 0.88, r3cup: 0.86 };
+const CATEGORY_SPEED_FACTOR = { motogp: 1, moto2: 0.965, moto3: 0.915, moto3junior: 0.905, moto2ech: 0.955, moto4ec: 0.88, r3cup: 0.86, stockech: 0.94 };
 
 export function estimateAvgSpeedKmh(circuit, categoryKey) {
   if (!circuit) return 155;
@@ -172,7 +172,7 @@ export function estimateAvgSpeedKmh(circuit, categoryKey) {
  * de Moto3 algo menos evolucionadas (sus registros un 1,5 % más lentos,
  * ~80 % de vueltas) y Moto2 ECh con motos de Moto2 de serie (un 1,2 %
  * más lentos, ~85 % de vueltas). */
-const DERIVED_RECORDS = { moto3junior: { from: "moto3", slow: 1.015, laps: 0.8 }, moto2ech: { from: "moto2", slow: 1.012, laps: 0.85 }, moto4ec: { from: "moto3", slow: 1.06, laps: 0.7 } };
+const DERIVED_RECORDS = { moto3junior: { from: "moto3", slow: 1.015, laps: 0.8 }, moto2ech: { from: "moto2", slow: 1.012, laps: 0.85 }, moto4ec: { from: "moto3", slow: 1.06, laps: 0.7 }, stockech: { from: "moto2", slow: 1.03, laps: 0.8 } };
 export function lapRecordFor(circuit, categoryKey) {
   const own = circuit?.records?.[categoryKey];
   const derived = DERIVED_RECORDS[categoryKey];
@@ -543,6 +543,7 @@ export function estimateLaps(circuit, categoryKey) {
   if (categoryKey === "moto2ech") return Math.max(10, Math.round(90 / circuit.lengthKm));
   if (categoryKey === "moto4ec") return Math.max(8, Math.round(70 / circuit.lengthKm));
   if (categoryKey === "r3cup") return Math.max(8, Math.round(70 / circuit.lengthKm));
+  if (categoryKey === "stockech") return Math.max(10, Math.round(85 / circuit.lengthKm));
   return Math.max(10, Math.round(112 / circuit.lengthKm));
 }
 

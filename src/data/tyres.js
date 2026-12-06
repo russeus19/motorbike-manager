@@ -75,6 +75,7 @@ export function tyreAllocation(categoryKey, { hardEvent = false, superpole = fal
         wet: { front: ["pi-rain"], rear: ["pi-rain"] },
       };
     }
+    case "stockech": // Stock ECh: motos de 600, como WorldSSP
     case "supersport":
       return {
         brand: "Pirelli",

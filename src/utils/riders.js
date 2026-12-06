@@ -68,11 +68,17 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // De Moto4 EC se sube a Moto3 Junior (o, los mejores, a Moto3) o a
   // Moto2 ECh (con su edad y nivel de entrada); quien no encuentra sitio se
   // va a WorldSPB, y ellas también a WorldWCR. Nada de WorldSSP o más arriba
-  if (subReferenceCategory(rider) === "moto4ec" && !["moto4ec", "moto3junior", "moto3", "moto2ech", "r3cup", "sportbike", "worldwcr"].includes(categoryKey)) return false;
+  if (subReferenceCategory(rider) === "moto4ec" && !["moto4ec", "moto3junior", "moto3", "moto2ech", "r3cup", "stockech", "sportbike", "worldwcr"].includes(categoryKey)) return false;
+  // De la Stock ECh no se vuelve a las canteras pequeñas; a Moto2 o a
+  // WorldSBK directamente solo un fuera de serie
+  if (subReferenceCategory(rider) === "stockech") {
+    if (["moto4ec", "r3cup", "moto3junior"].includes(categoryKey)) return false;
+    if ((categoryKey === "moto2" || categoryKey === "superbikes") && ((rider.potential ?? 0) < 82 || overallRating(rider) < 56)) return false;
+  }
   // De la R3 World Cup se sube a WorldSPB (o, cambiando de escalera, a
   // Moto3 Junior); a WorldSSP directamente solo un fuera de serie
   if (subReferenceCategory(rider) === "r3cup") {
-    if (!["r3cup", "sportbike", "supersport", "worldwcr", "moto3junior"].includes(categoryKey)) return false;
+    if (!["r3cup", "sportbike", "supersport", "worldwcr", "moto3junior", "stockech"].includes(categoryKey)) return false;
     if (categoryKey === "supersport" && ((rider.potential ?? 0) < 82 || overallRating(rider) < 46)) return false;
   }
   // Y a Moto3 directamente, solo un fuera de serie (nivel y potencial de élite)
@@ -122,6 +128,19 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
     const racedElsewhere = Object.entries(rider.careerRaces || {}).some(([k, n]) => k !== "moto4ec" && n > 0)
       || (rider.history || []).some((h) => h.category && h.category !== "moto4ec");
     return !racedElsewhere && overallRating(rider) <= 52;
+  }
+  // Stock ECh: hasta los 28. Quien ya corre en ella sigue; de fuera
+  // llegan pilotos de 15 a 26 con el nivel de la categoría (de las
+  // canteras, o quien baja de WorldSSP, Moto2 ECh, Moto3 o WorldSPB; nadie
+  // que venga de MotoGP, Moto2 o WorldSBK)
+  if (categoryKey === "stockech") {
+    if (rider.age > 28) return false;
+    if ((rider.careerRaces?.stockech || 0) > 0 || (rider.history || []).some((h) => h.category === "stockech")) return true;
+    const TOP = ["motogp", "moto2", "superbikes"];
+    const fromTop = Object.entries(rider.careerRaces || {}).some(([k, n]) => TOP.includes(k) && n > 0)
+      || (rider.history || []).some((h) => TOP.includes(h.category));
+    const ovr = overallRating(rider);
+    return !fromTop && rider.age >= 15 && rider.age <= 26 && ovr >= 36 && ovr <= 58;
   }
   // R3 World Cup: de 13 a 21 años. Quien ya corre en ella sigue; de
   // fuera solo llegan chavales de las canteras (Moto4 EC, Moto3 Junior)
@@ -220,7 +239,7 @@ export function crossoverPotentialFloor(targetCategoryKey, seasonNumber = 1) {
  * Superbikes would accept an offer from a WorldWCR team exactly as
  * readily as one from Superbikes itself, since nothing there ever
  * checked how far down that actually is. */
-export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2, moto3junior: 0.3, moto2ech: 0.8, moto4ec: 0.1, r3cup: 0.15 };
+export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2, moto3junior: 0.3, moto2ech: 0.8, moto4ec: 0.1, r3cup: 0.15, stockech: 0.6 };
 
 export function categoryRankDelta(toCategoryKey, fromCategoryKey) {
   return (CATEGORY_RANK[toCategoryKey] ?? 2) - (CATEGORY_RANK[fromCategoryKey ?? toCategoryKey] ?? 2);
@@ -253,6 +272,7 @@ export const SUB_ROUTES = {
   moto3junior: ["moto3junior", "moto3"],
   moto4ec: ["moto4ec", "moto3junior"],
   r3cup: ["r3cup", "sportbike"],
+  stockech: ["stockech", "moto2ech", "supersport", "sportbike"],
   moto2ech: ["moto2ech", "moto2", "supersport", "sportbike"],
   supersport: ["supersport", "superbikes", "moto2", "moto2ech"],
   sportbike: ["sportbike", "supersport", "moto2ech"],
@@ -263,7 +283,7 @@ export const SUB_ROUTES = {
 // ni claramente por encima de la mayoría)
 const SUB_LEVEL = {
   motogp: [69, 99], superbikes: [56, 78], moto2: [58, 78], supersport: [47, 68],
-  moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54], moto2ech: [46, 66], moto4ec: [24, 46], r3cup: [24, 44],
+  moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54], moto2ech: [46, 66], moto4ec: [24, 46], r3cup: [24, 44], stockech: [38, 58],
 };
 /** Categoría de referencia de un piloto: la de su última temporada. */
 export function subReferenceCategory(rider) {
@@ -282,6 +302,7 @@ export function isRealisticSubstitute(rider, categoryKey) {
   if (categoryKey === "moto3junior" && ((rider.age ?? 99) > 20 || overallRating(rider) > 60)) return false;
   if (categoryKey === "moto4ec" && ((rider.age ?? 99) > 17 || overallRating(rider) > 50)) return false;
   if (categoryKey === "r3cup" && ((rider.age ?? 99) > 21 || overallRating(rider) > 46)) return false;
+  if (categoryKey === "stockech" && ((rider.age ?? 99) > 28 || overallRating(rider) > 60)) return false;
   const ref = subReferenceCategory(rider);
   if (ref && SUB_ROUTES[ref]) return SUB_ROUTES[ref].includes(categoryKey);
   const [lo, hi] = SUB_LEVEL[categoryKey] || [0, 99];
@@ -293,7 +314,7 @@ export const DROP_ROUTE = { motogp: "superbikes", superbikes: "supersport", moto
 /** Bajadas naturales además de DROP_ROUTE: quien se queda sin sitio en
  * Moto2 o en Moto3 también busca hueco en Moto2 ECh, y de Moto2 ECh se
  * puede ir a WorldSPB. */
-export const EXTRA_DROPS = [["moto2", "moto2ech"], ["moto3", "moto2ech"], ["moto2ech", "sportbike"]];
+export const EXTRA_DROPS = [["moto2", "moto2ech"], ["moto3", "moto2ech"], ["moto2ech", "sportbike"], ["moto2ech", "stockech"], ["supersport", "stockech"], ["moto3", "stockech"]];
 export function isNaturalDrop(from, to) {
   return DROP_ROUTE[from] === to || EXTRA_DROPS.some(([f, t]) => f === from && t === to);
 }

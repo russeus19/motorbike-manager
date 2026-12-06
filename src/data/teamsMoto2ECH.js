@@ -127,7 +127,8 @@ export const MOTO2ECH_TEAMS_DATA = [
     ] },
 ];
 
-/** Pilotos de Moto2 ECh 2026 que solo corrieron rondas sueltas:
+/** Pilotos de Moto2 ECh 2026 que solo corrieron rondas sueltas (Alberto
+ * García corre la Stock ECh con Top Surface Aspar, ver teamsStockECH.js):
  * entran en la bolsa de libres. */
 export const MOTO2ECH_FREE_AGENTS = [
   { name: "Stefano Nepa", photoId: 326, nat: "🇮🇹", age: 24, potential: 61, tecnica: 62, ritmo: 61, adelantamientos: 60, mental: 58, adaptabilidad: 59, fisico: 60, number: 82 },
@@ -135,6 +136,5 @@ export const MOTO2ECH_FREE_AGENTS = [
   { name: "Joan Santos", photoId: 328, nat: "🇪🇸", age: 20, potential: 58, tecnica: 53, ritmo: 53, adelantamientos: 56, mental: 50, adaptabilidad: 48, fisico: 52, number: 81 },
   { name: "Pedro Romero", photoId: 329, nat: "🇵🇹", age: 25, potential: 51, tecnica: 50, ritmo: 56, adelantamientos: 51, mental: 47, adaptabilidad: 48, fisico: 48, number: 58 },
   { name: "Maxximus Vikingasköld", photoId: 330, nat: "🇸🇪", age: 17, potential: 62, tecnica: 51, ritmo: 54, adelantamientos: 55, mental: 44, adaptabilidad: 44, fisico: 46, number: 99 },
-  { name: "Alberto García", photoId: 331, nat: "🇪🇸", age: 17, potential: 64, tecnica: 51, ritmo: 55, adelantamientos: 51, mental: 48, adaptabilidad: 46, fisico: 49, number: 31 },
   { name: "Mattia Pasini", photoId: 332, nat: "🇮🇹", age: 40, potential: 57, tecnica: 61, ritmo: 58, adelantamientos: 55, mental: 60, adaptabilidad: 56, fisico: 52, number: 54 },
 ];

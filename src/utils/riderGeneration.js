@@ -5,6 +5,7 @@ import { MOTO3JUNIOR_FREE_AGENTS } from "../data/teamsMoto3Junior.js";
 import { MOTO2ECH_FREE_AGENTS } from "../data/teamsMoto2ECH.js";
 import { MOTO4EC_FREE_AGENTS } from "../data/teamsMoto4EC.js";
 import { R3CUP_FREE_AGENTS } from "../data/teamsR3Cup.js";
+import { STOCKECH_FREE_AGENTS } from "../data/teamsStockECH.js";
 import { SUPERBIKES_FREE_AGENTS } from "../data/teamsSuperbikes.js";
 import { WORLDWCR_FREE_AGENTS } from "../data/teamsWorldWCR.js";
 // (escala de Moto3 Junior; ver data/categories.js)
@@ -277,7 +278,7 @@ export function makeLegend(base) {
 
 
 export function seedLegendFreeAgents() {
-  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents(), ...seedMoto2EchFreeAgents(), ...seedMoto4EcFreeAgents(), ...seedR3CupFreeAgents(), ...seedNoSeatFreeAgents()];
+  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents(), ...seedMoto2EchFreeAgents(), ...seedMoto4EcFreeAgents(), ...seedR3CupFreeAgents(), ...seedStockEchFreeAgents(), ...seedNoSeatFreeAgents()];
 }
 
 /** Pilotos reales de WorldSBK y WorldWCR 2026 sin plaza fija (solo
@@ -314,6 +315,14 @@ export function seedR3CupFreeAgents() {
   return R3CUP_FREE_AGENTS.map((r) => {
     const legend = makeLegend({ ...r, scale: CATEGORY_DATA.r3cup.scale, _fromCategoryKey: "r3cup" });
     return { ...legend, prestige: initialRiderPrestige(legend, "r3cup") };
+  });
+}
+
+/** Inscritos de la Stock ECh 2026 que no puntuaron: libres (reserva). */
+export function seedStockEchFreeAgents() {
+  return STOCKECH_FREE_AGENTS.map((r) => {
+    const legend = makeLegend({ ...r, scale: CATEGORY_DATA.stockech.scale, _fromCategoryKey: "stockech" });
+    return { ...legend, prestige: initialRiderPrestige(legend, "stockech") };
   });
 }
 

@@ -24,6 +24,8 @@ export const CATEGORY_PRESTIGE_CONFIG = {
   moto4ec: { min: 4, max: 40 },
   // R3 World Cup: la cantera de WorldSBK, al nivel de Moto4 EC
   r3cup: { min: 4, max: 42 },
+  // Stock ECh: entre WorldSPB y Moto2 ECh
+  stockech: { min: 10, max: 58 },
 };
 
 // Anything not explicitly configured above (a future feeder category
@@ -57,6 +59,7 @@ export const COMPETITION_PRESTIGE = {
   moto2ech: 80,
   moto4ec: 55,
   r3cup: 58,
+  stockech: 72,
 };
 
 export function competitionPrestige(categoryKey) {

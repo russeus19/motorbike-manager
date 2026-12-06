@@ -52,7 +52,9 @@ export const MOTO2ECH_RACES_PER_ROUND = [2, 2, 1, 2, 1, 2, 1];
 /** Moto4 European Cup 2026: 11 carreras, dobles en Estoril, Jerez,
  * Magny-Cours y Valencia. */
 export const MOTO4EC_RACES_PER_ROUND = [1, 2, 2, 2, 2, 1, 1];
-export const RACES_PER_ROUND_BY_CATEGORY = { moto3junior: MOTOJUNIOR_RACES_PER_ROUND, moto2ech: MOTO2ECH_RACES_PER_ROUND, moto4ec: MOTO4EC_RACES_PER_ROUND };
+/** Stock ECh 2026: una carrera por ronda (7). */
+export const STOCKECH_RACES_PER_ROUND = [1, 1, 1, 1, 1, 1, 1];
+export const RACES_PER_ROUND_BY_CATEGORY = { moto3junior: MOTOJUNIOR_RACES_PER_ROUND, moto2ech: MOTO2ECH_RACES_PER_ROUND, moto4ec: MOTO4EC_RACES_PER_ROUND, stockech: STOCKECH_RACES_PER_ROUND };
 
 /** Domingo real de cada ronda en 2026 (mes 1-12). */
 export const MOTOJUNIOR_DATES = [
