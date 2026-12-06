@@ -43,7 +43,7 @@ export function SetupScreen({ managerName, setManagerName, manager = null, onCha
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 overflow-x-hidden">
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
       <button onClick={goHome} className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("← Volver al menú")}</button>
-      <BroadcastHeader Icon={Flag} kicker={tx("Partida rápida · Temporada 2026")} title={tx("Dirige al equipo real que prefieras")}
+      <BroadcastHeader Icon={Flag} kicker={tx("Partida rápida · Temporada 2026")} title={tx("Dirige al equipo real que prefieras")} logo={category}
         sub={tx("Elige la categoría y la escudería oficial de 2026. Desarrolla la moto, ficha o despide a tus pilotos, asciende al talento joven y compite en cada gran premio por ganar el campeonato.")} />
 
       {manager ? (

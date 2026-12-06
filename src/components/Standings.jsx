@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Archive, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, TrendingUp, Trophy } from "lucide-react";
 import { Panel, RiderNameButton } from "./UIPrimitives.jsx";
 import { CategoryTabSelector } from "./CategoryTabSelector.jsx";
+import { ChampionshipLogo } from "./ChampionshipLogo.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
@@ -80,7 +81,12 @@ export function StandingsPanel({ category, riderStandings, teamStandings, otherC
         icon={Trophy}
         accent={accent}
         onHeaderClick={() => setShowAll((v) => !v)}
-        headerRight={showAll ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
+        headerRight={
+          <div className="flex items-center gap-3">
+            <ChampionshipLogo key={tab} categoryKey={tab} area={1600} maxHeight={34} maxWidth={130} />
+            {showAll ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
+          </div>
+        }
       >
         <ol className={`text-sm space-y-1.5 ${showAll ? "max-h-80 overflow-y-auto pr-1" : ""}`}>
           {riderRows.map((r, i) => (
@@ -196,7 +202,8 @@ export function DetailedStandingsPanel({ category, riderStandings, teamStandings
   const teamOrConstructorRows = teamView === "equipos" ? teamRows : constructorRows;
 
   return (
-    <Panel title={tx("Clasificaciones")} icon={Trophy} accent={accent}>
+    <Panel title={tx("Clasificaciones")} icon={Trophy} accent={accent}
+      headerRight={<ChampionshipLogo key={tab} categoryKey={tab} area={1300} maxHeight={30} maxWidth={110} />}>
       <CategoryTabSelector value={tab} onChange={setTab} accent={accent} playerCategory={category} size="compact" />
 
       <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{tx("Pilotos")}</div>

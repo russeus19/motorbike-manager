@@ -1,6 +1,8 @@
 import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { tx } from "../i18n/index.js";
+import { withAlpha } from "./Broadcast.jsx";
+import { ChampionshipLogo, LADDER_LOGO } from "./ChampionshipLogo.jsx";
 
 // The two "ladders" the game's six categories fall into. Adding a
 // seventh category later means adding it to whichever ladder it
@@ -38,42 +40,47 @@ function ladderOf(categoryKey) {
  * the old single-row version did. */
 export function CategoryTabSelector({ value, onChange, accent, playerCategory, size = "normal", renderExtra }) {
   const activeLadder = ladderOf(value);
-  const pad = size === "compact" ? "px-2.5 py-1" : "px-3 py-1.5";
-  const textSize = size === "compact" ? "text-xs" : "text-sm";
+  const compact = size === "compact";
+  const color = accent || COLORS.gold;
+  // Pestañas solo con el logo de cada campeonato (el nombre va en
+  // aria-label/alt). Superficie igual para todos los logos, así WCR
+  // (una tira muy ancha) y Moto3 Junior (casi cuadrado) pesan lo mismo.
+  const tabStyle = (isActive) => ({
+    background: isActive ? withAlpha(color, 0.16) : COLORS.panel2,
+    border: `1px solid ${isActive ? color : COLORS.rule}`,
+    boxShadow: isActive ? `inset 0 -3px 0 ${color}` : "none",
+  });
+  const logoStyle = (isActive) => ({ opacity: isActive ? 1 : 0.6, filter: isActive ? "none" : "saturate(0.7)" });
 
   return (
     <div className="mb-3">
-      <div className="flex flex-wrap gap-2 mb-1.5">
+      <div className="grid grid-cols-3 gap-2 mb-1.5 sm:flex sm:flex-wrap">
         {Object.entries(CATEGORY_LADDERS).map(([ladderKey, ladder]) => {
           const isActive = ladderKey === activeLadder;
           return (
-            <button key={ladderKey}
+            <button key={ladderKey} aria-label={ladder.label} aria-pressed={isActive}
               onClick={() => { if (!isActive) onChange(ladder.categories[0]); }}
-              className={`${pad} ${textSize} rounded-full font-bold transition-transform active:scale-95`}
-              style={{
-                background: isActive ? (accent || COLORS.gold) : COLORS.panel2,
-                color: isActive ? "#12151A" : COLORS.text,
-                border: `1px solid ${isActive ? (accent || COLORS.gold) : COLORS.rule}`,
-                fontFamily: "Rajdhani, sans-serif",
-              }}>
-              {ladder.label}
+              className={`${compact ? "h-9 px-2 sm:px-3" : "h-11 px-2 sm:px-4"} min-w-0 rounded-md flex items-center justify-center transition-transform active:scale-95 hover:brightness-125`}
+              style={tabStyle(isActive)}>
+              <ChampionshipLogo categoryKey={LADDER_LOGO[ladderKey]} label={ladder.label}
+                area={compact ? 1500 : 2200} maxHeight={compact ? 22 : 28} style={logoStyle(isActive)} />
             </button>
           );
         })}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap">
         {CATEGORY_LADDERS[activeLadder].categories.map((ck) => {
           const isActive = ck === value;
+          const mine = ck === playerCategory;
+          const extra = renderExtra ? renderExtra(ck) : null;
+          const label = `${CATEGORY_DATA[ck].label}${mine ? ` (${tx("tuya")})` : ""}${extra ? ` ${extra}` : ""}`;
           return (
-            <button key={ck} onClick={() => onChange(ck)}
-              className={`${pad} ${textSize} rounded font-semibold transition-transform active:scale-95`}
-              style={{
-                background: isActive ? (accent || COLORS.gold) : COLORS.panel2,
-                color: isActive ? "#12151A" : COLORS.muted,
-                border: `1px solid ${isActive ? (accent || COLORS.gold) : COLORS.rule}`,
-                fontFamily: "Rajdhani, sans-serif",
-              }}>
-              {CATEGORY_DATA[ck].label}{ck === playerCategory ? " (tuya)" : ""}{renderExtra ? ` ${renderExtra(ck)}` : ""}
+            <button key={ck} onClick={() => onChange(ck)} aria-label={label} aria-pressed={isActive} title={label}
+              className={`relative ${compact ? "h-9 px-2 sm:px-2.5" : "h-11 px-2 sm:px-3"} min-w-0 rounded flex items-center justify-center gap-1.5 transition-transform active:scale-95 hover:brightness-125`}
+              style={tabStyle(isActive)}>
+              <ChampionshipLogo categoryKey={ck} area={compact ? 1250 : 1800} maxHeight={compact ? 24 : 30} style={logoStyle(isActive)} />
+              {extra && <span className="text-[11px] font-bold" style={{ color: isActive ? COLORS.text : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{extra}</span>}
+              {mine && <span aria-hidden className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full" style={{ background: color, border: `2px solid ${COLORS.bg || "#12151A"}` }} />}
             </button>
           );
         })}

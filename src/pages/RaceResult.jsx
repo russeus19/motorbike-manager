@@ -6,6 +6,7 @@ import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { TyreDot } from "./TyreStrategy.jsx";
 import { tx, txj, tGp } from "../i18n/index.js";
+import { ChampionshipLogo } from "../components/ChampionshipLogo.jsx";
 
 export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRound, category, sprintMode = false, sessionLabel = null }) {
   const { circuitName, isWet, results, arrivals, classificationByCategory } = lastResult;
@@ -43,13 +44,19 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
 
   return (
     <div className="max-w-3xl mx-auto px-6 py-10">
-      <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>{sessionTitle}</div>
-      <h2 className="text-2xl font-bold mb-1 flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-        <Flag size={22} style={{ color: accent }} /> {tGp(circuitName)}
-      </h2>
-      <div className="text-xs mb-4 flex items-center gap-3" style={{ color: isWet ? COLORS.ice : COLORS.muted }}>
-        <span>{isWet ? "🌧️" : "☀️"} {txj(isWet ? "{0} en mojado" : "{0} en seco", sessionTitle)}</span>
-        {lapsForTab && <span style={{ color: COLORS.muted }}>{txj("· {0} vueltas", lapsForTab)}</span>}
+      <div className="flex items-start gap-4 mb-4">
+        <div className="min-w-0 flex-1">
+          <ChampionshipLogo key={`m-${tab}`} categoryKey={tab} area={2400} maxHeight={44} maxWidth={150} className="block mb-2.5 sm:hidden" />
+          <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>{sessionTitle}</div>
+          <h2 className="text-2xl font-bold mb-1 flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
+            <Flag size={22} style={{ color: accent }} /> {tGp(circuitName)}
+          </h2>
+          <div className="text-xs flex items-center gap-3" style={{ color: isWet ? COLORS.ice : COLORS.muted }}>
+            <span>{isWet ? "🌧️" : "☀️"} {txj(isWet ? "{0} en mojado" : "{0} en seco", sessionTitle)}</span>
+            {lapsForTab && <span style={{ color: COLORS.muted }}>{txj("· {0} vueltas", lapsForTab)}</span>}
+          </div>
+        </div>
+        <ChampionshipLogo key={`d-${tab}`} categoryKey={tab} area={3200} maxHeight={60} maxWidth={170} className="flex-shrink-0 mt-1 hidden sm:block" />
       </div>
 
       {arrivals && arrivals.length > 0 && (

@@ -174,7 +174,7 @@ export function MarketSummaryScreen({ summary, onContinue, onOpenRiderProfileByI
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
-      <BroadcastHeader Icon={ArrowLeftRight} kicker={tx("Resumen del mercado")} title={tx("Así queda la parrilla")} />
+      <BroadcastHeader Icon={ArrowLeftRight} kicker={tx("Resumen del mercado")} title={tx("Así queda la parrilla")} logo={tab} />
 
       <CategoryTabSelector value={tab} onChange={changeTab} accent={COLORS.gold}
         renderExtra={(ck) => `(${totalForTab(summary[ck] || {})})`} />

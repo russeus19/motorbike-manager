@@ -41,7 +41,7 @@ export function CareerPickerScreen({ choices, onChoose }) {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
-      <BroadcastHeader Icon={Rocket} kicker={tx("Modo Carrera · Moto3 Junior")} title={tx("Empieza desde abajo, acaba en lo más alto")}
+      <BroadcastHeader Icon={Rocket} kicker={tx("Modo Carrera · Moto3 Junior")} title={tx("Empieza desde abajo, acaba en lo más alto")} logo="moto3junior"
         sub={tx("Vas a empezar con uno de los equipos más humildes de la categoría más baja. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.")} />
       <SectionBar count={choices.length}>{tx("Elige tu escudería")}</SectionBar>
       <div className="grid sm:grid-cols-3 gap-4">

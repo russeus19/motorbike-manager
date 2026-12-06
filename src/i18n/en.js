@@ -2129,4 +2129,5 @@ export const EN = {
   "Guardar cambios": "Save changes",
   "Partida rápida · Temporada 2026": "Quick race · 2026 season",
   "Se espera {0}": "Expected {0}",
+  "tuya": "yours",
 };

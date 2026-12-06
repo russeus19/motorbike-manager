@@ -151,7 +151,7 @@ export function SeasonEndScreen({ riderStandings, teamStandings, playerTeam, riv
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
       <BroadcastHeader Icon={Trophy} kicker={txj("{0} · Fin de temporada {1}", CATEGORY_DATA[awardsTab].label, seasonNumber)}
-        title={tx("Así acaba el Mundial")}
+        title={tx("Así acaba el Mundial")} logo={awardsTab}
         sub={awardsTab === category ? tx("Tu equipo, {0}, terminó {1}.", teamDisplayName(playerTeam), ordinal(myPosition)) : null} />
 
       {champ?.row && <ChampionHero rider={champ.rider} team={champ.team} row={champ.row} categoryKey={awardsTab} onOpen={() => openRow(champ)} />}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { COLORS } from "../data/colors.js";
 import { retryOriginal, webpOf } from "../utils/imageSrc.js";
+import { ChampionshipLogo, hasChampionshipLogo } from "./ChampionshipLogo.jsx";
 
 /* Piezas comunes del grafismo "de retransmisión" (fin de temporada y
    resumen del mercado): franjas inclinadas con el color de cada equipo,
@@ -34,12 +35,20 @@ export function SlantTag({ children, color = COLORS.gold, textColor = "#12151A",
 }
 
 /** Cabecera de pantalla: rótulo inclinado + título grande en cursiva */
-export function BroadcastHeader({ kicker, title, sub, Icon }) {
+export function BroadcastHeader({ kicker, title, sub, Icon, logo }) {
   return (
-    <div className="mb-5">
-      <SlantTag>{Icon && <Icon size={12} />}{kicker}</SlantTag>
-      <h2 className="mt-2 text-3xl sm:text-4xl font-bold uppercase italic leading-none tracking-tight" style={{ fontFamily: RAJ }}>{title}</h2>
-      {sub && <p className="text-sm mt-1.5" style={{ color: COLORS.muted }}>{sub}</p>}
+    <div className="mb-5 flex items-start gap-4">
+      <div className="min-w-0 flex-1">
+        {logo && hasChampionshipLogo(logo) && (
+          <ChampionshipLogo key={`m-${logo}`} categoryKey={logo} area={3000} maxHeight={50} maxWidth={170} className="block mb-3 sm:hidden" />
+        )}
+        <SlantTag>{Icon && <Icon size={12} />}{kicker}</SlantTag>
+        <h2 className="mt-2 text-3xl sm:text-4xl font-bold uppercase italic leading-none tracking-tight" style={{ fontFamily: RAJ }}>{title}</h2>
+        {sub && <p className="text-sm mt-1.5" style={{ color: COLORS.muted }}>{sub}</p>}
+      </div>
+      {logo && hasChampionshipLogo(logo) && (
+        <ChampionshipLogo key={`d-${logo}`} categoryKey={logo} area={6400} maxHeight={84} maxWidth={250} className="flex-shrink-0 mt-1 hidden sm:block" />
+      )}
     </div>
   );
 }
