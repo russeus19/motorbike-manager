@@ -46,7 +46,7 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
           <TeamLogo team={team} size={52} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-lg font-bold uppercase italic leading-[0.95] tracking-tight line-clamp-2" style={{ fontFamily: RAJ, color: COLORS.text }}>{teamDisplayName(team)}</div>
+          <div className="text-lg font-bold uppercase italic leading-[0.95] tracking-tight line-clamp-2 pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{teamDisplayName(team)}</div>
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1.5">
               {tags.map((t, i) => (
@@ -77,7 +77,7 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
       <div className="relative flex gap-1 px-2 pb-2.5 pt-1.5" style={{ background: "rgba(11,13,17,0.55)", borderTop: `1px solid ${COLORS.rule}` }}>
         {riders.map((r) => (
           <div key={r.id || r.name} className="flex-1 min-w-0 text-center">
-            <div className="text-[13px] font-bold uppercase italic leading-tight truncate" style={{ fontFamily: RAJ, color: COLORS.text }}>{r.name}</div>
+            <div className="text-[13px] font-bold uppercase italic leading-tight truncate pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{r.name}</div>
             <div className="flex items-center justify-center gap-1.5 mt-0.5">
               {r.nat && <CountryFlag nat={r.nat} width={16} />}
               {r.age != null && <span className="text-[10px]" style={{ color: COLORS.muted }}>{txj("{0} años", r.age)}</span>}

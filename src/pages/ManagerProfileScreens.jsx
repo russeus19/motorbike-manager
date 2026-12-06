@@ -75,7 +75,7 @@ function ManagerCard({ p, confirming, onSelect, onEdit, onAskDelete, onCancelDel
           <SlantTag color={color}><Briefcase size={11} />{backgroundLabel(p.background)}</SlantTag>
           <div className="mt-1.5 flex items-center gap-2 min-w-0">
             {p.nat && <CountryFlag nat={p.nat} width={22} />}
-            <span className="text-xl font-bold uppercase italic leading-none tracking-tight truncate" style={DISPLAY}>{p.name}</span>
+            <span className="text-xl font-bold uppercase italic leading-none tracking-tight truncate pr-1" style={DISPLAY}>{p.name}</span>
           </div>
           <p className="text-xs mt-1" style={{ color: COLORS.muted }}>{txj("{0} años · {1}", p.age, nationLabel(p.nat))}</p>
           <div className="grid grid-cols-3 gap-1.5 mt-2.5">

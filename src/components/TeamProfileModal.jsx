@@ -40,7 +40,7 @@ function RosterCard({ rider, tier, points, color, onOpen, small = false, roleLab
         <div className="min-w-0 flex-1 py-3 pr-3">
           <div className="flex items-center gap-1.5 min-w-0">
             {rider.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={rider.nat} width={18} /></span>}
-            <span className="text-base sm:text-lg font-bold uppercase italic leading-none truncate" style={{ fontFamily: RAJ }}>{rider.name}</span>
+            <span className="text-base sm:text-lg font-bold uppercase italic leading-none truncate pr-1" style={{ fontFamily: RAJ }}>{rider.name}</span>
           </div>
           <div className="text-[11px] mt-1 truncate" style={{ color: "rgba(255,255,255,0.7)" }}>
             {txj("{0} años · {1} · Contrato {2} año{3}", rider.age, roleLabel || (tier ? MOTOGP_BIKE_TIER_LABELS[tier] : tx("Titular")), rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s")}
@@ -132,22 +132,17 @@ export function TeamProfileModal({ target, onClose, onOpenRiderProfile, onOpenMa
         <TeamLogo team={team} size={narrow ? 220 : 300} />
       </div>
       <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: `linear-gradient(90deg, ${accent}, ${COLORS.gold})` }} />
-      {!narrow && hasChampionshipLogo(categoryKey) && (
-        <ChampionshipLogo categoryKey={categoryKey} area={2400} maxHeight={44} maxWidth={150}
-          className="absolute right-6 bottom-4" style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
+      {hasChampionshipLogo(categoryKey) && (
+        <ChampionshipLogo categoryKey={categoryKey} area={narrow ? 650 : 1500} maxHeight={narrow ? 18 : 30} maxWidth={narrow ? 64 : 110}
+          className="absolute top-4 right-12 sm:right-14" style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
       )}
-      <div className="relative flex items-center gap-3 sm:gap-5 px-4 sm:px-6 pr-12 sm:pr-16 py-4" style={{ minHeight: heroH }}>
+      <div className="relative flex items-center gap-3 sm:gap-5 px-4 sm:px-6 pr-4 sm:pr-8 pt-9 pb-4 sm:py-6" style={{ minHeight: heroH }}>
         <div className="flex-shrink-0" style={{ filter: "drop-shadow(0 8px 18px rgba(0,0,0,0.55))" }}>
           <TeamLogo team={team} size={logoSize} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 min-w-0">
-            {team.tier && <SlantTag color={withAlpha(accent, 0.9)} textColor="#fff">{tx(team.tier)}</SlantTag>}
-            {narrow && hasChampionshipLogo(categoryKey) && (
-              <ChampionshipLogo categoryKey={categoryKey} area={700} maxHeight={18} maxWidth={70} style={{ filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.7))" }} />
-            )}
-          </div>
-          <h3 className="mt-2 text-2xl sm:text-4xl font-bold uppercase italic leading-[0.92] tracking-tight line-clamp-2 break-words" style={{ fontFamily: RAJ }}>{teamName}</h3>
+          {team.tier && <SlantTag color={withAlpha(accent, 0.9)} textColor="#fff">{tx(team.tier)}</SlantTag>}
+          <h3 className="mt-2 text-2xl sm:text-4xl font-bold uppercase italic leading-[0.92] tracking-tight line-clamp-2 break-words pr-2" style={{ fontFamily: RAJ }}>{teamName}</h3>
           <div className="flex items-center gap-2 mt-3 flex-wrap">
             <span className="inline-flex items-baseline gap-1.5 px-2.5 py-1 rounded-md" style={{ background: "rgba(11,13,17,0.6)", border: `1px solid ${COLORS.rule}` }}>
               <span className="text-[10px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Prestigio")}</span>

@@ -26,9 +26,9 @@ export function useNarrow(maxWidth = 639) {
 export function ProfileShell({ onClose, onTop = true, hero, tabs, tab, onTab, children }) {
   const narrow = useNarrow();
   return (
-    <div className="fixed inset-0 flex items-center justify-center p-2 sm:p-4" style={{ background: "rgba(0,0,0,0.7)", zIndex: onTop ? 70 : 60 }} onClick={onClose}>
+    <div className="fixed inset-0 flex items-center justify-center p-3 sm:p-4" style={{ background: "rgba(0,0,0,0.7)", zIndex: onTop ? 70 : 60 }} onClick={onClose}>
       <div className="relative w-full max-w-3xl rounded-2xl overflow-hidden flex flex-col"
-        style={{ height: narrow ? "94vh" : "min(88vh, 860px)", background: COLORS.panel, border: `1px solid ${COLORS.rule}`, boxShadow: "0 24px 60px rgba(0,0,0,0.6)" }}
+        style={{ height: narrow ? "80vh" : "min(88vh, 860px)", background: COLORS.panel, border: `1px solid ${COLORS.rule}`, boxShadow: "0 24px 60px rgba(0,0,0,0.6)" }}
         onClick={(e) => e.stopPropagation()}>
         <button onClick={onClose} aria-label={tx("Cerrar")}
           className="absolute top-3 right-3 z-30 p-1.5 rounded-full transition-transform active:scale-90 hover:brightness-150"

@@ -58,7 +58,7 @@ export function SetupScreen({ managerName, setManagerName, manager = null, onCha
             <SlantTag color={MANAGER_COLOR[manager.background] || COLORS.gold} className="!px-2.5 !text-[10px]"><Briefcase size={10} />{backgroundLabel(manager.background)}</SlantTag>
             <div className="flex items-center gap-2 min-w-0 mt-1">
               {manager.nat && <CountryFlag nat={manager.nat} width={18} />}
-              <span className="text-lg font-bold uppercase italic leading-none tracking-tight truncate" style={{ fontFamily: RAJ }}>{manager.name}</span>
+              <span className="text-lg font-bold uppercase italic leading-none tracking-tight truncate pr-1" style={{ fontFamily: RAJ }}>{manager.name}</span>
             </div>
             <p className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} años", manager.age)}</p>
           </div>

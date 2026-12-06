@@ -2168,4 +2168,5 @@ export const EN = {
   "Este equipo no tiene patrocinadores ahora mismo.": "This team has no sponsors right now.",
   "Probador": "Test rider",
   "Probadora": "Test rider",
+  "Carácter": "Personality",
 };

@@ -5,7 +5,7 @@ import { RiderPhoto } from "./RiderPhoto.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
 import { RiderNumber } from "./RiderNumber.jsx";
 import { ChampionshipLogo, hasChampionshipLogo } from "./ChampionshipLogo.jsx";
-import { GhostNumber, RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "./Broadcast.jsx";
+import { GhostNumber, RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { ProfileShell, useNarrow } from "./ProfileShell.jsx";
 import { attrColor } from "./RiderProfileStats.jsx";
 import { gx, gxj, personalityLabel } from "../utils/riderGender.js";
@@ -249,14 +249,10 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   }
 
   const teamColor = (!isFreeAgent && !rider.retired && currentTeam?.color) || COLORS.gold;
-  const heroH = narrow ? 200 : 228;
-  const facePx = narrow ? 150 : 220;
+  const heroH = narrow ? 168 : 210;
+  const facePx = narrow ? 128 : 200;
   const tabs = [["datos", tx("Datos")], ["contrato", tx("Contrato")], ["trayectoria", tx("Trayectoria")], ["personal", tx("Personal")]]
     .filter(([key]) => key !== "contrato" || !rider.retired);
-  const roleTag = rider.retired ? gx(rider, "Retirado", "Retirada")
-    : isOwnRider ? tx("Tu piloto")
-      : isFreeAgent ? tx("Agente libre")
-        : (CATEGORY_DATA[categoryKey]?.label || "");
   const injured = rider.injury && rider.injury.gpRemaining > 0;
   const statusStrip = futureStatus.kind ? (() => {
     const c = futureStatus.kind === "signed" ? "#D4A72C" : futureStatus.kind === "renewed" ? "#3F9142" : "#E08E45";
@@ -269,50 +265,45 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   })() : null;
 
   const hero = (
-    <div className="relative overflow-hidden" style={{ background: teamGradient(teamColor, 1.25) }}>
+    <div className="relative overflow-hidden" style={{ background: teamGradient(teamColor, 1.25), boxShadow: isOwnRider ? `inset 0 0 0 2px ${COLORS.gold}` : "none" }}>
       <div className="absolute inset-0" style={{ background: SCANLINES }} />
       <div className="absolute inset-y-0 right-0 w-2/3" style={{ background: `radial-gradient(ellipse at 85% 20%, ${withAlpha(COLORS.gold, 0.14)}, transparent 65%)` }} />
       <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: `linear-gradient(90deg, ${teamColor}, ${COLORS.gold})` }} />
-      <GhostNumber number={rider.number} riderId={rider.photoId ?? rider.id} imgSize={narrow ? 210 : 300} imgOpacity={0.18}
-        imgClassName={narrow ? "-right-10 -bottom-12" : "-right-6 -bottom-16"} className={narrow ? "right-3 -bottom-5 text-[120px]" : "right-6 -bottom-8 text-[190px]"} />
-      {!narrow && categoryKey && hasChampionshipLogo(categoryKey) && !rider.retired && (
-        <ChampionshipLogo categoryKey={categoryKey} area={2400} maxHeight={44} maxWidth={150}
-          className="absolute right-6 bottom-4" style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
+      <GhostNumber number={rider.number} riderId={rider.photoId ?? rider.id} imgSize={narrow ? 190 : 280} imgOpacity={0.16}
+        imgClassName={narrow ? "-right-10 -bottom-12" : "-right-6 -bottom-16"} className={narrow ? "right-3 -bottom-5 text-[110px]" : "right-6 -bottom-8 text-[180px]"} />
+      {categoryKey && hasChampionshipLogo(categoryKey) && !rider.retired && (
+        <ChampionshipLogo categoryKey={categoryKey} area={narrow ? 650 : 1500} maxHeight={narrow ? 18 : 30} maxWidth={narrow ? 64 : 110}
+          className="absolute top-4 right-12 sm:right-14" style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
       )}
       <div className="relative flex items-end" style={{ height: heroH }}>
         <div className="self-end -mb-px flex-shrink-0 ml-1 sm:ml-3" style={{ filter: "drop-shadow(0 8px 18px rgba(0,0,0,0.6))" }}>
           <RiderPhoto rider={rider} size={facePx} />
         </div>
-        <div className="min-w-0 flex-1 self-stretch flex flex-col justify-center pr-12 sm:pr-16 py-3">
-          <div className="flex items-center gap-2 min-w-0">
-            {roleTag && <SlantTag color={withAlpha(teamColor, 0.9)} textColor="#fff">{roleTag}</SlantTag>}
-            {narrow && categoryKey && hasChampionshipLogo(categoryKey) && !rider.retired && (
-              <ChampionshipLogo categoryKey={categoryKey} area={700} maxHeight={18} maxWidth={70} style={{ filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.7))" }} />
-            )}
-          </div>
-          <div className="flex items-center gap-2 mt-2 min-w-0">
-            {rider.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={rider.nat} width={narrow ? 22 : 30} /></span>}
-            <h3 className="min-w-0 text-2xl sm:text-4xl font-bold uppercase italic leading-[0.92] tracking-tight line-clamp-2 break-words" style={{ fontFamily: RAJ }}>{rider.name}</h3>
-          </div>
-          <div className="flex items-center gap-x-2.5 gap-y-2 mt-2.5 min-w-0 flex-wrap">
+        <div className="min-w-0 flex-1 self-stretch flex flex-col justify-center gap-1.5 sm:gap-2.5 pr-4 sm:pr-8 pt-8 pb-3 sm:pt-6">
+          {/* 1 · Nombre */}
+          <h3 className="min-w-0 text-[24px] sm:text-[40px] font-bold uppercase italic leading-none tracking-tight line-clamp-2 break-words pr-2 pt-0.5" style={{ fontFamily: RAJ }}>{rider.name}</h3>
+          {/* 2 · Equipo (o su situación) */}
+          {currentTeam && !isFreeAgent && !rider.retired ? (
+            <button onClick={() => onOpenTeamProfile?.(currentTeam, categoryKey)} disabled={!onOpenTeamProfile}
+              className="min-w-0 flex items-center gap-2 text-left hover:brightness-125 disabled:pointer-events-none">
+              <TeamLogo team={currentTeam} size={narrow ? 22 : 30} />
+              <span className="text-sm sm:text-lg font-semibold truncate pr-1" style={{ fontFamily: RAJ }}>{tx(teamName)}</span>
+            </button>
+          ) : (
+            <span className="text-sm sm:text-lg font-semibold truncate pr-1" style={{ fontFamily: RAJ, color: COLORS.muted }}>
+              {rider.retired ? gx(rider, "Retirado", "Retirada") : isFreeAgent ? tx("Agente libre") : (tx(teamName) || tx("Sin equipo"))}
+            </span>
+          )}
+          {/* 3 · Datos: media, dorsal, bandera y edad */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="flex-shrink-0 flex items-center justify-center font-bold italic leading-none rounded-md"
               title={tx("Media")}
-              style={{ width: narrow ? 38 : 46, height: narrow ? 38 : 46, fontSize: narrow ? 22 : 28, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overall >= 80 ? attrColor(overall) : COLORS.text, boxShadow: `inset 0 -3px 0 ${teamColor}, 0 4px 10px rgba(0,0,0,0.45)` }}>
+              style={{ width: narrow ? 36 : 48, height: narrow ? 36 : 48, fontSize: narrow ? 21 : 29, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overall >= 80 ? attrColor(overall) : COLORS.text, boxShadow: `inset 0 -3px 0 ${teamColor}, 0 4px 10px rgba(0,0,0,0.45)`, paddingRight: 2 }}>
               {overall}
             </div>
-            {rider.number != null && <RiderNumber rider={rider} size={narrow ? 34 : 42} categoryKey={categoryKey} />}
-            {currentTeam && !isFreeAgent && !rider.retired ? (
-              <button onClick={() => onOpenTeamProfile?.(currentTeam, categoryKey)} disabled={!onOpenTeamProfile}
-                className="min-w-0 basis-full sm:basis-auto sm:flex-1 flex items-center gap-2 text-left hover:brightness-125 disabled:pointer-events-none">
-                <TeamLogo team={currentTeam} size={narrow ? 26 : 32} />
-                <span className="text-sm sm:text-base font-semibold truncate" style={{ fontFamily: RAJ }}>{tx(teamName)}</span>
-              </button>
-            ) : (
-              <span className="basis-full sm:basis-auto text-sm font-semibold truncate" style={{ fontFamily: RAJ, color: COLORS.muted }}>{tx(teamName) || tx("Sin equipo")}</span>
-            )}
-          </div>
-          <div className="text-xs sm:text-sm mt-2 truncate" style={{ color: "rgba(255,255,255,0.72)" }}>
-            {[txj("{0} años", rider.age), personalityLabel(rider)].filter(Boolean).join(" · ")}
+            {rider.number != null && <RiderNumber rider={rider} size={narrow ? 30 : 40} categoryKey={categoryKey} />}
+            {rider.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={rider.nat} width={narrow ? 22 : 28} /></span>}
+            <span className="text-sm sm:text-base font-semibold whitespace-nowrap" style={{ fontFamily: RAJ, color: "rgba(255,255,255,0.8)" }}>{txj("{0} años", rider.age)}</span>
           </div>
         </div>
       </div>
@@ -382,7 +373,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                 <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
                 <TeamLogo team={currentTeam} size={48} className="relative" />
                 <div className="relative min-w-0 flex-1">
-                  <div className="text-lg font-bold uppercase italic truncate" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx(teamName)}</div>
+                  <div className="text-lg font-bold uppercase italic truncate pr-1" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx(teamName)}</div>
                   <div className="text-xs" style={{ color: COLORS.muted }}>{[tx(currentTeam.tier), currentTeam.manufacturer].filter(Boolean).join(" · ")}</div>
                 </div>
                 <span className="relative text-xs font-semibold flex items-center flex-shrink-0" style={{ color: accent }}><span className="hidden sm:inline">{tx("Ver escudería")}</span><ChevronRight size={18} /></span>
@@ -649,6 +640,12 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
 
         {profileTab === "personal" && (
           <>
+            {rider.personality && (
+              <div className="mb-5 flex items-center gap-3 rounded-lg px-3 py-2.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+                <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Carácter")}</span>
+                <span className="text-base font-bold uppercase italic pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{personalityLabel(rider)}</span>
+              </div>
+            )}
             {rider.expectation ? (
               <>
                 <SectionTitle>{tx("Temporada")}</SectionTitle>
@@ -671,7 +668,7 @@ export function ContractTile({ label, value, sub, color, title }) {
   return (
     <div className="relative overflow-hidden rounded-xl px-2 py-3 text-center min-w-0" title={title}
       style={{ background: `linear-gradient(115deg, rgba(255,255,255,0.05), ${COLORS.panel2} 60%)`, border: `1px solid ${COLORS.rule}`, boxShadow: `inset 0 -2px 0 ${color && color !== COLORS.text ? color : COLORS.rule}` }}>
-      <div className="text-2xl sm:text-3xl font-bold italic leading-none truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: color || COLORS.text }}>{value}</div>
+      <div className="text-2xl sm:text-3xl font-bold italic leading-none truncate px-1" style={{ fontFamily: "Rajdhani, sans-serif", color: color || COLORS.text }}>{value}</div>
       <div className="text-[11px] mt-1.5 leading-tight uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{label}</div>
       {sub && <div className="text-[11px] mt-0.5 font-semibold" style={{ color: "#E08E45" }}>{sub}</div>}
     </div>

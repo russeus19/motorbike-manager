@@ -106,7 +106,7 @@ export function BroadcastTabs({ tabs, value, onChange, color = COLORS.gold, text
           <button key={key} onClick={() => onChange(key)} aria-pressed={active}
             className="relative flex-1 min-w-0 h-11 sm:h-12 px-1 flex items-center justify-center transition hover:brightness-125">
             {active && <span aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(115deg, ${color}, ${withAlpha(color, 0.75)})`, clipPath: "polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)" }} />}
-            <span className="relative truncate text-[12px] sm:text-base font-bold uppercase italic sm:tracking-wide"
+            <span className="relative truncate pl-0.5 pr-1.5 text-[12px] sm:text-base font-bold uppercase italic sm:tracking-wide"
               style={{ fontFamily: RAJ, color: active ? textOnColor : COLORS.muted }}>{label}</span>
           </button>
         );
