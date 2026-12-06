@@ -199,46 +199,46 @@ const REAL_SPONSOR_TIER = {
   "CrossRoad Logistics": "Local", "WolfPack Auto Care": "Local", "Urban Forge Construction": "Local",
   "Pioneer Capital Group": "Local",
   // Lote 2 de ficticios locales (nombre → a qué se dedican)
-  "Veltrassa": "Local", // Frenos y discos de competición
-  "Orsavet": "Local", // Suspensiones para motocicletas
-  "Kettora": "Local", // Cadenas y kits de transmisión
-  "Selcanto Oils": "Local", // Aceites y lubricantes de motor
-  "Brumaflex": "Local", // Manguitos y conductos de refrigeración
-  "Tessavik": "Local", // Tejidos técnicos resistentes a la abrasión
-  "Nacarén": "Local", // Pinturas y barnices para carrocería
-  "Ardelume": "Local", // Iluminación LED para vehículos
-  "Kazemori Instruments": "Local", // Sensores y sistemas de telemetría
-  "Cronolva": "Local", // Cronometraje deportivo
-  "Crestafón": "Local", // Radios e intercomunicadores de equipo
-  "Sondavel": "Local", // Protección auditiva a medida
-  "Virelto Optics": "Local", // Gafas de sol y óptica deportiva
-  "Dorsalto": "Local", // Mochilas y bolsas de viaje
-  "Senda Brava": "Local", // Botas y calzado de montaña
-  "Loba de Sal": "Local", // Ropa urbana e informal
-  "Cobalto Once": "Local", // Impresión de gran formato y rotulación
-  "Módulo Tajo": "Local", // Talleres móviles y remolques a medida
-  "Ferralba CNC": "Local", // Mecanizado de precisión
-  "Arco de Junco": "Local", // Carpas y estructuras para eventos
-  "Ventisca Frío": "Local", // Refrigeración industrial
-  "Vatio Nómada": "Local", // Baterías portátiles y generadores eléctricos
-  "Mimbrel": "Local", // Mobiliario de oficina y taller
-  "Dársena Nueve": "Local", // Transporte marítimo de mercancías
-  "Tándem de Ruta": "Local", // Alquiler de furgonetas
-  "Posadas Alboriza": "Local", // Hoteles de carretera
-  "Rumbo de Cal": "Local", // Agencia de viajes deportivos
-  "Grada Marea": "Local", // Venta de entradas para eventos
-  "Bucle Ámbar": "Local", // Producción audiovisual y retransmisiones
-  "Nubecanto": "Local", // Alojamiento web y servicios en la nube
-  "Quenda Pay": "Local", // Terminales de cobro y pagos electrónicos
-  "Trébol de Tiza": "Local", // Formación profesional y escuelas de oficios
-  "Pulso de Brezo": "Local", // Fisioterapia y recuperación deportiva
-  "Savia de Meta": "Local", // Nutrición e hidratación deportiva
-  "Caffè Tornavia": "Local", // Café de especialidad y tostado
-  "Limonera Sur": "Local", // Limonadas y refrescos de cítricos
-  "Fornella Rossa": "Local", // Pastas y salsas italianas
-  "Bocado de Cumbre": "Local", // Barritas de cereales y frutos secos
-  "Valle de Nísperos": "Local", // Zumos y conservas de fruta
-  "Brasa de Feria": "Local", // Catering y restauración para eventos
+  "Latchwell Brakes": "Local", // Frenos y discos de competición
+  "Rebound Nine": "Local", // Suspensiones para motocicletas
+  "Linkspur": "Local", // Cadenas y kits de transmisión
+  "Harrowick Oils": "Local", // Aceites y lubricantes de motor
+  "Coldbend": "Local", // Manguitos y conductos de refrigeración
+  "Flintweave": "Local", // Tejidos técnicos resistentes a la abrasión
+  "Pearlwick Coatings": "Local", // Pinturas y barnices para carrocería
+  "Beamwright": "Local", // Iluminación LED para vehículos
+  "Tracebury": "Local", // Sensores y sistemas de telemetría
+  "Splitmark Timing": "Local", // Cronometraje deportivo
+  "Boxwire": "Local", // Radios e intercomunicadores de equipo
+  "Hushform": "Local", // Protección auditiva a medida
+  "Slantwell Optics": "Local", // Gafas de sol y óptica deportiva
+  "Roamstitch": "Local", // Mochilas y bolsas de viaje
+  "Cragmere": "Local", // Botas y calzado de montaña
+  "Rook Alley": "Local", // Ropa urbana e informal
+  "Floodink": "Local", // Impresión de gran formato y rotulación
+  "Baycroft Trailers": "Local", // Talleres móviles y remolques a medida
+  "Cutford Precision": "Local", // Mecanizado de precisión
+  "Fieldspan": "Local", // Carpas y estructuras para eventos
+  "Rimeworks": "Local", // Refrigeración industrial
+  "Wattmule": "Local", // Baterías portátiles y generadores eléctricos
+  "Benchwick": "Local", // Mobiliario de oficina y taller
+  "Keelward": "Local", // Transporte marítimo de mercancías
+  "Yardmile Vans": "Local", // Alquiler de furgonetas
+  "Westmere Lodge": "Local", // Hoteles de carretera
+  "Awayleg Travel": "Local", // Agencia de viajes deportivos
+  "Turnstile Lane": "Local", // Venta de entradas para eventos
+  "Spoolhouse": "Local", // Producción audiovisual y retransmisiones
+  "Cirren Cloud": "Local", // Alojamiento web y servicios en la nube
+  "Pennyrelay": "Local", // Terminales de cobro y pagos electrónicos
+  "Guildbrook Academy": "Local", // Formación profesional y escuelas de oficios
+  "Formspring Rehab": "Local", // Fisioterapia y recuperación deportiva
+  "Lastlap Labs": "Local", // Nutrición e hidratación deportiva
+  "Tallowfinch Coffee": "Local", // Café de especialidad y tostado
+  "Lemon Quay": "Local", // Limonadas y refrescos de cítricos
+  "Sunday Kettle": "Local", // Pastas y salsas italianas
+  "Cairn Bite": "Local", // Barritas de cereales y frutos secos
+  "Orchard Finch": "Local", // Zumos y conservas de fruta
+  "Emberfolk": "Local", // Catering y restauración para eventos
 };
 
 // The pool itself is now the union of every name seeded on a real team
