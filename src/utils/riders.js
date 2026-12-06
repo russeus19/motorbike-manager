@@ -68,13 +68,19 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // De Moto4 EC se sube a Moto3 Junior (o, los mejores, a Moto3) o a
   // Moto2 ECh (con su edad y nivel de entrada); quien no encuentra sitio se
   // va a WorldSPB, y ellas también a WorldWCR. Nada de WorldSSP o más arriba
-  if (subReferenceCategory(rider) === "moto4ec" && !["moto4ec", "moto3junior", "moto3", "moto2ech", "sportbike", "worldwcr"].includes(categoryKey)) return false;
+  if (subReferenceCategory(rider) === "moto4ec" && !["moto4ec", "moto3junior", "moto3", "moto2ech", "r3cup", "sportbike", "worldwcr"].includes(categoryKey)) return false;
+  // De la R3 World Cup se sube a WorldSPB (o, cambiando de escalera, a
+  // Moto3 Junior); a WorldSSP directamente solo un fuera de serie
+  if (subReferenceCategory(rider) === "r3cup") {
+    if (!["r3cup", "sportbike", "supersport", "worldwcr", "moto3junior"].includes(categoryKey)) return false;
+    if (categoryKey === "supersport" && ((rider.potential ?? 0) < 82 || overallRating(rider) < 46)) return false;
+  }
   // Y a Moto3 directamente, solo un fuera de serie (nivel y potencial de élite)
   if (categoryKey === "moto3" && subReferenceCategory(rider) === "moto4ec" && ((rider.potential ?? 0) < 82 || overallRating(rider) < 46)) return false;
   // Con 13 años solo hay sitio en Moto4 EC; con 14, en Moto4 EC o en
   // Moto3 Junior
-  if ((rider.age ?? 99) < 14 && categoryKey !== "moto4ec") return false;
-  if ((rider.age ?? 99) < 15 && categoryKey !== "moto3junior" && categoryKey !== "moto4ec") return false;
+  if ((rider.age ?? 99) < 14 && categoryKey !== "moto4ec" && categoryKey !== "r3cup") return false;
+  if ((rider.age ?? 99) < 15 && categoryKey !== "moto3junior" && categoryKey !== "moto4ec" && categoryKey !== "r3cup") return false;
   // WorldWCR is the only competition in the game with a gender
   // requirement — every rider in the game carries a `gender` field
   // (defaulting to "M" for the huge majority never explicitly set),
@@ -116,6 +122,17 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
     const racedElsewhere = Object.entries(rider.careerRaces || {}).some(([k, n]) => k !== "moto4ec" && n > 0)
       || (rider.history || []).some((h) => h.category && h.category !== "moto4ec");
     return !racedElsewhere && overallRating(rider) <= 52;
+  }
+  // R3 World Cup: de 13 a 21 años. Quien ya corre en ella sigue; de
+  // fuera solo llegan chavales de las canteras (Moto4 EC, Moto3 Junior)
+  // o sin carreras, con el nivel de la categoría
+  if (categoryKey === "r3cup") {
+    if (rider.age < 13 || rider.age > 21) return false;
+    if ((rider.careerRaces?.r3cup || 0) > 0 || (rider.history || []).some((h) => h.category === "r3cup")) return true;
+    const CANTERAS = ["r3cup", "moto4ec", "moto3junior"];
+    const racedAbove = Object.entries(rider.careerRaces || {}).some(([k, n]) => !CANTERAS.includes(k) && n > 0)
+      || (rider.history || []).some((h) => h.category && !CANTERAS.includes(h.category));
+    return !racedAbove && overallRating(rider) <= 50;
   }
   if (categoryKey === "moto3junior") {
     if (rider.age > 20) return false;
@@ -203,7 +220,7 @@ export function crossoverPotentialFloor(targetCategoryKey, seasonNumber = 1) {
  * Superbikes would accept an offer from a WorldWCR team exactly as
  * readily as one from Superbikes itself, since nothing there ever
  * checked how far down that actually is. */
-export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2, moto3junior: 0.3, moto2ech: 0.8, moto4ec: 0.1 };
+export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2, moto3junior: 0.3, moto2ech: 0.8, moto4ec: 0.1, r3cup: 0.15 };
 
 export function categoryRankDelta(toCategoryKey, fromCategoryKey) {
   return (CATEGORY_RANK[toCategoryKey] ?? 2) - (CATEGORY_RANK[fromCategoryKey ?? toCategoryKey] ?? 2);
@@ -235,6 +252,7 @@ export const SUB_ROUTES = {
   moto3: ["moto3", "moto2", "moto3junior", "moto2ech"],
   moto3junior: ["moto3junior", "moto3"],
   moto4ec: ["moto4ec", "moto3junior"],
+  r3cup: ["r3cup", "sportbike"],
   moto2ech: ["moto2ech", "moto2", "supersport", "sportbike"],
   supersport: ["supersport", "superbikes", "moto2", "moto2ech"],
   sportbike: ["sportbike", "supersport", "moto2ech"],
@@ -245,7 +263,7 @@ export const SUB_ROUTES = {
 // ni claramente por encima de la mayoría)
 const SUB_LEVEL = {
   motogp: [69, 99], superbikes: [56, 78], moto2: [58, 78], supersport: [47, 68],
-  moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54], moto2ech: [46, 66], moto4ec: [24, 46],
+  moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54], moto2ech: [46, 66], moto4ec: [24, 46], r3cup: [26, 48],
 };
 /** Categoría de referencia de un piloto: la de su última temporada. */
 export function subReferenceCategory(rider) {
@@ -263,6 +281,7 @@ export function isRealisticSubstitute(rider, categoryKey) {
   // del nivel de la categoría (un titular hecho de Moto3)
   if (categoryKey === "moto3junior" && ((rider.age ?? 99) > 20 || overallRating(rider) > 60)) return false;
   if (categoryKey === "moto4ec" && ((rider.age ?? 99) > 17 || overallRating(rider) > 50)) return false;
+  if (categoryKey === "r3cup" && ((rider.age ?? 99) > 21 || overallRating(rider) > 50)) return false;
   const ref = subReferenceCategory(rider);
   if (ref && SUB_ROUTES[ref]) return SUB_ROUTES[ref].includes(categoryKey);
   const [lo, hi] = SUB_LEVEL[categoryKey] || [0, 99];

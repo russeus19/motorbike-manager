@@ -8,6 +8,7 @@ import { WORLDWCR_TEAMS_DATA } from "./teamsWorldWCR.js";
 import { MOTO3JUNIOR_TEAMS_DATA } from "./teamsMoto3Junior.js";
 import { MOTO2ECH_TEAMS_DATA } from "./teamsMoto2ECH.js";
 import { MOTO4EC_TEAMS_DATA } from "./teamsMoto4EC.js";
+import { R3CUP_TEAMS_DATA } from "./teamsR3Cup.js";
 
 export const CATEGORY_DATA = {
   motogp: { key: "motogp", label: "MotoGP", lower: "moto2", scale: 1, teams: MOTOGP_TEAMS_DATA },
@@ -22,7 +23,8 @@ export const CATEGORY_DATA = {
   // data/superbikesCalendar.js) — de ahí que también cuente como
   // "categoría de calendario SBK" en todos los sitios que ya
   // distinguían superbikes/supersport de MotoGP/Moto2/Moto3.
-  sportbike: { key: "sportbike", label: "WorldSPB", lower: null, scale: 0.25, teams: SPORTBIKE_TEAMS_DATA },
+  // Su cantera es la R3 bLU cRU World Cup
+  sportbike: { key: "sportbike", label: "WorldSPB", lower: "r3cup", scale: 0.25, teams: SPORTBIKE_TEAMS_DATA },
   // WorldWCR — campeonato monomarca exclusivamente femenino (Yamaha R7
   // única para todas), sin categoría "lower" que alimente pilotos hacia
   // arriba. Comparte fin de semana con Superbikes/Supersport/Sportbike,
@@ -43,8 +45,11 @@ export const CATEGORY_DATA = {
   // FIM MotoJunior — Moto4 European Cup: el escalón anterior a Moto3
   // Junior (13-17 años, Honda NSF250R). Mismas 7 rondas, 11 carreras.
   moto4ec: { key: "moto4ec", label: "Moto4 EC", lower: null, scale: 0.12, teams: MOTO4EC_TEAMS_DATA },
+  // FIM Yamaha R3 bLU cRU World Cup: la cantera de WorldSBK (de aquí se
+  // sube a WorldSPB). 6 rondas de WorldSBK con 2 carreras (data/r3Calendar.js)
+  r3cup: { key: "r3cup", label: "R3 World Cup", lower: null, scale: 0.1, teams: R3CUP_TEAMS_DATA },
 };
-export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech", "moto4ec"];
+export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech", "moto4ec", "r3cup"];
 
 // Nobody debuts straight into MotoGP, Moto2 or WorldSBK — every real
 // rider works their way up through an entry-level category first.
@@ -53,4 +58,4 @@ export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supers
 // already racing somewhere below them.
 // Moto3 ya no: desde que existe FIM MotoJunior, los chavales nuevos
 // llegan a Moto3 ascendiendo desde Moto3 Junior
-export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto4ec", "moto3junior", "sportbike", "supersport", "worldwcr"];
+export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto4ec", "moto3junior", "r3cup", "sportbike", "supersport", "worldwcr"];

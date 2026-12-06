@@ -152,7 +152,7 @@ export function rollInjury(r, circuit, isWet, roundsLeftInSeason) {
  * ~8-9% slower — matching the gaps actually seen on a real MotoGP
  * weekend, not a flat, arbitrary number.
  */
-const CATEGORY_SPEED_FACTOR = { motogp: 1, moto2: 0.965, moto3: 0.915, moto3junior: 0.905, moto2ech: 0.955, moto4ec: 0.88 };
+const CATEGORY_SPEED_FACTOR = { motogp: 1, moto2: 0.965, moto3: 0.915, moto3junior: 0.905, moto2ech: 0.955, moto4ec: 0.88, r3cup: 0.86 };
 
 export function estimateAvgSpeedKmh(circuit, categoryKey) {
   if (!circuit) return 155;
@@ -542,6 +542,7 @@ export function estimateLaps(circuit, categoryKey) {
   if (categoryKey === "moto3junior") return Math.max(10, Math.round(80 / circuit.lengthKm));
   if (categoryKey === "moto2ech") return Math.max(10, Math.round(90 / circuit.lengthKm));
   if (categoryKey === "moto4ec") return Math.max(8, Math.round(70 / circuit.lengthKm));
+  if (categoryKey === "r3cup") return Math.max(8, Math.round(70 / circuit.lengthKm));
   return Math.max(10, Math.round(112 / circuit.lengthKm));
 }
 

@@ -29,7 +29,7 @@ const ULTIMATUM_RACES = 3;
 const FIRE_AT_SEASON_END_BELOW = 30;
 const RENEW_FROM = 50;
 
-const CATEGORY_REP_WEIGHT = { motogp: 1.4, moto2: 1.15, superbikes: 1.15, moto3: 1, supersport: 1, sportbike: 0.9, worldwcr: 0.9, moto3junior: 0.8, moto2ech: 0.85, moto4ec: 0.7 };
+const CATEGORY_REP_WEIGHT = { motogp: 1.4, moto2: 1.15, superbikes: 1.15, moto3: 1, supersport: 1, sportbike: 0.9, worldwcr: 0.9, moto3junior: 0.8, moto2ech: 0.85, moto4ec: 0.7, r3cup: 0.7 };
 
 /** Empujón inicial por el palmarés del perfil (como mucho +15). */
 function palmaresBonus(p) {
@@ -293,7 +293,7 @@ export function reputationReach(reputation) {
   return 45 + (reputation ?? 0) * 1.55;
 }
 
-const LADDERS = [["moto4ec", "moto3junior", "moto3", "moto2", "motogp"], ["moto2ech", "moto2", "motogp"], ["worldwcr", "sportbike", "supersport", "superbikes"]];
+const LADDERS = [["moto4ec", "moto3junior", "moto3", "moto2", "motogp"], ["moto2ech", "moto2", "motogp"], ["worldwcr", "sportbike", "supersport", "superbikes"], ["r3cup", "sportbike", "supersport", "superbikes"]];
 function moveKind(from, to) {
   if (from === to) return "lateral";
   const l = LADDERS.find((x) => x.includes(from) && x.includes(to));

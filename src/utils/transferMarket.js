@@ -54,7 +54,7 @@ function stripRiderFromAllRosters(teamsByCategory, riderId, exceptCategoryKey, e
 }
 
 const GP_LADDER = new Set(["moto4ec", "moto3junior", "moto3", "moto2", "motogp", "moto2ech"]);
-const SBK_LADDER = new Set(["sportbike", "supersport", "superbikes"]);
+const SBK_LADDER = new Set(["r3cup", "sportbike", "supersport", "superbikes"]);
 /** ¿Tiene talento y edad para acabar en MotoGP? (Moto2 / Moto3) */
 function hasGpFuture(r, fromCategoryKey) {
   const pa = r.pa ?? r.potential ?? 0;
@@ -260,6 +260,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     // Moto4 EC: el salto directo a Moto3 solo para un fuera de serie;
     // lo normal, Moto3 Junior o Moto2 ECh; quien no tenga sitio, WorldSPB
     { higher: "moto3", lower: "moto4ec" }, { higher: "moto3junior", lower: "moto4ec" }, { higher: "moto2ech", lower: "moto4ec" }, { higher: "sportbike", lower: "moto4ec" },
+    // R3 World Cup: a WorldSPB (a WorldSSP solo un fuera de serie)
+    { higher: "supersport", lower: "r3cup" }, { higher: "sportbike", lower: "r3cup" },
   ];
   // Reverse lookup: for a given lower category, which higher one(s) it
   // can feed into, in the SAME priority order as PROMOTION_PAIRS itself

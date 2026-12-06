@@ -156,6 +156,11 @@ export const INITIAL_SPONSORS_BY_CATEGORY = {
     "Top Surface Aspar Team": { main: "Top Surface", secondary: null },
     "Team Stylobike Yamaha Philippines": { main: "Stylobike", secondary: null },
   },
+  // R3 World Cup — los que llevan el patrocinador en el nombre
+  r3cup: {
+    "Panattoni BGR Smrz Racing": { main: "Panattoni", secondary: null },
+    "APX Concept by Higidus2 Ecobrent": { main: "APX Concept", secondary: null },
+  },
   // Moto4 EC — igual: los que llevan el patrocinador en el nombre
   moto4ec: {
     "Team Monlau Motul": { main: "Motul", secondary: null },

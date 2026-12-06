@@ -12,7 +12,7 @@ export function SubstituteScreen({ playerTeam, pendingSubstitution, freeAgents, 
   const injuredRider = playerTeam.riders.find((r) => r.id === pendingSubstitution.riderId);
   const eligible = freeAgents.filter((r) => isFreeAgentEligibleForCategory(r, category) && isRealisticSubstitute(r, category) && !(r.injury && r.injury.sidelined && r.injury.gpRemaining > 0));
   const sorted = [...eligible].sort((a, b) => overallRating(b) - overallRating(a));
-  const ageRuleApplies = category === "moto2" || category === "moto3" || category === "moto3junior" || category === "moto2ech" || category === "moto4ec";
+  const ageRuleApplies = category === "moto2" || category === "moto3" || category === "moto3junior" || category === "moto2ech" || category === "moto4ec" || category === "r3cup";
 
   return (
     <div className="max-w-3xl mx-auto px-6 py-10">
@@ -26,7 +26,7 @@ export function SubstituteScreen({ playerTeam, pendingSubstitution, freeAgents, 
           <strong style={{ color: COLORS.text }}>{injuredRider.name}</strong> {txj("se perderá {0} Gran{1} Premio{2} por una lesión {3} ({4}). Elige un piloto libre para cubrir su asiento hasta que se recupere — al volver, el sustituto regresará automáticamente al mercado de libres.", injuredRider.injury?.gpRemaining, injuredRider.injury?.gpRemaining === 1 ? "" : "es", injuredRider.injury?.gpRemaining === 1 ? "" : "s", injuredRider.injury?.severityLabel, injuredRider.injury?.name?.toLowerCase())}</p>
       )}
       {ageRuleApplies && (
-        <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Solo se muestran agentes libres de {1} años o menos: {0} no ficha veteranos como sustitutos.", CATEGORY_DATA[category].label, category === "moto2" || category === "moto2ech" ? 30 : category === "moto3junior" ? 20 : category === "moto4ec" ? 17 : 25)}</p>
+        <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Solo se muestran agentes libres de {1} años o menos: {0} no ficha veteranos como sustitutos.", CATEGORY_DATA[category].label, category === "moto2" || category === "moto2ech" ? 30 : category === "moto3junior" ? 20 : category === "moto4ec" ? 17 : category === "r3cup" ? 21 : 25)}</p>
       )}
       <p className="text-xs mb-6" style={{ color: COLORS.muted }}>{tx("Solo aparecen pilotos que vienen de esta categoría o de una cercana: un sustituto sale de su propio paddock.")}</p>
 

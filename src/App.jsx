@@ -103,7 +103,7 @@ import { precontractBreakFee } from "./utils/marketStatus.js";
 import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatience, negotiationThermometer, pickNegotiationLine, teamNegotiationThermometer } from "./utils/negotiationDialogue.js";
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
-import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2EchFreeAgents, seedMoto3JuniorFreeAgents, seedMoto4EcFreeAgents } from "./utils/riderGeneration.js";
+import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2EchFreeAgents, seedMoto3JuniorFreeAgents, seedMoto4EcFreeAgents, seedR3CupFreeAgents } from "./utils/riderGeneration.js";
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
@@ -843,6 +843,7 @@ export default function MotorbikeManager() {
     if (missingCategories.includes("moto3junior")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto3JuniorFreeAgents()];
     if (missingCategories.includes("moto2ech")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto2EchFreeAgents()];
     if (missingCategories.includes("moto4ec")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto4EcFreeAgents()];
+    if (missingCategories.includes("r3cup")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedR3CupFreeAgents()];
     // Quien ya existía como libre y ahora tiene equipo en la categoría
     // nueva (Eduardo Gutiérrez → Team Laglisse) no puede estar en los dos
     // sitios: se queda en su equipo
@@ -1091,7 +1092,7 @@ export default function MotorbikeManager() {
     // rider's route upward is the ordinary top-3 "promotion" offer
     // above, exactly like Moto2 into MotoGP, not this random side door.
     // (desde Moto3 Junior no se salta directamente a WorldSBK/WorldSSP)
-    if (category !== "superbikes" && category !== "supersport" && category !== "sportbike" && category !== "moto3junior" && otherCategories.superbikes) {
+    if (category !== "superbikes" && category !== "supersport" && category !== "sportbike" && category !== "moto3junior" && category !== "moto4ec" && category !== "r3cup" && otherCategories.superbikes) {
       const gap = competitionPrestige(category) - competitionPrestige("superbikes");
       const posThreshold = gap <= 0 ? 6 : gap <= 20 ? 3 : 1;
       const chance = gap <= 0 ? 0.5 : gap <= 20 ? 0.35 : 0.18;
@@ -1115,7 +1116,7 @@ export default function MotorbikeManager() {
     // not an opportunity worth surfacing as a curated career offer —
     // if it happens at all, it happens through the ordinary market/
     // relegation flow, same as any other released rider.
-    if (category !== "supersport" && category !== "superbikes" && category !== "moto3junior" && otherCategories.supersport) {
+    if (category !== "supersport" && category !== "superbikes" && category !== "moto3junior" && category !== "moto4ec" && category !== "r3cup" && otherCategories.supersport) {
       const gap = competitionPrestige(category) - competitionPrestige("supersport");
       const posThreshold = gap <= 0 ? 6 : gap <= 20 ? 3 : 1;
       const chance = gap <= 0 ? 0.5 : gap <= 20 ? 0.35 : 0.18;

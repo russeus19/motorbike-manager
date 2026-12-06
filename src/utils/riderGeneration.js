@@ -4,6 +4,7 @@ import { FREE_AGENT_LEGENDS_DATA } from "../data/freeAgentLegends.js";
 import { MOTO3JUNIOR_FREE_AGENTS } from "../data/teamsMoto3Junior.js";
 import { MOTO2ECH_FREE_AGENTS } from "../data/teamsMoto2ECH.js";
 import { MOTO4EC_FREE_AGENTS } from "../data/teamsMoto4EC.js";
+import { R3CUP_FREE_AGENTS } from "../data/teamsR3Cup.js";
 import { SUPERBIKES_FREE_AGENTS } from "../data/teamsSuperbikes.js";
 import { WORLDWCR_FREE_AGENTS } from "../data/teamsWorldWCR.js";
 // (escala de Moto3 Junior; ver data/categories.js)
@@ -132,7 +133,7 @@ function rookieAttrRoll(attr, scale, categoryKey = null) {
   // Moto3 Junior: chavales de 14-15 años, un escalón por debajo de un
   // novato de Moto3
   // Moto4 EC: chavales de 13-14, otro escalón por debajo
-  const shift = categoryKey === "moto3junior" ? -7 : categoryKey === "moto4ec" ? -15 : Math.round(t * ROOKIE_MAX_SHIFT);
+  const shift = categoryKey === "moto3junior" ? -7 : (categoryKey === "moto4ec" || categoryKey === "r3cup") ? -15 : Math.round(t * ROOKIE_MAX_SHIFT);
   return randInt(lo + shift, hi + shift);
 }
 
@@ -145,7 +146,7 @@ export function makeRookie(scale, categoryKey, gender = "M") {
     name: isFemale ? pickFemaleRookieName(nat) : pickRookieName(nat),
     nat,
     gender,
-    age: resolvedCategoryKey === "moto4ec" ? randInt(13, 14) : resolvedCategoryKey === "moto3junior" ? randInt(14, 15) : randInt(16, 18),
+    age: resolvedCategoryKey === "moto4ec" ? randInt(13, 14) : resolvedCategoryKey === "r3cup" ? randInt(14, 16) : resolvedCategoryKey === "moto3junior" ? randInt(14, 15) : randInt(16, 18),
     potential: rollRookiePotential(),
     tecnica: rookieAttrRoll("tecnica", resolvedScale, resolvedCategoryKey),
     ritmo: rookieAttrRoll("ritmo", resolvedScale, resolvedCategoryKey),
@@ -221,7 +222,8 @@ export function generateRookieClass(seasonNumber) {
   // pudiendo debutar en Moto3, WorldSSP o WorldSPB
   for (let i = 0; i < 6; i++) {
     const rookie = makeRookie(neutralScale, null, "M");
-    rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: SHARED_MALE_CATEGORIES });
+    // (también pueden empezar en la R3 World Cup, la cantera de WorldSBK)
+    rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: [...SHARED_MALE_CATEGORIES, "r3cup"] });
   }
   // Desde que existe Moto4 EC, la mayoría empieza allí (13-14 años) y
   // llega a Moto3 Junior subiendo; unos pocos debutan directamente en Junior
@@ -275,7 +277,7 @@ export function makeLegend(base) {
 
 
 export function seedLegendFreeAgents() {
-  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents(), ...seedMoto2EchFreeAgents(), ...seedMoto4EcFreeAgents(), ...seedNoSeatFreeAgents()];
+  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents(), ...seedMoto2EchFreeAgents(), ...seedMoto4EcFreeAgents(), ...seedR3CupFreeAgents(), ...seedNoSeatFreeAgents()];
 }
 
 /** Pilotos reales de WorldSBK y WorldWCR 2026 sin plaza fija (solo
@@ -304,6 +306,14 @@ export function seedMoto4EcFreeAgents() {
   return MOTO4EC_FREE_AGENTS.map((r) => {
     const legend = makeLegend({ ...r, scale: CATEGORY_DATA.moto4ec.scale, _fromCategoryKey: "moto4ec" });
     return { ...legend, prestige: initialRiderPrestige(legend, "moto4ec") };
+  });
+}
+
+/** Pilotos de la R3 World Cup 2026 que no acabaron la temporada: libres. */
+export function seedR3CupFreeAgents() {
+  return R3CUP_FREE_AGENTS.map((r) => {
+    const legend = makeLegend({ ...r, scale: CATEGORY_DATA.r3cup.scale, _fromCategoryKey: "r3cup" });
+    return { ...legend, prestige: initialRiderPrestige(legend, "r3cup") };
   });
 }
 

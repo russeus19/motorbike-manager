@@ -22,6 +22,8 @@ export const CATEGORY_PRESTIGE_CONFIG = {
   moto2ech: { min: 12, max: 62 },
   // Moto4 EC: los más pequeños, por debajo de Moto3 Junior
   moto4ec: { min: 4, max: 40 },
+  // R3 World Cup: la cantera de WorldSBK, al nivel de Moto4 EC
+  r3cup: { min: 4, max: 42 },
 };
 
 // Anything not explicitly configured above (a future feeder category
@@ -54,6 +56,7 @@ export const COMPETITION_PRESTIGE = {
   moto3junior: 78,
   moto2ech: 80,
   moto4ec: 55,
+  r3cup: 58,
 };
 
 export function competitionPrestige(categoryKey) {

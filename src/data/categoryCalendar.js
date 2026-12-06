@@ -16,12 +16,13 @@ import { CIRCUITS, CIRCUIT_PROFILES, dateForRound } from "./circuits.js";
 import { SUPERBIKES_CIRCUITS, SUPERBIKES_CIRCUIT_PROFILES } from "./circuitsSuperbikes.js";
 import { SUPERBIKES_RACE_MAIN_ROUNDS, SUPERBIKES_ROUND_MAP, dateForSuperbikesRound, isSuperbikesRaceWeek } from "./superbikesCalendar.js";
 import { WCR_RACE_MAIN_ROUNDS, WCR_RACE_SBK_ROUNDS, isWorldWcrRaceWeek, wcrRoundsLeftInSeason } from "./wcrCalendar.js";
+import { R3_RACE_MAIN_ROUNDS, R3_RACE_SBK_ROUNDS, isR3CupRaceWeek, r3RoundsLeftInSeason } from "./r3Calendar.js";
 import {
   MOTOJUNIOR_CIRCUITS, MOTOJUNIOR_CIRCUIT_PROFILES, MOTOJUNIOR_RACES_PER_ROUND, MOTOJUNIOR_RACE_MAIN_ROUNDS, RACES_PER_ROUND_BY_CATEGORY,
   MOTOJUNIOR_ROUND_MAP, dateForMotoJuniorRound, isMotoJuniorRaceWeek, motoJuniorRoundsLeft,
 } from "./motoJuniorCalendar.js";
 
-export const SBK_CALENDAR_CATEGORIES = ["superbikes", "supersport", "sportbike", "worldwcr"];
+export const SBK_CALENDAR_CATEGORIES = ["superbikes", "supersport", "sportbike", "worldwcr", "r3cup"];
 export const JUNIOR_CALENDAR_CATEGORIES = ["moto3junior", "moto2ech", "moto4ec"];
 
 export function calendarKindOf(key) {
@@ -37,7 +38,7 @@ export const isSideCalendarCategory = (key) => calendarKindOf(key) !== "main";
 /** Grupos de campeonatos tal como se muestran en las pestañas. */
 export const CATEGORY_GROUPS = {
   motogp: ["motogp", "moto2", "moto3"],
-  worldsbk: ["superbikes", "supersport", "sportbike", "worldwcr"],
+  worldsbk: ["superbikes", "supersport", "sportbike", "worldwcr", "r3cup"],
   motojunior: ["moto3junior", "moto2ech", "moto4ec"],
 };
 export function categoryGroupOf(key) {
@@ -51,6 +52,7 @@ export function sameGroupCategories(key) {
 export function isCategoryRaceWeek(key, mainRound) {
   const kind = calendarKindOf(key);
   if (key === "worldwcr") return isWorldWcrRaceWeek(mainRound);
+  if (key === "r3cup") return isR3CupRaceWeek(mainRound);
   if (kind === "sbk") return isSuperbikesRaceWeek(mainRound);
   if (kind === "junior") return isMotoJuniorRaceWeek(mainRound);
   return true;
@@ -60,6 +62,7 @@ export function isCategoryRaceWeek(key, mainRound) {
 export function roundsLeftForCategory(key, mainRound) {
   const kind = calendarKindOf(key);
   if (key === "worldwcr") return wcrRoundsLeftInSeason(mainRound);
+  if (key === "r3cup") return r3RoundsLeftInSeason(mainRound);
   if (kind === "sbk") return 12 - (SUPERBIKES_ROUND_MAP[mainRound] + 1);
   if (kind === "junior") return motoJuniorRoundsLeft(mainRound);
   return CIRCUITS.length - mainRound;
@@ -69,6 +72,7 @@ export function roundsLeftForCategory(key, mainRound) {
 export function circuitListFor(key) {
   const kind = calendarKindOf(key);
   if (key === "worldwcr") return WCR_RACE_SBK_ROUNDS.map((i) => SUPERBIKES_CIRCUITS[i]);
+  if (key === "r3cup") return R3_RACE_SBK_ROUNDS.map((i) => SUPERBIKES_CIRCUITS[i]);
   if (kind === "sbk") return SUPERBIKES_CIRCUITS;
   if (kind === "junior") return MOTOJUNIOR_CIRCUITS;
   return CIRCUITS;
@@ -76,6 +80,7 @@ export function circuitListFor(key) {
 export function circuitProfileListFor(key) {
   const kind = calendarKindOf(key);
   if (key === "worldwcr") return WCR_RACE_SBK_ROUNDS.map((i) => SUPERBIKES_CIRCUIT_PROFILES[i]);
+  if (key === "r3cup") return R3_RACE_SBK_ROUNDS.map((i) => SUPERBIKES_CIRCUIT_PROFILES[i]);
   if (kind === "sbk") return SUPERBIKES_CIRCUIT_PROFILES;
   if (kind === "junior") return MOTOJUNIOR_CIRCUIT_PROFILES;
   return CIRCUIT_PROFILES;
@@ -84,6 +89,7 @@ export function circuitProfileListFor(key) {
 export function raceMainRoundsFor(key) {
   const kind = calendarKindOf(key);
   if (key === "worldwcr") return WCR_RACE_MAIN_ROUNDS;
+  if (key === "r3cup") return R3_RACE_MAIN_ROUNDS;
   if (kind === "sbk") return SUPERBIKES_RACE_MAIN_ROUNDS;
   if (kind === "junior") return MOTOJUNIOR_RACE_MAIN_ROUNDS;
   return CIRCUITS.map((_, i) => i);
@@ -156,6 +162,7 @@ export function circuitAssetFor(key, mainRound) {
 export function dateForCategoryRound(key, localRound, seasonNumber = 1) {
   const kind = calendarKindOf(key);
   if (key === "worldwcr") return dateForSuperbikesRound(WCR_RACE_SBK_ROUNDS[localRound], seasonNumber);
+  if (key === "r3cup") return dateForSuperbikesRound(R3_RACE_SBK_ROUNDS[localRound], seasonNumber);
   if (kind === "sbk") return dateForSuperbikesRound(localRound, seasonNumber);
   if (kind === "junior") return dateForMotoJuniorRound(localRound, seasonNumber);
   return dateForRound(localRound, seasonNumber);
