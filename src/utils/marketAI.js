@@ -1,7 +1,7 @@
 import { clamp, randInt } from "./random.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PERSONALITIES } from "../data/personalities.js";
-import { CATEGORY_RANK, DROP_ROUTE, categoryRankDelta, computeMarketValue, computeSalary, overallRating } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, categoryRankDelta, computeMarketValue, computeSalary, overallRating } from "./riders.js";
 import { evaluateRiderSeason } from "./seasonHistory.js";
 
 /**
@@ -208,7 +208,7 @@ export function riderWantsToStay(rider, team, categoryKey) {
  * the mechanism behind the "efecto dominó": the most attractive teams
  * see the deepest pool, and whatever's left cascades down to the rest. */
 export function teamPullingPower(team, categoryKey) {
-  const catWeight = { motogp: 3, moto2: 1.6, superbikes: 1.4, supersport: 1.2, moto3: 1, moto3junior: 0.6 }[categoryKey] ?? 1;
+  const catWeight = { motogp: 3, moto2: 1.6, superbikes: 1.4, supersport: 1.2, moto3: 1, moto2ech: 0.7, moto3junior: 0.6 }[categoryKey] ?? 1;
   return (team.prestige ?? 60) * catWeight + (team.expectation ? Math.max(0, 20 - team.expectation.min) : 0);
 }
 
@@ -415,7 +415,7 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
     if (catDelta <= -1.5) dropPenalty += 0.7;
     // Sin equipo, correr es lo primero: su salida natural hacia abajo
     // (MotoGP→WorldSBK, Moto2→WorldSSP...) antes que el paro
-    else if (isUnemployed) dropPenalty = Math.min(dropPenalty, DROP_ROUTE[fromCategoryKey] === categoryKey ? 0.02 : 0.12);
+    else if (isUnemployed) dropPenalty = Math.min(dropPenalty, isNaturalDrop(fromCategoryKey, categoryKey) ? 0.02 : 0.12);
     score -= dropPenalty;
   }
 

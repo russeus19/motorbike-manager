@@ -150,4 +150,10 @@ export const INITIAL_SPONSORS_BY_CATEGORY = {
     "Team Echovit Pasini Racing": { main: "Echovit", secondary: null },
     "American Talent Team – GRYD Racing": { main: "GRYD", secondary: null },
   },
+  // Moto2 ECh — igual: los que llevan el patrocinador en el nombre
+  moto2ech: {
+    "Team Estrella Galicia 0,0": { main: "Estrella Galicia", secondary: null },
+    "Top Surface Aspar Team": { main: "Top Surface", secondary: null },
+    "Team Stylobike Yamaha Philippines": { main: "Stylobike", secondary: null },
+  },
 };

@@ -2,6 +2,7 @@ import { CATEGORY_DATA } from "../data/categories.js";
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { FREE_AGENT_LEGENDS_DATA } from "../data/freeAgentLegends.js";
 import { MOTO3JUNIOR_FREE_AGENTS } from "../data/teamsMoto3Junior.js";
+import { MOTO2ECH_FREE_AGENTS } from "../data/teamsMoto2ECH.js";
 import { SUPERBIKES_FREE_AGENTS } from "../data/teamsSuperbikes.js";
 import { WORLDWCR_FREE_AGENTS } from "../data/teamsWorldWCR.js";
 // (escala de Moto3 Junior; ver data/categories.js)
@@ -266,7 +267,7 @@ export function makeLegend(base) {
 
 
 export function seedLegendFreeAgents() {
-  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents(), ...seedNoSeatFreeAgents()];
+  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents(), ...seedMoto2EchFreeAgents(), ...seedNoSeatFreeAgents()];
 }
 
 /** Pilotos reales de WorldSBK y WorldWCR 2026 sin plaza fija (solo
@@ -278,6 +279,15 @@ export function seedNoSeatFreeAgents() {
     return { ...legend, prestige: initialRiderPrestige(legend, k) };
   });
   return [...seed(SUPERBIKES_FREE_AGENTS, "superbikes"), ...seed(WORLDWCR_FREE_AGENTS, "worldwcr")];
+}
+
+/** Pilotos de Moto2 ECh 2026 que solo corrieron rondas sueltas: libres
+ * al empezar, con el precio y el prestigio de su categoría. */
+export function seedMoto2EchFreeAgents() {
+  return MOTO2ECH_FREE_AGENTS.map((r) => {
+    const legend = makeLegend({ ...r, scale: CATEGORY_DATA.moto2ech.scale, _fromCategoryKey: "moto2ech" });
+    return { ...legend, prestige: initialRiderPrestige(legend, "moto2ech") };
+  });
 }
 
 /** Pilotos de Moto3 Junior 2026 sin plaza fija al empezar la partida. */

@@ -103,7 +103,7 @@ import { precontractBreakFee } from "./utils/marketStatus.js";
 import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatience, negotiationThermometer, pickNegotiationLine, teamNegotiationThermometer } from "./utils/negotiationDialogue.js";
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
-import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto3JuniorFreeAgents } from "./utils/riderGeneration.js";
+import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2EchFreeAgents, seedMoto3JuniorFreeAgents } from "./utils/riderGeneration.js";
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
@@ -829,6 +829,7 @@ export default function MotorbikeManager() {
     const missingCategories = CATEGORY_ORDER.filter((k) => k !== category && !otherCategories[k]);
     missingCategories.forEach((k) => { otherCategories[k] = freshCategoryState(k, data.seasonNumber ?? 1); });
     if (missingCategories.includes("moto3junior")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto3JuniorFreeAgents()];
+    if (missingCategories.includes("moto2ech")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto2EchFreeAgents()];
     // Quien ya existía como libre y ahora tiene equipo en la categoría
     // nueva (Eduardo Gutiérrez → Team Laglisse) no puede estar en los dos
     // sitios: se queda en su equipo
@@ -843,6 +844,24 @@ export default function MotorbikeManager() {
       });
       const newKeys = new Set(missingCategories.flatMap((k) => (otherCategories[k].teams || []).flatMap((t) => t.riders.map(keyOf))));
       repairedFreeAgents = (repairedFreeAgents || []).filter((r) => !newKeys.has(keyOf(r)));
+      // La plaza de quien se ha quedado en su equipo de esta partida la
+      // ocupa el mejor libre que pueda correr en esa categoría
+      missingCategories.forEach((k) => {
+        otherCategories[k] = { ...otherCategories[k], teams: otherCategories[k].teams.map((t) => {
+          let riders = t.riders;
+          while (riders.length < rosterSize(t)) {
+            const pick = [...(repairedFreeAgents || [])].filter((r) => isFreeAgentEligibleForCategory(r, k)).sort((a, b) => overallRating(b) - overallRating(a))[0];
+            if (!pick) break;
+            repairedFreeAgents = repairedFreeAgents.filter((r) => r.id !== pick.id);
+            const { _fromCategoryKey, _fromBikeAvg, ...clean } = pick;
+            riders = [...riders, { ...clean, contractYears: 1, isNewTeamThisSeason: true, seasonsUnsigned: 0 }];
+          }
+          return riders === t.riders ? t : { ...t, riders };
+        }) };
+        const rs = { ...otherCategories[k].riderStandings };
+        otherCategories[k].teams.forEach((t) => t.riders.forEach((r) => { if (!rs[r.id]) rs[r.id] = { name: r.name, teamName: teamDisplayName(t), points: 0 }; }));
+        otherCategories[k] = { ...otherCategories[k], riderStandings: rs };
+      });
     }
 
     // Plazas reales (equipos de 1 piloto en WorldSSP/WorldSBK/WorldWCR):
@@ -1107,6 +1126,16 @@ export default function MotorbikeManager() {
       const pickFrom = bracket.length ? bracket : sorted;
       const spbTeam = pickFrom[Math.floor(Math.random() * pickFrom.length)];
       if (spbTeam) offers.push({ kind: "salto", team: spbTeam, categoryKey: "sportbike" });
+    }
+    // Moto2 ECh: el Europeo es la puerta de Moto2
+    if (category === "moto2ech" && otherCategories.moto2 && myPos <= 4 && Math.random() < 0.4) {
+      const m2Teams = otherCategories.moto2.teams;
+      const sorted = [...m2Teams].sort((a, b) => bikeAvg(b.bike) - bikeAvg(a.bike));
+      const third = Math.max(1, Math.ceil(sorted.length / 3));
+      const bracket = myPos === 1 ? sorted.slice(third, third * 2) : sorted.slice(third * 2);
+      const pickFrom = bracket.length ? bracket : sorted;
+      const m2Team = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+      if (m2Team) offers.push({ kind: "moto2", team: m2Team, categoryKey: "moto2" });
     }
 
     if (category === "sportbike" && otherCategories.moto3) {

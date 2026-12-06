@@ -52,6 +52,7 @@ export function tyreAllocation(categoryKey, { hardEvent = false, superpole = fal
         wet: { front: ["mi-rain-soft", "mi-rain-medium"], rear: ["mi-rain-soft", "mi-rain-medium"] },
       };
     case "moto2":
+    case "moto2ech": // Moto2 ECh: mismas gomas que Moto2
       return {
         brand: "Pirelli",
         dry: { front: ["pi-sc1", "pi-sc2"], rear: hardEvent ? ["pi-sc1", "pi-sc2"] : ["pi-sc0", "pi-sc1"] },

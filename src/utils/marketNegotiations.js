@@ -1,7 +1,7 @@
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { managerRiderOfferBonus, repRiderOfferBonus } from "./managerProfile.js";
 import { clamp, pick, randInt } from "./random.js";
-import { DROP_ROUTE, agesOutNextSeason, isEligibleNextSeason, rosterSize, teammatePointsOf, categoryRankDelta, computeMarketValue, isPoorSeason, computeSalary, isFreeAgentEligibleForCategory, isPlausibleCrossoverSuitor, overallRating, passesCrossoverGate, photoIdFor } from "./riders.js";
+import { DROP_PAIRS, DROP_ROUTE, isNaturalDrop, agesOutNextSeason, isEligibleNextSeason, rosterSize, teammatePointsOf, categoryRankDelta, computeMarketValue, isPoorSeason, computeSalary, isFreeAgentEligibleForCategory, isPlausibleCrossoverSuitor, overallRating, passesCrossoverGate, photoIdFor } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { moraleTierInfo } from "./riderMorale.js";
@@ -528,6 +528,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
     const posById = positionsFrom(standings);
     const lowerKey = CATEGORY_DATA[categoryKey]?.lower || null;
     const lowerPos = lowerKey ? positionsFrom(standingsByCategory[lowerKey] || {}) : {};
+    // Canteras que no son "la de abajo": Moto2 ECh para Moto2 y WorldSSP
+    const extraFeeders = EXTRA_FEEDERS[categoryKey] || [];
+    const extraPos = Object.fromEntries(extraFeeders.map((k) => [k, positionsFrom(standingsByCategory[k] || {})]));
     const allTeamsHere = teamsByCategory[categoryKey] || [];
 
     teams.forEach((buyer) => {
@@ -545,7 +548,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       const gridHere = allTeamsHere.reduce((n, t) => n + t.riders.length, 0);
       // (al joven con recorrido se le tiene paciencia: no se le busca relevo)
       const badKept = plan.softKept.filter((r) => isBadSeason(posById[r.id], gridHere) && !isPromisingYoung(r));
-      const prospectsBelow = [lowerKey, CROSS_UP_FROM[categoryKey]].filter(Boolean)
+      const prospectsBelow = [lowerKey, CROSS_UP_FROM[categoryKey], ...extraFeeders].filter(Boolean)
         .some((k) => (teamsByCategory[k] || []).some((t) => t.riders.some((r) => waitingIds.has(r.id))));
       const hunting = !urgent && badKept.length > 0 && prospectsBelow;
       // Sin plaza libre, cambiar a uno de los tuyos es la excepción
@@ -561,7 +564,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       freeAgents.forEach((r) => {
         // (bajar de categoría, solo por su salida natural: MotoGP→WorldSBK...)
         const fromK = r._fromCategoryKey;
-        if (fromK && categoryRankDelta(categoryKey, fromK) < 0 && DROP_ROUTE[fromK] !== categoryKey) return;
+        if (fromK && categoryRankDelta(categoryKey, fromK) < 0 && !isNaturalDrop(fromK, categoryKey)) return;
         // (del Superbike a Moto2/Moto3 solo un chaval)
         if (["sportbike", "supersport", "superbikes"].includes(fromK) && (categoryKey === "moto2" || categoryKey === "moto3") && r.age > 23) return;
         if (!rookieClassStillObserving(r) && isEligibleNextSeason(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(r, buyer), categoryKey, seasonNumber)) pool.push({ r, team: null, cat: null });
@@ -588,6 +591,21 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
           if (isEligibleNextSeason(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(tagged, buyer), categoryKey, seasonNumber)) pool.push({ r: tagged, team: t, cat: lowerKey });
         }));
       }
+      // Lo mismo desde las otras canteras (los primeros del Europeo de Moto2)
+      extraFeeders.forEach((fk) => {
+        const ownWorst = Math.min(...buyer.riders.map((r) => scoreCandidateForTeam(r, buyer, { categoryKey, teamBudget: buyer.budget })));
+        (teamsByCategory[fk] || []).forEach((t) => t.riders.forEach((r) => {
+          if ((r.contractYears ?? 0) > 1) return;
+          // Quien espera su sitio en otra categoría (el Europeo que espera
+          // Moto2) no escucha a la de al lado mientras espera
+          if (waitingIds.has(r.id) && CALL_UP_TO[fk] !== categoryKey) return;
+          const tagged = { ...r, _fromCategoryKey: fk };
+          const isPuntero = waitingIds.has(r.id) || (extraPos[fk][r.id] ?? 99) <= 4;
+          if (!urgent && !isPuntero) return;
+          if (!isPuntero && scoreFor(tagged) < ownWorst) return;
+          if (isEligibleNextSeason(r, categoryKey) && passesCrossoverGate(perceivedRiderForAI(tagged, buyer), categoryKey, seasonNumber)) pool.push({ r: tagged, team: t, cat: fk });
+        }));
+      });
       // Del Superbike a MotoGP: los punteros de WorldSBK que acaban contrato
       // también son candidatos (como Toprak, o los Bulega y Lecuona de turno)
       const crossKey = CROSS_UP_FROM[categoryKey] || null;
@@ -603,7 +621,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // quedado sin sitio en su equipo: pasada la mitad del año les tienta
       // su salida natural hacia abajo (MotoGP→WorldSBK, Moto2→WorldSSP...)
       if (round / totalRounds >= 0.5) {
-        Object.entries(DROP_ROUTE).forEach(([srcKey, dest]) => {
+        DROP_PAIRS.forEach(([srcKey, dest]) => {
           if (dest !== categoryKey) return;
           const srcTeams = teamsByCategory[srcKey] || [];
           const srcPos = positionsFrom(standingsByCategory[srcKey] || {});
@@ -620,9 +638,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // Lo que está haciendo esta temporada también cuenta (la valoración
       // base solo mira el año pasado): un puntero de ahora se cotiza
       const formBonus = ({ r, cat }) => {
-        const p = cat === lowerKey ? lowerPos[r.id] : cat === crossKey ? crossPos[r.id] : cat === categoryKey ? posById[r.id] : null;
+        const p = cat === lowerKey ? lowerPos[r.id] : cat === crossKey ? crossPos[r.id] : extraPos[cat] ? extraPos[cat][r.id] : cat === categoryKey ? posById[r.id] : null;
         // Quien sube se ficha también por lo que puede llegar a ser
-        const future = (cat === lowerKey || cat === crossKey) && r.age <= 24 ? clamp((r.pa ?? overallRating(r)) - overallRating(r), 0, 20) * 0.4 : 0;
+        const future = (cat === lowerKey || cat === crossKey || extraFeeders.includes(cat)) && r.age <= 24 ? clamp((r.pa ?? overallRating(r)) - overallRating(r), 0, 20) * 0.4 : 0;
         if (!p) return future;
         return future + (p <= 3 ? 14 : p <= 6 ? 9 : p <= 10 ? 4 : 0);
       };
@@ -646,7 +664,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         // (quien ya le ha dicho que no este año no vuelve a ser su objetivo)
         .filter((row) => !refusedThisSeason.has(row.r.id))
         .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) - badSeasonPenalty(row) }))
-        .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || ((cat === lowerKey || cat === crossKey) && s > weakestBadScore + 4));
+        .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || ((cat === lowerKey || cat === crossKey || extraFeeders.includes(cat)) && s > weakestBadScore + 4));
       if (!candidates.length) return;
       // Cada equipo va a por lo mejor que tiene a su alcance: el encaje
       // (ambición, perfil) decide entre candidatos parecidos, nunca por
@@ -712,6 +730,8 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
 /* Posición de cada piloto en la clasificación. */
 /** Saltos entre escaleras hacia arriba que se dan en el paddock real */
 const CROSS_UP_FROM = { motogp: "superbikes" };
+/** Canteras además de la categoría de abajo (CATEGORY_DATA.lower). */
+const EXTRA_FEEDERS = { moto2: ["moto2ech"], supersport: ["moto2ech"] };
 
 /** Temporada muy floja: en el 40% de abajo de la clasificación */
 function isBadSeason(pos, gridSize) {
@@ -772,7 +792,7 @@ function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
    cola. Cuando ven que arriba no hay hueco, vuelven a escuchar ofertas
    de su categoría (y a renovar).
    ------------------------------------------------------------------ */
-export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes", moto3junior: "moto3" };
+export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes", moto3junior: "moto3", moto2ech: "moto2" };
 const CALL_UP_TOP = 6;
 // De arriba abajo: la cola de una categoría depende de quién se va de la
 // de arriba. Los 3 primeros de WorldSBK (hasta 30 años) también miran a
@@ -781,6 +801,8 @@ const CALL_UP_LADDERS = [
   { from: "moto2", to: "motogp", top: CALL_UP_TOP },
   { from: "superbikes", to: "motogp", top: 3, maxAge: 30, crossover: true },
   { from: "moto3", to: "moto2", top: CALL_UP_TOP },
+  // Moto2 ECh: los primeros del Europeo también esperan su sitio en Moto2
+  { from: "moto2ech", to: "moto2", top: 4, maxAge: 24 },
   { from: "supersport", to: "superbikes", top: CALL_UP_TOP },
   { from: "sportbike", to: "supersport", top: CALL_UP_TOP },
   { from: "moto3junior", to: "moto3", top: CALL_UP_TOP },

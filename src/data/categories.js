@@ -6,6 +6,7 @@ import { SUPERSPORT_TEAMS_DATA } from "./teamsSupersport.js";
 import { SPORTBIKE_TEAMS_DATA } from "./teamsSportbike.js";
 import { WORLDWCR_TEAMS_DATA } from "./teamsWorldWCR.js";
 import { MOTO3JUNIOR_TEAMS_DATA } from "./teamsMoto3Junior.js";
+import { MOTO2ECH_TEAMS_DATA } from "./teamsMoto2ECH.js";
 
 export const CATEGORY_DATA = {
   motogp: { key: "motogp", label: "MotoGP", lower: "moto2", scale: 1, teams: MOTOGP_TEAMS_DATA },
@@ -32,8 +33,13 @@ export const CATEGORY_DATA = {
   // antes de Moto3 o de WorldSPB/WorldSSP. Calendario propio de 7 rondas
   // y 12 carreras (data/motoJuniorCalendar.js).
   moto3junior: { key: "moto3junior", label: "Moto3 Junior", lower: null, scale: 0.18, teams: MOTO3JUNIOR_TEAMS_DATA },
+  // FIM MotoJunior — Moto2 European Championship: campeonato propio, no un
+  // escalón de Moto3 Junior. Pilotos algo mayores que buscan Moto2 o una
+  // salida en WorldSBK/WorldSSP/WorldSPB. Mismas 7 rondas que Moto3
+  // Junior, con 11 carreras (data/motoJuniorCalendar.js).
+  moto2ech: { key: "moto2ech", label: "Moto2 ECh", lower: null, scale: 0.22, teams: MOTO2ECH_TEAMS_DATA },
 };
-export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior"];
+export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech"];
 
 // Nobody debuts straight into MotoGP, Moto2 or WorldSBK — every real
 // rider works their way up through an entry-level category first.

@@ -64,6 +64,9 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // Nadie generado por el juego debuta directamente en el Mundial: a
   // Moto3 se llega desde Moto3 Junior (y de ahí hacia arriba)
   if ((categoryKey === "moto3" || categoryKey === "moto2" || categoryKey === "motogp") && isUnprovenRegen(rider)) return false;
+  // Del Europeo de Moto2 no se vuelve a las motos pequeñas: de ahí se va
+  // a Moto2 o al Superbike
+  if ((categoryKey === "moto3" || categoryKey === "moto3junior") && subReferenceCategory(rider) === "moto2ech") return false;
   // WorldWCR is the only competition in the game with a gender
   // requirement — every rider in the game carries a `gender` field
   // (defaulting to "M" for the huge majority never explicitly set),
@@ -80,6 +83,15 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // no age restriction at all, same as MotoGP/Superbikes/Supersport.
   if (categoryKey === "motogp" || categoryKey === "superbikes" || categoryKey === "supersport" || categoryKey === "sportbike") return true;
   if (categoryKey === "moto2") return rider.age <= 30;
+  // Moto2 ECh: quien ya corre en el Europeo sigue hasta los 30; de fuera
+  // llegan pilotos jóvenes (hasta 25) que aún buscan el Mundial y con
+  // nivel de la categoría (un veterano de Moto2 se va al Superbike, no
+  // al Europeo; un chaval verde de la cantera tampoco da el nivel)
+  if (categoryKey === "moto2ech") {
+    const fromEch = (rider.careerRaces?.moto2ech || 0) > 0 || (rider.history || []).some((h) => h.category === "moto2ech");
+    if (fromEch) return rider.age <= 30;
+    return rider.age <= 25 && overallRating(rider) >= 46;
+  }
   // Moto3 Junior es la cantera: chavales hasta los 20 años (a partir de
   // ahí, o se ha subido a Moto3 o se busca sitio en el Superbike)
   // Y nadie ya hecho baja a ella: quien no viene de la propia Moto3 Junior
@@ -171,7 +183,7 @@ export function crossoverPotentialFloor(targetCategoryKey, seasonNumber = 1) {
  * Superbikes would accept an offer from a WorldWCR team exactly as
  * readily as one from Superbikes itself, since nothing there ever
  * checked how far down that actually is. */
-export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2, moto3junior: 0.3 };
+export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2, moto3junior: 0.3, moto2ech: 0.8 };
 
 export function categoryRankDelta(toCategoryKey, fromCategoryKey) {
   return (CATEGORY_RANK[toCategoryKey] ?? 2) - (CATEGORY_RANK[fromCategoryKey ?? toCategoryKey] ?? 2);
@@ -199,11 +211,12 @@ const NATURAL_FEEDER = { motogp: "moto2", moto2: "moto3", superbikes: "superspor
 export const SUB_ROUTES = {
   motogp: ["motogp", "superbikes"],
   superbikes: ["superbikes", "motogp"],
-  moto2: ["moto2", "motogp", "superbikes", "supersport"],
-  moto3: ["moto3", "moto2", "moto3junior"],
+  moto2: ["moto2", "motogp", "superbikes", "supersport", "moto2ech"],
+  moto3: ["moto3", "moto2", "moto3junior", "moto2ech"],
   moto3junior: ["moto3junior", "moto3"],
-  supersport: ["supersport", "superbikes", "moto2"],
-  sportbike: ["sportbike", "supersport"],
+  moto2ech: ["moto2ech", "moto2", "supersport", "sportbike"],
+  supersport: ["supersport", "superbikes", "moto2", "moto2ech"],
+  sportbike: ["sportbike", "supersport", "moto2ech"],
   worldwcr: ["worldwcr"],
 };
 // Sin temporada previa en el juego (leyendas libres, novatos): según su
@@ -211,7 +224,7 @@ export const SUB_ROUTES = {
 // ni claramente por encima de la mayoría)
 const SUB_LEVEL = {
   motogp: [69, 99], superbikes: [56, 78], moto2: [58, 78], supersport: [47, 68],
-  moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54],
+  moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54], moto2ech: [46, 66],
 };
 /** Categoría de referencia de un piloto: la de su última temporada. */
 export function subReferenceCategory(rider) {
@@ -236,6 +249,15 @@ export function isRealisticSubstitute(rider, categoryKey) {
 }
 
 export const DROP_ROUTE = { motogp: "superbikes", superbikes: "supersport", moto2: "supersport", moto3: "sportbike", supersport: "sportbike" };
+/** Bajadas naturales además de DROP_ROUTE: quien se queda sin sitio en
+ * Moto2 o en Moto3 también busca hueco en Moto2 ECh, y de Moto2 ECh se
+ * puede ir a WorldSPB. */
+export const EXTRA_DROPS = [["moto2", "moto2ech"], ["moto3", "moto2ech"], ["moto2ech", "sportbike"]];
+export function isNaturalDrop(from, to) {
+  return DROP_ROUTE[from] === to || EXTRA_DROPS.some(([f, t]) => f === from && t === to);
+}
+/** Todas las bajadas naturales como pares [desde, hacia]. */
+export const DROP_PAIRS = [...Object.entries(DROP_ROUTE), ...EXTRA_DROPS];
 /** ¿Ha hecho una temporada floja? (mitad baja de la clasificación) */
 export function isPoorSeason(pos, gridSize) {
   return gridSize > 0 && (pos ?? gridSize) > gridSize / 2;

@@ -9,12 +9,12 @@ export const FREE_AGENT_LEGENDS_DATA = [
   { name: "Augusto Fernández", photoId: 84, nat: "🇪🇸", age: 28, potential: 55, tecnica: 78, ritmo: 76, adelantamientos: 75, mental: 71, adaptabilidad: 73, fisico: 71 , prestige: 99 , number: 47 },
   { name: "Jonás Folger", photoId: 85, nat: "🇩🇪", age: 32, potential: 35, tecnica: 76, ritmo: 68, adelantamientos: 66, mental: 72, adaptabilidad: 70, fisico: 64 , prestige: 75 , number: 25 },
   { name: "Takaaki Nakagami", photoId: 86, nat: "🇯🇵", age: 34, potential: 30, tecnica: 77, ritmo: 73, adelantamientos: 68, mental: 75, adaptabilidad: 73, fisico: 66 , prestige: 84 , number: 30 },
-  { name: "Dennis Foggia", photoId: 87, nat: "🇮🇹", age: 25, potential: 68, tecnica: 70, ritmo: 72, adelantamientos: 74, mental: 64, adaptabilidad: 66, fisico: 68 , prestige: 49 , number: 7 },
+  // Dennis Foggia: ahora en Moto2 ECh (Team Ciatti - Boscoscuro, data/teamsMoto2ECH.js)
   { name: "Xabier Zurutuza", photoId: 88, nat: "🇪🇸", age: 20, potential: 80, tecnica: 68, ritmo: 72, adelantamientos: 70, mental: 62, adaptabilidad: 66, fisico: 70 , prestige: 32 , number: 64 },
-  { name: "Milan Pawelec", photoId: 89, nat: "🇵🇱", age: 20, potential: 64, tecnica: 62, ritmo: 66, adelantamientos: 64, mental: 58, adaptabilidad: 62, fisico: 68 , prestige: 28 , number: 71 },
-  { name: "Jacob Roulstone", photoId: 90, nat: "🇦🇺", age: 20, potential: 78, tecnica: 67, ritmo: 71, adelantamientos: 69, mental: 63, adaptabilidad: 65, fisico: 67 , prestige: 34 , number: 82 },
+  // Milan Pawelec: ahora en Moto2 ECh (AGR Team, data/teamsMoto2ECH.js)
+  // Jacob Roulstone: ahora en Moto2 ECh (Team Ciatti - Boscoscuro, data/teamsMoto2ECH.js)
   // Eduardo Gutiérrez: ahora en Moto3 Junior (Team Laglisse, data/teamsMoto3Junior.js)
-  { name: "Marcos Uriarte", photoId: 93, nat: "🇪🇸", age: 18, potential: 66, tecnica: 58, ritmo: 60, adelantamientos: 58, mental: 52, adaptabilidad: 56, fisico: 62 , prestige: 22 , number: 91 },
+  // Marcos Uriarte: ahora en Moto2 ECh (GV EBC Racing, data/teamsMoto2ECH.js)
   { name: "Andrea Iannone", photoId: 120, nat: "🇮🇹", age: 36, potential: 30, tecnica: 79, ritmo: 75, adelantamientos: 73, mental: 71, adaptabilidad: 71, fisico: 69 , prestige: 96 , number: 29 },
   { name: "Tito Rabat", photoId: 121, nat: "🇪🇸", age: 36, potential: 25, tecnica: 72, ritmo: 67, adelantamientos: 64, mental: 71, adaptabilidad: 67, fisico: 61 , prestige: 70 , number: 53 },
   { name: "Scott Redding", photoId: 122, nat: "🇬🇧", age: 33, potential: 32, tecnica: 76, ritmo: 74, adelantamientos: 71, mental: 69, adaptabilidad: 69, fisico: 67 , prestige: 91 , number: 45 },

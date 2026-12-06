@@ -5,7 +5,8 @@
  *
  *  - "main":   MotoGP, Moto2 y Moto3 — corren todas las semanas.
  *  - "sbk":    WorldSBK, WorldSSP, WorldSPB y WorldWCR — 12 rondas (WCR 6).
- *  - "junior": FIM MotoJunior (Moto3 Junior) — 7 rondas, 12 carreras.
+ *  - "junior": FIM MotoJunior (Moto3 Junior y Moto2 ECh) — 7 rondas
+ *    (12 y 11 carreras).
  *
  * Antes cada pantalla repetía "si es de Superbikes, mira el calendario de
  * Superbikes; si no, el principal". Con un tercer calendario eso ya no
@@ -16,12 +17,12 @@ import { SUPERBIKES_CIRCUITS, SUPERBIKES_CIRCUIT_PROFILES } from "./circuitsSupe
 import { SUPERBIKES_RACE_MAIN_ROUNDS, SUPERBIKES_ROUND_MAP, dateForSuperbikesRound, isSuperbikesRaceWeek } from "./superbikesCalendar.js";
 import { WCR_RACE_MAIN_ROUNDS, WCR_RACE_SBK_ROUNDS, isWorldWcrRaceWeek, wcrRoundsLeftInSeason } from "./wcrCalendar.js";
 import {
-  MOTOJUNIOR_CIRCUITS, MOTOJUNIOR_CIRCUIT_PROFILES, MOTOJUNIOR_RACES_PER_ROUND, MOTOJUNIOR_RACE_MAIN_ROUNDS,
+  MOTOJUNIOR_CIRCUITS, MOTOJUNIOR_CIRCUIT_PROFILES, MOTOJUNIOR_RACES_PER_ROUND, MOTOJUNIOR_RACE_MAIN_ROUNDS, RACES_PER_ROUND_BY_CATEGORY,
   MOTOJUNIOR_ROUND_MAP, dateForMotoJuniorRound, isMotoJuniorRaceWeek, motoJuniorRoundsLeft,
 } from "./motoJuniorCalendar.js";
 
 export const SBK_CALENDAR_CATEGORIES = ["superbikes", "supersport", "sportbike", "worldwcr"];
-export const JUNIOR_CALENDAR_CATEGORIES = ["moto3junior"];
+export const JUNIOR_CALENDAR_CATEGORIES = ["moto3junior", "moto2ech"];
 
 export function calendarKindOf(key) {
   if (SBK_CALENDAR_CATEGORIES.includes(key)) return "sbk";
@@ -37,7 +38,7 @@ export const isSideCalendarCategory = (key) => calendarKindOf(key) !== "main";
 export const CATEGORY_GROUPS = {
   motogp: ["motogp", "moto2", "moto3"],
   worldsbk: ["superbikes", "supersport", "sportbike", "worldwcr"],
-  motojunior: ["moto3junior"],
+  motojunior: ["moto3junior", "moto2ech"],
 };
 export function categoryGroupOf(key) {
   return Object.keys(CATEGORY_GROUPS).find((g) => CATEGORY_GROUPS[g].includes(key)) || "motogp";
@@ -120,14 +121,14 @@ export function circuitProfileFor(key, mainRound) {
 }
 
 /** ¿Hay una "Carrera 1" antes de la carrera principal este fin de semana?
- * Las del calendario de Superbikes siempre; Moto3 Junior solo en las
- * rondas de dos carreras. */
+ * Las del calendario de Superbikes siempre; las de MotoJunior solo en
+ * sus rondas de dos carreras. */
 export function hasRace1Session(key, mainRound) {
   const kind = calendarKindOf(key);
   if (kind === "sbk") return true;
   if (kind === "junior") {
     const idx = MOTOJUNIOR_ROUND_MAP[mainRound];
-    return idx != null && MOTOJUNIOR_RACES_PER_ROUND[idx] >= 2;
+    return idx != null && (RACES_PER_ROUND_BY_CATEGORY[key] || MOTOJUNIOR_RACES_PER_ROUND)[idx] >= 2;
   }
   return false;
 }

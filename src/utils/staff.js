@@ -179,7 +179,7 @@ function pickStaffNat(team) {
 }
 
 const TIER_BASE = { "Fábrica": 72, "Puntero": 66, "Satélite": 61, "Independiente": 54 };
-const CATEGORY_ADJ = { motogp: 4, superbikes: 1, moto2: 0, supersport: -3, moto3: -2, sportbike: -6, worldwcr: -8, moto3junior: -8 };
+const CATEGORY_ADJ = { motogp: 4, superbikes: 1, moto2: 0, supersport: -3, moto3: -2, sportbike: -6, worldwcr: -8, moto3junior: -8, moto2ech: -7 };
 
 function rollAttrs(role, base, spread = 9) {
   const out = {};
@@ -215,7 +215,7 @@ function makeMember({ role, slot = null, base, team, real = null, nat = null, re
 /** Cuántos ojeadores tiene un equipo de la IA: más cuanto más grande es. */
 export function scoutTarget(team, categoryKey) {
   const byTier = { "Fábrica": 3, "Puntero": 3, "Satélite": 2, "Independiente": 1 }[team?.tier] ?? 2;
-  const small = categoryKey === "sportbike" || categoryKey === "worldwcr" || categoryKey === "moto3junior";
+  const small = categoryKey === "sportbike" || categoryKey === "worldwcr" || categoryKey === "moto3junior" || categoryKey === "moto2ech";
   return clamp(byTier - (small ? 1 : 0), 1, MAX_SCOUTS);
 }
 

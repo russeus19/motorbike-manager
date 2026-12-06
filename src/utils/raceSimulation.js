@@ -152,7 +152,7 @@ export function rollInjury(r, circuit, isWet, roundsLeftInSeason) {
  * ~8-9% slower — matching the gaps actually seen on a real MotoGP
  * weekend, not a flat, arbitrary number.
  */
-const CATEGORY_SPEED_FACTOR = { motogp: 1, moto2: 0.965, moto3: 0.915, moto3junior: 0.905 };
+const CATEGORY_SPEED_FACTOR = { motogp: 1, moto2: 0.965, moto3: 0.915, moto3junior: 0.905, moto2ech: 0.955 };
 
 export function estimateAvgSpeedKmh(circuit, categoryKey) {
   if (!circuit) return 155;
@@ -167,17 +167,20 @@ export function estimateAvgSpeedKmh(circuit, categoryKey) {
   return baseSpeed * (CATEGORY_SPEED_FACTOR[categoryKey] ?? 1);
 }
 
-/** Referencia de tiempos de una categoría en un circuito. Moto3 Junior
- * no tiene registros propios: corre con motos de Moto3 algo menos
- * evolucionadas, así que toma los de Moto3 un 1,5 % más lentos y unas
- * carreras más cortas (~80 % de vueltas). */
+/** Referencia de tiempos de una categoría en un circuito. Las de
+ * MotoJunior no tienen registros propios: Moto3 Junior corre con motos
+ * de Moto3 algo menos evolucionadas (sus registros un 1,5 % más lentos,
+ * ~80 % de vueltas) y Moto2 ECh con motos de Moto2 de serie (un 1,2 %
+ * más lentos, ~85 % de vueltas). */
+const DERIVED_RECORDS = { moto3junior: { from: "moto3", slow: 1.015, laps: 0.8 }, moto2ech: { from: "moto2", slow: 1.012, laps: 0.85 } };
 export function lapRecordFor(circuit, categoryKey) {
   const own = circuit?.records?.[categoryKey];
-  if (own || categoryKey !== "moto3junior") return own;
-  const m3 = circuit?.records?.moto3;
+  const derived = DERIVED_RECORDS[categoryKey];
+  if (own || !derived) return own;
+  const m3 = circuit?.records?.[derived.from];
   if (!m3) return null;
-  const slow = (v) => (v ? v * 1.015 : v);
-  const laps = m3.laps ? Math.max(10, Math.round(m3.laps * 0.8)) : null;
+  const slow = (v) => (v ? v * derived.slow : v);
+  const laps = m3.laps ? Math.max(10, Math.round(m3.laps * derived.laps)) : null;
   return {
     laps,
     poleSeconds: slow(m3.poleSeconds),
@@ -537,6 +540,7 @@ export function estimateLaps(circuit, categoryKey) {
   const real = lapRecordFor(circuit, categoryKey)?.laps;
   if (real) return real;
   if (categoryKey === "moto3junior") return Math.max(10, Math.round(80 / circuit.lengthKm));
+  if (categoryKey === "moto2ech") return Math.max(10, Math.round(90 / circuit.lengthKm));
   return Math.max(10, Math.round(112 / circuit.lengthKm));
 }
 

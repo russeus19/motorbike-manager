@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin, isPromisingYoung } from "./marketAI.js";
-import { CATEGORY_RANK, DROP_ROUTE, rosterSize, teammatePointsOf, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, rosterSize, teammatePointsOf, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -53,7 +53,7 @@ function stripRiderFromAllRosters(teamsByCategory, riderId, exceptCategoryKey, e
   });
 }
 
-const GP_LADDER = new Set(["moto3junior", "moto3", "moto2", "motogp"]);
+const GP_LADDER = new Set(["moto3junior", "moto3", "moto2", "motogp", "moto2ech"]);
 const SBK_LADDER = new Set(["sportbike", "supersport", "superbikes"]);
 /** ¿Tiene talento y edad para acabar en MotoGP? (Moto2 / Moto3) */
 function hasGpFuture(r, fromCategoryKey) {
@@ -61,6 +61,8 @@ function hasGpFuture(r, fromCategoryKey) {
   if (fromCategoryKey === "moto3") return r.age <= 23 && (pa >= 65 || isPromisingYoung(r));
   // Moto3 Junior: chavales con potencial para llegar al Mundial
   if (fromCategoryKey === "moto3junior") return r.age <= 21 && (pa >= 64 || isPromisingYoung(r));
+  // Moto2 ECh: el campeonato de Europa es la puerta de Moto2
+  if (fromCategoryKey === "moto2ech") return r.age <= 23 && (pa >= 66 || isPromisingYoung(r));
   return r.age <= 26 && (pa >= 70 || isPromisingYoung(r));
 }
 
@@ -107,7 +109,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     if (!late && GP_LADDER.has(from) && SBK_LADDER.has(ck)
       && (hasGpFuture(r, from) || (riderPosByIdByCategory[from]?.[r.id] ?? 99) <= 3)) return false;
     if (categoryRankDelta(ck, from) >= 0) return true;
-    if (DROP_ROUTE[from] !== ck) return false;
+    if (!isNaturalDrop(from, ck)) return false;
     if (late) return true;
     const gridSize = (categoriesData[from]?.teams || []).reduce((n, t) => n + (t.riders?.length || 0), 0);
     // (un joven con recorrido espera antes su sitio en la categoría)
@@ -251,6 +253,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     // Moto3 Junior, la cantera: primero Moto3; quien no tenga sitio (o
     // potencial para el Mundial) se va a WorldSPB
     { higher: "moto3", lower: "moto3junior" }, { higher: "sportbike", lower: "moto3junior" },
+    // Moto2 ECh: a Moto2 si hay sitio y nivel; si no, al Superbike
+    { higher: "moto2", lower: "moto2ech" }, { higher: "supersport", lower: "moto2ech" },
   ];
   // Reverse lookup: for a given lower category, which higher one(s) it
   // can feed into, in the SAME priority order as PROMOTION_PAIRS itself
@@ -1167,7 +1171,7 @@ export function aiMaybeFireRider(team, categoryKey, ctx, poolRef, notifQueue) {
   if ((weakest.contractYears ?? 0) > 1) return team;
 
   const eligiblePool = poolRef.pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey)
-    && !(r._fromCategoryKey && categoryRankDelta(categoryKey, r._fromCategoryKey) < 0 && DROP_ROUTE[r._fromCategoryKey] !== categoryKey)
+    && !(r._fromCategoryKey && categoryRankDelta(categoryKey, r._fromCategoryKey) < 0 && !isNaturalDrop(r._fromCategoryKey, categoryKey))
     && passesCrossoverGate(perceivedRiderForAI(r, team), categoryKey, ctx.seasonNumber));
   const ranked = eligiblePool
     .map((r) => ({ r, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget }) }))
