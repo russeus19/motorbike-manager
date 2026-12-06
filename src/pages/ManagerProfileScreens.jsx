@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Minus, Plus, Trash2, UserPlus, Briefcase } from "lucide-react";
 import { CountryFlag } from "../components/CountryFlag.jsx";
 import { ManagerAttrBar, ManagerAttrMini, ManagerPhoto, managerAttrColor, palmaresSummary } from "../components/ManagerProfileCard.jsx";
@@ -98,10 +98,19 @@ function Section({ title, right, children }) {
   );
 }
 
-function StepButton({ onClick, disabled, children, label }) {
+/* Botón − / +. Antes de cambiar nada, suelta el foco del campo de texto
+   (si el nombre seguía activo, el móvil volvía a llevar la página hasta
+   él con cada pulsación) y avisa a la pantalla para que conserve el
+   scroll tal cual. */
+function StepButton({ onClick, disabled, children, label, onBeforeStep }) {
+  const beforeStep = () => {
+    const el = document.activeElement;
+    if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) el.blur();
+    onBeforeStep?.();
+  };
   return (
-    <button onClick={onClick} disabled={disabled} aria-label={label}
-      className="w-8 h-8 rounded-md flex items-center justify-center disabled:opacity-30 transition-transform active:scale-90"
+    <button type="button" onPointerDown={beforeStep} onClick={onClick} disabled={disabled} aria-label={label}
+      className="w-8 h-8 rounded-md flex items-center justify-center disabled:opacity-30 transition-transform active:scale-90 touch-manipulation"
       style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
       {children}
     </button>
@@ -118,6 +127,59 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
   const [background, setBackground] = useState("exPiloto");
   const [extra, setExtra] = useState(() => Object.fromEntries(MANAGER_ATTRS.map((k) => [k, 0])));
   const [saving, setSaving] = useState(false);
+  // Al sumar/quitar puntos la página se queda donde está: se guarda la
+  // posición al pulsar y, si algo la mueve al redibujar, se devuelve
+  // (también si el salto llega un poco después: durante 1 s tras pulsar,
+  // cualquier salto grande que no venga del dedo se deshace)
+  const keepScroll = useRef(null);
+  const guardUntil = useRef(0);
+  const anchorY = useRef(0);
+  const rememberScroll = () => {
+    keepScroll.current = window.scrollY;
+    anchorY.current = window.scrollY;
+    guardUntil.current = performance.now() + 1000;
+  };
+  useLayoutEffect(() => {
+    const y = keepScroll.current;
+    if (y == null) return;
+    const restore = () => { if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); };
+    restore();
+    const raf = requestAnimationFrame(() => { restore(); keepScroll.current = null; });
+    return () => cancelAnimationFrame(raf);
+  });
+  useEffect(() => {
+    let touching = false;
+    // Si el nombre sigue con el cursor, cualquier toque fuera de él lo
+    // suelta: en algunos móviles (Chrome en Xiaomi/Poco) los botones no se
+    // quedan el foco, el nombre lo conserva y Chrome vuelve a centrarlo en
+    // pantalla con cada cambio que se hace más abajo.
+    const releaseName = (e) => {
+      const el = document.activeElement;
+      if (el && el.tagName === "INPUT" && el.type === "text" && e.target !== el) el.blur();
+    };
+    window.addEventListener("pointerdown", releaseName, true);
+    const onTouchStart = () => { touching = true; };
+    const onTouchEnd = () => { touching = false; };
+    const onScroll = () => {
+      const y = window.scrollY;
+      // Un dedo que arrastra cancela la protección: el jugador quiere moverse
+      if (touching) { guardUntil.current = 0; return; }
+      if (performance.now() < guardUntil.current && Math.abs(y - anchorY.current) > 120) {
+        window.scrollTo(0, anchorY.current);
+      }
+    };
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", releaseName, true);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
 
   const base = MANAGER_BACKGROUNDS[background].attrs;
   const spent = Object.values(extra).reduce((s, v) => s + v, 0);
@@ -169,7 +231,8 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
             <div className="flex-1 min-w-0 space-y-3">
               <div>
                 <label className="text-xs uppercase tracking-wider block mb-1.5" style={{ color: COLORS.muted }}>{tx("Nombre")}</label>
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder={namePlaceholder} maxLength={32}
+                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={namePlaceholder} maxLength={32}
+                  enterKeyHint="done" onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                   className="w-full rounded-md px-3 py-2 outline-none border" style={{ background: COLORS.panel2, borderColor: COLORS.rule, color: COLORS.text }} />
               </div>
               <div>
@@ -255,8 +318,8 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
                         aria-label={managerAttrLabel(k)} className="absolute inset-0 w-full cursor-pointer" style={{ opacity: 0, margin: 0 }} />
                     </div>
                   </div>
-                  <StepButton onClick={() => add(k, -1)} disabled={extra[k] <= 0} label={tx("Quitar punto")}><Minus size={14} /></StepButton>
-                  <StepButton onClick={() => add(k, 1)} disabled={left <= 0 || attrs[k] >= CREATION_CAP} label={tx("Añadir punto")}><Plus size={14} /></StepButton>
+                  <StepButton onBeforeStep={rememberScroll} onClick={() => add(k, -1)} disabled={extra[k] <= 0} label={tx("Quitar punto")}><Minus size={14} /></StepButton>
+                  <StepButton onBeforeStep={rememberScroll} onClick={() => add(k, 1)} disabled={left <= 0 || attrs[k] >= CREATION_CAP} label={tx("Añadir punto")}><Plus size={14} /></StepButton>
                 </div>
                 <p className="text-[11px] mt-0.5" style={{ color: COLORS.muted }}>{managerAttrHint(k)}</p>
               </div>
