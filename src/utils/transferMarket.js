@@ -258,8 +258,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     // Moto2 ECh: a Moto2 si hay sitio y nivel; si no, al Superbike
     { higher: "moto2", lower: "moto2ech" }, { higher: "supersport", lower: "moto2ech" },
     // Moto4 EC: el salto directo a Moto3 solo para un fuera de serie;
-    // lo normal, Moto3 Junior; quien no tenga sitio, WorldSPB
-    { higher: "moto3", lower: "moto4ec" }, { higher: "moto3junior", lower: "moto4ec" }, { higher: "sportbike", lower: "moto4ec" },
+    // lo normal, Moto3 Junior o Moto2 ECh; quien no tenga sitio, WorldSPB
+    { higher: "moto3", lower: "moto4ec" }, { higher: "moto3junior", lower: "moto4ec" }, { higher: "moto2ech", lower: "moto4ec" }, { higher: "sportbike", lower: "moto4ec" },
   ];
   // Reverse lookup: for a given lower category, which higher one(s) it
   // can feed into, in the SAME priority order as PROMOTION_PAIRS itself

@@ -65,10 +65,10 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // Moto3 se llega desde Moto3 Junior (y de ahí hacia arriba)
   // Lo mismo en el Superbike: sin carreras no se debuta en WorldSSP ni en WorldSBK
   if (["moto3", "moto2", "motogp", "supersport", "superbikes"].includes(categoryKey) && isUnprovenRegen(rider)) return false;
-  // De Moto4 EC se sube a Moto3 Junior (o, los mejores, a Moto3); quien
-  // no encuentra sitio se va a WorldSPB, y ellas también a WorldWCR. Nada
-  // de saltar directamente a Moto2 ECh, WorldSSP o más arriba
-  if (subReferenceCategory(rider) === "moto4ec" && !["moto4ec", "moto3junior", "moto3", "sportbike", "worldwcr"].includes(categoryKey)) return false;
+  // De Moto4 EC se sube a Moto3 Junior (o, los mejores, a Moto3) o a
+  // Moto2 ECh (con su edad y nivel de entrada); quien no encuentra sitio se
+  // va a WorldSPB, y ellas también a WorldWCR. Nada de WorldSSP o más arriba
+  if (subReferenceCategory(rider) === "moto4ec" && !["moto4ec", "moto3junior", "moto3", "moto2ech", "sportbike", "worldwcr"].includes(categoryKey)) return false;
   // Y a Moto3 directamente, solo un fuera de serie (nivel y potencial de élite)
   if (categoryKey === "moto3" && subReferenceCategory(rider) === "moto4ec" && ((rider.potential ?? 0) < 82 || overallRating(rider) < 46)) return false;
   // Con 13 años solo hay sitio en Moto4 EC; con 14, en Moto4 EC o en
