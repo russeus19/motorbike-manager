@@ -103,7 +103,7 @@ import { precontractBreakFee } from "./utils/marketStatus.js";
 import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatience, negotiationThermometer, pickNegotiationLine, teamNegotiationThermometer } from "./utils/negotiationDialogue.js";
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
-import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2EchFreeAgents, seedMoto3JuniorFreeAgents } from "./utils/riderGeneration.js";
+import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2EchFreeAgents, seedMoto3JuniorFreeAgents, seedMoto4EcFreeAgents } from "./utils/riderGeneration.js";
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
@@ -842,6 +842,7 @@ export default function MotorbikeManager() {
     missingCategories.forEach((k) => { otherCategories[k] = freshCategoryState(k, data.seasonNumber ?? 1); });
     if (missingCategories.includes("moto3junior")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto3JuniorFreeAgents()];
     if (missingCategories.includes("moto2ech")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto2EchFreeAgents()];
+    if (missingCategories.includes("moto4ec")) repairedFreeAgents = [...(repairedFreeAgents || []), ...seedMoto4EcFreeAgents()];
     // Quien ya existía como libre y ahora tiene equipo en la categoría
     // nueva (Eduardo Gutiérrez → Team Laglisse) no puede estar en los dos
     // sitios: se queda en su equipo

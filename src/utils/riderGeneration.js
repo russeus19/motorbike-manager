@@ -3,6 +3,7 @@ import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { FREE_AGENT_LEGENDS_DATA } from "../data/freeAgentLegends.js";
 import { MOTO3JUNIOR_FREE_AGENTS } from "../data/teamsMoto3Junior.js";
 import { MOTO2ECH_FREE_AGENTS } from "../data/teamsMoto2ECH.js";
+import { MOTO4EC_FREE_AGENTS } from "../data/teamsMoto4EC.js";
 import { SUPERBIKES_FREE_AGENTS } from "../data/teamsSuperbikes.js";
 import { WORLDWCR_FREE_AGENTS } from "../data/teamsWorldWCR.js";
 // (escala de Moto3 Junior; ver data/categories.js)
@@ -228,7 +229,7 @@ export function generateRookieClass(seasonNumber) {
     const rookie = makeRookie(CATEGORY_DATA.moto3junior.scale, "moto3junior", "M");
     rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: ["moto3junior"] });
   }
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 8; i++) {
     const rookie = makeRookie(CATEGORY_DATA.moto4ec.scale, "moto4ec", "M");
     rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: ["moto4ec"] });
   }
@@ -274,7 +275,7 @@ export function makeLegend(base) {
 
 
 export function seedLegendFreeAgents() {
-  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents(), ...seedMoto2EchFreeAgents(), ...seedNoSeatFreeAgents()];
+  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents(), ...seedMoto2EchFreeAgents(), ...seedMoto4EcFreeAgents(), ...seedNoSeatFreeAgents()];
 }
 
 /** Pilotos reales de WorldSBK y WorldWCR 2026 sin plaza fija (solo
@@ -294,6 +295,15 @@ export function seedMoto2EchFreeAgents() {
   return MOTO2ECH_FREE_AGENTS.map((r) => {
     const legend = makeLegend({ ...r, scale: CATEGORY_DATA.moto2ech.scale, _fromCategoryKey: "moto2ech" });
     return { ...legend, prestige: initialRiderPrestige(legend, "moto2ech") };
+  });
+}
+
+/** Inscritos de Moto4 EC 2026 que no puntuaron: libres al empezar
+ * (reserva para sustituciones y para el futuro). */
+export function seedMoto4EcFreeAgents() {
+  return MOTO4EC_FREE_AGENTS.map((r) => {
+    const legend = makeLegend({ ...r, scale: CATEGORY_DATA.moto4ec.scale, _fromCategoryKey: "moto4ec" });
+    return { ...legend, prestige: initialRiderPrestige(legend, "moto4ec") };
   });
 }
 
