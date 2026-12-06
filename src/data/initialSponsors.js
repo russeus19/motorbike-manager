@@ -146,8 +146,8 @@ export const INITIAL_SPONSORS_BY_CATEGORY = {
   },
   // Moto3 Junior — solo los que llevan el patrocinador en su nombre real
   moto3junior: {
-    "Team Monlau Motul": { main: null, secondary: "Motul" },
-    "Team Echovit Pasini Racing": { main: null, secondary: "Echovit" },
-    "American Talent Team – GRYD Racing": { main: null, secondary: "GRYD" },
+    "Team Monlau Motul": { main: "Motul", secondary: null },
+    "Team Echovit Pasini Racing": { main: "Echovit", secondary: null },
+    "American Talent Team – GRYD Racing": { main: "GRYD", secondary: null },
   },
 };
