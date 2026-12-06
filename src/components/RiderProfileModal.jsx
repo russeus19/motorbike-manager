@@ -250,6 +250,9 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
 
   const teamColor = (!isFreeAgent && !rider.retired && currentTeam?.color) || COLORS.gold;
   const heroH = narrow ? 150 : 180;
+  // Tipografía del nombre: el recuadro de la media toma su misma altura de línea
+  const nameSize = narrow ? 24 : 36;
+  const nameLine = narrow ? 26 : 38;
   const facePx = narrow ? 120 : 172;
   const tabs = [["datos", tx("Datos")], ["contrato", tx("Contrato")], ["trayectoria", tx("Trayectoria")], ["personal", tx("Personal")]]
     .filter(([key]) => key !== "contrato" || !rider.retired);
@@ -279,15 +282,15 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
         <div className="self-end -mb-px flex-shrink-0 ml-1 sm:ml-3" style={{ filter: "drop-shadow(0 8px 18px rgba(0,0,0,0.6))" }}>
           <RiderPhoto rider={rider} size={facePx} />
         </div>
-        <div className="min-w-0 flex-1 self-stretch flex flex-col justify-center gap-1 sm:gap-2.5 pr-4 sm:pr-8 pt-11 pb-2.5 sm:pt-5">
-          {/* 1 · Nombre y media */}
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex-shrink-0 flex items-center justify-center font-bold italic leading-none rounded-md"
+        <div style={{ rowGap: narrow ? 8 : 12 }} className="min-w-0 flex-1 self-stretch flex flex-col justify-center pr-4 sm:pr-8 pt-11 pb-3 sm:pt-5 sm:pb-4">
+          {/* 1 · Media y nombre: el recuadro mide lo mismo que la línea del nombre */}
+          <div className="flex items-start min-w-0" style={{ gap: narrow ? 8 : 12 }}>
+            <div className="flex-shrink-0 flex items-center justify-center font-bold italic rounded"
               title={tx("Media")}
-              style={{ width: narrow ? 42 : 54, height: narrow ? 42 : 54, fontSize: narrow ? 25 : 33, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overall >= 80 ? attrColor(overall) : COLORS.text, boxShadow: "0 4px 10px rgba(0,0,0,0.45)", paddingRight: 2 }}>
+              style={{ height: nameLine, minWidth: Math.round(nameLine * 1.3), padding: "0 4px 0 2px", fontSize: Math.round(nameLine * 0.74), lineHeight: 1, fontFamily: RAJ, background: "rgba(11,13,17,0.85)", color: overall >= 80 ? attrColor(overall) : COLORS.text, boxShadow: "0 2px 6px rgba(0,0,0,0.4)" }}>
               {overall}
             </div>
-            <h3 className="min-w-0 text-[24px] sm:text-[38px] font-bold uppercase italic leading-none tracking-tight line-clamp-2 break-words pr-2 pt-0.5" style={{ fontFamily: RAJ }}>{rider.name}</h3>
+            <h3 className="min-w-0 font-bold uppercase italic tracking-tight line-clamp-2 break-words pr-2" style={{ fontFamily: RAJ, fontSize: nameSize, lineHeight: `${nameLine}px` }}>{rider.name}</h3>
           </div>
           {/* 2 · Equipo (o su situación) */}
           {currentTeam && !isFreeAgent && !rider.retired ? (
