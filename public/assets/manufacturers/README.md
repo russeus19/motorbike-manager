@@ -28,6 +28,8 @@ archivo todavía no existe, se muestra un icono de fábrica genérico en su luga
 - kove.png  —  Kove
 - zxmoto.png  —  Zxmoto
 - qj_motor.png  —  QJ Motor
+- cfmoto.png  —  CFMoto
+- husqvarna.png  —  Husqvarna
 - kalex.png  —  Kalex
 - boscoscuro.png  —  Boscoscuro
 - forward.png  —  Forward
