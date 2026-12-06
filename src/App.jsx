@@ -2449,7 +2449,7 @@ export default function MotorbikeManager() {
         pushNotifications([{ type: "market", category, text: tx("No tenéis presupuesto para pagar la cláusula de {0} (€{1}).", rider.name, clause.toLocaleString()) }]);
         return;
       }
-      setNegotiationTarget({ rider, categoryKey, preseasonClause: clause });
+      setNegotiationTarget({ rider, categoryKey, preseasonClause: clause, preseasonClauseTeam: teamDisplayName(sellingTeam) });
       return;
     }
     const alreadyCleared = playerTeam?.releaseClearances?.[rider.id];
@@ -5293,7 +5293,9 @@ export default function MotorbikeManager() {
       {negotiationTarget && playerTeam && (() => {
         const { rider, categoryKey } = negotiationTarget;
         const fromTeam = findTeamOwningRider(rider.id, categoryKey);
-        const isUnemployed = !fromTeam;
+        // Tras pagar la cláusula ya no está en su equipo: se sigue mostrando de dónde viene
+        const clauseTeamName = negotiationTarget.preseasonClauseTeam || null;
+        const isUnemployed = !fromTeam && !clauseTeamName;
         const isRenewal = fromTeam?.id === "player";
         const catScale = categoryKey === category ? scale : (CATEGORY_DATA[categoryKey]?.scale ?? scale);
         const playerBikeAvgVal = bikeAvg(playerTeam.bike);
@@ -5303,7 +5305,7 @@ export default function MotorbikeManager() {
             categoryKey={categoryKey}
             playerCategoryKey={category}
             playerTeam={playerTeam}
-            currentTeamName={isUnemployed ? null : teamDisplayName(fromTeam)}
+            currentTeamName={isUnemployed ? null : (clauseTeamName || teamDisplayName(fromTeam))}
             isUnemployed={isUnemployed}
             isRenewal={isRenewal}
             contractYearsLeft={rider.contractYears ?? 0}

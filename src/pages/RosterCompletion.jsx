@@ -115,9 +115,15 @@ export function RosterCompletionScreen({ playerTeam, freeAgents, contracted = []
 
       <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{txj("Elegid entre los pilotos libres disponibles para {0} y abrid su ficha para negociar un contrato — salario, duración y bonus. El piloto evaluará vuestra propuesta exactamente igual que en cualquier otra negociación del mercado; podrá aceptar, rechazar o presentar una contraoferta.", CATEGORY_DATA[category].label)}</p>
 
-      <div className="rounded-md px-4 py-2 mb-4 flex justify-between items-center" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-        <span className="text-sm">{tx("Plazas por cubrir")}</span>
-        <span className="font-mono font-semibold" style={{ color: seatsLeft > 0 ? COLORS.danger : "#3F9142" }}>{seats - seatsLeft} / {seats}</span>
+      <div className="rounded-md mb-4 divide-y" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, borderColor: COLORS.rule }}>
+        <div className="px-4 py-2 flex justify-between items-center gap-3" style={{ borderColor: COLORS.rule }}>
+          <span className="text-sm">{tx("Presupuesto del equipo")}</span>
+          <span className="font-mono font-semibold" style={{ color: (budget || 0) >= 0 ? COLORS.gold : COLORS.danger }}>€{Math.round(budget || 0).toLocaleString()}</span>
+        </div>
+        <div className="px-4 py-2 flex justify-between items-center gap-3" style={{ borderColor: COLORS.rule }}>
+          <span className="text-sm">{tx("Plazas por cubrir")}</span>
+          <span className="font-mono font-semibold" style={{ color: seatsLeft > 0 ? COLORS.danger : "#3F9142" }}>{seats - seatsLeft} / {seats}</span>
+        </div>
       </div>
 
       <div className="mb-6 space-y-4">

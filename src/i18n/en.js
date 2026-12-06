@@ -2115,4 +2115,5 @@ export const EN = {
   "{0} paga la cláusula de {1} (€{2}) y se lo lleva de {3}.": "{0} pays {1}'s release clause (€{2}) and takes him from {3}.",
   "{0} cubre la baja con {1}, que estaba sin equipo.": "{0} fills the seat with {1}, who was without a team.",
   "Pagáis la cláusula de {0} (€{1}) a {2}: ficha por vosotros.": "You pay {0}'s release clause (€{1}) to {2}: he signs for you.",
+  "Presupuesto del equipo": "Team budget",
 };
