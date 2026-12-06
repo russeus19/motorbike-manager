@@ -28,7 +28,7 @@ export const MOTO2ECH_TEAMS_DATA = [
   { name: "AGR Team", logoId: "agr_mj", tier: "Puntero", slots: 3, seats: 3, manufacturer: "Kalex", color: "#0055a4",
     bike: { aero: 70, chasis: 71, motor: 70, freno: 69, electronica: 70 }, budget: 520000,
     riders: [
-      { name: "Milan Pawelec", photoId: 89, nat: "🇵🇱", age: 18, potential: 68, tecnica: 62, ritmo: 66, adelantamientos: 64, mental: 58, adaptabilidad: 62, fisico: 68, prestige: 28, number: 44 },
+      { name: "Milan Pawelec", photoId: 89, nat: "🇵🇱", age: 18, potential: 68, tecnica: 64, ritmo: 68, adelantamientos: 66, mental: 60, adaptabilidad: 64, fisico: 70, prestige: 28, number: 44 },
       { name: "Jonathan Nahlous", photoId: 302, nat: "🇦🇺", age: 19, potential: 63, tecnica: 51, ritmo: 58, adelantamientos: 56, mental: 52, adaptabilidad: 52, fisico: 55, number: 26 },
       { name: "Owen van Trigt", photoId: 303, nat: "🇳🇱", age: 17, potential: 67, tecnica: 60, ritmo: 57, adelantamientos: 51, mental: 51, adaptabilidad: 47, fisico: 52, number: 20 },
     ] },

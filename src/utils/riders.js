@@ -63,7 +63,10 @@ export function isUnprovenRegen(rider) {
 export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // Nadie generado por el juego debuta directamente en el Mundial: a
   // Moto3 se llega desde Moto3 Junior (y de ahí hacia arriba)
-  if ((categoryKey === "moto3" || categoryKey === "moto2" || categoryKey === "motogp") && isUnprovenRegen(rider)) return false;
+  // Lo mismo en el Superbike: sin carreras no se debuta en WorldSSP ni en WorldSBK
+  if (["moto3", "moto2", "motogp", "supersport", "superbikes"].includes(categoryKey) && isUnprovenRegen(rider)) return false;
+  // Con 14 años solo hay sitio en Moto3 Junior
+  if (categoryKey !== "moto3junior" && (rider.age ?? 99) < 15) return false;
   // WorldWCR is the only competition in the game with a gender
   // requirement — every rider in the game carries a `gender` field
   // (defaulting to "M" for the huge majority never explicitly set),
