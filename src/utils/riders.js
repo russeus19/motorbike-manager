@@ -104,6 +104,9 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // corrido todavía en ninguna otra categoría (nadie baja desde arriba)
   if (categoryKey === "moto4ec") {
     if (rider.age < 13 || rider.age > 17) return false;
+    // Quien ya corre en la Cup sigue aunque haya hecho alguna sustitución
+    // o wildcard por arriba
+    if ((rider.careerRaces?.moto4ec || 0) > 0 || (rider.history || []).some((h) => h.category === "moto4ec")) return true;
     const racedElsewhere = Object.entries(rider.careerRaces || {}).some(([k, n]) => k !== "moto4ec" && n > 0)
       || (rider.history || []).some((h) => h.category && h.category !== "moto4ec");
     return !racedElsewhere && overallRating(rider) <= 52;
