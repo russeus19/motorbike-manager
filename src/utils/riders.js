@@ -69,6 +69,8 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // no encuentra sitio se va a WorldSPB, y ellas también a WorldWCR. Nada
   // de saltar directamente a Moto2 ECh, WorldSSP o más arriba
   if (subReferenceCategory(rider) === "moto4ec" && !["moto4ec", "moto3junior", "moto3", "sportbike", "worldwcr"].includes(categoryKey)) return false;
+  // Y a Moto3 directamente, solo un fuera de serie (nivel y potencial de élite)
+  if (categoryKey === "moto3" && subReferenceCategory(rider) === "moto4ec" && ((rider.potential ?? 0) < 82 || overallRating(rider) < 46)) return false;
   // Con 13 años solo hay sitio en Moto4 EC; con 14, en Moto4 EC o en
   // Moto3 Junior
   if ((rider.age ?? 99) < 14 && categoryKey !== "moto4ec") return false;
