@@ -122,8 +122,8 @@ export function TeamProfileModal({ target, onClose, onOpenRiderProfile, onOpenMa
     sponsors.main ? { ...sponsors.main, roleLabel: tx("Principal") } : null,
     sponsors.secondary ? { ...sponsors.secondary, roleLabel: tx("Oficial") } : null,
   ].filter(Boolean);
-  const heroH = narrow ? 150 : 212;
-  const logoSize = narrow ? 76 : 132;
+  const heroH = narrow ? 140 : 180;
+  const logoSize = narrow ? 72 : 116;
 
   const hero = (
     <div className="relative overflow-hidden" style={{ background: teamGradient(accent, 1.3) }}>
@@ -131,12 +131,12 @@ export function TeamProfileModal({ target, onClose, onOpenRiderProfile, onOpenMa
       <div className="absolute -right-10 top-1/2 -translate-y-1/2 pointer-events-none" style={{ opacity: 0.1 }}>
         <TeamLogo team={team} size={narrow ? 220 : 300} />
       </div>
-      <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: `linear-gradient(90deg, ${accent}, ${COLORS.gold})` }} />
       {hasChampionshipLogo(categoryKey) && (
-        <ChampionshipLogo categoryKey={categoryKey} area={narrow ? 650 : 1500} maxHeight={narrow ? 18 : 30} maxWidth={narrow ? 64 : 110}
-          className="absolute top-4 right-12 sm:right-14" style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
+        <div className="absolute top-3 right-12 h-[30px] flex items-center">
+          <ChampionshipLogo categoryKey={categoryKey} area={narrow ? 650 : 1300} maxHeight={narrow ? 18 : 26} maxWidth={narrow ? 64 : 100} style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
+        </div>
       )}
-      <div className="relative flex items-center gap-3 sm:gap-5 px-4 sm:px-6 pr-4 sm:pr-8 pt-9 pb-4 sm:py-6" style={{ minHeight: heroH }}>
+      <div className="relative flex items-center gap-3 sm:gap-5 px-4 sm:px-6 pr-4 sm:pr-8 pt-9 pb-4 sm:py-5" style={{ minHeight: heroH }}>
         <div className="flex-shrink-0" style={{ filter: "drop-shadow(0 8px 18px rgba(0,0,0,0.55))" }}>
           <TeamLogo team={team} size={logoSize} />
         </div>

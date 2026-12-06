@@ -249,8 +249,8 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   }
 
   const teamColor = (!isFreeAgent && !rider.retired && currentTeam?.color) || COLORS.gold;
-  const heroH = narrow ? 168 : 210;
-  const facePx = narrow ? 128 : 200;
+  const heroH = narrow ? 150 : 180;
+  const facePx = narrow ? 120 : 172;
   const tabs = [["datos", tx("Datos")], ["contrato", tx("Contrato")], ["trayectoria", tx("Trayectoria")], ["personal", tx("Personal")]]
     .filter(([key]) => key !== "contrato" || !rider.retired);
   const injured = rider.injury && rider.injury.gpRemaining > 0;
@@ -268,26 +268,26 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
     <div className="relative overflow-hidden" style={{ background: teamGradient(teamColor, 1.25) }}>
       <div className="absolute inset-0" style={{ background: SCANLINES }} />
       <div className="absolute inset-y-0 right-0 w-2/3" style={{ background: `radial-gradient(ellipse at 85% 20%, ${withAlpha(COLORS.gold, 0.14)}, transparent 65%)` }} />
-      <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: `linear-gradient(90deg, ${teamColor}, ${COLORS.gold})` }} />
       <GhostNumber number={rider.number} riderId={rider.photoId ?? rider.id} imgSize={narrow ? 190 : 280} imgOpacity={0.16}
         imgClassName={narrow ? "-right-10 -bottom-12" : "-right-6 -bottom-16"} className={narrow ? "right-3 -bottom-5 text-[110px]" : "right-6 -bottom-8 text-[180px]"} />
       {categoryKey && hasChampionshipLogo(categoryKey) && !rider.retired && (
-        <ChampionshipLogo categoryKey={categoryKey} area={narrow ? 650 : 1500} maxHeight={narrow ? 18 : 30} maxWidth={narrow ? 64 : 110}
-          className="absolute top-4 right-12 sm:right-14" style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
+        <div className="absolute top-3 right-12 h-[30px] flex items-center">
+          <ChampionshipLogo categoryKey={categoryKey} area={narrow ? 650 : 1300} maxHeight={narrow ? 18 : 26} maxWidth={narrow ? 64 : 100} style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
+        </div>
       )}
-      <div className="relative flex items-end" style={{ height: heroH }}>
+      <div className="relative flex items-end" style={{ minHeight: heroH }}>
         <div className="self-end -mb-px flex-shrink-0 ml-1 sm:ml-3" style={{ filter: "drop-shadow(0 8px 18px rgba(0,0,0,0.6))" }}>
           <RiderPhoto rider={rider} size={facePx} />
         </div>
-        <div className="min-w-0 flex-1 self-stretch flex flex-col justify-center gap-1.5 sm:gap-2.5 pr-4 sm:pr-8 pt-8 pb-3 sm:pt-6">
+        <div className="min-w-0 flex-1 self-stretch flex flex-col justify-center gap-1 sm:gap-2.5 pr-4 sm:pr-8 pt-11 pb-2.5 sm:pt-5">
           {/* 1 · Nombre y media */}
           <div className="flex items-center gap-3 min-w-0">
-            <h3 className="min-w-0 text-[24px] sm:text-[40px] font-bold uppercase italic leading-none tracking-tight line-clamp-2 break-words pr-2 pt-0.5" style={{ fontFamily: RAJ }}>{rider.name}</h3>
             <div className="flex-shrink-0 flex items-center justify-center font-bold italic leading-none rounded-md"
               title={tx("Media")}
-              style={{ width: narrow ? 42 : 58, height: narrow ? 42 : 58, fontSize: narrow ? 25 : 35, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overall >= 80 ? attrColor(overall) : COLORS.text, boxShadow: "0 4px 10px rgba(0,0,0,0.45)", paddingRight: 2 }}>
+              style={{ width: narrow ? 42 : 54, height: narrow ? 42 : 54, fontSize: narrow ? 25 : 33, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overall >= 80 ? attrColor(overall) : COLORS.text, boxShadow: "0 4px 10px rgba(0,0,0,0.45)", paddingRight: 2 }}>
               {overall}
             </div>
+            <h3 className="min-w-0 text-[24px] sm:text-[38px] font-bold uppercase italic leading-none tracking-tight line-clamp-2 break-words pr-2 pt-0.5" style={{ fontFamily: RAJ }}>{rider.name}</h3>
           </div>
           {/* 2 · Equipo (o su situación) */}
           {currentTeam && !isFreeAgent && !rider.retired ? (
