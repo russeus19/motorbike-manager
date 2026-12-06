@@ -57,11 +57,15 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // Escudería: cuadro de mando con una tarjeta por área; la sección
   // elegida se abre debajo. Avisos y accesos directos (patrocinadores
   // desde Mi moto, presupuesto...) abren su sección y bajan hasta ella.
-  const [escSection, setEscSection] = useState("moto");
+  // Todas las secciones se ven abiertas y seguidas; cada una se puede
+  // plegar. Las tarjetas del cuadro de mando son atajos: abren la suya
+  // (si estaba plegada) y bajan hasta ella.
+  const [escOpen, setEscOpen] = useState({ economia: true, patrocinadores: true, personal: true, direccion: true, almacen: true });
+  const escToggle = (key) => (v) => setEscOpen((o) => ({ ...o, [key]: typeof v === "function" ? v(o[key]) : v }));
   const openEscSection = (key) => {
     setSeasonTab("escuderia");
-    setEscSection(key);
-    setTimeout(() => document.getElementById("esc-section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    setEscOpen((o) => ({ ...o, [key]: true }));
+    setTimeout(() => document.getElementById(`esc-${key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   };
   const openSponsorsPanel = () => openEscSection("patrocinadores");
   const isSbkCalendarCategory = isSideCalendarCategory(category);
@@ -441,20 +445,18 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           {/* Cuadro de mando: una tarjeta por área con su dato clave */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
             {escTiles.map((t, i) => (
-              <EscTile key={t.key} tile={t} accent={accent} active={escSection === t.key} wide={i === escTiles.length - 1}
+              <EscTile key={t.key} tile={t} accent={accent} wide={i === escTiles.length - 1}
                 onClick={() => openEscSection(t.key)} />
             ))}
           </div>
 
-          <div id="esc-section" style={{ scrollMarginTop: 12 }}>
-            {escSection === "moto" && <BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={() => openEscSection("patrocinadores")} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />}
-            {escSection === "economia" && <div id="economy-panel"><EconomyPanel category={category} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals} economyLog={economyLog} budget={budget} accent={accent} playerTeam={playerTeam} round={round} seasonNumber={seasonNumber} expanded onToggleExpanded={() => {}} /></div>}
-            {escSection === "patrocinadores" && <div id="sponsors-panel"><SponsorsPanel playerTeam={playerTeam} onChooseSponsorOffer={onChooseSponsorOffer} onSearchSponsor={onSearchSponsor} onCancelSearchSponsor={onCancelSearchSponsor} onCancelSponsorContract={onCancelSponsorContract} accent={accent} expanded onToggleExpanded={() => {}} /></div>}
-            {escSection === "fabrica" && <FactoryPanel playerTeam={playerTeam} budget={budget} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} accent={accent} scale={scale} />}
-            {escSection === "personal" && <div id="staff-panel"><StaffPanel seasonNumber={seasonNumber} round={round} expanded onToggleExpanded={() => {}} playerTeam={playerTeam} budget={budget} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} /></div>}
-            {escSection === "direccion" && <div id="sporting-panel"><SportingDirectorPanel playerTeam={playerTeam} categoryKey={category} seasonNumber={seasonNumber} round={round} freeAgents={freeAgents} budget={budget} onCancelScout={onCancelScout} onOpenRiderProfileById={onOpenRiderProfileById} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} expanded onToggleExpanded={() => {}} /></div>}
-            {escSection === "almacen" && <WarehousePanel playerTeam={playerTeam} budget={budget} scale={scale} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} expanded onToggleExpanded={() => {}} />}
-          </div>
+          <div id="esc-moto" style={{ scrollMarginTop: 12 }}><BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={() => openEscSection("patrocinadores")} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} /></div>
+          <div id="esc-economia" style={{ scrollMarginTop: 12 }}><EconomyPanel category={category} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals} economyLog={economyLog} budget={budget} accent={accent} playerTeam={playerTeam} round={round} seasonNumber={seasonNumber} expanded={escOpen.economia} onToggleExpanded={escToggle("economia")} /></div>
+          <div id="esc-patrocinadores" style={{ scrollMarginTop: 12 }}><SponsorsPanel playerTeam={playerTeam} onChooseSponsorOffer={onChooseSponsorOffer} onSearchSponsor={onSearchSponsor} onCancelSearchSponsor={onCancelSearchSponsor} onCancelSponsorContract={onCancelSponsorContract} accent={accent} expanded={escOpen.patrocinadores} onToggleExpanded={escToggle("patrocinadores")} /></div>
+          <div id="esc-fabrica" style={{ scrollMarginTop: 12 }}><FactoryPanel playerTeam={playerTeam} budget={budget} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} accent={accent} scale={scale} /></div>
+          <div id="esc-personal" style={{ scrollMarginTop: 12 }}><StaffPanel seasonNumber={seasonNumber} round={round} expanded={escOpen.personal} onToggleExpanded={escToggle("personal")} playerTeam={playerTeam} budget={budget} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} /></div>
+          <div id="esc-direccion" style={{ scrollMarginTop: 12 }}><SportingDirectorPanel playerTeam={playerTeam} categoryKey={category} seasonNumber={seasonNumber} round={round} freeAgents={freeAgents} budget={budget} onCancelScout={onCancelScout} onOpenRiderProfileById={onOpenRiderProfileById} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} expanded={escOpen.direccion} onToggleExpanded={escToggle("direccion")} /></div>
+          <div id="esc-almacen" style={{ scrollMarginTop: 12 }}><WarehousePanel playerTeam={playerTeam} budget={budget} scale={scale} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} expanded={escOpen.almacen} onToggleExpanded={escToggle("almacen")} /></div>
         </div>
       )}
 
