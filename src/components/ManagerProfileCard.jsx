@@ -15,7 +15,8 @@ const DEFAULT_PHOTO = "/assets/riders/default.png";
 /** Color de un atributo (0–99, la misma escala que pilotos y técnicos). */
 export const managerAttrColor = (v) => attrColor(v);
 
-export function ManagerPhoto({ photo, size = 56, radius = 10, border = null }) {
+/** `transparent`: la cara recortada sin recuadro ni fondo */
+export function ManagerPhoto({ photo, size = 56, radius = 10, border = null, transparent = false }) {
   const [src, setSrc] = useState(photo ? webpOf(photo) : DEFAULT_PHOTO);
   useEffect(() => { setSrc(photo ? webpOf(photo) : DEFAULT_PHOTO); }, [photo]);
   return (
@@ -26,7 +27,7 @@ export function ManagerPhoto({ photo, size = 56, radius = 10, border = null }) {
       height={size}
       loading="lazy"
       decoding="async"
-      style={{ width: size, height: size, objectFit: "cover", borderRadius: radius, flexShrink: 0, border: border ? `2px solid ${border}` : undefined, background: COLORS.panel2 }}
+      style={{ width: size, height: size, objectFit: transparent ? "contain" : "cover", borderRadius: radius, flexShrink: 0, border: border ? `2px solid ${border}` : undefined, background: transparent ? "transparent" : COLORS.panel2 }}
       onError={() => {
         if (retryOriginal(src, photo, setSrc)) return;
         if (src !== DEFAULT_PHOTO) setSrc(DEFAULT_PHOTO);
