@@ -2,7 +2,12 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, Search, Users } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
-import { OverallBadge, Panel } from "./UIPrimitives.jsx";
+import { Panel } from "./UIPrimitives.jsx";
+import { TeamLogo } from "./TeamLogo.jsx";
+import { RiderNumber } from "./RiderNumber.jsx";
+import { ChampionshipLogo, hasChampionshipLogo } from "./ChampionshipLogo.jsx";
+import { GhostNumber, RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
+import { attrColor } from "./RiderProfileStats.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { countryIdFromEmoji } from "../data/countryFlags.js";
@@ -10,6 +15,7 @@ import { isFreeAgentEligibleForCategory, lastTeamName, overallRating } from "../
 import { knownPotentialLabel, matchesPotentialFilter } from "../utils/scouting.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx, txj } from "../i18n/index.js";
+import { compactMoney } from "./RiderProfileModal.jsx";
 import { riderMarketStatus } from "../utils/marketStatus.js";
 
 /* Marca del futuro de un piloto: firmado, renovado, negociando o último año. */
@@ -22,7 +28,63 @@ export function FutureBadge({ rider, marketNegotiations, hasTeam = true }) {
   else if (st.kind === "negotiating") { text = st.count > 1 ? txj("Negociando ({0} equipos)", st.count) : txj("Negociando con {0}", st.teamName); color = "#E08E45"; }
   else if (hasTeam && (rider.contractYears ?? 0) === 1) { text = tx("Último año"); }
   if (!text) return null;
-  return <span className="inline-block text-[10px] px-1.5 py-0.5 rounded-full mt-1 truncate max-w-full" style={{ border: `1px solid ${color}`, color }}>{text}</span>;
+  return (
+    <span className="inline-block text-[10px] font-bold uppercase italic tracking-wide px-2 py-0.5 mt-1 truncate max-w-full"
+      style={{ background: withAlpha(color, 0.16), color, fontFamily: RAJ, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)" }}>{text}</span>
+  );
+}
+
+/** Recuadro de la media, del mismo alto que la línea del nombre (como en la ficha) */
+function RatingBox({ value, line }) {
+  return (
+    <span className="flex-shrink-0 flex items-center justify-center font-bold italic rounded"
+      style={{ height: line, minWidth: Math.round(line * 1.3), padding: "0 4px 0 2px", fontSize: Math.round(line * 0.74), lineHeight: 1, fontFamily: RAJ, background: "rgba(11,13,17,0.85)", color: value >= 80 ? attrColor(value) : COLORS.text }}>{value}</span>
+  );
+}
+
+/** Rótulo pequeño de filtro (barrita inclinada + texto en cursiva) */
+function FilterLabel({ children, accent }) {
+  return (
+    <div className="flex items-center gap-1.5 mb-1.5">
+      <span className="h-3 w-1" style={{ background: accent, transform: "skewX(-18deg)" }} />
+      <span className="text-[11px] font-bold uppercase italic tracking-wider pr-0.5" style={{ color: COLORS.muted, fontFamily: RAJ }}>{children}</span>
+    </div>
+  );
+}
+
+/** Selector segmentado de retransmisión: la opción activa sobre bloque inclinado */
+function Segmented({ value, onChange, options, accent }) {
+  return (
+    <div className="relative flex rounded-lg overflow-hidden" style={{ background: "rgba(11,13,17,0.7)", border: `1px solid ${COLORS.rule}` }}>
+      {options.map(([key, label]) => {
+        const active = key === value;
+        return (
+          <button key={key} type="button" onClick={() => onChange(key)} aria-pressed={active}
+            className="relative flex-1 min-w-0 h-9 px-1 flex items-center justify-center hover:brightness-125 transition">
+            {active && <span aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(115deg, ${accent}, ${withAlpha(accent, 0.75)})`, clipPath: "polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)" }} />}
+            <span className="relative truncate text-[11px] sm:text-xs font-bold uppercase italic pl-0.5 pr-1" style={{ fontFamily: RAJ, color: active ? "#12151A" : COLORS.muted }}>{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Par de números mín.–máx. en una sola fila */
+function RangeRow({ label, min, max, onMin, onMax, accent }) {
+  const inputStyle = { background: "rgba(11,13,17,0.7)", color: COLORS.text, border: `1px solid ${COLORS.rule}`, fontFamily: RAJ };
+  return (
+    <div>
+      <FilterLabel accent={accent}>{label}</FilterLabel>
+      <div className="flex items-center gap-2">
+        <input type="number" value={min} onChange={(e) => onMin(Number(e.target.value))} aria-label={`${label} ${tx("mín.")}`}
+          className="w-full min-w-0 px-2.5 py-1.5 rounded-lg text-base font-bold italic text-center outline-none" style={inputStyle} />
+        <span className="text-xs" style={{ color: COLORS.muted }}>–</span>
+        <input type="number" value={max} onChange={(e) => onMax(Number(e.target.value))} aria-label={`${label} ${tx("máx.")}`}
+          className="w-full min-w-0 px-2.5 py-1.5 rounded-lg text-base font-bold italic text-center outline-none" style={inputStyle} />
+      </div>
+    </div>
+  );
 }
 
 /** Nationality filter — a real dropdown of its own instead of a native
@@ -35,8 +97,8 @@ function NationalityPicker({ value, options, accent }) {
   return (
     <div className="relative">
       <button type="button" onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm transition-colors"
-        style={{ background: COLORS.panel2, border: `1px solid ${open ? accent : COLORS.rule}`, color: COLORS.text }}>
+        className="w-full flex items-center justify-between gap-2 px-3 h-9 rounded-lg text-sm transition-colors"
+        style={{ background: "rgba(11,13,17,0.7)", border: `1px solid ${open ? accent : COLORS.rule}`, color: COLORS.text }}>
         <span className="flex items-center gap-2 truncate capitalize">
           {value.value !== "all" && <CountryFlag nat={value.value} width={18} />}
           {selectedLabel}
@@ -82,7 +144,7 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
-          <span className="font-mono text-xs px-1.5 py-0.5 rounded-full" style={{ background: `${accent}1F`, color: accent }}>{sorted.length}</span>
+          <span className="text-sm font-bold italic px-2 py-0.5 rounded pr-2.5" style={{ background: withAlpha(accent, 0.18), color: COLORS.text, fontFamily: RAJ }}>{sorted.length}</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }
@@ -98,29 +160,45 @@ export function FreeAgentsPanel({ freeAgents, playerTeam, category, accent, open
                 to { opacity: 1; transform: translateY(0); }
               }
             `}</style>
-            {sorted.map((r, i) => (
-              <button key={r.id} onClick={() => openProfile(r, "Agente libre", r._fromCategoryKey || null)}
-                className="relative min-w-0 text-left rounded-2xl border p-3.5 pr-11 transition-transform duration-150 active:scale-[0.98] hover:scale-[1.012] group"
-                style={{ background: COLORS.panel2, borderColor: COLORS.rule, animation: "freeAgentCardIn 0.4s ease-out both", animationDelay: `${Math.min(i, 8) * 40}ms` }}>
-                <div className="flex items-center gap-2.5 mb-2">
-                  <RiderPhoto rider={r} size={44} shape="circle" />
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold flex items-center gap-1.5 min-w-0">
-                      {r.nat && <span className="shrink-0 flex"><CountryFlag nat={r.nat} width={15} /></span>}
-                      <span className="truncate pr-0.5">{r.name}</span>
-                      <span className="shrink-0"><OverallBadge value={overallRating(r)} accent={accent} /></span>
+            {sorted.map((r, i) => {
+              const ovr = overallRating(r);
+              const from = r._fromCategoryKey;
+              return (
+                <button key={r.id} onClick={() => openProfile(r, "Agente libre", from || null)}
+                  className="relative overflow-hidden min-w-0 text-left rounded-xl transition hover:brightness-110 active:scale-[0.99]"
+                  style={{ background: `linear-gradient(115deg, ${withAlpha(COLORS.gold, 0.16)} 0%, ${withAlpha(COLORS.gold, 0.05)} 40%, ${COLORS.panel2} 72%)`, border: `1px solid ${COLORS.rule}`, animation: "freeAgentCardIn 0.4s ease-out both", animationDelay: `${Math.min(i, 8) * 40}ms` }}>
+                  <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+                  <GhostNumber number={r.number} riderId={r.photoId || r.id} imgSize={120} imgOpacity={0.12} imgClassName="-right-5 -bottom-9" className="right-2 -bottom-3 text-[70px]" />
+                  <div className="relative flex items-stretch">
+                    <div className="self-end -mb-px flex-shrink-0 ml-1" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
+                      <RiderPhoto rider={r} size={84} />
                     </div>
-                    <div className="text-xs truncate mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} años · PA {1} · antes en {2}", r.age, knownPotentialLabel(r, playerTeam), lastTeamName(r))}</div>
+                    <div className="min-w-0 flex-1 py-2.5 pl-2 pr-3">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <RatingBox value={ovr} line={22} />
+                        <span className="min-w-0 truncate text-[19px] font-bold uppercase italic tracking-tight pr-1" style={{ fontFamily: RAJ, lineHeight: "22px" }}>{r.name}</span>
+                      </div>
+                      <div className="flex items-center gap-2 mt-1.5 min-w-0 text-xs" style={{ color: "rgba(255,255,255,0.75)" }}>
+                        {r.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={r.nat} width={17} /></span>}
+                        <span className="truncate">{[txj("{0} años", r.age), txj("Pot. {0}", knownPotentialLabel(r, playerTeam))].join(" · ")}</span>
+                      </div>
+                      {/* De dónde viene: su categoría y, si ya ha corrido en la partida, su último equipo */}
+                      {((from && hasChampionshipLogo(from)) || (r.history || []).length > 0) && (
+                        <div className="flex items-center gap-2 mt-1 min-w-0 text-[11px]" style={{ color: COLORS.muted }}>
+                          {from && hasChampionshipLogo(from) && <ChampionshipLogo categoryKey={from} area={420} maxHeight={14} maxWidth={52} className="flex-shrink-0" />}
+                          {(r.history || []).length > 0 && <span className="truncate">{txj("Antes en {0}", lastTeamName(r))}</span>}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2 mt-1.5">
+                        <span className="text-xs" style={{ color: COLORS.muted }}>{tx("Valor")} <b className="italic text-sm pr-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{compactMoney(r.marketValue)}</b></span>
+                        <ChevronRight size={16} style={{ color: accent }} className="flex-shrink-0" />
+                      </div>
+                      <FutureBadge rider={r} marketNegotiations={marketNegotiations} hasTeam={false} />
+                    </div>
                   </div>
-                </div>
-                <div className="text-xs font-mono" style={{ color: COLORS.muted }}>{tx("Valor:")} <span style={{ color: COLORS.text }}>€{(r.marketValue || 0).toLocaleString()}</span></div>
-                <FutureBadge rider={r} marketNegotiations={marketNegotiations} hasTeam={false} />
-
-                <div className="absolute top-3 right-3 flex items-center justify-center rounded-full transition-transform duration-150 group-hover:translate-x-0.5" style={{ width: 24, height: 24, border: `1px solid ${accent}` }}>
-                  <ChevronRight size={12} style={{ color: accent }} />
-                </div>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         )
       )}
@@ -165,13 +243,13 @@ export function AdvancedFreeAgentSearch({ freeAgents, playerTeam, rivalTeams, ot
 
   function teamEntries(t, categoryKey, isOwn = false) {
     return [
-      ...t.riders.map((r) => ({ rider: r, teamName: teamDisplayName(t), categoryKey, isOwn })),
-      ...Object.values(t.substitutes || {}).map((r) => ({ rider: r, teamName: teamDisplayName(t), categoryKey, isOwn })),
+      ...t.riders.map((r) => ({ rider: r, teamName: teamDisplayName(t), team: t, categoryKey, isOwn })),
+      ...Object.values(t.substitutes || {}).map((r) => ({ rider: r, teamName: teamDisplayName(t), team: t, categoryKey, isOwn })),
       // A test rider is a real signed rider like any other — see
       // utils/testRiders.js's own header comment — just doing a
       // different job while their contract lasts. They belong in the
       // search results exactly like a titular or a substitute would.
-      ...(t.testRider ? [{ rider: t.testRider, teamName: teamDisplayName(t), categoryKey, isOwn }] : []),
+      ...(t.testRider ? [{ rider: t.testRider, teamName: teamDisplayName(t), team: t, categoryKey, isOwn }] : []),
     ];
   }
 
@@ -246,91 +324,117 @@ export function AdvancedFreeAgentSearch({ freeAgents, playerTeam, rivalTeams, ot
     return true;
   }).sort((a, b) => overallRating(b.rider) - overallRating(a.rider));
 
+  const activeFilters = [categoryFilter !== "all", natFilter !== "all", genderFilter !== "all", contractFilter !== "all",
+    minAge !== 14 || maxAge !== 45, minCA !== 0 || maxCA !== 100, minPA !== 0 || maxPA !== 100].filter(Boolean).length;
+  const resetFilters = () => {
+    setCategoryFilter("all"); setNatFilter("all"); setGenderFilter("all"); setContractFilter("all");
+    setMinAge(14); setMaxAge(45); setMinCA(0); setMaxCA(100); setMinPA(0); setMaxPA(100);
+  };
+  const catChip = (key, content, label) => {
+    const active = categoryFilter === key;
+    return (
+      <button key={key} type="button" onClick={() => setCategoryFilter(key)} aria-pressed={active} aria-label={label} title={label}
+        className="h-9 px-2 rounded flex items-center justify-center min-w-0 hover:brightness-125 transition"
+        style={{ background: active ? withAlpha(accent, 0.2) : "rgba(11,13,17,0.6)", border: `1px solid ${active ? accent : COLORS.rule}` }}>
+        {content}
+      </button>
+    );
+  };
+
   return (
     <Panel title={tx("Buscador avanzado de pilotos")} icon={Search} accent={accent}>
-      <div className="flex items-center gap-2 mb-3 rounded-xl px-3 py-2.5 transition-colors" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-        <Search size={14} style={{ color: COLORS.muted }} />
+      <div className="relative overflow-hidden flex items-center gap-2 mb-3 rounded-lg pl-4 pr-3 h-11 transition-colors" style={{ background: "rgba(11,13,17,0.7)", border: `1px solid ${COLORS.rule}` }}>
+        <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: accent }} />
+        <Search size={15} style={{ color: COLORS.muted }} />
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tx("Nombre, escudería o nacionalidad…")}
-          className="flex-1 bg-transparent outline-none text-sm" style={{ color: COLORS.text }} />
+          className="flex-1 min-w-0 bg-transparent outline-none text-sm" style={{ color: COLORS.text }} />
       </div>
 
-      <button onClick={() => setFiltersOpen((v) => !v)}
-        className="w-full flex items-center justify-between text-xs font-semibold mb-3 px-1 py-1 rounded-lg transition-colors"
-        style={{ color: COLORS.muted }}>
-        <span>{tx("Filtros")}</span>
-        {filtersOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-      </button>
+      <div className="flex items-center gap-2 mb-3">
+        <button onClick={() => setFiltersOpen((v) => !v)}
+          className="flex items-center gap-2 h-9 px-3 rounded-lg text-sm font-bold uppercase italic tracking-wide transition hover:brightness-125"
+          style={{ background: filtersOpen ? withAlpha(accent, 0.18) : "rgba(11,13,17,0.6)", border: `1px solid ${filtersOpen ? accent : COLORS.rule}`, color: COLORS.text, fontFamily: RAJ }}>
+          <span className="pr-0.5">{tx("Filtros")}</span>
+          {activeFilters > 0 && <span className="text-[11px] font-bold not-italic px-1.5 rounded" style={{ background: accent, color: "#12151A" }}>{activeFilters}</span>}
+          {filtersOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+        </button>
+        {activeFilters > 0 && (
+          <button onClick={resetFilters} className="text-xs font-semibold underline-offset-2 hover:underline" style={{ color: COLORS.muted }}>{tx("Quitar filtros")}</button>
+        )}
+        <span className="ml-auto text-xs" style={{ color: COLORS.muted }}>
+          <b className="text-base italic pr-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{filtered.length}</b> {tx("pilotos")}
+        </span>
+      </div>
 
       {filtersOpen && (
-        <div className="rounded-xl p-3 mb-3" style={{ background: "rgba(255,255,255,0.015)", border: `1px solid ${COLORS.rule}` }}>
-          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>{tx("Categoría")}<select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl text-sm" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>
-              <option value="all">{tx("Todas")}</option>
-              {CATEGORY_ORDER.map((ck) => (
-                <option key={ck} value={ck}>{CATEGORY_DATA[ck].label}</option>
-              ))}
-              <option value="free">{tx("Pilotos libres")}</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>{tx("País de procedencia")}<NationalityPicker value={{ value: natFilter, onChange: setNatFilter }} options={availableNats} accent={accent} />
-          </label>
-          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>{tx("Sexo")}<select value={genderFilter} onChange={(e) => setGenderFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl text-sm" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>
-              <option value="all">{tx("Todos")}</option>
-              <option value="M">{tx("Hombre")}</option>
-              <option value="F">{tx("Mujer")}</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1.5 mb-3 text-xs" style={{ color: COLORS.muted }}>{tx("Estado del contrato")}<select value={contractFilter} onChange={(e) => setContractFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl text-sm" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>
-              <option value="all">{tx("Todos")}</option>
-              <option value="contracted">{tx("Con contrato")}</option>
-              <option value="free">{tx("Sin contrato (Pilotos libres)")}</option>
-            </select>
-          </label>
-          <div className="grid grid-cols-3 gap-2 text-xs">
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Edad mín.")}<input type="number" value={minAge} onChange={(e) => setMinAge(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Edad máx.")}<input type="number" value={maxAge} onChange={(e) => setMaxAge(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
-            <div />
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("CA mín.")}<input type="number" value={minCA} onChange={(e) => setMinCA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("CA máx.")}<input type="number" value={maxCA} onChange={(e) => setMaxCA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
-            <div />
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("PA mín. (conocido)")}<input type="number" value={minPA} onChange={(e) => setMinPA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
-            <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("PA máx. (conocido)")}<input type="number" value={maxPA} onChange={(e) => setMaxPA(Number(e.target.value))} className="px-2 py-1.5 rounded-lg" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
+        <div className="rounded-xl p-3 sm:p-4 mb-3 space-y-4" style={{ background: "rgba(11,13,17,0.35)", border: `1px solid ${COLORS.rule}` }}>
+          <div>
+            <FilterLabel accent={accent}>{tx("Categoría")}</FilterLabel>
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+              {catChip("all", <span className="text-xs font-bold uppercase italic pr-0.5" style={{ fontFamily: RAJ, color: categoryFilter === "all" ? COLORS.text : COLORS.muted }}>{tx("Todas")}</span>, tx("Todas"))}
+              {catChip("free", <span className="text-xs font-bold uppercase italic truncate pr-0.5" style={{ fontFamily: RAJ, color: categoryFilter === "free" ? COLORS.text : COLORS.muted }}>{tx("Libres")}</span>, tx("Pilotos libres"))}
+              {CATEGORY_ORDER.map((ck) => catChip(ck,
+                <ChampionshipLogo categoryKey={ck} area={900} maxHeight={22} style={{ opacity: categoryFilter === ck ? 1 : 0.6 }} />,
+                CATEGORY_DATA[ck].label))}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <FilterLabel accent={accent}>{tx("País de procedencia")}</FilterLabel>
+              <NationalityPicker value={{ value: natFilter, onChange: setNatFilter }} options={availableNats} accent={accent} />
+            </div>
+            <div>
+              <FilterLabel accent={accent}>{tx("Sexo")}</FilterLabel>
+              <Segmented value={genderFilter} onChange={setGenderFilter} accent={accent} options={[["all", tx("Todos")], ["M", tx("Hombre")], ["F", tx("Mujer")]]} />
+            </div>
+            <div>
+              <FilterLabel accent={accent}>{tx("Estado del contrato")}</FilterLabel>
+              <Segmented value={contractFilter} onChange={setContractFilter} accent={accent} options={[["all", tx("Todos")], ["contracted", tx("Con equipo")], ["free", tx("Libres")]]} />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <RangeRow label={tx("Edad")} min={minAge} max={maxAge} onMin={setMinAge} onMax={setMaxAge} accent={accent} />
+            <RangeRow label={tx("Media")} min={minCA} max={maxCA} onMin={setMinCA} onMax={setMaxCA} accent={accent} />
+            <RangeRow label={tx("Potencial (conocido)")} min={minPA} max={maxPA} onMin={setMinPA} onMax={setMaxPA} accent={accent} />
           </div>
         </div>
       )}
 
-      <div className="space-y-2" style={{ maxHeight: 340, overflowY: "auto" }}>
-        {filtered.map((e) => (
-          <button key={e.rider.id} onClick={() => openProfile(e.rider, e.teamName || "Agente libre", e.categoryKey)}
-            className="w-full text-left flex items-center justify-between rounded-xl px-3 py-2.5 transition-transform duration-150 active:scale-[0.98] hover:scale-[1.006]"
-            style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-            <span className="flex items-center gap-2.5 text-sm min-w-0">
-              <RiderPhoto rider={e.rider} size={38} shape="circle" />
-              <span className="min-w-0">
-                <span className="flex items-center gap-1.5 truncate">
-                  {e.rider.nat && <CountryFlag nat={e.rider.nat} width={16} />}
-                  {e.rider.name} <OverallBadge value={overallRating(e.rider)} accent={accent} />
+      <div className="space-y-1.5 pr-0.5" style={{ maxHeight: 460, overflowY: "auto" }}>
+        {filtered.map((e) => {
+          const color = e.team?.color || COLORS.muted;
+          const ovr = overallRating(e.rider);
+          return (
+            <button key={e.rider.id} onClick={() => openProfile(e.rider, e.teamName || "Agente libre", e.categoryKey)}
+              className="relative overflow-hidden w-full text-left flex items-center gap-2.5 rounded-lg pl-3 pr-3 py-2 transition hover:brightness-125 active:scale-[0.995]"
+              style={{ background: e.team ? teamGradient(color, 0.55) : COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+              <span className="absolute left-0 inset-y-0 w-1" style={{ background: e.team ? color : COLORS.rule }} />
+              <RatingBox value={ovr} line={26} />
+              <span className="flex-shrink-0 rounded-md overflow-hidden" style={{ width: 40, height: 40, background: "rgba(11,13,17,0.5)" }}>
+                <RiderPhoto rider={e.rider} size={40} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  {e.rider.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={e.rider.nat} width={16} /></span>}
+                  <span className="truncate text-[15px] font-bold uppercase italic pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{e.rider.name}</span>
                 </span>
-                <span className="block text-xs truncate mt-0.5" style={{ color: COLORS.muted }}>
-                  {tx(e.teamName || "Agente libre")}{e.categoryKey ? ` · ${CATEGORY_DATA[e.categoryKey]?.label}` : ""}
+                <span className="flex items-center gap-1.5 mt-0.5 min-w-0 text-xs" style={{ color: COLORS.muted }}>
+                  {e.team && <TeamLogo team={e.team} size={16} />}
+                  <span className="truncate">{tx(e.teamName || "Agente libre")}</span>
+                  {e.categoryKey && hasChampionshipLogo(e.categoryKey) && <ChampionshipLogo categoryKey={e.categoryKey} area={360} maxHeight={13} maxWidth={46} className="flex-shrink-0 ml-0.5" style={{ opacity: 0.85 }} />}
                 </span>
                 <FutureBadge rider={e.rider} marketNegotiations={marketNegotiations} hasTeam={!!e.teamName} />
               </span>
-            </span>
-            <span className="text-xs font-mono flex-shrink-0 ml-2" style={{ color: COLORS.muted }}>{txj("PA {0} · {1}a", knownPotentialLabel(e.rider, playerTeam, e.isOwn), e.rider.age)}</span>
-          </button>
-        ))}
+              <span className="flex-shrink-0 text-right leading-tight">
+                <span className="block text-[10px] uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Pot.")}</span>
+                <span className="block text-base font-bold italic pr-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{knownPotentialLabel(e.rider, playerTeam, e.isOwn)}</span>
+                <span className="block text-[11px]" style={{ color: COLORS.muted }}>{txj("{0} años", e.rider.age)}</span>
+              </span>
+            </button>
+          );
+        })}
         {filtered.length === 0 && <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Ningún piloto coincide con la búsqueda/filtros.")}</p>}
       </div>
     </Panel>
   );
 }
-
