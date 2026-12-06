@@ -1,6 +1,8 @@
 import { ChevronRight } from "lucide-react";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
+import { CountryFlag } from "./CountryFlag.jsx";
+import { attrColor } from "./RiderProfileStats.jsx";
 import { RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { COLORS } from "../data/colors.js";
 import { overallRating } from "../utils/riders.js";
@@ -58,8 +60,8 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
           <div key={r.id || r.name} className="flex-1 min-w-0 flex flex-col items-center">
             <div className="relative" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
               <RiderPhoto rider={r} size={photo} />
-              <span className="absolute right-0 bottom-1 px-1.5 py-0.5 text-xs font-bold italic leading-none"
-                style={{ fontFamily: RAJ, background: "rgba(11,13,17,0.88)", color: COLORS.text, boxShadow: `inset 3px 0 0 ${color}`, clipPath: "polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)" }}>
+              <span className={`absolute -right-2 bottom-1 font-bold italic leading-none ${riders.length >= 3 ? "text-lg px-2 py-0.5" : "text-[22px] px-2.5 py-1"}`}
+                style={{ fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overallRating(r) >= 80 ? attrColor(overallRating(r)) : COLORS.text, boxShadow: `inset 3px 0 0 ${color}`, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)" }}>
                 {overallRating(r)}
               </span>
             </div>
@@ -70,7 +72,10 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
         {riders.map((r) => (
           <div key={r.id || r.name} className="flex-1 min-w-0 text-center">
             <div className="text-[13px] font-bold uppercase italic leading-tight truncate" style={{ fontFamily: RAJ, color: COLORS.text }}>{r.name}</div>
-            {r.age != null && <div className="text-[10px]" style={{ color: COLORS.muted }}>{txj("{0} años", r.age)}</div>}
+            <div className="flex items-center justify-center gap-1.5 mt-0.5">
+              {r.nat && <CountryFlag nat={r.nat} width={16} />}
+              {r.age != null && <span className="text-[10px]" style={{ color: COLORS.muted }}>{txj("{0} años", r.age)}</span>}
+            </div>
           </div>
         ))}
       </div>
