@@ -11,6 +11,10 @@
  */
 export const EMOJI_TO_COUNTRY_ID = {
   "🇰🇬": "kyrgyzstan",
+  "🇱🇹": "lithuania",
+  "🇧🇬": "bulgaria",
+  "🇮🇳": "india",
+  "🇵🇭": "philippines",
   "🇷🇴": "romania",
   "🇸🇪": "sweden",
   "🇸🇮": "slovenia",

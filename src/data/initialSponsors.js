@@ -156,4 +156,12 @@ export const INITIAL_SPONSORS_BY_CATEGORY = {
     "Top Surface Aspar Team": { main: "Top Surface", secondary: null },
     "Team Stylobike Yamaha Philippines": { main: "Stylobike", secondary: null },
   },
+  // Moto4 EC — igual: los que llevan el patrocinador en el nombre
+  moto4ec: {
+    "Team Monlau Motul": { main: "Motul", secondary: null },
+    "Team Echovit Pasini Racing": { main: "Echovit", secondary: null },
+    "SIC - GRYD Racing": { main: "GRYD", secondary: null },
+    "British Talent Team - GRYD Racing": { main: "GRYD", secondary: null },
+    "GRYD Racing": { main: "GRYD", secondary: null },
+  },
 };

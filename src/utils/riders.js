@@ -65,8 +65,10 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // Moto3 se llega desde Moto3 Junior (y de ahí hacia arriba)
   // Lo mismo en el Superbike: sin carreras no se debuta en WorldSSP ni en WorldSBK
   if (["moto3", "moto2", "motogp", "supersport", "superbikes"].includes(categoryKey) && isUnprovenRegen(rider)) return false;
-  // Con 14 años solo hay sitio en Moto3 Junior
-  if (categoryKey !== "moto3junior" && (rider.age ?? 99) < 15) return false;
+  // Con 13 años solo hay sitio en Moto4 EC; con 14, en Moto4 EC o en
+  // Moto3 Junior
+  if ((rider.age ?? 99) < 14 && categoryKey !== "moto4ec") return false;
+  if ((rider.age ?? 99) < 15 && categoryKey !== "moto3junior" && categoryKey !== "moto4ec") return false;
   // WorldWCR is the only competition in the game with a gender
   // requirement — every rider in the game carries a `gender` field
   // (defaulting to "M" for the huge majority never explicitly set),
@@ -98,6 +100,14 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // Y nadie ya hecho baja a ella: quien no viene de la propia Moto3 Junior
   // tiene que estar a su nivel (un piloto de Moto2 o del Superbike de 20
   // años no vuelve a la cantera)
+  // Moto4 EC: los más pequeños, de 13 a 17 años. Solo llega quien no ha
+  // corrido todavía en ninguna otra categoría (nadie baja desde arriba)
+  if (categoryKey === "moto4ec") {
+    if (rider.age < 13 || rider.age > 17) return false;
+    const racedElsewhere = Object.entries(rider.careerRaces || {}).some(([k, n]) => k !== "moto4ec" && n > 0)
+      || (rider.history || []).some((h) => h.category && h.category !== "moto4ec");
+    return !racedElsewhere && overallRating(rider) <= 52;
+  }
   if (categoryKey === "moto3junior") {
     if (rider.age > 20) return false;
     const fromJunior = (rider.careerRaces?.moto3junior || 0) > 0 || (rider.history || []).some((h) => h.category === "moto3junior");
@@ -184,7 +194,7 @@ export function crossoverPotentialFloor(targetCategoryKey, seasonNumber = 1) {
  * Superbikes would accept an offer from a WorldWCR team exactly as
  * readily as one from Superbikes itself, since nothing there ever
  * checked how far down that actually is. */
-export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2, moto3junior: 0.3, moto2ech: 0.8 };
+export const CATEGORY_RANK = { motogp: 3, moto2: 2, superbikes: 2, supersport: 1.5, moto3: 1, sportbike: 0.5, worldwcr: 0.2, moto3junior: 0.3, moto2ech: 0.8, moto4ec: 0.1 };
 
 export function categoryRankDelta(toCategoryKey, fromCategoryKey) {
   return (CATEGORY_RANK[toCategoryKey] ?? 2) - (CATEGORY_RANK[fromCategoryKey ?? toCategoryKey] ?? 2);
@@ -215,6 +225,7 @@ export const SUB_ROUTES = {
   moto2: ["moto2", "motogp", "superbikes", "supersport", "moto2ech"],
   moto3: ["moto3", "moto2", "moto3junior", "moto2ech"],
   moto3junior: ["moto3junior", "moto3"],
+  moto4ec: ["moto4ec", "moto3junior"],
   moto2ech: ["moto2ech", "moto2", "supersport", "sportbike"],
   supersport: ["supersport", "superbikes", "moto2", "moto2ech"],
   sportbike: ["sportbike", "supersport", "moto2ech"],
@@ -225,7 +236,7 @@ export const SUB_ROUTES = {
 // ni claramente por encima de la mayoría)
 const SUB_LEVEL = {
   motogp: [69, 99], superbikes: [56, 78], moto2: [58, 78], supersport: [47, 68],
-  moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54], moto2ech: [46, 66],
+  moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54], moto2ech: [46, 66], moto4ec: [24, 46],
 };
 /** Categoría de referencia de un piloto: la de su última temporada. */
 export function subReferenceCategory(rider) {
@@ -242,6 +253,7 @@ export function isRealisticSubstitute(rider, categoryKey) {
   // Moto3 Junior: solo chavales, y no uno que ya está muy por encima
   // del nivel de la categoría (un titular hecho de Moto3)
   if (categoryKey === "moto3junior" && ((rider.age ?? 99) > 20 || overallRating(rider) > 60)) return false;
+  if (categoryKey === "moto4ec" && ((rider.age ?? 99) > 17 || overallRating(rider) > 50)) return false;
   const ref = subReferenceCategory(rider);
   if (ref && SUB_ROUTES[ref]) return SUB_ROUTES[ref].includes(categoryKey);
   const [lo, hi] = SUB_LEVEL[categoryKey] || [0, 99];

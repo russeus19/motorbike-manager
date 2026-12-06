@@ -20,6 +20,8 @@ export const CATEGORY_PRESTIGE_CONFIG = {
   moto3junior: { min: 8, max: 55 },
   // Moto2 ECh: equipos modestos, algo por encima de Moto3 Junior
   moto2ech: { min: 12, max: 62 },
+  // Moto4 EC: los más pequeños, por debajo de Moto3 Junior
+  moto4ec: { min: 4, max: 40 },
 };
 
 // Anything not explicitly configured above (a future feeder category
@@ -51,6 +53,7 @@ export const COMPETITION_PRESTIGE = {
   worldwcr: 80,
   moto3junior: 78,
   moto2ech: 80,
+  moto4ec: 55,
 };
 
 export function competitionPrestige(categoryKey) {

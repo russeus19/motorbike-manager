@@ -130,7 +130,8 @@ function rookieAttrRoll(attr, scale, categoryKey = null) {
   const t = clamp((scale - 0.32) / (1 - 0.32), 0, 1); // 0 at Moto3's own scale, 1 at MotoGP's
   // Moto3 Junior: chavales de 14-15 años, un escalón por debajo de un
   // novato de Moto3
-  const shift = categoryKey === "moto3junior" ? -7 : Math.round(t * ROOKIE_MAX_SHIFT);
+  // Moto4 EC: chavales de 13-14, otro escalón por debajo
+  const shift = categoryKey === "moto3junior" ? -7 : categoryKey === "moto4ec" ? -15 : Math.round(t * ROOKIE_MAX_SHIFT);
   return randInt(lo + shift, hi + shift);
 }
 
@@ -143,7 +144,7 @@ export function makeRookie(scale, categoryKey, gender = "M") {
     name: isFemale ? pickFemaleRookieName(nat) : pickRookieName(nat),
     nat,
     gender,
-    age: resolvedCategoryKey === "moto3junior" ? randInt(14, 15) : randInt(16, 18),
+    age: resolvedCategoryKey === "moto4ec" ? randInt(13, 14) : resolvedCategoryKey === "moto3junior" ? randInt(14, 15) : randInt(16, 18),
     potential: rollRookiePotential(),
     tecnica: rookieAttrRoll("tecnica", resolvedScale, resolvedCategoryKey),
     ritmo: rookieAttrRoll("ritmo", resolvedScale, resolvedCategoryKey),
@@ -221,9 +222,15 @@ export function generateRookieClass(seasonNumber) {
     const rookie = makeRookie(neutralScale, null, "M");
     rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: SHARED_MALE_CATEGORIES });
   }
-  for (let i = 0; i < 8; i++) {
+  // Desde que existe Moto4 EC, la mayoría empieza allí (13-14 años) y
+  // llega a Moto3 Junior subiendo; unos pocos debutan directamente en Junior
+  for (let i = 0; i < 4; i++) {
     const rookie = makeRookie(CATEGORY_DATA.moto3junior.scale, "moto3junior", "M");
     rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: ["moto3junior"] });
+  }
+  for (let i = 0; i < 12; i++) {
+    const rookie = makeRookie(CATEGORY_DATA.moto4ec.scale, "moto4ec", "M");
+    rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: ["moto4ec"] });
   }
   for (let i = 0; i < 3; i++) {
     const rookie = makeRookie(CATEGORY_DATA.worldwcr.scale, "worldwcr", "F");

@@ -141,7 +141,7 @@ export function initialSportingDirectorLevel(categoryKey, isBig) {
     motogp: 70,
     superbikes: 50, moto2: 50,
     supersport: 30, moto3: 30,
-    sportbike: 10, worldwcr: 10, moto3junior: 10, moto2ech: 10,
+    sportbike: 10, worldwcr: 10, moto3junior: 10, moto2ech: 10, moto4ec: 10,
   };
   const base = baseByCategory[categoryKey] ?? 30;
   return clamp(base + (isBig ? 20 : 0), 0, 99);

@@ -792,7 +792,7 @@ function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
    cola. Cuando ven que arriba no hay hueco, vuelven a escuchar ofertas
    de su categoría (y a renovar).
    ------------------------------------------------------------------ */
-export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes", moto3junior: "moto3", moto2ech: "moto2" };
+export const CALL_UP_TO = { moto3: "moto2", moto2: "motogp", sportbike: "supersport", supersport: "superbikes", moto3junior: "moto3", moto2ech: "moto2", moto4ec: "moto3junior" };
 const CALL_UP_TOP = 6;
 // De arriba abajo: la cola de una categoría depende de quién se va de la
 // de arriba. Los 3 primeros de WorldSBK (hasta 30 años) también miran a
@@ -806,6 +806,8 @@ const CALL_UP_LADDERS = [
   { from: "supersport", to: "superbikes", top: CALL_UP_TOP },
   { from: "sportbike", to: "supersport", top: CALL_UP_TOP },
   { from: "moto3junior", to: "moto3", top: CALL_UP_TOP },
+  // Moto4 EC: los primeros esperan su sitio en Moto3 Junior
+  { from: "moto4ec", to: "moto3junior", top: CALL_UP_TOP },
 ];
 
 export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, negotiations, seasonNumber, round, totalRounds }) {

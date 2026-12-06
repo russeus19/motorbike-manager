@@ -22,7 +22,7 @@ import {
 } from "./motoJuniorCalendar.js";
 
 export const SBK_CALENDAR_CATEGORIES = ["superbikes", "supersport", "sportbike", "worldwcr"];
-export const JUNIOR_CALENDAR_CATEGORIES = ["moto3junior", "moto2ech"];
+export const JUNIOR_CALENDAR_CATEGORIES = ["moto3junior", "moto2ech", "moto4ec"];
 
 export function calendarKindOf(key) {
   if (SBK_CALENDAR_CATEGORIES.includes(key)) return "sbk";
@@ -38,7 +38,7 @@ export const isSideCalendarCategory = (key) => calendarKindOf(key) !== "main";
 export const CATEGORY_GROUPS = {
   motogp: ["motogp", "moto2", "moto3"],
   worldsbk: ["superbikes", "supersport", "sportbike", "worldwcr"],
-  motojunior: ["moto3junior", "moto2ech"],
+  motojunior: ["moto3junior", "moto2ech", "moto4ec"],
 };
 export function categoryGroupOf(key) {
   return Object.keys(CATEGORY_GROUPS).find((g) => CATEGORY_GROUPS[g].includes(key)) || "motogp";

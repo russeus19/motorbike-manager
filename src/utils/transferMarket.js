@@ -53,7 +53,7 @@ function stripRiderFromAllRosters(teamsByCategory, riderId, exceptCategoryKey, e
   });
 }
 
-const GP_LADDER = new Set(["moto3junior", "moto3", "moto2", "motogp", "moto2ech"]);
+const GP_LADDER = new Set(["moto4ec", "moto3junior", "moto3", "moto2", "motogp", "moto2ech"]);
 const SBK_LADDER = new Set(["sportbike", "supersport", "superbikes"]);
 /** ¿Tiene talento y edad para acabar en MotoGP? (Moto2 / Moto3) */
 function hasGpFuture(r, fromCategoryKey) {
@@ -63,6 +63,8 @@ function hasGpFuture(r, fromCategoryKey) {
   if (fromCategoryKey === "moto3junior") return r.age <= 21 && (pa >= 64 || isPromisingYoung(r));
   // Moto2 ECh: el campeonato de Europa es la puerta de Moto2
   if (fromCategoryKey === "moto2ech") return r.age <= 23 && (pa >= 66 || isPromisingYoung(r));
+  // Moto4 EC: los chavales con potencial siguen por Moto3 Junior
+  if (fromCategoryKey === "moto4ec") return r.age <= 18 && (pa >= 62 || isPromisingYoung(r));
   return r.age <= 26 && (pa >= 70 || isPromisingYoung(r));
 }
 
@@ -255,6 +257,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     { higher: "moto3", lower: "moto3junior" }, { higher: "sportbike", lower: "moto3junior" },
     // Moto2 ECh: a Moto2 si hay sitio y nivel; si no, al Superbike
     { higher: "moto2", lower: "moto2ech" }, { higher: "supersport", lower: "moto2ech" },
+    // Moto4 EC: el salto directo a Moto3 solo para un fuera de serie;
+    // lo normal, Moto3 Junior; quien no tenga sitio, WorldSPB
+    { higher: "moto3", lower: "moto4ec" }, { higher: "moto3junior", lower: "moto4ec" }, { higher: "sportbike", lower: "moto4ec" },
   ];
   // Reverse lookup: for a given lower category, which higher one(s) it
   // can feed into, in the SAME priority order as PROMOTION_PAIRS itself
@@ -445,7 +450,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       const totalInCategory = Object.keys(riderPosById || {}).length;
       const ownPosition = riderPosById?.[r.id];
       const genuinelyPoorResult = !ownPosition || !totalInCategory || ownPosition > totalInCategory / 2;
-      const isRelegation = lowerKey && r.age <= 26 && genuinelyPoorResult && ["Mala", "Desastrosa"].includes(evalLabelForRetire);
+      // (solo si de verdad puede correr abajo: de Moto3 Junior nadie vuelve a Moto4 EC)
+      const isRelegation = lowerKey && isFreeAgentEligibleForCategory(r, lowerKey) && r.age <= 26 && genuinelyPoorResult && ["Mala", "Desastrosa"].includes(evalLabelForRetire);
       // (la bajada de categoría, si llega, se cuenta cuando de verdad ficha
       // abajo, con su equipo nuevo; aquí solo sale de su equipo)
       if (isRelegation || !teamWantsToRenew) {
@@ -534,6 +540,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           if (t.id === categoriesData[lower]?.excludeTeamId) break;
           const r = t.riders[idx];
           if (isWcrSource && (r.potential ?? 0) < wcrPotentialFloor) break;
+          // De Moto4 EC a Moto3 de golpe: solo uno de los tres primeros
+          // y con un potencial fuera de lo normal
+          if (lower === "moto4ec" && higher === "moto3" && (rankedLowerIds.indexOf(riderId) > 2 || (r.potential ?? 0) < 82)) break;
           // Solo los punteros que acaban contrato y siguen sin decidir
           if (r._awaitingPromotion && !lockedRiderIds.has(r.id) && !r.isNewTeamThisSeason && isFreeAgentEligibleForCategory(r, higher)) candidatePool.push({ rider: r, fromTeamId: t.id });
           break;

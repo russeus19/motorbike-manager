@@ -7,6 +7,7 @@ import { SPORTBIKE_TEAMS_DATA } from "./teamsSportbike.js";
 import { WORLDWCR_TEAMS_DATA } from "./teamsWorldWCR.js";
 import { MOTO3JUNIOR_TEAMS_DATA } from "./teamsMoto3Junior.js";
 import { MOTO2ECH_TEAMS_DATA } from "./teamsMoto2ECH.js";
+import { MOTO4EC_TEAMS_DATA } from "./teamsMoto4EC.js";
 
 export const CATEGORY_DATA = {
   motogp: { key: "motogp", label: "MotoGP", lower: "moto2", scale: 1, teams: MOTOGP_TEAMS_DATA },
@@ -32,14 +33,18 @@ export const CATEGORY_DATA = {
   // FIM MotoJunior — Moto3 Junior: la cantera de todo, el primer paso
   // antes de Moto3 o de WorldSPB/WorldSSP. Calendario propio de 7 rondas
   // y 12 carreras (data/motoJuniorCalendar.js).
-  moto3junior: { key: "moto3junior", label: "Moto3 Junior", lower: null, scale: 0.18, teams: MOTO3JUNIOR_TEAMS_DATA },
+  // Su cantera es Moto4 EC
+  moto3junior: { key: "moto3junior", label: "Moto3 Junior", lower: "moto4ec", scale: 0.18, teams: MOTO3JUNIOR_TEAMS_DATA },
   // FIM MotoJunior — Moto2 European Championship: campeonato propio, no un
   // escalón de Moto3 Junior. Pilotos algo mayores que buscan Moto2 o una
   // salida en WorldSBK/WorldSSP/WorldSPB. Mismas 7 rondas que Moto3
   // Junior, con 11 carreras (data/motoJuniorCalendar.js).
   moto2ech: { key: "moto2ech", label: "Moto2 ECh", lower: null, scale: 0.22, teams: MOTO2ECH_TEAMS_DATA },
+  // FIM MotoJunior — Moto4 European Cup: el escalón anterior a Moto3
+  // Junior (13-17 años, Honda NSF250R). Mismas 7 rondas, 11 carreras.
+  moto4ec: { key: "moto4ec", label: "Moto4 EC", lower: null, scale: 0.12, teams: MOTO4EC_TEAMS_DATA },
 };
-export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech"];
+export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech", "moto4ec"];
 
 // Nobody debuts straight into MotoGP, Moto2 or WorldSBK — every real
 // rider works their way up through an entry-level category first.
@@ -48,4 +53,4 @@ export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supers
 // already racing somewhere below them.
 // Moto3 ya no: desde que existe FIM MotoJunior, los chavales nuevos
 // llegan a Moto3 ascendiendo desde Moto3 Junior
-export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto3junior", "sportbike", "supersport", "worldwcr"];
+export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto4ec", "moto3junior", "sportbike", "supersport", "worldwcr"];
