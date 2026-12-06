@@ -49,7 +49,7 @@ export const COMPETITION_PRESTIGE = {
   moto3: 140,
   sportbike: 100,
   worldwcr: 80,
-  moto3junior: 70,
+  moto3junior: 78,
   moto2ech: 80,
 };
 
