@@ -4,6 +4,7 @@ import { MORALE_TIERS, moraleTierForScore, expectationBand, recentFormScore } fr
 import { overallRating } from "./riders.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { tx } from "../i18n/index.js";
+import { gx } from "./riderGender.js";
 
 /**
  * Vestuario: lo que el mánager dice y promete a sus pilotos.
@@ -82,16 +83,16 @@ export function nudgeMorale(rider, delta, trustDelta = 0) {
 
 export const TALK_KINDS = ["praise", "demand", "support", "future"];
 
-export function talkLabel(kind) {
-  return { praise: tx("Elogiarle"), demand: tx("Exigirle más"), support: tx("Apoyarle"), future: tx("Hablar de su futuro") }[kind];
+export function talkLabel(kind, rider) {
+  return { praise: gx(rider, "Elogiarle", "Elogiarla"), demand: tx("Exigirle más"), support: gx(rider, "Apoyarle", "Apoyarla"), future: tx("Hablar de su futuro") }[kind];
 }
 
-export function talkHint(kind) {
+export function talkHint(kind, rider) {
   return {
     praise: tx("Reconocer su trabajo"),
     demand: tx("Pedirle un paso adelante"),
-    support: tx("Ayudarle tras un mal momento"),
-    future: tx("Decirle que cuentas con él"),
+    support: gx(rider, "Ayudarle tras un mal momento", "Ayudarla tras un mal momento"),
+    future: gx(rider, "Decirle que cuentas con él", "Decirle que cuentas con ella"),
   }[kind];
 }
 
@@ -103,25 +104,25 @@ const REACTIONS = {
   demand_ok: () => tx("Lo acepta sin más."),
   demand_clash: () => tx("Se rebota: no le ha sentado nada bien."),
   demand_unfair: () => tx("Le parece injusto: está cumpliendo de sobra."),
-  support_good: () => tx("Le ayuda a pasar página."),
+  support_good: (r) => gx(r, "Le ayuda a pasar página.", "La ayuda a pasar página."),
   support_unneeded: () => tx("Lo agradece, aunque no lo necesitaba."),
-  future_good: () => tx("Le tranquiliza saber que cuentas con él."),
+  future_good: (r) => gx(r, "Le tranquiliza saber que cuentas con él.", "Le tranquiliza saber que cuentas con ella."),
   future_settled: () => tx("Ya sabía que cuenta para el equipo."),
   future_contradiction: () => tx("No entiende el mensaje: ya le has dicho que se marcha."),
-  press_protect_good: () => tx("Se siente respaldado."),
-  press_protect_bad: () => tx("Le molesta que le traten como si necesitara protección."),
+  press_protect_good: (r) => gx(r, "Se siente respaldado.", "Se siente respaldada."),
+  press_protect_bad: (r) => gx(r, "Le molesta que le traten como si necesitara protección.", "Le molesta que la traten como si necesitara protección."),
   press_deflect_good: () => tx("Agradece que no se airee en público."),
-  press_deflect_bad: () => tx("Esperaba que dieras la cara por él."),
+  press_deflect_bad: (r) => gx(r, "Esperaba que dieras la cara por él.", "Esperaba que dieras la cara por ella."),
   press_hype_good: () => tx("Se viene arriba."),
   press_hype_bad: () => tx("Le pesa la presión."),
   press_humble_good: () => tx("Le quita peso de encima."),
-  press_humble_bad: () => tx("Le sabe a poco: él quiere más."),
+  press_humble_bad: (r) => gx(r, "Le sabe a poco: él quiere más.", "Le sabe a poco: ella quiere más."),
   press_candid_good: () => tx("Valora que hables claro."),
   press_candid_bad: () => tx("No le gusta que se señalen sus fallos en público."),
 };
 
-export function reactionText(key) {
-  return REACTIONS[key]?.() ?? "";
+export function reactionText(key, rider) {
+  return REACTIONS[key]?.(rider) ?? "";
 }
 
 /** ¿Ya habéis hablado este GP? */

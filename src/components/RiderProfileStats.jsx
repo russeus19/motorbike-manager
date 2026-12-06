@@ -6,6 +6,7 @@ import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
 import { MORALE_TIERS, MORALE_PART_LABELS, BLAME_LABELS, moraleTierInfo, expectationBand } from "../utils/riderMorale.js";
 import { tx, txj } from "../i18n/index.js";
 import { TALK_KINDS, talkLabel, talkHint, reactionText, talkedThisGp, promiseStatusText } from "../utils/riderTalks.js";
+import { gx } from "../utils/riderGender.js";
 
 /*
  * Piezas visuales de la ficha del piloto (pestaña "Datos personales"):
@@ -44,11 +45,11 @@ export function Ring({ value, max = 100, color, size = 76, children }) {
 }
 
 /* Prestigio en palabras */
-function prestigeLevel(p) {
+function prestigeLevel(p, rider) {
   if (p >= 175) return tx("Leyenda");
   if (p >= 140) return tx("Estrella");
   if (p >= 100) return tx("Referente");
-  if (p >= 60) return tx("Consolidado");
+  if (p >= 60) return gx(rider, "Consolidado", "Consolidada");
   return tx("Promesa");
 }
 
@@ -87,7 +88,7 @@ export function HeadlineStats({ rider, overall, knowsPotential, isOwnRider, scou
       <div className="flex flex-col items-center text-center">
         <Ring value={prestige ?? 0} max={PRESTIGE_SCALE_MAX} color="#B98AE0">
           <span className="text-2xl font-bold leading-none" style={{ ...DISPLAY, color: COLORS.text }}>{prestige ?? "—"}</span>
-          {prestige != null && <span className="text-[10px] leading-none mt-1" style={{ color: "#B98AE0" }}>{prestigeLevel(prestige)}</span>}
+          {prestige != null && <span className="text-[10px] leading-none mt-1" style={{ color: "#B98AE0" }}>{prestigeLevel(prestige, rider)}</span>}
         </Ring>
         <span className="text-xs mt-1.5" style={{ color: COLORS.muted }}>{tx("Prestigio")}</span>
       </div>
@@ -95,10 +96,13 @@ export function HeadlineStats({ rider, overall, knowsPotential, isOwnRider, scou
   );
 }
 
-export function SectionTitle({ children, right }) {
+export function SectionTitle({ children, right, color = COLORS.gold }) {
+  // Mismo rótulo de sección que el resto de pantallas de retransmisión
   return (
-    <div className="flex items-baseline justify-between mb-2">
-      <h4 className="text-sm font-bold" style={{ ...DISPLAY, color: COLORS.text, letterSpacing: "0.02em" }}>{children}</h4>
+    <div className="flex items-center gap-2 mb-2.5">
+      <span className="h-4 w-1.5 flex-shrink-0" style={{ background: color, transform: "skewX(-18deg)" }} />
+      <h4 className="text-sm font-bold uppercase italic tracking-wider flex-shrink-0" style={{ ...DISPLAY, color: COLORS.text }}>{children}</h4>
+      <div className="flex-1 h-px" style={{ background: `linear-gradient(90deg, ${COLORS.rule}, transparent)` }} />
       {right}
     </div>
   );
@@ -295,11 +299,11 @@ export function TalkPanel({ rider, season, round, onTalk, accent }) {
   const pColor = (st) => (st === "open" ? COLORS.ice : st === "kept" ? GOOD : BAD);
   return (
     <div className="mb-5">
-      <h4 className="text-base font-bold mb-2" style={{ ...DISPLAY, color: COLORS.text }}>{tx("Hablar con él")}</h4>
+      <SectionTitle>{gx(rider, "Hablar con él", "Hablar con ella")}</SectionTitle>
       {done ? (
         <div className="rounded-lg p-3" style={{ background: COLORS.panel2, borderLeft: `3px solid ${(rider.lastTalk.delta ?? 0) > 0 ? GOOD : (rider.lastTalk.delta ?? 0) < 0 ? BAD : COLORS.muted}` }}>
-          <div className="text-sm font-semibold" style={{ color: COLORS.text }}>{talkLabel(rider.lastTalk.kind)}</div>
-          <div className="text-sm leading-snug mt-0.5" style={{ color: COLORS.muted }}>{reactionText(rider.lastTalk.reaction)}</div>
+          <div className="text-sm font-semibold" style={{ color: COLORS.text }}>{talkLabel(rider.lastTalk.kind, rider)}</div>
+          <div className="text-sm leading-snug mt-0.5" style={{ color: COLORS.muted }}>{reactionText(rider.lastTalk.reaction, rider)}</div>
           <div className="text-xs mt-1.5" style={{ color: COLORS.muted }}>{tx("Podréis volver a hablar en el próximo GP.")}</div>
         </div>
       ) : (
@@ -308,8 +312,8 @@ export function TalkPanel({ rider, season, round, onTalk, accent }) {
             <button key={k} onClick={() => onTalk(k)}
               className="text-left rounded-lg px-3 py-2.5 transition hover:brightness-125"
               style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-              <div className="text-sm font-bold" style={{ ...DISPLAY, color: accent }}>{talkLabel(k)}</div>
-              <div className="text-xs leading-snug" style={{ color: COLORS.muted }}>{talkHint(k)}</div>
+              <div className="text-sm font-bold" style={{ ...DISPLAY, color: accent }}>{talkLabel(k, rider)}</div>
+              <div className="text-xs leading-snug" style={{ color: COLORS.muted }}>{talkHint(k, rider)}</div>
             </button>
           ))}
         </div>

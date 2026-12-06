@@ -27,7 +27,7 @@ export const SCANLINES = "repeating-linear-gradient(115deg, rgba(255,255,255,0.0
 /** Etiqueta inclinada (como los rótulos de la retransmisión) */
 export function SlantTag({ children, color = COLORS.gold, textColor = "#12151A", className = "" }) {
   return (
-    <span className={`inline-flex items-center gap-1.5 px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] ${className}`}
+    <span className={`inline-flex items-center gap-1.5 px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] whitespace-nowrap ${className}`}
       style={{ background: color, color: textColor, fontFamily: RAJ, clipPath: "polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)" }}>
       {children}
     </span>
@@ -89,5 +89,28 @@ export function GhostNumber({ number, riderId = null, imgSize = 220, imgOpacity 
       style={{ fontFamily: RAJ, color: "rgba(255,255,255,0.06)", ...style }}>
       {number}
     </span>
+  );
+}
+
+/** Pestañas de retransmisión: franja oscura con rayado y la activa sobre
+    un bloque inclinado de color (mismo lenguaje que las pestañas de
+    competición). `tabs`: [[clave, texto], ...] */
+export function BroadcastTabs({ tabs, value, onChange, color = COLORS.gold, textOnColor = "#12151A" }) {
+  return (
+    <div className="relative flex flex-shrink-0 overflow-hidden"
+      style={{ background: "rgba(11,13,17,0.85)", borderTop: `1px solid ${COLORS.rule}`, borderBottom: `1px solid ${COLORS.rule}`, boxShadow: `inset 0 -2px 0 ${withAlpha(color, 0.55)}` }}>
+      <div aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+      {tabs.map(([key, label]) => {
+        const active = key === value;
+        return (
+          <button key={key} onClick={() => onChange(key)} aria-pressed={active}
+            className="relative flex-1 min-w-0 h-11 sm:h-12 px-1 flex items-center justify-center transition hover:brightness-125">
+            {active && <span aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(115deg, ${color}, ${withAlpha(color, 0.75)})`, clipPath: "polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)" }} />}
+            <span className="relative truncate text-[12px] sm:text-base font-bold uppercase italic sm:tracking-wide"
+              style={{ fontFamily: RAJ, color: active ? textOnColor : COLORS.muted }}>{label}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
