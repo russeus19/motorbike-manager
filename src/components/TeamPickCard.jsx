@@ -25,8 +25,8 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
   const riders = team.riders || [];
   const small = riders.length >= 3;
   const photo = small ? 74 : 92;
-  // Cuánto del recuadro de la media queda bajo la cara
-  const tuck = small ? 16 : 22;
+  // Lado del recuadro de la media
+  const box = small ? 32 : 40;
   return (
     <button
       onClick={onClick}
@@ -61,11 +61,10 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
       <div className="relative flex items-end gap-1 px-2 mt-1">
         {riders.map((r) => (
           <div key={r.id || r.name} className="flex-1 min-w-0 flex flex-col items-center">
-            {/* La media asoma a la derecha, por debajo de la cara: el
-                recuadro queda tapado en parte, el número siempre a la vista */}
-            <div className={`relative ${small ? "mr-6" : "mr-9"}`}>
-              <span className={`absolute font-bold italic leading-none ${small ? "text-lg py-0.5 pr-2" : "text-[22px] py-1 pr-2.5"}`}
-                style={{ left: `calc(100% - ${tuck}px)`, bottom: 6, paddingLeft: tuck + 3, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overallRating(r) >= 80 ? attrColor(overallRating(r)) : COLORS.text, boxShadow: `inset -3px 0 0 ${color}`, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)" }}>
+            {/* La media, en un recuadro a la derecha de la cara */}
+            <div className={`relative ${small ? "mr-9" : "mr-12"}`}>
+              <span className={`absolute flex items-center justify-center rounded-md font-bold italic leading-none ${small ? "text-lg" : "text-[22px]"}`}
+                style={{ left: "100%", marginLeft: 2, bottom: 6, width: box, height: box, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overallRating(r) >= 80 ? attrColor(overallRating(r)) : COLORS.text, boxShadow: `inset 0 -3px 0 ${color}, 0 4px 10px rgba(0,0,0,0.45)` }}>
                 {overallRating(r)}
               </span>
               <div className="relative z-10" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
