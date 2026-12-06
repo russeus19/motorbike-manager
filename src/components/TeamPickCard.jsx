@@ -23,7 +23,10 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
   const color = team.color || COLORS.gold;
   const tags = (Array.isArray(badge) ? badge : badge ? [badge] : []).filter(Boolean);
   const riders = team.riders || [];
-  const photo = riders.length >= 3 ? 74 : 92;
+  const small = riders.length >= 3;
+  const photo = small ? 74 : 92;
+  // Cuánto del recuadro de la media queda bajo la cara
+  const tuck = small ? 16 : 22;
   return (
     <button
       onClick={onClick}
@@ -58,12 +61,16 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
       <div className="relative flex items-end gap-1 px-2 mt-1">
         {riders.map((r) => (
           <div key={r.id || r.name} className="flex-1 min-w-0 flex flex-col items-center">
-            <div className="relative" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
-              <RiderPhoto rider={r} size={photo} />
-              <span className={`absolute -right-2 bottom-1 font-bold italic leading-none ${riders.length >= 3 ? "text-lg px-2 py-0.5" : "text-[22px] px-2.5 py-1"}`}
-                style={{ fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overallRating(r) >= 80 ? attrColor(overallRating(r)) : COLORS.text, boxShadow: `inset 3px 0 0 ${color}`, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)" }}>
+            {/* La media asoma a la derecha, por debajo de la cara: el
+                recuadro queda tapado en parte, el número siempre a la vista */}
+            <div className={`relative ${small ? "mr-6" : "mr-9"}`}>
+              <span className={`absolute font-bold italic leading-none ${small ? "text-lg py-0.5 pr-2" : "text-[22px] py-1 pr-2.5"}`}
+                style={{ left: `calc(100% - ${tuck}px)`, bottom: 6, paddingLeft: tuck + 3, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overallRating(r) >= 80 ? attrColor(overallRating(r)) : COLORS.text, boxShadow: `inset -3px 0 0 ${color}`, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)" }}>
                 {overallRating(r)}
               </span>
+              <div className="relative z-10" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
+                <RiderPhoto rider={r} size={photo} />
+              </div>
             </div>
           </div>
         ))}
