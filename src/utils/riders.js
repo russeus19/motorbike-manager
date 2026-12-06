@@ -65,8 +65,9 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // Moto3 se llega desde Moto3 Junior (y de ahí hacia arriba)
   if ((categoryKey === "moto3" || categoryKey === "moto2" || categoryKey === "motogp") && isUnprovenRegen(rider)) return false;
   // Del Europeo de Moto2 no se vuelve a las motos pequeñas: de ahí se va
-  // a Moto2 o al Superbike
-  if ((categoryKey === "moto3" || categoryKey === "moto3junior") && subReferenceCategory(rider) === "moto2ech") return false;
+  // a Moto2 o al Superbike. Basta con haber corrido allí (también a mitad
+  // de temporada, antes de que se cierre su historial)
+  if ((categoryKey === "moto3" || categoryKey === "moto3junior") && hasRacedMoto2Ech(rider)) return false;
   // WorldWCR is the only competition in the game with a gender
   // requirement — every rider in the game carries a `gender` field
   // (defaulting to "M" for the huge majority never explicitly set),
@@ -119,6 +120,13 @@ export function agesOutNextSeason(rider, categoryKey) {
 
 /** Elegible para la temporada que viene (todo fichaje del mercado es
  * para entonces): que lo sea ahora y que no la supere por edad. */
+/** ¿Ha corrido alguna vez en Moto2 ECh? */
+export function hasRacedMoto2Ech(rider) {
+  return (rider?.careerRaces?.moto2ech || 0) > 0
+    || (rider?.history || []).some((h) => h?.category === "moto2ech")
+    || subReferenceCategory(rider) === "moto2ech";
+}
+
 export function isEligibleNextSeason(rider, categoryKey) {
   return isFreeAgentEligibleForCategory(rider, categoryKey) && !agesOutNextSeason(rider, categoryKey);
 }
