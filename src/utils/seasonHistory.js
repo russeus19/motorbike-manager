@@ -5,6 +5,17 @@ import { clamp } from "./random.js";
 import { overallRating, teammatePointsOf } from "./riders.js";
 import { teamDisplayName } from "./teamNaming.js";
 
+/** La clasificación arranca con una fila a cero para cada titular: quien
+ * no llegó a correr (lesionado todo el año, fichado sin debutar) no ha
+ * hecho esa temporada (solo si la partida ya cuenta las carreras: si
+ * alguna fila las tiene). */
+function racedInStandings(standingsForCategory, riderId) {
+  const row = standingsForCategory?.[riderId];
+  if (!row) return false;
+  const tracked = Object.values(standingsForCategory).some((x) => Number.isFinite(x?.starts));
+  return !tracked || (row.starts || 0) > 0 || (row.points || 0) > 0;
+}
+
 /** Standalone version of the ranking buildHistoryEntryIfRaced does
  * internally, usable for a single rider against any standings object —
  * needed when a rider's season has to be recorded against a DIFFERENT
@@ -14,7 +25,7 @@ import { teamDisplayName } from "./teamNaming.js";
  * null if the rider has no entry in that standings object (never
  * raced there this season). */
 export function buildSeasonHistoryEntry(riderId, teamName, standingsForCategory, categoryKey, seasonNum) {
-  if (!standingsForCategory?.[riderId]) return null;
+  if (!racedInStandings(standingsForCategory, riderId)) return null;
   const sorted = Object.entries(standingsForCategory).sort((a, b) => b[1].points - a[1].points);
   const pos = sorted.findIndex(([id]) => id === riderId) + 1;
   if (!pos) return null;
@@ -40,13 +51,7 @@ function buildHistoryEntryIfRaced(rider, teamName, standingsForCategory, posById
   }
   const pos = posById[cleanRider.id];
   if (!pos) return cleanRider;
-  // La clasificación arranca con una fila a cero para cada titular: quien
-  // no llegó a correr (lesionado todo el año, fichado sin debutar) no
-  // ha hecho esa temporada
-  // (solo si la partida ya cuenta las carreras: si alguna fila las tiene)
-  const row = standingsForCategory[cleanRider.id];
-  const tracked = Object.values(standingsForCategory).some((x) => Number.isFinite(x?.starts));
-  if (tracked && !((row?.starts || 0) > 0) && !((row?.points || 0) > 0)) return cleanRider;
+  if (!racedInStandings(standingsForCategory, cleanRider.id)) return cleanRider;
   const points = standingsForCategory[cleanRider.id]?.points ?? 0;
   const badge = pos === 1 ? "campeon" : pos === 2 ? "subcampeon" : pos === 3 ? "tercero" : null;
   const entry = { season: seasonNum, category: categoryKey, position: pos, teamName: _racedForTeamName || teamName, points, badge };
@@ -140,7 +145,7 @@ export function applyPoolHistory(pool, standingsByCategory, seasonNum) {
   return pool.map((rider) => {
     let next = rider;
     Object.entries(standingsByCategory).forEach(([categoryKey, standingsForCategory]) => {
-      if (!standingsForCategory?.[rider.id]) return;
+      if (!racedInStandings(standingsForCategory, rider.id)) return;
       const sorted = Object.entries(standingsForCategory).sort((a, b) => b[1].points - a[1].points);
       const pos = sorted.findIndex(([id]) => id === rider.id) + 1;
       const points = standingsForCategory[rider.id].points ?? 0;
