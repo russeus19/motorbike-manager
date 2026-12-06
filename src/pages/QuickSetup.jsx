@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Flag } from "lucide-react";
+import { Briefcase, Flag } from "lucide-react";
+import { BroadcastHeader, RAJ, SCANLINES, SectionBar, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
 import { TeamPickCard, TEAM_PICK_CARD_KEYFRAMES } from "../components/TeamPickCard.jsx";
 import { CategoryTabSelector } from "../components/CategoryTabSelector.jsx";
 import { COLORS } from "../data/colors.js";
@@ -9,13 +10,8 @@ import { tx, txj } from "../i18n/index.js";
 import { CountryFlag } from "../components/CountryFlag.jsx";
 import { ManagerPhoto } from "../components/ManagerProfileCard.jsx";
 import { backgroundLabel } from "../utils/managerProfile.js";
+import { BACKGROUND_COLORS as MANAGER_COLOR } from "./ManagerProfileScreens.jsx";
 
-// "Independiente" es, con diferencia, el nivel más largo de los cuatro
-// (Fábrica, Puntero, Satélite, Independiente) — en la franja estrecha de
-// la tarjeta de equipo (junto a los puntos de I+D) empujaba el resto de
-// la fila fuera de la pantalla en móvil. Solo se abrevia aquí; el resto
-// del juego sigue usando el nombre completo del nivel.
-const TIER_LABEL_COMPACT = { "Independiente": "Indep." };
 
 export function SetupScreen({ managerName, setManagerName, manager = null, onChangeManager, category, pickCategory, teams, chooseTeam, goHome }) {
   const canPick = managerName.trim().length > 0;
@@ -44,29 +40,29 @@ export function SetupScreen({ managerName, setManagerName, manager = null, onCha
   const expectationById = {};
   assignSeasonExpectations(teamsWithTempIds, false).forEach((t, i) => { expectationById[i] = t.expectation; });
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10 overflow-x-hidden">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 overflow-x-hidden">
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
       <button onClick={goHome} className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("← Volver al menú")}</button>
-      <div className="mb-8">
-        <div className="flex items-center gap-2 mb-1">
-          <Flag size={20} style={{ color: COLORS.gold }} />
-          <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Motorbike Manager · Temporada 2026")}</span>
-        </div>
-        <h1 className="text-4xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Dirige al equipo real que prefieras")}</h1>
-        <p className="text-sm mt-2" style={{ color: COLORS.muted }}>{tx("Elige la categoría y la escudería oficial de 2026. Desarrolla la moto, ficha o despide a tus pilotos, asciende al talento joven y compite en cada gran premio por ganar el campeonato.")}</p>
-      </div>
+      <BroadcastHeader Icon={Flag} kicker={tx("Partida rápida · Temporada 2026")} title={tx("Dirige al equipo real que prefieras")}
+        sub={tx("Elige la categoría y la escudería oficial de 2026. Desarrolla la moto, ficha o despide a tus pilotos, asciende al talento joven y compite en cada gran premio por ganar el campeonato.")} />
 
       {manager ? (
-        <div className="mb-6 max-w-xl flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-          <ManagerPhoto photo={manager.photo} size={44} radius={8} border={COLORS.gold} />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 min-w-0">
-              {manager.nat && <CountryFlag nat={manager.nat} width={18} />}
-              <span className="font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", fontSize: 17 }}>{manager.name}</span>
-            </div>
-            <p className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} · {1} años", backgroundLabel(manager.background), manager.age)}</p>
+        <div className="relative overflow-hidden mb-7 max-w-xl flex items-end gap-1 rounded-xl pr-3"
+          style={{ background: teamGradient(MANAGER_COLOR[manager.background] || COLORS.gold, 0.8), border: `1px solid ${withAlpha(MANAGER_COLOR[manager.background] || COLORS.gold, 0.4)}` }}>
+          <div className="absolute inset-0" style={{ background: SCANLINES }} />
+          <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: MANAGER_COLOR[manager.background] || COLORS.gold }} />
+          <div className="relative self-end pl-2 -mb-px" style={{ filter: "drop-shadow(0 4px 10px rgba(0,0,0,0.5))" }}>
+            <ManagerPhoto photo={manager.photo} size={68} radius={0} transparent />
           </div>
-          {onChangeManager && <button onClick={onChangeManager} className="text-xs px-2.5 py-1.5 rounded-md flex-shrink-0" style={{ background: COLORS.panel2, color: COLORS.muted, border: `1px solid ${COLORS.rule}` }}>{tx("Cambiar")}</button>}
+          <div className="relative min-w-0 flex-1 py-2.5">
+            <SlantTag color={MANAGER_COLOR[manager.background] || COLORS.gold} className="!px-2.5 !text-[10px]"><Briefcase size={10} />{backgroundLabel(manager.background)}</SlantTag>
+            <div className="flex items-center gap-2 min-w-0 mt-1">
+              {manager.nat && <CountryFlag nat={manager.nat} width={18} />}
+              <span className="text-lg font-bold uppercase italic leading-none tracking-tight truncate" style={{ fontFamily: RAJ }}>{manager.name}</span>
+            </div>
+            <p className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} años", manager.age)}</p>
+          </div>
+          {onChangeManager && <button onClick={onChangeManager} className="relative self-center text-xs px-2.5 py-1.5 rounded-md flex-shrink-0" style={{ background: "rgba(11,13,17,0.6)", color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>{tx("Cambiar")}</button>}
         </div>
       ) : (
         <div className="space-y-5 mb-6 max-w-xl">
@@ -79,12 +75,12 @@ export function SetupScreen({ managerName, setManagerName, manager = null, onCha
       )}
 
       <div className="mb-6">
-        <label className="text-xs uppercase tracking-wider block mb-2" style={{ color: COLORS.muted }}>{tx("Categoría")}</label>
+        <SectionBar>{tx("Categoría")}</SectionBar>
         <CategoryTabSelector value={category} onChange={pickCategory} accent={COLORS.gold} />
       </div>
 
       <div>
-        <label className="text-xs uppercase tracking-wider block mb-2" style={{ color: COLORS.muted }}>{tx("Elige tu escudería")}</label>
+        <SectionBar count={teams.length}>{tx("Elige tu escudería")}</SectionBar>
         {!canPick && <p className="text-sm mb-3" style={{ color: COLORS.danger }}>{tx("Escribe tu nombre de mánager para poder elegir equipo.")}</p>}
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {teams.map((t, idx) => (
@@ -94,7 +90,7 @@ export function SetupScreen({ managerName, setManagerName, manager = null, onCha
               disabled={!canPick}
               onClick={() => chooseTeam(idx)}
               delay={idx * 45}
-              badge={tx("{0} · Se espera {1}", tx(TIER_LABEL_COMPACT[t.tier] || t.tier), expectationById[idx]?.label || "—")}
+              badge={[tx(t.tier), txj("Se espera {0}", expectationById[idx]?.label || "—")]}
             />
           ))}
         </div>

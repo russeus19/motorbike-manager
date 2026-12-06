@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronRight, Rocket } from "lucide-react";
 import { TeamPickCard, TEAM_PICK_CARD_KEYFRAMES } from "../components/TeamPickCard.jsx";
+import { BroadcastHeader, SectionBar } from "../components/Broadcast.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { randomManagerNamePlaceholder } from "../data/managerNameExamples.js";
@@ -38,17 +39,14 @@ export function CareerNameScreen({ managerName, setManagerName, onSubmit, goHome
 
 export function CareerPickerScreen({ choices, onChoose }) {
   return (
-    <div className="max-w-3xl mx-auto px-6 py-16">
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
-      <div className="flex items-center gap-2 mb-2">
-        <Rocket size={20} style={{ color: COLORS.gold }} />
-        <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Modo Carrera · Moto3 Junior")}</span>
-      </div>
-      <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Empieza desde abajo, acaba en lo más alto")}</h2>
-      <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("Vas a empezar con uno de los equipos más humildes de la categoría más baja. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.")}</p>
+      <BroadcastHeader Icon={Rocket} kicker={tx("Modo Carrera · Moto3 Junior")} title={tx("Empieza desde abajo, acaba en lo más alto")}
+        sub={tx("Vas a empezar con uno de los equipos más humildes de la categoría más baja. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.")} />
+      <SectionBar count={choices.length}>{tx("Elige tu escudería")}</SectionBar>
       <div className="grid sm:grid-cols-3 gap-4">
         {choices.map((t, idx) => (
-          <TeamPickCard key={t.id} team={t} onClick={() => onChoose(t)} delay={idx * 60} />
+          <TeamPickCard key={t.id} team={t} onClick={() => onChoose(t)} delay={idx * 60} badge={[t.tier && tx(t.tier), t.manufacturer].filter(Boolean)} />
         ))}
       </div>
     </div>

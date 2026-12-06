@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
-import { OverallBadge } from "./UIPrimitives.jsx";
+import { RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { COLORS } from "../data/colors.js";
 import { overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
@@ -10,50 +10,73 @@ import { txj } from "../i18n/index.js";
 /**
  * Shared team-choice card — used by every screen where the player picks
  * a real team (Partida Rápida, el arranque de Modo Carrera, las ofertas
- * de fichaje a mitad de carrera). One design, everywhere, instead of
- * three near-identical hand-rolled cards that drift apart over time.
- * Deliberately gives the logo and the riders' faces real visual weight
- * — a logo in a color-ringed frame, riders large enough to actually
- * recognize — rather than the small inline icons a plain settings list
- * would use, since choosing a team is one of the most important,
- * least-frequent decisions in the game and should feel like it.
+ * de fichaje a mitad de carrera). Mismo grafismo "de retransmisión" que
+ * el resumen del mercado y el final de temporada: el color del equipo
+ * entrando en diagonal, el logo grande y apagado de fondo y los pilotos
+ * recortados, con su media.
+ *
+ * `badge`: un texto o una lista de textos (cada uno, una etiqueta).
  */
 export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
+  const color = team.color || COLORS.gold;
+  const tags = (Array.isArray(badge) ? badge : badge ? [badge] : []).filter(Boolean);
+  const riders = team.riders || [];
+  const photo = riders.length >= 3 ? 74 : 92;
   return (
     <button
       onClick={onClick}
       disabled={disabled}
-      className="w-full text-left rounded-2xl border p-4 transition-transform duration-150 active:scale-[0.98] hover:scale-[1.012] disabled:opacity-40 disabled:pointer-events-none relative group"
-      style={{ background: COLORS.panel, borderColor: COLORS.rule, animation: "teamCardIn 0.42s ease-out both", animationDelay: `${delay}ms`, boxShadow: "0 6px 18px rgba(0,0,0,0.25)" }}
+      className="w-full text-left rounded-2xl relative overflow-hidden group transition-transform duration-150 active:scale-[0.98] hover:-translate-y-0.5 disabled:opacity-40 disabled:pointer-events-none"
+      style={{ background: teamGradient(color), border: `1px solid ${withAlpha(color, 0.45)}`, boxShadow: "0 10px 30px rgba(0,0,0,0.35)", animation: "teamCardIn 0.42s ease-out both", animationDelay: `${delay}ms` }}
     >
-      <div className="flex items-center gap-3 mb-3.5">
-        <div className="flex items-center justify-center rounded-xl flex-shrink-0 overflow-hidden" style={{ width: 58, height: 58, background: COLORS.panel2, border: `2px solid ${team.color || COLORS.gold}` }}>
-          <TeamLogo team={team} size={44} />
+      <div className="absolute inset-0" style={{ background: SCANLINES }} />
+      <div className="absolute -right-6 -top-4 pointer-events-none select-none" style={{ opacity: 0.09, transform: "skewX(-8deg)" }}>
+        <TeamLogo team={team} size={150} />
+      </div>
+      <div className="absolute inset-x-0 top-0 h-1" style={{ background: color }} />
+
+      {/* Cabecera: logo, nombre y etiquetas */}
+      <div className="relative flex items-center gap-3 px-3.5 pt-4 pb-2 pr-10">
+        <div className="flex-shrink-0" style={{ filter: "drop-shadow(0 4px 10px rgba(0,0,0,0.5))" }}>
+          <TeamLogo team={team} size={52} />
         </div>
         <div className="min-w-0 flex-1">
-          <div className="font-bold text-[15px] leading-tight truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: team.color || COLORS.text }}>{teamDisplayName(team)}</div>
-          {badge && <div className="text-[11px] uppercase tracking-wide mt-1 truncate" style={{ color: COLORS.muted }}>{badge}</div>}
+          <div className="text-lg font-bold uppercase italic leading-[0.95] tracking-tight line-clamp-2" style={{ fontFamily: RAJ, color: COLORS.text }}>{teamDisplayName(team)}</div>
+          {tags.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1.5">
+              {tags.map((t, i) => (
+                <SlantTag key={i} color={i === 0 ? color : "rgba(11,13,17,0.65)"} textColor={i === 0 ? "#12151A" : COLORS.text} className="!px-2.5 !text-[10px]">{t}</SlantTag>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        {team.riders.map((r) => (
-          <div key={r.id || r.name} className="flex items-center justify-between gap-2 rounded-xl px-2 py-1.5" style={{ background: COLORS.panel2 }}>
-            <span className="flex items-center gap-2.5 min-w-0">
-              <RiderPhoto rider={r} size={40} shape="circle" />
-              <span className="min-w-0 truncate text-sm" style={{ color: COLORS.text }}>
-                {r.name}{r.age != null && <span className="text-xs ml-1" style={{ color: COLORS.muted }}>{txj("({0} años)", r.age)}</span>}
+      {/* Pilotos recortados */}
+      <div className="relative flex items-end gap-1 px-2 mt-1">
+        {riders.map((r) => (
+          <div key={r.id || r.name} className="flex-1 min-w-0 flex flex-col items-center">
+            <div className="relative" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
+              <RiderPhoto rider={r} size={photo} />
+              <span className="absolute right-0 bottom-1 px-1.5 py-0.5 text-xs font-bold italic leading-none"
+                style={{ fontFamily: RAJ, background: "rgba(11,13,17,0.88)", color: COLORS.text, boxShadow: `inset 3px 0 0 ${color}`, clipPath: "polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)" }}>
+                {overallRating(r)}
               </span>
-            </span>
-            <OverallBadge value={overallRating(r)} accent={team.color || COLORS.gold} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="relative flex gap-1 px-2 pb-2.5 pt-1.5" style={{ background: "rgba(11,13,17,0.55)", borderTop: `1px solid ${COLORS.rule}` }}>
+        {riders.map((r) => (
+          <div key={r.id || r.name} className="flex-1 min-w-0 text-center">
+            <div className="text-[13px] font-bold uppercase italic leading-tight truncate" style={{ fontFamily: RAJ, color: COLORS.text }}>{r.name}</div>
+            {r.age != null && <div className="text-[10px]" style={{ color: COLORS.muted }}>{txj("{0} años", r.age)}</div>}
           </div>
         ))}
       </div>
 
       {!disabled && (
-        <div className="absolute top-3 right-3 flex items-center justify-center rounded-full transition-transform duration-150 group-hover:translate-x-0.5" style={{ width: 26, height: 26, border: `1px solid ${COLORS.gold}` }}>
-          <ChevronRight size={13} style={{ color: COLORS.gold }} />
-        </div>
+        <ChevronRight size={20} className="absolute right-2.5 top-4 transition-transform duration-150 group-hover:translate-x-0.5" style={{ color }} />
       )}
     </button>
   );

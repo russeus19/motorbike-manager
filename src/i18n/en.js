@@ -2127,4 +2127,6 @@ export const EN = {
   "Editar": "Edit",
   "Corrige su nombre, su nacionalidad o su cara. La trayectoria, los atributos y el palmarés se quedan como están.": "Fix their name, nationality or face. Background, attributes and record stay as they are.",
   "Guardar cambios": "Save changes",
+  "Partida rápida · Temporada 2026": "Quick race · 2026 season",
+  "Se espera {0}": "Expected {0}",
 };
