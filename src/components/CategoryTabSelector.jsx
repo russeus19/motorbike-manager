@@ -49,6 +49,9 @@ export function CategoryTabSelector({ value, onChange, accent, playerCategory, s
   // todos, así WCR (tira muy ancha) y Moto3 Junior (casi cuadrado)
   // pesan lo mismo.
   const ladders = Object.entries(CATEGORY_LADDERS);
+  // Con un dato al lado del logo (p. ej. nº de movimientos del mercado)
+  // las casillas pasan a ancho variable: logo + dato, sin desbordarse.
+  const fluid = !!renderExtra;
 
   return (
     <div className="mb-3">
@@ -72,7 +75,7 @@ export function CategoryTabSelector({ value, onChange, accent, playerCategory, s
           );
         })}
       </div>
-      <div className="grid grid-cols-3 gap-1.5 mt-1.5 sm:flex sm:flex-wrap sm:pl-3">
+      <div className={`${fluid ? "flex flex-wrap" : "grid grid-cols-3 sm:flex sm:flex-wrap"} gap-1.5 mt-1.5 sm:pl-3`}>
         {CATEGORY_LADDERS[activeLadder].categories.map((ck) => {
           const isActive = ck === value;
           const mine = ck === playerCategory;
@@ -85,8 +88,9 @@ export function CategoryTabSelector({ value, onChange, accent, playerCategory, s
                 background: isActive ? withAlpha(color, 0.18) : COLORS.panel2,
                 border: `1px solid ${isActive ? color : COLORS.rule}`,
               }}>
-              <ChampionshipLogo categoryKey={ck} area={compact ? 1100 : 1500} maxHeight={compact ? 22 : 26} style={{ opacity: isActive ? 1 : 0.6, filter: isActive ? "none" : "saturate(0.7)" }} />
-              {extra && <span className="text-[11px] font-bold" style={{ color: isActive ? COLORS.text : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{extra}</span>}
+              <ChampionshipLogo categoryKey={ck} area={compact ? 1100 : 1500} maxHeight={compact ? 22 : 26} className={fluid ? "flex-shrink-0" : ""}
+                style={{ opacity: isActive ? 1 : 0.6, filter: isActive ? "none" : "saturate(0.7)", ...(fluid ? { maxWidth: "none" } : {}) }} />
+              {extra && <span className="text-[11px] font-bold flex-shrink-0 whitespace-nowrap" style={{ color: isActive ? COLORS.text : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{extra}</span>}
               {mine && <span aria-hidden className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full" style={{ background: color, border: `2px solid ${COLORS.bg}` }} />}
             </button>
           );
