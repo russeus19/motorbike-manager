@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Bell, ChevronDown, ChevronRight, ChevronUp, Flag, LogOut, Save, Star, Wallet, Wrench, Gauge } from "lucide-react";
+import { AlertTriangle, Award, Bell, Bike, Box, ChevronDown, ChevronRight, ChevronUp, Eye, Factory, Flag, LogOut, Save, Star, Users, Wallet, Wrench, Gauge } from "lucide-react";
 import { clamp } from "../utils/random.js";
 import { BottomNavBar } from "../components/BottomNavBar.jsx";
 import { PlayerCareerPanel } from "../components/PlayerCareerPanel.jsx";
@@ -25,12 +25,19 @@ import { EconomyPanel } from "../components/EconomyPanel.jsx";
 import { AdvancedFreeAgentSearch, FreeAgentsPanel } from "../components/RiderMarket.jsx";
 import { DetailedStandingsPanel, SeasonArchivePanel, StandingsPanel } from "../components/Standings.jsx";
 import { TeamLogo } from "../components/TeamLogo.jsx";
+import { HeroStat, TeamHeroBand } from "../components/TeamHeroBand.jsx";
 import { ChampionshipLogo } from "../components/ChampionshipLogo.jsx";
 import { RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
 import { useNarrow } from "../components/ProfileShell.jsx";
 import { textOnColor } from "../components/Broadcast.jsx";
 import { CircuitHero } from "../components/CircuitHero.jsx";
 import { Panel, PriorityAlertBanner } from "../components/UIPrimitives.jsx";
+import { EscTile, compactMoneyHub } from "../components/EscTile.jsx";
+import { ensureRD } from "../utils/bikeDevelopment.js";
+import { ensureSponsors } from "../utils/sponsors.js";
+import { TECH_STAFF_ROLES, scoutsOf } from "../utils/staff.js";
+import { sportingLevelOf } from "../utils/scouting.js";
+import { bikeForSeat } from "../data/motogpBikeTiers.js";
 import { WarehousePanel } from "../components/WarehousePanel.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
@@ -47,29 +54,16 @@ import { tx, txj } from "../i18n/index.js";
 export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [] }) {
   const accent = playerTeam.color;
   const narrow = useNarrow();
-  // Lifted out of EconomyPanel itself so the "Presupuesto" tap target
-  // in the Escudería summary card (below) can open it directly —
-  // see EconomyPanel.jsx's own comment on why it now accepts this as
-  // an optional controlled prop instead of managing it entirely
-  // internally.
-  const [economyExpanded, setEconomyExpanded] = useState(false);
-  // Same lifted-state pattern, for "Patrocinadores" — this one also
-  // needs a tab switch first, since (unlike Economía) it only exists
-  // on the Escudería tab, while "Mi moto" itself renders on both
-  // Inicio and Escudería.
-  const [sponsorsExpanded, setSponsorsExpanded] = useState(false);
-  const [warehouseExpanded, setWarehouseExpanded] = useState(false);
-  const [staffExpanded, setStaffExpanded] = useState(false);
-  const [sportingExpanded, setSportingExpanded] = useState(false);
-  const openSponsorsPanel = () => {
+  // Escudería: cuadro de mando con una tarjeta por área; la sección
+  // elegida se abre debajo. Avisos y accesos directos (patrocinadores
+  // desde Mi moto, presupuesto...) abren su sección y bajan hasta ella.
+  const [escSection, setEscSection] = useState("moto");
+  const openEscSection = (key) => {
     setSeasonTab("escuderia");
-    setSponsorsExpanded(true);
-    // The Escudería tab's content (and the sponsors-panel element
-    // itself) doesn't exist in the DOM until after this render commits
-    // — queue the scroll for right after, rather than looking for an
-    // element that isn't there yet.
-    setTimeout(() => document.getElementById("sponsors-panel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+    setEscSection(key);
+    setTimeout(() => document.getElementById("esc-section")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   };
+  const openSponsorsPanel = () => openEscSection("patrocinadores");
   const isSbkCalendarCategory = isSideCalendarCategory(category);
   // WorldWCR races on a narrower 6-round subset of Superbikes' own
   // 12-round calendar (see data/wcrCalendar.js) — everywhere below that
@@ -126,6 +120,42 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // disappears on its own the moment the underlying alert does (package
   // reviewed, contract renewed, offer decided...), same as the alerts
   // themselves already do.
+  // Datos de cada tarjeta del cuadro de mando de Escudería
+  const escTiles = (() => {
+    const has = (target) => priorityAlerts.some((a) => a.target === target);
+    const rd = ensureRD(playerTeam);
+    const seatBike = bikeForSeat(playerTeam, 0, category, manufacturerPreviousBikes, motogpSeatTiers);
+    const pendingPkgs = (playerTeam.pendingPackages || []).length;
+    const { sponsors, pendingSponsorOffers } = ensureSponsors(playerTeam);
+    const sponsorCount = (sponsors.main ? 1 : 0) + (sponsors.secondary ? 1 : 0);
+    const sponsorPending = (pendingSponsorOffers?.main ? 1 : 0) + (pendingSponsorOffers?.secondary ? 1 : 0);
+    const perGp = (sponsors.main?.payoutPerGp || 0) + (sponsors.secondary?.payoutPerGp || 0);
+    const members = playerTeam.staffMembers || [];
+    const techOffers = (staffOffers || []).filter((o) => members.some((m) => m.id === o.memberId && TECH_STAFF_ROLES.includes(m.role))).length;
+    const scouts = scoutsOf(playerTeam);
+    const missions = (playerTeam.scoutingMissions || []).length;
+    const wh = playerTeam.warehouse || initWarehouse();
+    const lowParts = WAREHOUSE_PARTS.filter((p) => wh[p].stock <= 2).length;
+    const net = seasonEconomyTotals?.net;
+    return [
+      { key: "moto", Icon: Bike, title: tx("Moto"), value: <>{Math.round(bikeAvg(seatBike))}<span className="text-xs font-semibold not-italic ml-0.5" style={{ color: COLORS.muted }}>/100</span></>,
+        sub: pendingPkgs ? txj("{0} paquete(s) por revisar", pendingPkgs) : tx("Desarrollo e investigación"), alert: pendingPkgs || has("package") ? "gold" : null },
+      { key: "economia", Icon: Wallet, title: tx("Economía"), value: compactMoneyHub(budget), valueColor: budget < 0 ? COLORS.danger : null,
+        sub: Number.isFinite(net) ? txj("Balance temporada: {0}{1}", net >= 0 ? "+" : "−", compactMoneyHub(Math.abs(net))) : tx("Ingresos y gastos"), alert: budget < 0 ? "red" : null },
+      { key: "patrocinadores", Icon: Award, title: tx("Patrocinadores"), value: <>{sponsorCount}<span className="text-xs font-semibold not-italic ml-0.5" style={{ color: COLORS.muted }}>/2</span></>,
+        sub: sponsorPending ? txj("{0} por elegir", sponsorPending) : txj("+{0}/GP", compactMoneyHub(perGp)), alert: sponsorPending ? "gold" : null },
+      { key: "fabrica", Icon: Factory, title: tx("Fábrica"), value: txj("Nv. {0}", rd.factory.level),
+        sub: rd.factory.upgrading ? txj("Ampliando · {0} GP", rd.factory.upgrading.remaining) : tx("Capacidad de producción") },
+      { key: "personal", Icon: Users, title: tx("Staff"), value: txj("Nv. {0}", rd.staff.level),
+        sub: techOffers ? txj("{0} oferta(s) por tu personal", techOffers) : txj("{0} personas", members.filter((m) => TECH_STAFF_ROLES.includes(m.role)).length), alert: techOffers || has("staff") ? "gold" : null },
+      { key: "direccion", Icon: Eye, title: tx("Dirección deportiva"), value: txj("Nv. {0}", sportingLevelOf(playerTeam)),
+        sub: txj("{0} ojeador(es) · {1} en misión", scouts.length, missions), alert: has("sporting") ? "gold" : null },
+      { key: "almacen", Icon: Box, title: tx("Almacén"), value: missingParts.length ? txj("Faltan {0}", missingParts.length) : lowParts ? txj("{0} bajo mínimos", lowParts) : tx("OK"),
+        valueColor: missingParts.length ? COLORS.danger : lowParts ? COLORS.gold : "#4CAF7D",
+        sub: missingParts.length ? tx("No puedes correr el GP") : tx("Piezas para los GP"), alert: missingParts.length ? "red" : lowParts || has("warehouse") ? "gold" : null },
+    ];
+  })();
+
   const navBadgeTabs = [...new Set(priorityAlerts.map((a) => (a.target === "warehouse" || a.target === "package" || a.target === "staff" || a.target === "sporting" || a.target === "brand" ? "escuderia" : "pilotos")))];
   // El aviso de "contrato por vencer" vive ahora en Pilotos, justo
   // encima de Mis pilotos — es la pantalla a la que ya te llevaba al
@@ -138,12 +168,11 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       onOpenPackageReview?.(alert.packageId);
       return;
     }
-    const targetTab = alert.target === "warehouse" || alert.target === "staff" || alert.target === "sporting" || alert.target === "brand" ? "escuderia" : "pilotos";
+    const escTarget = { warehouse: "almacen", staff: "personal", sporting: "direccion" }[alert.target];
+    if (escTarget) { openEscSection(escTarget); return; }
+    const targetTab = alert.target === "brand" ? "escuderia" : "pilotos";
     setSeasonTab(targetTab);
-    if (alert.target === "warehouse") setWarehouseExpanded(true);
-    if (alert.target === "staff") setStaffExpanded(true);
-    if (alert.target === "sporting") setSportingExpanded(true);
-    const scrollId = alert.target === "roster" ? "pilotos-mis-pilotos" : alert.target === "offers" ? "pilotos-ofertas" : alert.target === "warehouse" ? "warehouse-panel" : alert.target === "staff" ? "staff-panel" : alert.target === "sporting" ? "sporting-panel" : alert.target === "brand" ? (document.getElementById("brand-offer") ? "brand-offer" : "satellite-offers") : null;
+    const scrollId = alert.target === "roster" ? "pilotos-mis-pilotos" : alert.target === "offers" ? "pilotos-ofertas" : alert.target === "brand" ? (document.getElementById("brand-offer") ? "brand-offer" : "satellite-offers") : null;
     if (scrollId) {
       setTimeout(() => document.getElementById(scrollId)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     }
@@ -208,31 +237,16 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
             }
           `}</style>
           {/* Cabecera del equipo: rótulo de retransmisión con su color */}
-          <div className="relative overflow-hidden rounded-2xl mb-3" style={{ background: teamGradient(accent, 1.2), border: `1px solid ${withAlpha(accent, 0.45)}`, boxShadow: "0 10px 28px rgba(0,0,0,0.4)", animation: "seasonHubIn 0.45s ease-out both" }}>
-            <div className="absolute inset-0" style={{ background: SCANLINES }} />
-            <div className="absolute -right-10 top-1/2 -translate-y-1/2 pointer-events-none" style={{ opacity: 0.1 }}>
-              <TeamLogo team={playerTeam} size={narrow ? 170 : 250} />
-            </div>
-            <div className="relative flex items-center gap-3 sm:gap-5 px-3.5 sm:px-6 py-3.5 sm:py-5">
-              <div className="flex-shrink-0" style={{ filter: "drop-shadow(0 6px 14px rgba(0,0,0,0.5))" }}>
-                <TeamLogo team={playerTeam} size={narrow ? 56 : 88} />
+          <TeamHeroBand team={playerTeam} category={category}
+            style={{ marginBottom: 12, animation: "seasonHubIn 0.45s ease-out both" }}
+            kicker={narrow ? txj("T{0} · Ronda {1}/{2}", seasonNumber, round + 1, CIRCUITS.length) : txj("Temporada {0} · Ronda {1} / {2}", seasonNumber, round + 1, CIRCUITS.length)}
+            under={narrow && (
+              <div className="mt-1.5 flex items-baseline gap-1.5">
+                <span className="text-[9px] uppercase tracking-[0.18em] font-semibold" style={{ color: "rgba(255,255,255,0.6)", fontFamily: RAJ }}>{tx("Presupuesto")}</span>
+                <span className="text-base font-bold italic leading-none pr-0.5" style={{ fontFamily: RAJ, color: budget < 0 ? COLORS.danger : COLORS.text }}>€{Math.round(budget).toLocaleString()}</span>
               </div>
-              <div className="min-w-0 flex-1">
-                <SlantTag color={withAlpha(accent, 0.9)} textColor="#fff">{narrow ? txj("T{0} · Ronda {1}/{2}", seasonNumber, round + 1, CIRCUITS.length) : txj("Temporada {0} · Ronda {1} / {2}", seasonNumber, round + 1, CIRCUITS.length)}</SlantTag>
-                <h2 className="mt-1.5 text-[21px] sm:text-[34px] font-bold uppercase italic leading-[1] tracking-tight line-clamp-2 break-words pr-2" style={{ fontFamily: RAJ }}>{teamDisplayName(playerTeam)}</h2>
-                {narrow && (
-                  <div className="mt-1.5 flex items-baseline gap-1.5">
-                    <span className="text-[9px] uppercase tracking-[0.18em] font-semibold" style={{ color: "rgba(255,255,255,0.6)", fontFamily: RAJ }}>{tx("Presupuesto")}</span>
-                    <span className="text-base font-bold italic leading-none pr-0.5" style={{ fontFamily: RAJ, color: budget < 0 ? COLORS.danger : COLORS.text }}>€{Math.round(budget).toLocaleString()}</span>
-                  </div>
-                )}
-              </div>
-              <div className="flex flex-col items-end gap-2 sm:gap-3 flex-shrink-0 self-start sm:self-center">
-                <ChampionshipLogo categoryKey={category} area={narrow ? 800 : 2000} maxHeight={narrow ? 22 : 36} maxWidth={narrow ? 70 : 140} style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.6))" }} />
-                {!narrow && renderBudget(false)}
-              </div>
-            </div>
-          </div>
+            )}
+            aside={!narrow && renderBudget(false)} />
 
           <div className="flex items-center justify-between mb-3 gap-3" style={{ animation: "seasonHubIn 0.45s ease-out both", animationDelay: "100ms" }}>
             {renderBell()}
@@ -259,7 +273,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
             </div>
           )}
         </>
-      ) : (
+      ) : seasonTab === "escuderia" ? null : (
         <div className="flex flex-wrap justify-between items-end gap-3 py-4">
           <div className="flex items-center gap-3">
             <div>
@@ -336,61 +350,24 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
 
       {seasonTab === "escuderia" && (
         <div className="space-y-4">
-          <Panel title={tx("Escudería")} icon={Wrench} accent={accent}>
-            <div className="flex items-start gap-4 mb-4">
-              <TeamLogo team={playerTeam} size={72} className="rounded-lg flex-shrink-0" />
-              <div className="min-w-0">
-                <div className="text-xl sm:text-2xl font-bold leading-tight mb-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>{teamDisplayName(playerTeam)}</div>
-                <div className="flex flex-wrap gap-1.5">
-                  <span className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{CATEGORY_DATA[category].label}</span>
-                  {playerTeam.tier && (
-                    <span className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{tx(playerTeam.tier)}</span>
-                  )}
-                  {playerTeam.manufacturer && (
-                    <span className="px-2.5 py-1 rounded-md text-xs font-semibold" style={{ background: `${accent}1F`, border: `1px solid ${accent}55`, color: accent }}>{playerTeam.manufacturer}</span>
-                  )}
-                </div>
-              </div>
+          <TeamHeroBand team={playerTeam} category={category}
+            kicker={[tx(playerTeam.tier), playerTeam.manufacturer].filter(Boolean).join(" · ")}>
+            <div className="grid grid-cols-4">
+              <HeroStat first label={tx("Prestigio")} value={Number.isFinite(playerTeam.prestige) ? playerTeam.prestige : "—"} color={COLORS.gold}
+                sub={<div className="h-1 rounded-full mt-1.5 mx-auto w-4/5" style={{ background: COLORS.rule }}><div className="h-1 rounded-full" style={{ width: `${clamp((playerTeam.prestige || 0) / PRESTIGE_SCALE_MAX, 0, 1) * 100}%`, background: COLORS.gold }} /></div>} />
+              <HeroStat label={tx("Objetivo")} value={playerTeam.expectation?.label || "—"} />
+              <HeroStat label={tx("Presupuesto")} value={compactMoneyHub(budget)} color={budget < 0 ? COLORS.danger : COLORS.text} onClick={() => openEscSection("economia")} />
+              {playerTeam.manufacturer ? (
+                <button onClick={() => onOpenManufacturerProfile?.(playerTeam.manufacturer, category)} className="min-w-0 px-2 py-2 flex flex-col items-center justify-center gap-1 hover:brightness-125 transition" style={{ borderLeft: `1px solid ${COLORS.rule}` }}>
+                  <ManufacturerLogo name={playerTeam.manufacturer} accent={accent} size={narrow ? 26 : 32} />
+                  <span className="text-[9px] sm:text-[10px] uppercase tracking-wider font-semibold truncate max-w-full" style={{ color: COLORS.muted, fontFamily: RAJ }}>{playerTeam.manufacturer}</span>
+                </button>
+              ) : <div style={{ borderLeft: `1px solid ${COLORS.rule}` }} />}
             </div>
+          </TeamHeroBand>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
-              {playerTeam.expectation && (
-                <div>
-                  <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>{tx("Expectativa")}</div>
-                  <div className="text-2xl font-bold mb-1.5" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>{playerTeam.expectation.label}</div>
-                  <div className="h-1.5 rounded-full w-full" style={{ background: COLORS.rule }}>
-                    <div className="h-1.5 rounded-full" style={{ width: `${clamp(1 - (playerTeam.expectation.min - 1) / Math.max(1, (rivalTeams?.length || 0)), 0, 1) * 100}%`, background: accent }} />
-                  </div>
-                </div>
-              )}
-
-              <div>
-                <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>{tx("Prestigio")}</div>
-                <div className="text-2xl font-bold mb-1.5" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>
-                  {Number.isFinite(playerTeam.prestige) ? playerTeam.prestige : "—"}
-                  <span className="text-sm font-normal" style={{ color: COLORS.muted }}> / {PRESTIGE_SCALE_MAX}</span>
-                </div>
-                <div className="h-1.5 rounded-full w-full" style={{ background: COLORS.rule }}>
-                  <div className="h-1.5 rounded-full" style={{ width: `${clamp((playerTeam.prestige || 0) / PRESTIGE_SCALE_MAX, 0, 1) * 100}%`, background: accent }} />
-                </div>
-              </div>
-
-              <button
-                onClick={() => {
-                  setEconomyExpanded(true);
-                  document.getElementById("economy-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
-                className="flex items-center gap-3 text-left rounded-lg -m-1 p-1 transition-colors"
-                style={{ background: "transparent" }}
-              >
-                <div className="flex-1">
-                  <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>{tx("Presupuesto")}</div>
-                  <div className="text-2xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: budget < 0 ? COLORS.danger : accent }}>€{Math.round(budget).toLocaleString()}</div>
-                </div>
-                <Wallet size={28} style={{ color: accent }} className="flex-shrink-0" />
-              </button>
-            </div>
-
+          {(isRestrictedMotoGpSatellite(playerTeam, category) && onContactManufacturer) || (playerTeam.concessions?.seasonsLeft ?? 0) > 0 || (brandOffer && onRespondBrandOffer) || (satelliteOffers.length > 0 && onAcceptSatelliteOffer) ? (
+          <div className="-mt-4">
             {isRestrictedMotoGpSatellite(playerTeam, category) && onContactManufacturer && (
               <button onClick={onContactManufacturer}
                 className="w-full mt-4 flex items-center gap-3 rounded-lg px-3.5 py-3 text-left"
@@ -458,18 +435,26 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
                 <button onClick={onDeclineSatelliteOffers} className="w-full mt-2.5 rounded-xl py-2 text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}80`, color: COLORS.danger }}>{txj("Seguir con {0}", playerTeam.manufacturer)}</button>
               </div>
             )}
-          </Panel>
-          <BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={openSponsorsPanel} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />
-          <div id="economy-panel">
-            <EconomyPanel category={category} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals} economyLog={economyLog} budget={budget} accent={accent} playerTeam={playerTeam} round={round} seasonNumber={seasonNumber} expanded={economyExpanded} onToggleExpanded={setEconomyExpanded} />
           </div>
-          <div id="sponsors-panel">
-            <SponsorsPanel playerTeam={playerTeam} onChooseSponsorOffer={onChooseSponsorOffer} onSearchSponsor={onSearchSponsor} onCancelSearchSponsor={onCancelSearchSponsor} onCancelSponsorContract={onCancelSponsorContract} accent={accent} expanded={sponsorsExpanded} onToggleExpanded={setSponsorsExpanded} />
+          ) : null}
+
+          {/* Cuadro de mando: una tarjeta por área con su dato clave */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
+            {escTiles.map((t, i) => (
+              <EscTile key={t.key} tile={t} accent={accent} active={escSection === t.key} wide={i === escTiles.length - 1}
+                onClick={() => openEscSection(t.key)} />
+            ))}
           </div>
-          <FactoryPanel playerTeam={playerTeam} budget={budget} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} accent={accent} scale={scale} />
-          <div id="staff-panel"><StaffPanel seasonNumber={seasonNumber} round={round} expanded={staffExpanded} onToggleExpanded={setStaffExpanded} playerTeam={playerTeam} budget={budget} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} /></div>
-          <div id="sporting-panel"><SportingDirectorPanel playerTeam={playerTeam} categoryKey={category} seasonNumber={seasonNumber} round={round} freeAgents={freeAgents} budget={budget} onCancelScout={onCancelScout} onOpenRiderProfileById={onOpenRiderProfileById} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} expanded={sportingExpanded} onToggleExpanded={setSportingExpanded} /></div>
-          <WarehousePanel playerTeam={playerTeam} budget={budget} scale={scale} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} expanded={warehouseExpanded} onToggleExpanded={setWarehouseExpanded} />
+
+          <div id="esc-section" style={{ scrollMarginTop: 12 }}>
+            {escSection === "moto" && <BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={() => openEscSection("patrocinadores")} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />}
+            {escSection === "economia" && <div id="economy-panel"><EconomyPanel category={category} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals} economyLog={economyLog} budget={budget} accent={accent} playerTeam={playerTeam} round={round} seasonNumber={seasonNumber} expanded onToggleExpanded={() => {}} /></div>}
+            {escSection === "patrocinadores" && <div id="sponsors-panel"><SponsorsPanel playerTeam={playerTeam} onChooseSponsorOffer={onChooseSponsorOffer} onSearchSponsor={onSearchSponsor} onCancelSearchSponsor={onCancelSearchSponsor} onCancelSponsorContract={onCancelSponsorContract} accent={accent} expanded onToggleExpanded={() => {}} /></div>}
+            {escSection === "fabrica" && <FactoryPanel playerTeam={playerTeam} budget={budget} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} accent={accent} scale={scale} />}
+            {escSection === "personal" && <div id="staff-panel"><StaffPanel seasonNumber={seasonNumber} round={round} expanded onToggleExpanded={() => {}} playerTeam={playerTeam} budget={budget} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} /></div>}
+            {escSection === "direccion" && <div id="sporting-panel"><SportingDirectorPanel playerTeam={playerTeam} categoryKey={category} seasonNumber={seasonNumber} round={round} freeAgents={freeAgents} budget={budget} onCancelScout={onCancelScout} onOpenRiderProfileById={onOpenRiderProfileById} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} expanded onToggleExpanded={() => {}} /></div>}
+            {escSection === "almacen" && <WarehousePanel playerTeam={playerTeam} budget={budget} scale={scale} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} expanded onToggleExpanded={() => {}} />}
+          </div>
         </div>
       )}
 
