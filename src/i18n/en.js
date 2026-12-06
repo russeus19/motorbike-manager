@@ -2119,4 +2119,5 @@ export const EN = {
   "📨 Hay ofertas por {0} de tus pilotos.": "📨 There are offers for {0} of your riders.",
   "No podéis renovarle: la temporada que viene supera la edad máxima de {0}.": "You can't renew him: next season he will be over the {0} age limit.",
   "{0} no podrá correr en {1} la temporada que viene: supera la edad máxima.": "{0} won't be able to race in {1} next season: he will be over the age limit.",
+  "En curso": "In progress",
 };

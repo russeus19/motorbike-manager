@@ -232,6 +232,82 @@ function backfillTeam(team, index) {
   return { ...team, riders, testRider, ...(team.substitutes ? { substitutes } : {}) };
 }
 
+/* ---------------------------------------------------------------------
+ * Partidas dañadas por un ascenso de Modo Carrera (antes del arreglo).
+ *
+ * Al aceptar una oferta de otra categoría, la clasificación de la
+ * temporada que se cerraba se ponía a cero ANTES de registrarla, la de la
+ * categoría que dejabas se archivaba bajo la nueva, y esa categoría
+ * quedaba con su número de temporada uno por delante para siempre (todas
+ * sus temporadas posteriores se apuntaban con el número siguiente).
+ *
+ * Esto lo endereza al cargar: alinea el número de temporada, devuelve los
+ * datos archivados a su categoría y quita del historial las entradas mal
+ * numeradas de esa categoría para que el relleno desde el archivo las
+ * vuelva a poner bien. La temporada de la categoría nueva en el año del
+ * ascenso no se guardó en ningún sitio y no se puede recuperar.
+ * ------------------------------------------------------------------- */
+export function repairCareerSeasonDrift(g) {
+  if (!g?.otherCategories) return g;
+  const S = g.seasonNumber ?? 1;
+  const drifted = Object.entries(g.otherCategories).filter(([, c]) => Number.isFinite(c?.seasonNumber) && c.seasonNumber !== S).map(([k]) => k);
+  if (!drifted.length) return g;
+  const otherCategories = Object.fromEntries(Object.entries(g.otherCategories).map(([k, c]) => [k, drifted.includes(k) ? { ...c, seasonNumber: S } : c]));
+
+  const archive = [...(g.seasonArchive || [])];
+  const dropFrom = {}; // categoría → desde qué número de temporada sus entradas están corridas
+  const wrongLabel = [];
+  drifted.forEach((k) => {
+    // La temporada del ascenso: la de esa categoría quedó archivada a cero
+    const i = archive.findIndex((e) => {
+      const rows = e?.categories?.[k]?.riders || [];
+      return rows.length > 0 && rows.every((r) => !(r.points > 0) && !(r.starts > 0)) && e.playerContext?.category && e.playerContext.category !== k;
+    });
+    if (i === -1) return;
+    const e = archive[i];
+    const cur = e.playerContext.category;
+    const underNew = new Set((e.categories?.[cur]?.riders || []).map((r) => r.id));
+    const underOld = new Set((e.categories?.[k]?.riders || []).map((r) => r.id));
+    const overlap = [...underNew].filter((id) => underOld.has(id)).length;
+    // Lo archivado como categoría nueva era en realidad la clasificación
+    // de la que dejabas
+    if (underNew.size && overlap / underNew.size >= 0.7) {
+      const categories = { ...e.categories, [k]: e.categories[cur] };
+      delete categories[cur];
+      archive[i] = { ...e, categories };
+      // El relleno ya les había apuntado esa temporada con la categoría
+      // equivocada: fuera, se vuelve a poner con la buena
+      wrongLabel.push({ season: e.seasonNumber, category: cur, ids: underNew });
+      // ...y lo que ya tuvieran de esa temporada en su categoría se apuntó
+      // con la clasificación a cero: también se rehace desde el archivo
+      wrongLabel.push({ season: e.seasonNumber, category: k, ids: underNew });
+    }
+    dropFrom[k] = e.seasonNumber + 1;
+  });
+
+  const fixRider = (r) => {
+    if (!r?.history?.length) return r;
+    const history = r.history.filter((h) => !(dropFrom[h.category] != null && h.season >= dropFrom[h.category])
+      && !wrongLabel.some((w) => w.ids.has(r.id) && h.season === w.season && h.category === w.category));
+    return history.length === r.history.length ? r : { ...r, history };
+  };
+  const fixTeam = (t) => (t ? {
+    ...t,
+    riders: (t.riders || []).map(fixRider),
+    testRider: t.testRider ? fixRider(t.testRider) : t.testRider,
+    ...(t.substitutes ? { substitutes: Object.fromEntries(Object.entries(t.substitutes).map(([k, x]) => [k, fixRider(x)])) } : {}),
+  } : t);
+  return {
+    ...g,
+    seasonArchive: archive,
+    playerTeam: fixTeam(g.playerTeam),
+    rivalTeams: (g.rivalTeams || []).map(fixTeam),
+    otherCategories: Object.fromEntries(Object.entries(otherCategories).map(([k, c]) => [k, { ...c, teams: (c.teams || []).map(fixTeam) }])),
+    freeAgents: (g.freeAgents || []).map(fixRider),
+    retiredRiders: (g.retiredRiders || []).map(fixRider),
+  };
+}
+
 /** Aplica el relleno a toda la partida (plantillas, probadores,
  * sustitutos, libres y retirados). */
 export function backfillGameHistories(g) {

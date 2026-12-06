@@ -116,7 +116,7 @@ import { ensurePoolHasSportingStaff, SPORTING_STAFF_ROLES, staffImprovedSalary, 
 import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
-import { backfillGameHistories, buildSeasonArchiveEntry } from "./utils/seasonArchive.js";
+import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { applyBrandEventsAtSeasonEnd, motogpTeamsOfGame, respondBrandOffer, rollBrandEntry } from "./utils/manufacturerEntries.js";
@@ -888,8 +888,9 @@ export default function MotorbikeManager() {
       freeAgents: repairedFreeAgents,
     });
     // Partidas guardadas antes del arreglo: recupera las temporadas que
-    // faltaban en el historial de cada piloto
-    setGame((g) => backfillGameHistories(g));
+    // faltaban en el historial de cada piloto (y endereza las dañadas por
+    // un ascenso de Modo Carrera)
+    setGame((g) => backfillGameHistories(repairCareerSeasonDrift(g)));
 
     // Bulletproof phase restoration — this is the actual fix for "loading
     // a save shows the manager-creation screen again". A save that has a
@@ -1168,29 +1169,25 @@ export default function MotorbikeManager() {
       // Remapping both ids everywhere they appear keeps every existing
       // negotiation pointing at whoever it actually still belongs to.
       const remapTeamId = (id) => (id === "player" ? newTeamId : id === newTeamId ? "player" : id);
-      setMarketNegotiations((prev) => (prev || []).map((n) => ({
+      const remappedNegs = (marketNegotiations || []).map((n) => ({
         ...n,
         toTeamId: remapTeamId(n.toTeamId),
         fromTeamId: remapTeamId(n.fromTeamId),
-      })));
+      }));
+      setMarketNegotiations(remappedNegs);
       // The new team's own budget replaces the old one's, exactly like
       // the promotion branch below already does — you're now running
       // THIS team's finances, not carrying over whatever the previous
       // one happened to have.
       setBudget(Math.round((offer.team.budget || 1500000) * (game?.career ? repBudgetFactor(game.career.reputation) : 1)));
-      // Rebuild standings fresh for the new season with the swapped roster
-      const rsFixed = {};
-      offer.team.riders.forEach((r) => { rsFixed[r.id] = { name: r.name, teamName: teamDisplayName(offer.team), points: 0 }; });
-      newRivals.forEach((t) => t.riders.forEach((r) => { rsFixed[r.id] = { name: r.name, teamName: teamDisplayName(t), points: 0 }; }));
-      const ts = { player: 0 };
-      newRivals.forEach((t) => { ts[t.id] = 0; });
-      setRiderStandings(rsFixed);
-      setRiderWins({});
-    setRiderPodiums({});
-    setSprintWins({});
-    setSprintPodiums({});
-      setTeamStandings(ts);
-      goToMarketWith({ ...offer.team, id: "player" }, newRivals, ts, otherCategories, category);
+      // La temporada que se cierra se registra con SU clasificación (la
+      // del equipo con el que corrió cada uno); los puntos de equipo
+      // siguen a cada equipo tras el cambio de id. El paso de temporada
+      // ya deja la clasificación a cero para la siguiente.
+      const ts = Object.fromEntries(Object.entries(teamStandings || {}).map(([id, v]) => [remapTeamId(id), v]));
+      goToMarketWith({ ...offer.team, id: "player" }, newRivals, ts, otherCategories, category, {
+        riderStandings, riderWins, riderPodiums, marketNegotiations: remappedNegs,
+      });
       return;
     }
 
@@ -1203,18 +1200,18 @@ export default function MotorbikeManager() {
     const newRivals = newCatState.teams.filter((t) => t.id !== offer.team.id);
 
     const oldCatTeams = [...rivalTeams, { ...playerTeam, id: playerTeam.id === "player" ? `${category}-former-player` : playerTeam.id, managerAttrs: undefined, managerRep: undefined }];
-    const oldRs = {}; oldCatTeams.forEach((t) => t.riders.forEach((r) => { oldRs[r.id] = { name: r.name, teamName: teamDisplayName(t), points: 0 }; }));
-    const oldTs = {}; oldCatTeams.forEach((t) => { oldTs[t.id] = 0; });
+    const oldPlayerNewIdForStandings = playerTeam.id === "player" ? `${category}-former-player` : playerTeam.id;
+    // La categoría que dejas pasa al fondo CON la clasificación que acaba
+    // de terminar (y en la misma temporada que las demás): el paso de
+    // temporada registra con ella el historial y el archivo, y después la
+    // pone a cero. Antes se ponía a cero aquí y la temporada se perdía.
+    const oldTs = Object.fromEntries(Object.entries(teamStandings || {}).map(([id, v]) => [id === "player" ? oldPlayerNewIdForStandings : id, v]));
 
     const nextOtherCats = { ...otherCategories };
     delete nextOtherCats[newCategory];
-    nextOtherCats[category] = { teams: oldCatTeams, riderStandings: oldRs, teamStandings: oldTs, riderWins: {}, riderPodiums: {}, sprintWins: {}, sprintPodiums: {}, seasonNumber: seasonNumber + 1 };
+    nextOtherCats[category] = { teams: oldCatTeams, riderStandings, teamStandings: oldTs, riderWins, riderPodiums, sprintWins, sprintPodiums, seasonNumber };
 
-    const rsFixed = {};
-    newPlayerTeamRaw.riders.forEach((r) => { rsFixed[r.id] = { name: r.name, teamName: teamDisplayName(newPlayerTeamRaw), points: 0 }; });
-    newRivals.forEach((t) => t.riders.forEach((r) => { rsFixed[r.id] = { name: r.name, teamName: teamDisplayName(t), points: 0 }; }));
-    const ts = { player: 0 };
-    newRivals.forEach((t) => { ts[t.id] = 0; });
+    const ts = Object.fromEntries(Object.entries(newCatState.teamStandings || {}).map(([id, v]) => [id === offer.team.id ? "player" : id, v]));
 
     const newPlayerTeam = { ...newPlayerTeamRaw, id: "player" };
     // Same fix as the lateral-offer branch above, adapted for a
@@ -1223,8 +1220,8 @@ export default function MotorbikeManager() {
     // under a new id, the new team's old id becomes "player" in the
     // new category), so each remap is scoped to its OWN category's
     // negotiations rather than touching both at once.
-    const oldPlayerNewId = playerTeam.id === "player" ? `${category}-former-player` : playerTeam.id;
-    setMarketNegotiations((prev) => (prev || []).map((n) => {
+    const oldPlayerNewId = oldPlayerNewIdForStandings;
+    const remappedNegs = (marketNegotiations || []).map((n) => {
       if (n.categoryKey === category) {
         const remap = (id) => (id === "player" ? oldPlayerNewId : id);
         return { ...n, toTeamId: remap(n.toTeamId), fromTeamId: remap(n.fromTeamId) };
@@ -1234,28 +1231,25 @@ export default function MotorbikeManager() {
         return { ...n, toTeamId: remap(n.toTeamId), fromTeamId: remap(n.fromTeamId) };
       }
       return n;
-    }));
+    });
+    setMarketNegotiations(remappedNegs);
     setCategory(newCategory);
     setPlayerTeam(newPlayerTeam);
     setRivalTeams(newRivals);
     setOtherCategories(nextOtherCats);
     setBudget(Math.round((newPlayerTeamRaw.budget || 1500000) * (game?.career ? repBudgetFactor(game.career.reputation) : 1)));
-    setRiderStandings(rsFixed);
-    setRiderWins({});
-    setRiderPodiums({});
-    setSprintWins({});
-    setSprintPodiums({});
-    setTeamStandings(ts);
-    setSeasonNumber(newCatState.seasonNumber);
     setCareerOffers([]);
-    goToMarketWith(newPlayerTeam, newRivals, ts, nextOtherCats, newCategory);
+    goToMarketWith(newPlayerTeam, newRivals, ts, nextOtherCats, newCategory, {
+      riderStandings: newCatState.riderStandings || {}, riderWins: newCatState.riderWins || {}, riderPodiums: newCatState.riderPodiums || {},
+      marketNegotiations: remappedNegs,
+    });
   }
 
   /* Variant of runSeasonTransition that takes explicit context, used
      right after a career-mode team switch (state setters haven't
      flushed yet). */
-  function goToMarketWith(pTeam, rTeams, tStandings, otherCats, cat) {
-    runSeasonTransition({ playerTeam: pTeam, rivalTeams: rTeams, teamStandings: tStandings, otherCategories: otherCats, category: cat });
+  function goToMarketWith(pTeam, rTeams, tStandings, otherCats, cat, extra = {}) {
+    runSeasonTransition({ playerTeam: pTeam, rivalTeams: rTeams, teamStandings: tStandings, otherCategories: otherCats, category: cat, ...extra });
   }
 
   function openSaveModal(andExit) {
@@ -4303,9 +4297,16 @@ export default function MotorbikeManager() {
     const ctxTeamStandings = ctxOverride.teamStandings ?? teamStandings;
     const ctxOtherCategories = ctxOverride.otherCategories ?? otherCategories;
     const ctxCategory = ctxOverride.category ?? category;
+    // Clasificación de la temporada que se cierra en ESA categoría: tras
+    // aceptar una oferta de carrera (otro equipo u otra categoría), el
+    // estado aún no se ha actualizado y hay que pasarla explícitamente
+    const ctxRiderStandings = ctxOverride.riderStandings ?? riderStandings;
+    const ctxRiderWins = ctxOverride.riderWins ?? riderWins;
+    const ctxRiderPodiums = ctxOverride.riderPodiums ?? riderPodiums;
+    const ctxMarketNegotiations = ctxOverride.marketNegotiations ?? marketNegotiations;
 
     const archiveCategoriesData = {
-      [ctxCategory]: { teams: [ctxPlayerTeam, ...ctxRivalTeams], riderStandings, teamStandings: ctxTeamStandings, riderWins, riderPodiums },
+      [ctxCategory]: { teams: [ctxPlayerTeam, ...ctxRivalTeams], riderStandings: ctxRiderStandings, teamStandings: ctxTeamStandings, riderWins: ctxRiderWins, riderPodiums: ctxRiderPodiums },
     };
     Object.entries(ctxOtherCategories).forEach(([k, v]) => {
       archiveCategoriesData[k] = { teams: v.teams, riderStandings: v.riderStandings, teamStandings: v.teamStandings, riderWins: v.riderWins, riderPodiums: v.riderPodiums };
@@ -4329,7 +4330,7 @@ export default function MotorbikeManager() {
     // what the snapshot comparison needs.
     const retiredIds = new Set();
 
-    const sorted = Object.entries(riderStandings).sort((a, b) => b[1].points - a[1].points);
+    const sorted = Object.entries(ctxRiderStandings).sort((a, b) => b[1].points - a[1].points);
     const posById = {};
     sorted.forEach(([id], i) => { posById[id] = i + 1; });
     const hasUpper = ctxCategory !== "motogp";
@@ -4338,7 +4339,7 @@ export default function MotorbikeManager() {
     let resolvedPlayerRiders = ctxPlayerTeam.riders;
     if (hasUpper) {
       ctxPlayerTeam.riders.forEach((r) => {
-        const wins = riderWins[r.id] || 0;
+        const wins = ctxRiderWins[r.id] || 0;
         const pos = posById[r.id] || 99;
         const wantsUp = r.pa >= 78 && (wins >= 2 || pos <= 5);
         if (wantsUp) {
@@ -4364,8 +4365,8 @@ export default function MotorbikeManager() {
     // Fichajes cerrados para vuestro equipo: los pilotos que acaban
     // contrato y no se han renovado dejan su plaza a los que llegan (antes
     // de colocarlos, para que ningún fichaje se quede sin sitio)
-    const incomingSignings = (marketNegotiations || []).filter((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.status === "confirmed" && n.riderTerms?.role !== "probador").length;
-    const outgoingIds = new Set((marketNegotiations || []).filter((n) => n.fromTeamId === "player" && n.status === "confirmed").map((n) => n.riderId));
+    const incomingSignings = (ctxMarketNegotiations || []).filter((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.status === "confirmed" && n.riderTerms?.role !== "probador").length;
+    const outgoingIds = new Set((ctxMarketNegotiations || []).filter((n) => n.fromTeamId === "player" && n.status === "confirmed").map((n) => n.riderId));
     const stayingNow = resolvedPlayerRiders.filter((r) => !r.releasedAtSeasonEnd && !outgoingIds.has(r.id));
     let overflow = stayingNow.length + incomingSignings - 2;
     if (overflow > 0) {
@@ -4380,10 +4381,10 @@ export default function MotorbikeManager() {
       riders: playerTeamBeforeMarket.riders.filter((r) => !r.releasedAtSeasonEnd),
       testRider: playerTeamBeforeMarket.testRider?.releasedAtSeasonEnd ? null : playerTeamBeforeMarket.testRider,
     };
-    const standingsByCategory = { [ctxCategory]: riderStandings };
+    const standingsByCategory = { [ctxCategory]: ctxRiderStandings };
     Object.entries(ctxOtherCategories).forEach(([k, v]) => { standingsByCategory[k] = v.riderStandings; });
     const afterNegotiations = applyConfirmedNegotiations({
-      playerTeam: playerTeamAfterReleases, rivalTeams: ctxRivalTeams, otherCategories: ctxOtherCategories, category: ctxCategory, marketNegotiations, standingsByCategory, freeAgents,
+      playerTeam: playerTeamAfterReleases, rivalTeams: ctxRivalTeams, otherCategories: ctxOtherCategories, category: ctxCategory, marketNegotiations: ctxMarketNegotiations, standingsByCategory, freeAgents,
     });
     const playerTeamResolved = afterNegotiations.playerTeam;
     // A MotoGP signing that promised a specific seat tier (see
@@ -4399,7 +4400,7 @@ export default function MotorbikeManager() {
     // change through before the final setMotogpSeatTiers call.
     const motogpSeatTierPromises = {};
     if (ctxCategory === "motogp") {
-      (marketNegotiations || []).forEach((neg) => {
+      (ctxMarketNegotiations || []).forEach((neg) => {
         if (neg.kind !== "signing" || neg.status !== "confirmed" || neg.toTeamId !== "player" || !neg.riderTerms?.bikeTier) return;
         const idx = playerTeamResolved.riders.findIndex((r) => r.id === neg.riderId);
         if (idx < 0) return;
@@ -4410,12 +4411,12 @@ export default function MotorbikeManager() {
 
     const evolvedRivalsSource = afterNegotiations.rivalTeams;
     const otherCategoriesResolved = afterNegotiations.otherCategories;
-    const standingsByCategoryForPool = { [ctxCategory]: riderStandings };
+    const standingsByCategoryForPool = { [ctxCategory]: ctxRiderStandings };
     Object.entries(otherCategoriesResolved).forEach(([key, catState]) => { standingsByCategoryForPool[key] = catState.riderStandings; });
     let poolFreeAgents = [
       ...applyPoolHistory(afterNegotiations.freeAgents, standingsByCategoryForPool, seasonNumber),
-      ...releasedAtEnd.map((r) => finalizePlayerDepartureHistory({ ...r, role: "titular", contractYears: 0, releasedAtSeasonEnd: false, isNewTeamThisSeason: false, _fromCategoryKey: ctxCategory, _fromBikeAvg: bikeAvg(playerTeamBeforeMarket.bike) }, teamDisplayName(playerTeamBeforeMarket), riderStandings, ctxCategory, seasonNumber)),
-      ...promotedAway.map((r) => finalizePlayerDepartureHistory({ ...r, contractYears: 0, isNewTeamThisSeason: false, _fromCategoryKey: ctxCategory, _fromBikeAvg: bikeAvg(playerTeamBeforeMarket.bike) }, teamDisplayName(playerTeamBeforeMarket), riderStandings, ctxCategory, seasonNumber)),
+      ...releasedAtEnd.map((r) => finalizePlayerDepartureHistory({ ...r, role: "titular", contractYears: 0, releasedAtSeasonEnd: false, isNewTeamThisSeason: false, _fromCategoryKey: ctxCategory, _fromBikeAvg: bikeAvg(playerTeamBeforeMarket.bike) }, teamDisplayName(playerTeamBeforeMarket), ctxRiderStandings, ctxCategory, seasonNumber)),
+      ...promotedAway.map((r) => finalizePlayerDepartureHistory({ ...r, contractYears: 0, isNewTeamThisSeason: false, _fromCategoryKey: ctxCategory, _fromBikeAvg: bikeAvg(playerTeamBeforeMarket.bike) }, teamDisplayName(playerTeamBeforeMarket), ctxRiderStandings, ctxCategory, seasonNumber)),
       ...(afterNegotiations.strandedRiders || []).map((r) => ({ ...r, isNewTeamThisSeason: false })),
     ];
 
@@ -4423,7 +4424,7 @@ export default function MotorbikeManager() {
     // only cost that used to come out of the old selection screen's
     // "spend" total — charge it here instead, once, at the moment it
     // actually takes effect.
-    const playerSigningSpend = (marketNegotiations || [])
+    const playerSigningSpend = (ctxMarketNegotiations || [])
       .filter((n) => n.status === "confirmed" && n.toTeamId === "player" && n.teamOfferAmount != null)
       .reduce((s, n) => s + n.teamOfferAmount, 0);
     // The symmetric case — a rival poaching one of the player's own
@@ -4432,17 +4433,17 @@ export default function MotorbikeManager() {
     // the player lost the rider but never actually received the fee a
     // real sale would bring in. Same aggregate-then-log approach as
     // the spend above, just the other direction.
-    const playerSellingIncome = (marketNegotiations || [])
+    const playerSellingIncome = (ctxMarketNegotiations || [])
       .filter((n) => n.status === "confirmed" && n.fromTeamId === "player" && n.toTeamId !== "player" && n.teamOfferAmount != null)
       .reduce((s, n) => s + n.teamOfferAmount, 0);
 
     // --- Evolve + record history for the PLAYED category (player + rivals) ---
-    const allStandingValues = Object.values(riderStandings).map((v) => v.points);
+    const allStandingValues = Object.values(ctxRiderStandings).map((v) => v.points);
     const fieldAvg = allStandingValues.length ? allStandingValues.reduce((a, b) => a + b, 0) / allStandingValues.length : 0;
     const playerBikeAvgVal = bikeAvg(playerTeamResolved.bike);
 
     const ctxForOwn = {};
-    playerTeamResolved.riders.forEach((r) => { ctxForOwn[r.id] = { seasonPoints: riderStandings[r.id]?.points ?? 0, wins: riderWins[r.id] ?? 0, fieldAvg, teamBikeAvgVal: playerBikeAvgVal, scale }; });
+    playerTeamResolved.riders.forEach((r) => { ctxForOwn[r.id] = { seasonPoints: ctxRiderStandings[r.id]?.points ?? 0, wins: ctxRiderWins[r.id] ?? 0, fieldAvg, teamBikeAvgVal: playerBikeAvgVal, scale }; });
     const { riders: evolvedOwnRaw, notable: ownNotable } = evolveRoster(playerTeamResolved.riders, ctxForOwn);
     // Bug fixed (feature): a factory team's own test rider (see
     // utils/testRiders.js) never went through evolveRoster at all —
@@ -4454,18 +4455,18 @@ export default function MotorbikeManager() {
     // same context shape as a titular gets, using whatever points they
     // actually earned this season (0 if they never had to sub in).
     const evolvedOwnTestRiderPreHistory = playerTeamResolved.testRider
-      ? evolveRoster([playerTeamResolved.testRider], { [playerTeamResolved.testRider.id]: { seasonPoints: riderStandings[playerTeamResolved.testRider.id]?.points ?? 0, wins: riderWins[playerTeamResolved.testRider.id] ?? 0, fieldAvg, teamBikeAvgVal: playerBikeAvgVal, scale } }).riders[0]
+      ? evolveRoster([playerTeamResolved.testRider], { [playerTeamResolved.testRider.id]: { seasonPoints: ctxRiderStandings[playerTeamResolved.testRider.id]?.points ?? 0, wins: ctxRiderWins[playerTeamResolved.testRider.id] ?? 0, fieldAvg, teamBikeAvgVal: playerBikeAvgVal, scale } }).riders[0]
       : null;
 
     const evolvedRivalsRaw = evolvedRivalsSource.map((t) => {
       const bAvg = bikeAvg(t.bike);
       const ctx = {};
-      t.riders.forEach((r) => { ctx[r.id] = { seasonPoints: riderStandings[r.id]?.points ?? 0, wins: riderWins[r.id] ?? 0, fieldAvg, teamBikeAvgVal: bAvg, scale }; });
+      t.riders.forEach((r) => { ctx[r.id] = { seasonPoints: ctxRiderStandings[r.id]?.points ?? 0, wins: ctxRiderWins[r.id] ?? 0, fieldAvg, teamBikeAvgVal: bAvg, scale }; });
       const { riders } = evolveRoster(t.riders, ctx);
       // Same fix as evolvedOwnTestRider above, for an AI-controlled
       // factory team's own test rider.
       const evolvedTestRider = t.testRider
-        ? evolveRoster([t.testRider], { [t.testRider.id]: { seasonPoints: riderStandings[t.testRider.id]?.points ?? 0, wins: riderWins[t.testRider.id] ?? 0, fieldAvg, teamBikeAvgVal: bAvg, scale } }).riders[0]
+        ? evolveRoster([t.testRider], { [t.testRider.id]: { seasonPoints: ctxRiderStandings[t.testRider.id]?.points ?? 0, wins: ctxRiderWins[t.testRider.id] ?? 0, fieldAvg, teamBikeAvgVal: bAvg, scale } }).riders[0]
         : null;
       return { ...t, riders, testRider: evolvedTestRider };
     });
@@ -4473,7 +4474,7 @@ export default function MotorbikeManager() {
     const combinedPlayedCategory = applyTeamPrestigeEvolution(
       recordSeasonHistory(
         [{ ...playerTeamResolved, riders: evolvedOwnRaw, testRider: evolvedOwnTestRiderPreHistory }, ...evolvedRivalsRaw],
-        riderStandings, ctxCategory, seasonNumber
+        ctxRiderStandings, ctxCategory, seasonNumber
       ),
       ctxTeamStandings, ctxCategory
     );
@@ -4580,7 +4581,7 @@ export default function MotorbikeManager() {
     const catTeams = {};
     CATEGORY_ORDER.forEach((ck) => { catTeams[ck] = ck === ctxCategory ? evolvedRivals : nextOther[ck].teams; });
     const catRiderStandings = {};
-    CATEGORY_ORDER.forEach((ck) => { catRiderStandings[ck] = ck === ctxCategory ? riderStandings : ctxOtherCategories[ck].riderStandings; });
+    CATEGORY_ORDER.forEach((ck) => { catRiderStandings[ck] = ck === ctxCategory ? ctxRiderStandings : ctxOtherCategories[ck].riderStandings; });
     const catTeamStandings = {};
     CATEGORY_ORDER.forEach((ck) => { catTeamStandings[ck] = ck === ctxCategory ? ctxTeamStandings : ctxOtherCategories[ck].teamStandings; });
 
@@ -4611,7 +4612,7 @@ export default function MotorbikeManager() {
     });
     // Fichajes y renovaciones cerrados durante la temporada: intocables
     // (los que van al equipo del jugador ya los ha colocado applyConfirmedNegotiations)
-    const lockedDeals = (marketNegotiations || [])
+    const lockedDeals = (ctxMarketNegotiations || [])
       .filter((n) => ["confirmed", "applied"].includes(n.status) && n.toTeamId !== "player" && n.riderTerms?.role !== "probador")
       .map((n) => ({ riderId: n.riderId, toTeamId: n.toTeamId, categoryKey: n.categoryKey, kind: n.kind, years: n.riderTerms?.years, salary: n.riderTerms?.salary }));
     const marketResult = resolveSeasonMarketAcrossCategories(categoriesForMarket, poolFreeAgents, retiredIds, marketLog, seasonNumber, lockedDeals);
@@ -4923,7 +4924,7 @@ export default function MotorbikeManager() {
     // Mercado de satélites (utils/manufacturerNegotiation.js): los de la IA
     // a los que les acaba el contrato eligen la mejor oferta de las marcas
     // con hueco (un oficial y dos satélites por marca como mucho)
-    const motogpStandingsForMarket = ctxCategory === "motogp" ? riderStandings : (ctxOtherCategories.motogp?.riderStandings || {});
+    const motogpStandingsForMarket = ctxCategory === "motogp" ? ctxRiderStandings : (ctxOtherCategories.motogp?.riderStandings || {});
     if (ctxCategory === "motogp") {
       const resolved = resolveAiSatelliteMarket(motogpTeamsForAiSwitch, motogpStandingsForMarket, motogpTiersAfterBrands);
       evolvedRivals = resolved.filter((t) => t.id !== finalPlayerTeamWithExpectation.id);
@@ -4962,7 +4963,7 @@ export default function MotorbikeManager() {
     // comment for the full scoring. Built from the same
     // just-updated final team objects above (post-switch, so a team
     // that just changed manufacturer is scored against its new
-    // marca's own candidate pool, not its old one) — riderStandings
+    // marca's own candidate pool, not its old one) — the MotoGP standings
     // here is still this function's own closing-season tally too,
     // not yet reset to the fresh zeros a few lines below, so
     // performance is still judged on who actually raced this season.
@@ -4976,7 +4977,7 @@ export default function MotorbikeManager() {
       // gets asked about it too (see below) — SeatSelectionScreen's
       // own default selection matches this automatic pass, so
       // confirming it without changes produces the identical result.
-      const { nextTiers, bikeUpdates } = reassignCustomerTopSeats(motogpSeatTiersForReassignment, motogpTeamsForReassignment, riderStandings);
+      const { nextTiers, bikeUpdates } = reassignCustomerTopSeats(motogpSeatTiersForReassignment, motogpTeamsForReassignment, motogpStandingsForMarket);
       setMotogpSeatTiers(nextTiers);
       // Bug fixed: a seat newly promoted to customerTop used to keep
       // whatever bike it already had — see reassignCustomerTopSeats'
@@ -4992,7 +4993,7 @@ export default function MotorbikeManager() {
         finalOther.motogp = { ...finalOther.motogp, teams: finalOther.motogp.teams.map(syncBike) };
       }
 
-      const byManufacturer = candidateSeatsByManufacturer(motogpSeatTiersForReassignment, motogpTeamsForReassignment, riderStandings);
+      const byManufacturer = candidateSeatsByManufacturer(motogpSeatTiersForReassignment, motogpTeamsForReassignment, motogpStandingsForMarket);
       const playerIsFactory = ctxCategory === "motogp" && motogpSeatTiersForReassignment[finalPlayerTeamWithExpectation.name]?.every((t) => t === "factory");
       const candidates = playerIsFactory ? byManufacturer[finalPlayerTeamWithExpectation.manufacturer] : null;
       if (candidates?.length) {
@@ -5027,7 +5028,7 @@ export default function MotorbikeManager() {
     setSprintPodiums({});
     setTeamStandings(ts);
     setSeasonEvents(ownNotable);
-    setMarketSummary(buildMarketSummaryByCategory(marketLog, marketNegotiations, afterNegotiations.strandedNegotiationIds));
+    setMarketSummary(buildMarketSummaryByCategory(marketLog, ctxMarketNegotiations, afterNegotiations.strandedNegotiationIds));
     setMarketNegotiations([]);
     setMarketRumors([]);
     setRound(0);
@@ -5221,6 +5222,10 @@ export default function MotorbikeManager() {
       )}
       <RiderProfileModal
         marketForNextSeason={phase !== "complete-roster"}
+        liveSeason={inGame && !["market-summary", "market", "career-offers", "complete-roster", "preseason"].includes(phase) ? {
+          seasonNumber, finished: phase === "seasonend",
+          standingsByCat: { [category]: riderStandings, ...Object.fromEntries(Object.entries(otherCategories || {}).map(([k, c]) => [k, c.riderStandings])) },
+        } : null}
         standings={profileTarget ? ((profileTarget.categoryKey ?? category) === category ? riderStandings : otherCategories?.[profileTarget.categoryKey]?.riderStandings) || {} : {}}
         target={resolveLiveProfileTarget()}
         onClose={() => setProfileTarget(null)}

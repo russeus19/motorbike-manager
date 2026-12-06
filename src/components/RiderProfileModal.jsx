@@ -72,7 +72,7 @@ function tagDescription(tag) {
   return tag.description || tx("Aporta una ventaja concreta en una situación determinada.");
 }
 
-export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTalkToRider, seasonNumber, round, onTop = true, marketForNextSeason = true }) {
+export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTalkToRider, seasonNumber, round, onTop = true, marketForNextSeason = true, liveSeason = null }) {
   const [confirmFire, setConfirmFire] = useState(false);
   // Cabecera: foto y columna de texto a la misma altura; algo menor en móvil
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches);
@@ -122,7 +122,23 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   const accent = COLORS.gold;
   const photoSize = narrow ? 84 : 100;
   const overall = overallRating(rider);
-  const history = [...(rider.history || [])].reverse();
+  // La temporada en juego (o recién terminada y aún sin cerrar) todavía no
+  // está en rider.history —se registra al cerrar la temporada—: se muestra
+  // desde las clasificaciones de cada categoría en la que ha corrido
+  const liveEntries = (() => {
+    if (!liveSeason?.standingsByCat) return [];
+    const out = [];
+    Object.entries(liveSeason.standingsByCat).forEach(([ck, st]) => {
+      const row = st?.[rider.id];
+      if (!row || !((row.starts || 0) > 0 || (row.points || 0) > 0)) return;
+      if ((rider.history || []).some((h) => h.season === liveSeason.seasonNumber && h.category === ck)) return;
+      const pos = Object.entries(st).sort((a, b) => (b[1].points || 0) - (a[1].points || 0)).findIndex(([id]) => id === rider.id) + 1;
+      const badge = liveSeason.finished ? (pos === 1 ? "campeon" : pos === 2 ? "subcampeon" : pos === 3 ? "tercero" : null) : null;
+      out.push({ season: liveSeason.seasonNumber, category: ck, position: pos, teamName: row.teamName || teamName, points: row.points || 0, badge, live: !liveSeason.finished });
+    });
+    return out.sort((a, b) => b.points - a.points);
+  })();
+  const history = [...liveEntries, ...[...(rider.history || [])].reverse()];
   const fireCost = fireRiderCost(rider);
   const releaseCost = computeReleaseAtSeasonEndCost(rider, scale || 1);
   const isFreeAgent = teamName === "Agente libre";
@@ -593,7 +609,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                       <span className="text-sm font-bold w-9 flex-shrink-0" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.muted }}>{tx("T")}{h.season}</span>
                       <div className="min-w-0 flex-1">
                         <div className="text-sm font-semibold truncate">{tx(h.teamName)}</div>
-                        <div className="text-xs truncate" style={{ color: COLORS.muted }}>{CATEGORY_DATA[h.category]?.label}{tester ? ` · ${tx("Piloto probador")}` : ""}</div>
+                        <div className="text-xs truncate" style={{ color: COLORS.muted }}>{CATEGORY_DATA[h.category]?.label}{tester ? ` · ${tx("Piloto probador")}` : ""}{h.live ? ` · ${tx("En curso")}` : ""}</div>
                       </div>
                       {tester ? (
                         h.position != null && <span className="text-xs flex-shrink-0" style={{ color: COLORS.muted }}>{txj("{0} carrera{1} · {2} pts", h.races ?? 0, (h.races ?? 0) === 1 ? "" : "s", h.points ?? 0)}</span>
