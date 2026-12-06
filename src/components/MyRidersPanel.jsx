@@ -1,5 +1,8 @@
 import { AlertTriangle, ArrowLeftRight, Award, ChevronRight, Flag, Star, Trophy } from "lucide-react";
-import { Panel, OverallBadge } from "./UIPrimitives.jsx";
+import { Panel } from "./UIPrimitives.jsx";
+import { GhostNumber, RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
+import { useNarrow } from "./ProfileShell.jsx";
+import { attrColor } from "./RiderProfileStats.jsx";
 import { COLORS } from "../data/colors.js";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
@@ -31,147 +34,85 @@ function currentRank(riderStandings, riderId) {
  * on a narrow phone screen instead of cramming four columns into it.
  */
 export function RiderRow({ rider, isSubstitute, ownerName, substituteFor, points, wins, podiums, rank, category, accent, openProfile, teamName, seasonNumber, teamTier, bikeTier }) {
+  // Tarjeta de retransmisión: cara recortada, dorsal de fondo, la media
+  // pegada al nombre (como en la ficha) y los números de la temporada.
+  const narrow = useNarrow();
+  const ovr = overallRating(rider);
+  const nameSize = narrow ? 18 : 26;
+  const nameLine = narrow ? 20 : 28;
+  const status = MOTOGP_BIKE_TIER_LABELS[bikeTier] || tx(teamTier) || null;
+  const injured = rider.injury && rider.injury.gpRemaining > 0;
+  const tiles = (
+    <>
+      <SeasonTile icon={Trophy} value={podiums} label={tx("Podios")} />
+      <SeasonTile icon={Flag} value={wins} label={tx("Victorias")} />
+      <SeasonTile icon={Award} value={rank != null ? ordinal(rank) : "—"} label={tx("Puesto")} />
+      <SeasonTile value={points} label={tx("Puntos")} color={COLORS.gold} />
+    </>
+  );
   return (
     <button
       onClick={() => openProfile(rider, teamName, category)}
-      className="w-full text-left rounded-lg overflow-hidden mb-2.5 sm:mb-3 last:mb-0 block"
-      style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, borderLeft: `3px solid ${accent}` }}
+      className="relative overflow-hidden w-full text-left rounded-xl mb-2.5 sm:mb-3 last:mb-0 block hover:brightness-110 transition"
+      style={{ background: teamGradient(accent, 0.95), border: `1px solid ${withAlpha(accent, 0.4)}` }}
     >
-      {/* ============ MOBILE (below sm) ============ */}
-      <div className="sm:hidden">
-        <div className="flex items-center gap-3 p-3">
-          <div className="flex flex-col items-center gap-1.5 flex-shrink-0">
-            <RiderPhoto rider={rider} size={64} className="rounded-lg" />
-            {!isSubstitute && <RiderNumber rider={rider} size={30} categoryKey={category} plain />}
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap mb-1.5">
-              <CountryFlag nat={rider.nat} width={18} />
-              <span className="text-base font-bold leading-tight truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{rider.name}</span>
-              <OverallBadge value={overallRating(rider)} accent={accent} />
+      <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+      <GhostNumber number={rider.number} riderId={rider.photoId || rider.id} imgSize={narrow ? 140 : 200} imgOpacity={0.14}
+        imgClassName={narrow ? "-right-6 -bottom-10" : "right-72 -bottom-14"} className={narrow ? "right-2 -bottom-3 text-[80px]" : "right-80 -bottom-6 text-[120px]"} />
+      <div className="relative flex items-stretch">
+        <div className="self-end -mb-px flex-shrink-0 ml-1 sm:ml-2" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
+          <RiderPhoto rider={rider} size={narrow ? 84 : 118} />
+        </div>
+        <div className="min-w-0 flex-1 flex items-center gap-4 py-3 pl-2 sm:pl-3 pr-3 sm:pr-2">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start min-w-0" style={{ gap: narrow ? 7 : 10 }}>
+              <span className="flex-shrink-0 flex items-center justify-center font-bold italic rounded" title={tx("Media")}
+                style={{ height: nameLine, minWidth: Math.round(nameLine * 1.3), padding: "0 4px 0 2px", fontSize: Math.round(nameLine * 0.74), lineHeight: 1, fontFamily: RAJ, background: "rgba(11,13,17,0.85)", color: ovr >= 80 ? attrColor(ovr) : COLORS.text }}>{ovr}</span>
+              <span className="min-w-0 font-bold uppercase italic tracking-tight truncate pr-1" style={{ fontFamily: RAJ, fontSize: nameSize, lineHeight: `${nameLine}px`, color: COLORS.text }}>{rider.name}</span>
             </div>
-
-            {isSubstitute ? (
-              <div className="text-xs flex items-center gap-1.5" style={{ color: COLORS.gold }}>
-                <ArrowLeftRight size={12} className="flex-shrink-0" /> {txj("Sustituto de {0}", ownerName || tx("piloto lesionado"))}</div>
-            ) : (
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-                <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{txj("{0} años", rider.age)}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Edad")}</div></div>
-                <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{txj("{0} año{1}", rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s")}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Contrato")}</div></div>
-                <div><div className="text-xs font-bold truncate" style={{ color: COLORS.text }}>€{(rider.salary || 0).toLocaleString()}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Salario")}</div></div>
-                <div><div className="text-xs font-bold truncate" style={{ color: COLORS.text }}>{MOTOGP_BIKE_TIER_LABELS[bikeTier] || tx(teamTier) || "—"}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Estatus")}</div></div>
-              </div>
+            <div className="flex items-center gap-2 mt-1.5 min-w-0">
+              {!isSubstitute && rider.number != null && <RiderNumber rider={rider} size={narrow ? 24 : 30} categoryKey={category} plain />}
+              {rider.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={rider.nat} width={narrow ? 18 : 20} /></span>}
+              <span className="text-xs truncate" style={{ color: "rgba(255,255,255,0.75)" }}>
+                {isSubstitute
+                  ? txj("Sustituto de {0}", ownerName || tx("piloto lesionado"))
+                  : [txj("{0} años", rider.age), txj("Contrato {0} año{1}", rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s"), status].filter(Boolean).join(" · ")}
+              </span>
+            </div>
+            {!isSubstitute && (
+              <div className="text-[11px] mt-1 truncate" style={{ color: COLORS.muted }}>{txj("€{0}/año", (rider.salary || 0).toLocaleString())}</div>
             )}
-
-            {rider.injury && rider.injury.gpRemaining > 0 && (
-              <div className="text-xs mt-1.5 flex items-center gap-1" style={{ color: COLORS.danger }}>
+            {injured && (
+              <div className="text-xs mt-1 flex items-center gap-1" style={{ color: "#FF8A8A" }}>
                 <AlertTriangle size={11} className="flex-shrink-0" />
-                {rider.injury.sidelined ? tx("Lesión {0} · vuelve en {1} GP{2}", rider.injury.severityLabel, rider.injury.gpRemaining, rider.injury.gpRemaining === 1 ? "" : "s") : tx("Lesión leve ({0} GP) · rendimiento mermado", rider.injury.gpRemaining)}
+                <span className="truncate">{rider.injury.sidelined ? tx("Lesión {0} · vuelve en {1} GP{2}", rider.injury.severityLabel, rider.injury.gpRemaining, rider.injury.gpRemaining === 1 ? "" : "s") : tx("Lesión leve ({0} GP) · rendimiento mermado", rider.injury.gpRemaining)}</span>
               </div>
             )}
             {substituteFor && (
-              <div className="text-xs mt-1.5 flex items-center gap-1.5" style={{ color: COLORS.gold }}>
+              <div className="text-xs mt-1 flex items-center gap-1.5" style={{ color: COLORS.gold }}>
                 <ArrowLeftRight size={11} className="flex-shrink-0" /> {txj("Sustituto de {0}", substituteFor)}</div>
             )}
           </div>
+          {!narrow && <div className="grid grid-cols-4 gap-1.5 w-[300px] flex-shrink-0">{tiles}</div>}
         </div>
-
-        <div className="px-3 pb-3">
-          <div className="grid grid-cols-4 gap-1.5">
-            <MiniStat icon={Trophy} v={podiums} label={tx("Podios")} />
-            <MiniStat icon={Flag} v={wins} label={tx("Victorias")} />
-            <MiniStat icon={Award} v={rank != null ? ordinal(rank) : "—"} label={tx("Puesto")} />
-            <div className="rounded-md px-1.5 py-1 flex flex-col items-center justify-center" style={{ background: COLORS.panel }}>
-              <span className="text-sm font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>{points}</span>
-              <span className="text-[8px] uppercase tracking-wider mt-0.5" style={{ color: COLORS.muted }}>{tx("Pts")}</span>
-            </div>
-          </div>
-        </div>
+        <ChevronRight size={20} style={{ color: COLORS.muted }} className="hidden sm:block flex-shrink-0 self-center mr-2" />
       </div>
-
-      {/* ============ DESKTOP/TABLET (sm and up) — restored to the
-          original, correct layout: photo+number column, name/contract
-          column, and a third Rendimiento column with 3 stat cards +
-          points, all in a single row, ending in a chevron. ============ */}
-      <div className="hidden sm:flex sm:items-center gap-3 p-3">
-        <div className="flex flex-col items-center gap-2 flex-shrink-0">
-          <RiderPhoto rider={rider} size={88} className="rounded-lg" />
-          {!isSubstitute && <RiderNumber rider={rider} size={44} categoryKey={category} plain />}
-        </div>
-
-        <div className="w-96 flex-shrink-0 min-w-0">
-          <div className="flex items-center gap-2 flex-nowrap mb-1">
-            <CountryFlag nat={rider.nat} width={22} />
-            <span className="text-2xl font-bold leading-tight truncate min-w-0" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{rider.name}</span>
-            <OverallBadge value={overallRating(rider)} accent={accent} size="lg" />
-          </div>
-
-          {isSubstitute ? (
-            <div className="text-xs flex items-center gap-1.5" style={{ color: COLORS.gold }}>
-              <ArrowLeftRight size={12} className="flex-shrink-0" /> {txj("Sustituto de {0}", ownerName || tx("piloto lesionado"))}</div>
-          ) : (
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{txj("{0} años", rider.age)}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Edad")}</div></div>
-              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{txj("{0} año{1}", rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s")}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Contrato")}</div></div>
-              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>€{(rider.salary || 0).toLocaleString()}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Salario anual")}</div></div>
-              <div><div className="text-xs font-bold" style={{ color: COLORS.text }}>{MOTOGP_BIKE_TIER_LABELS[bikeTier] || tx(teamTier) || "—"}</div><div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Estatus")}</div></div>
-            </div>
-          )}
-
-          {rider.injury && rider.injury.gpRemaining > 0 && (
-            <div className="text-xs mt-2 flex items-center gap-1" style={{ color: COLORS.danger }}>
-              <AlertTriangle size={11} className="flex-shrink-0" />
-              {rider.injury.sidelined ? tx("Lesión {0} · vuelve en {1} GP{2}", rider.injury.severityLabel, rider.injury.gpRemaining, rider.injury.gpRemaining === 1 ? "" : "s") : tx("Lesión leve ({0} GP) · rendimiento mermado", rider.injury.gpRemaining)}
-            </div>
-          )}
-          {substituteFor && (
-            <div className="text-xs mt-2 flex items-center gap-1.5" style={{ color: COLORS.gold }}>
-              <ArrowLeftRight size={12} className="flex-shrink-0" /> {txj("Sustituto de {0}", substituteFor)}</div>
-          )}
-        </div>
-
-        <div className="flex-1" />
-
-        <div className="w-72 flex-shrink-0 min-w-0">
-          <div className="text-[9px] uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{txj("Rendimiento {0}", seasonNumber)}</div>
-          <div className="grid grid-cols-3 gap-1.5 mb-1.5">
-            <StatCard icon={Trophy} value={podiums} label={tx("Podios")} />
-            <StatCard icon={Flag} value={wins} label={tx("Victorias")} />
-            <StatCard icon={Award} value={rank != null ? ordinal(rank) : "—"} label={tx("Puesto")} />
-          </div>
-          <div className="rounded-lg px-2.5 py-1.5 flex items-center justify-between" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-            <span className="text-[10px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Puntos")}</span>
-            <span className="text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>{txj("{0} pts", points)}</span>
-          </div>
-        </div>
-
-        <ChevronRight size={20} style={{ color: COLORS.muted }} className="flex-shrink-0" />
-      </div>
+      {narrow && (
+        <div className="relative grid grid-cols-4 gap-1.5 p-2" style={{ background: "rgba(11,13,17,0.55)", borderTop: `1px solid ${COLORS.rule}` }}>{tiles}</div>
+      )}
     </button>
   );
 }
 
-function StatCard({ icon: Icon, value, label }) {
+/** Dato de la temporada en una casilla oscura (podios, victorias...) */
+function SeasonTile({ icon: Icon, value, label, color }) {
   return (
-    <div className="rounded-lg px-2.5 py-2 flex items-center gap-2" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-      <Icon size={15} style={{ color: COLORS.gold }} className="flex-shrink-0" />
-      <div>
-        <div className="text-base font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{value}</div>
-        <div className="text-[8px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{label}</div>
-      </div>
-    </div>
-  );
-}
-
-function MiniStat({ icon: Icon, v, label }) {
-  return (
-    <div className="rounded-md px-1.5 py-1 flex flex-col items-center justify-center gap-0.5" style={{ background: COLORS.panel }}>
+    <div className="rounded-md px-1 py-1.5 flex flex-col items-center justify-center min-w-0" style={{ background: "rgba(11,13,17,0.6)", border: `1px solid ${COLORS.rule}` }}>
       <div className="flex items-center gap-1">
-        <Icon size={11} style={{ color: COLORS.gold }} className="flex-shrink-0" />
-        <span className="text-sm font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{v}</span>
+        {Icon && <Icon size={11} style={{ color: COLORS.gold }} className="flex-shrink-0" />}
+        <span className="text-base sm:text-lg font-bold italic leading-none pr-0.5" style={{ fontFamily: RAJ, color: color || COLORS.text }}>{value}</span>
       </div>
-      <span className="text-[8px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{label}</span>
+      <span className="text-[8px] sm:text-[9px] uppercase tracking-wider mt-1 font-semibold truncate max-w-full" style={{ color: COLORS.muted, fontFamily: RAJ }}>{label}</span>
     </div>
   );
 }
@@ -258,7 +199,10 @@ export function MyRidersPanel({ playerTeam, riderStandings, riderWins, riderPodi
           const coveringForName = coveringForId ? playerTeam.riders.find((r) => r.id === coveringForId)?.name : null;
           return (
             <>
-              <div className="text-xs uppercase tracking-wider mt-3 mb-1.5" style={{ color: COLORS.muted }}>{tx("Piloto probador")}</div>
+              <div className="flex items-center gap-2 mt-4 mb-2">
+                <span className="h-3.5 w-1" style={{ background: accent, transform: "skewX(-18deg)" }} />
+                <span className="text-xs font-bold uppercase italic tracking-wider pr-0.5" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Piloto probador")}</span>
+              </div>
               <RiderRow
                 key={playerTeam.testRider.id}
                 rider={playerTeam.testRider}

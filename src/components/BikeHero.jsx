@@ -85,8 +85,8 @@ function RiderStatsColumn({ rider, tier, bike, model, accent }) {
             <span className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Rendimiento")}</span>
             <span className="text-xs font-bold" style={{ color: accent, fontFamily: "Rajdhani, sans-serif" }}>{avg}/100</span>
           </div>
-          <div className="h-1.5 rounded-full w-full mt-1" style={{ background: COLORS.rule }}>
-            <div className="h-1.5 rounded-full" style={{ width: `${avg}%`, background: accent }} />
+          <div className="h-2 rounded-full w-full mt-1.5" style={{ background: COLORS.rule }}>
+            <div className="h-2 rounded-full" style={{ width: `${avg}%`, background: `linear-gradient(90deg, ${accent}B3, ${accent})` }} />
           </div>
         </div>
       </div>
@@ -111,11 +111,14 @@ function BikePerformanceAndBars({ avg, bike, accent }) {
         <Trophy size={16} style={{ color: accent }} className="flex-shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between">
-            <span className="text-[10px] sm:text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Rendimiento global")}</span>
-            <span className="text-sm sm:text-base font-bold" style={{ color: accent, fontFamily: "Rajdhani, sans-serif" }}>{avg}/100</span>
+            <span className="text-[10px] sm:text-xs uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{tx("Rendimiento global")}</span>
+            <span className="leading-none pr-0.5" style={{ fontFamily: "Rajdhani, sans-serif" }}>
+              <span className="text-2xl font-bold italic" style={{ color: accent }}>{avg}</span>
+              <span className="text-xs font-semibold" style={{ color: COLORS.muted }}>/100</span>
+            </span>
           </div>
-          <div className="h-1.5 rounded-full w-full mt-1" style={{ background: COLORS.rule }}>
-            <div className="h-1.5 rounded-full" style={{ width: `${avg}%`, background: accent }} />
+          <div className="h-2 rounded-full w-full mt-1.5" style={{ background: COLORS.rule }}>
+            <div className="h-2 rounded-full" style={{ width: `${avg}%`, background: `linear-gradient(90deg, ${accent}B3, ${accent})` }} />
           </div>
         </div>
       </div>
@@ -165,17 +168,17 @@ export function BikeHero({ playerTeam, budget, startProject, scale, onOpenPackag
           <div className="flex-1 min-w-0">
             {onOpenManufacturerProfile && playerTeam.manufacturer ? (
               <button onClick={() => onOpenManufacturerProfile(playerTeam.manufacturer, category)}
-                className="text-2xl font-bold leading-none text-left hover:opacity-80 block truncate w-full"
+                className="text-2xl font-bold uppercase italic tracking-tight leading-none text-left hover:opacity-80 pr-1 block truncate w-full"
                 style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
                 {playerTeam.manufacturer}
               </button>
             ) : (
-              <div className="text-2xl font-bold leading-none truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
+              <div className="text-2xl font-bold uppercase italic leading-none truncate pr-1" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
                 {playerTeam.manufacturer || "—"}
               </div>
             )}
             {model && (
-              <div className="text-base font-bold leading-tight mt-1 truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>
+              <div className="text-base font-bold italic leading-tight mt-1 truncate pr-1" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>
                 {model}
               </div>
             )}
@@ -212,17 +215,17 @@ export function BikeHero({ playerTeam, budget, startProject, scale, onOpenPackag
           <div className="sm:order-1 sm:w-64 md:w-72 sm:flex-shrink-0 min-w-0">
             {onOpenManufacturerProfile && playerTeam.manufacturer ? (
               <button onClick={() => onOpenManufacturerProfile(playerTeam.manufacturer, category)}
-                className={`text-3xl sm:text-4xl font-bold leading-none text-left hover:opacity-80 ${model ? "mb-1" : "mb-3"}`}
+                className={`text-3xl sm:text-4xl font-bold uppercase italic tracking-tight leading-none text-left hover:opacity-80 pr-1 ${model ? "mb-1" : "mb-3"}`}
                 style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
                 {playerTeam.manufacturer}
               </button>
             ) : (
-              <div className={`text-3xl sm:text-4xl font-bold leading-none ${model ? "mb-1" : "mb-3"}`} style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
+              <div className={`text-3xl sm:text-4xl font-bold uppercase italic leading-none pr-1 ${model ? "mb-1" : "mb-3"}`} style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
                 {playerTeam.manufacturer || "—"}
               </div>
             )}
             {model && (
-              <div className="text-xl sm:text-2xl font-bold leading-tight mb-3 sm:mb-4" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>
+              <div className="text-xl sm:text-2xl font-bold italic leading-tight mb-3 sm:mb-4 pr-1" style={{ fontFamily: "Rajdhani, sans-serif", color: accent }}>
                 {model}
               </div>
             )}
@@ -235,12 +238,12 @@ export function BikeHero({ playerTeam, budget, startProject, scale, onOpenPackag
         <div className="mb-4">
           {onOpenManufacturerProfile && playerTeam.manufacturer ? (
             <button onClick={() => onOpenManufacturerProfile(playerTeam.manufacturer, category)}
-              className="text-3xl sm:text-4xl font-bold leading-none text-left hover:opacity-80 mb-4"
+              className="text-3xl sm:text-4xl font-bold uppercase italic tracking-tight leading-none text-left hover:opacity-80 pr-1 mb-4"
               style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
               {playerTeam.manufacturer}
             </button>
           ) : (
-            <div className="text-3xl sm:text-4xl font-bold leading-none mb-4" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
+            <div className="text-3xl sm:text-4xl font-bold uppercase italic leading-none mb-4 pr-1" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
               {playerTeam.manufacturer || "—"}
             </div>
           )}
@@ -276,13 +279,14 @@ export function BikeHero({ playerTeam, budget, startProject, scale, onOpenPackag
 
       <div className="mb-4">
         <button onClick={() => setDevExpanded((v) => !v)}
-          className="w-full flex items-center gap-3 rounded-lg px-3.5 py-3 text-left"
-          style={{ background: `${accent}1F`, border: `1px solid ${accent}55` }}>
+          className="relative overflow-hidden w-full flex items-center gap-3 rounded-lg px-3.5 py-3 text-left hover:brightness-110 transition"
+          style={{ background: `linear-gradient(115deg, ${accent}33, ${accent}0D 65%)`, border: `1px solid ${accent}66` }}>
+          <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: accent }} />
           <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: COLORS.panel2 }}>
             <Wrench size={16} style={{ color: accent }} />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-sm font-bold" style={{ color: COLORS.text }}>{tx("Desarrollo e investigación")}</div>
+            <div className="text-base font-bold uppercase italic tracking-wide pr-1" style={{ color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>{tx("Desarrollo e investigación")}</div>
             <div className="text-xs" style={{ color: COLORS.muted }}>{tx("Mejora los atributos de tu moto y desarrolla la máquina del futuro.")}</div>
           </div>
           {devExpanded ? <ChevronUp size={18} style={{ color: COLORS.muted }} className="flex-shrink-0" /> : <ChevronRight size={18} style={{ color: COLORS.muted }} className="flex-shrink-0" />}
@@ -296,11 +300,15 @@ export function BikeHero({ playerTeam, budget, startProject, scale, onOpenPackag
 
       {sponsorList.length > 0 && (
         <button onClick={onOpenSponsors} disabled={!onOpenSponsors} className="w-full text-left disabled:cursor-default">
-          <div className="text-[10px] uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>{tx("Patrocinadores actuales")}</div>
+          <div className="flex items-center gap-2 mb-2.5">
+            <span className="h-3.5 w-1" style={{ background: accent, transform: "skewX(-18deg)" }} />
+            <span className="text-xs font-bold uppercase italic tracking-wider pr-0.5" style={{ color: COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{tx("Patrocinadores actuales")}</span>
+            <span className="flex-1 h-px" style={{ background: `linear-gradient(90deg, ${COLORS.rule}, transparent)` }} />
+          </div>
           <div className="grid grid-cols-2 gap-3">
             {sponsorList.map((s, i) => (
               <div key={i}>
-                <div className="text-[10px] font-semibold text-center mb-1.5" style={{ color: accent }}>{s.roleLabel}</div>
+                <div className="text-[10px] font-bold uppercase italic tracking-wider text-center mb-1.5 pr-0.5" style={{ color: accent, fontFamily: "Rajdhani, sans-serif" }}>{s.roleLabel}</div>
                 {/* Box fills the grid column's full width again, same
                     as originally — height halved via aspectRatio 4/1
                     (double the original 2/1) rather than a fixed
@@ -308,7 +316,7 @@ export function BikeHero({ playerTeam, budget, startProject, scale, onOpenPackag
                     the column's actual rendered width. The logo is
                     properly contained inside (max-h-full), shrinking
                     to fit rather than overflowing the frame. */}
-                <div className="rounded-lg p-1.5 flex items-center justify-center" style={{ border: `1px solid ${COLORS.rule}`, aspectRatio: "4 / 1" }}>
+                <div className="rounded-lg p-1.5 flex items-center justify-center" style={{ background: "rgba(11,13,17,0.45)", border: `1px solid ${COLORS.rule}`, aspectRatio: "4 / 1" }}>
                   <SponsorLogo name={s.name} height={80} className="max-h-full" />
                 </div>
               </div>

@@ -16,6 +16,14 @@ export function withAlpha(hex, a) {
   return `${hex}${Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0")}`;
 }
 
+/** Texto oscuro o blanco según lo claro que sea el color de fondo */
+export function textOnColor(hex) {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return "#12151A";
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return lum > 0.5 ? "#12151A" : "#FFFFFF";
+}
+
 /** Fondo de tarjeta con el color del equipo entrando en diagonal */
 export function teamGradient(color, strength = 1) {
   return `linear-gradient(115deg, ${withAlpha(color, 0.55 * strength)} 0%, ${withAlpha(color, 0.22 * strength)} 38%, ${COLORS.panel} 72%)`;

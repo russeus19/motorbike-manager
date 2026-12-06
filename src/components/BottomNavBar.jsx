@@ -1,5 +1,6 @@
 import { COLORS } from "../data/colors.js";
 import { SEASON_TABS } from "../data/navigationTabs.js";
+import { SCANLINES, withAlpha } from "./Broadcast.jsx";
 
 /**
  * Same visual language as the rest of today's pass: an icon inside a
@@ -9,17 +10,20 @@ import { SEASON_TABS } from "../data/navigationTabs.js";
  * on every interaction instead of an instant, static swap.
  */
 export function BottomNavBar({ active, onChange, accent, badgeTabs }) {
+  // Franja de retransmisión: fondo oscuro con rayado y la pestaña activa
+  // sobre un bloque inclinado del color del equipo, con filete arriba.
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 z-40 flex"
+      className="fixed bottom-0 left-0 right-0 z-40 flex overflow-hidden"
       style={{
-        background: "rgba(27,31,38,0.92)",
+        background: "rgba(11,13,17,0.94)",
         backdropFilter: "blur(10px)",
         borderTop: `1px solid ${COLORS.rule}`,
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
-        boxShadow: "0 -6px 18px rgba(0,0,0,0.25)",
+        boxShadow: "0 -6px 18px rgba(0,0,0,0.35)",
       }}
     >
+      <div aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
       {SEASON_TABS.map((t) => {
         const isActive = active === t.key;
         const hasBadge = badgeTabs?.includes(t.key);
@@ -28,25 +32,24 @@ export function BottomNavBar({ active, onChange, accent, badgeTabs }) {
           <button
             key={t.key}
             onClick={() => onChange(t.key)}
-            className="flex-1 flex flex-col items-center justify-center gap-1 py-2.5 transition-transform duration-150 active:scale-90"
+            aria-pressed={isActive}
+            className="relative flex-1 flex flex-col items-center justify-center gap-1 py-2.5 transition-transform duration-150 active:scale-95"
           >
-            <div
-              className="relative flex items-center justify-center rounded-full transition-all duration-200"
-              style={{
-                width: 34,
-                height: 34,
-                background: isActive ? `${accent}1F` : "transparent",
-                border: `1px solid ${isActive ? accent : "transparent"}`,
-              }}
-            >
-              <Icon size={18} style={{ color: isActive ? accent : COLORS.muted }} />
+            {isActive && (
+              <>
+                <span aria-hidden className="absolute inset-y-0 inset-x-1 sm:inset-x-3" style={{ background: `linear-gradient(115deg, ${withAlpha(accent, 0.34)}, ${withAlpha(accent, 0.1)})`, clipPath: "polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)" }} />
+                <span aria-hidden className="absolute top-0 inset-x-1 sm:inset-x-3 h-[3px]" style={{ background: accent, clipPath: "polygon(2px 0, 100% 0, calc(100% - 2px) 100%, 0 100%)" }} />
+              </>
+            )}
+            <span className="relative flex items-center justify-center" style={{ width: 26, height: 22 }}>
+              <Icon size={19} style={{ color: isActive ? COLORS.text : COLORS.muted }} />
               {hasBadge && (
-                <span className="absolute rounded-full" style={{ top: -1, right: -1, width: 9, height: 9, background: COLORS.gold, border: `2px solid ${COLORS.panel}` }} />
+                <span className="absolute rounded-full" style={{ top: -3, right: -3, width: 9, height: 9, background: COLORS.gold, border: `2px solid #0B0D11` }} />
               )}
-            </div>
+            </span>
             <span
-              className="text-[10px] font-semibold transition-colors duration-200"
-              style={{ fontFamily: "Rajdhani, sans-serif", color: isActive ? accent : COLORS.muted }}
+              className="relative text-[10px] sm:text-[11px] font-bold uppercase italic tracking-wide pr-0.5 transition-colors duration-200"
+              style={{ fontFamily: "Rajdhani, sans-serif", color: isActive ? COLORS.text : COLORS.muted }}
             >
               {t.label}
             </span>

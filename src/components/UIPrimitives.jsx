@@ -18,8 +18,9 @@ export function PriorityAlertBanner({ iconKey, text, onClick }) {
   const Icon = PRIORITY_ALERT_ICONS[iconKey] || AlertTriangle;
   return (
     <button onClick={onClick}
-      className="w-full text-left rounded-md px-3 py-2.5 text-sm flex items-center gap-2"
-      style={{ background: "rgba(227,164,39,0.12)", border: `1px solid ${COLORS.gold}`, color: COLORS.gold }}>
+      className="relative overflow-hidden w-full text-left rounded-lg pl-4 pr-3 py-2.5 text-sm font-semibold flex items-center gap-2 hover:brightness-125 transition"
+      style={{ background: "linear-gradient(115deg, rgba(227,164,39,0.2), rgba(227,164,39,0.06) 60%)", border: `1px solid ${COLORS.gold}80`, color: COLORS.gold }}>
+      <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: COLORS.gold }} />
       <Icon size={16} className="flex-shrink-0" />
       {text}
     </button>
@@ -53,7 +54,7 @@ export function StatBar({ label, value, accent }) {
     <div className="mb-1.5">
       <div className="flex justify-between text-xs mb-0.5" style={{ color: COLORS.muted }}>
         <span>{label}</span>
-        <span className="font-mono" style={{ color: COLORS.text }}>{Math.round(value)}</span>
+        <span className="font-bold italic text-sm leading-none pr-0.5" style={{ color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>{Math.round(value)}</span>
       </div>
       <div className="h-1.5 rounded-full w-full" style={{ background: COLORS.rule }}>
         <div className="h-1.5 rounded-full transition-all duration-500" style={{ width: `${value}%`, background: accent }} />
@@ -74,17 +75,17 @@ export function AttrGrid({ rider, accent }) {
 }
 
 
-export function Panel({ title, icon: Icon, accent, children, className = "", onHeaderClick, headerRight }) {
+export function Panel({ title, icon: Icon, accent = COLORS.gold, children, className = "", onHeaderClick, headerRight }) {
+  // Grafismo de retransmisión: rótulo inclinado con el color del equipo,
+  // título en cursiva y filete que se desvanece (como SectionBar).
   return (
-    <div className={`rounded-2xl border p-4 ${className}`} style={{ background: COLORS.panel, borderColor: COLORS.rule, boxShadow: "0 4px 14px rgba(0,0,0,0.18)" }}>
-      <div className={`flex items-center justify-between mb-3 ${onHeaderClick ? "cursor-pointer select-none" : ""}`} onClick={onHeaderClick}>
-        <div className="flex items-center gap-2.5">
-          {Icon && (
-            <div className="flex items-center justify-center rounded-full flex-shrink-0" style={{ width: 26, height: 26, background: `${accent}1F`, border: `1px solid ${accent}` }}>
-              <Icon size={13} style={{ color: accent }} />
-            </div>
-          )}
-          <h3 className="text-xs tracking-widest uppercase font-semibold" style={{ color: COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{title}</h3>
+    <div className={`rounded-2xl border p-4 ${className}`} style={{ background: `linear-gradient(160deg, ${COLORS.panel2} 0%, ${COLORS.panel} 40%)`, borderColor: COLORS.rule, boxShadow: "0 6px 18px rgba(0,0,0,0.25)" }}>
+      <div className={`flex items-center gap-3 mb-3 ${onHeaderClick ? "cursor-pointer select-none" : ""}`} onClick={onHeaderClick}>
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <span className="h-4 w-1.5 flex-shrink-0" style={{ background: accent, transform: "skewX(-18deg)" }} />
+          {Icon && <Icon size={14} style={{ color: accent }} className="flex-shrink-0" />}
+          <h3 className="text-sm font-bold uppercase italic tracking-wider truncate pr-1" style={{ color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>{title}</h3>
+          <div className="flex-1 h-px min-w-[12px]" style={{ background: `linear-gradient(90deg, ${COLORS.rule}, transparent)` }} />
         </div>
         {headerRight}
       </div>

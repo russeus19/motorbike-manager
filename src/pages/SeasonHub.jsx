@@ -25,8 +25,12 @@ import { EconomyPanel } from "../components/EconomyPanel.jsx";
 import { AdvancedFreeAgentSearch, FreeAgentsPanel } from "../components/RiderMarket.jsx";
 import { DetailedStandingsPanel, SeasonArchivePanel, StandingsPanel } from "../components/Standings.jsx";
 import { TeamLogo } from "../components/TeamLogo.jsx";
+import { ChampionshipLogo } from "../components/ChampionshipLogo.jsx";
+import { RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
+import { useNarrow } from "../components/ProfileShell.jsx";
+import { textOnColor } from "../components/Broadcast.jsx";
 import { CircuitHero } from "../components/CircuitHero.jsx";
-import { CheckerStrip, Panel, PriorityAlertBanner } from "../components/UIPrimitives.jsx";
+import { Panel, PriorityAlertBanner } from "../components/UIPrimitives.jsx";
 import { WarehousePanel } from "../components/WarehousePanel.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
@@ -42,6 +46,7 @@ import { tx, txj } from "../i18n/index.js";
 
 export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [] }) {
   const accent = playerTeam.color;
+  const narrow = useNarrow();
   // Lifted out of EconomyPanel itself so the "Presupuesto" tap target
   // in the Escudería summary card (below) can open it directly —
   // see EconomyPanel.jsx's own comment on why it now accepts this as
@@ -161,8 +166,8 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   );
   const renderBudget = (compact) => (
     <div className={compact ? "text-center" : "text-right"}>
-      <div className="text-[10px] uppercase tracking-[0.2em]" style={{ color: COLORS.muted }}>{tx("Presupuesto")}</div>
-      <div className={compact ? "text-base font-bold" : "text-2xl font-bold"} style={{ fontFamily: "Rajdhani, sans-serif", color: budget < 0 ? COLORS.danger : COLORS.text }}>€{Math.round(budget).toLocaleString()}</div>
+      <div className="text-[10px] uppercase tracking-[0.2em] font-semibold" style={{ color: "rgba(255,255,255,0.6)", fontFamily: RAJ }}>{tx("Presupuesto")}</div>
+      <div className={`${compact ? "text-base" : "text-xl sm:text-2xl"} font-bold italic leading-none mt-0.5 pr-0.5`} style={{ fontFamily: RAJ, color: budget < 0 ? COLORS.danger : COLORS.text }}>€{Math.round(budget).toLocaleString()}</div>
     </div>
   );
   // Dos formas de afrontar cada GP: simularlo directamente (como
@@ -172,22 +177,21 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       {!isRestWeek && (
         <button onClick={() => onStartQualifying(true)} disabled={!canRace}
           title={tx("Elige la estrategia de neumáticos antes de cada carrera")}
-          className={`py-2.5 px-4 rounded-md font-bold flex items-center justify-center gap-2 disabled:opacity-40 ${fullWidth ? "flex-1" : ""}`}
-          style={{ background: "transparent", color: COLORS.text, border: `1.5px solid ${accent}`, fontFamily: "Rajdhani, sans-serif" }}>
+          className={`py-2.5 px-3 sm:px-4 text-sm sm:text-base rounded-md font-bold uppercase italic sm:tracking-wide whitespace-nowrap flex min-w-0 items-center justify-center gap-2 disabled:opacity-40 hover:brightness-125 transition ${fullWidth ? "flex-1" : ""}`}
+          style={{ background: "rgba(11,13,17,0.6)", color: COLORS.text, border: `1.5px solid ${accent}`, fontFamily: "Rajdhani, sans-serif" }}>
           <Gauge size={18} style={{ color: accent }} /> {tx("Gestionar GP")}
         </button>
       )}
       <button onClick={() => onStartQualifying(false)} disabled={!canRace}
-        className={`py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 disabled:opacity-40 ${fullWidth ? "flex-1" : ""}`}
-        style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
+        className={`py-2.5 px-3 sm:px-5 text-sm sm:text-base rounded-md font-bold uppercase italic sm:tracking-wide whitespace-nowrap flex min-w-0 items-center justify-center gap-2 disabled:opacity-40 hover:brightness-110 transition ${fullWidth ? "flex-1" : ""}`}
+        style={{ background: `linear-gradient(115deg, ${accent}, ${withAlpha(accent, 0.8)})`, color: textOnColor(accent), fontFamily: "Rajdhani, sans-serif", boxShadow: "0 4px 12px rgba(0,0,0,0.35)" }}>
         <Flag size={18} /> {isRestWeek ? tx("Semana sin GP — Continuar") : tx("Simular GP")}
       </button>
     </div>
   );
 
   return (
-    <div className="max-w-5xl mx-auto px-6 pt-6" style={{ paddingBottom: 96 }}>
-      {seasonTab === "inicio" && <div className="mb-3"><CheckerStrip accent={accent} solid /></div>}
+    <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6" style={{ paddingBottom: 96 }}>
       {seasonTab === "inicio" ? (
         <>
           {/* Staggered entrance — same pattern as MainMenu/TeamPickCard
@@ -203,18 +207,36 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
               to { opacity: 1; transform: translateY(0); }
             }
           `}</style>
-          <div className="text-xs uppercase tracking-[0.15em] mb-3" style={{ color: COLORS.muted, wordBreak: "break-word", animation: "seasonHubIn 0.45s ease-out both" }}>{txj("{0} · Temporada {1} · Ronda {2} / {3}", CATEGORY_DATA[category].label, seasonNumber, round + 1, CIRCUITS.length)}</div>
-          <div className="flex items-center justify-between gap-3 mb-3" style={{ animation: "seasonHubIn 0.45s ease-out both", animationDelay: "50ms" }}>
-            <div className="flex items-center gap-3 min-w-0">
-              <TeamLogo team={playerTeam} sizeClassName="w-9 h-9 sm:w-[72px] sm:h-[72px]" className="rounded-lg flex-shrink-0" />
-              <div className="text-[17.71px] sm:text-[26.4px] font-bold leading-tight" style={{ color: accent, fontFamily: "Rajdhani, sans-serif", wordBreak: "break-word" }}>{teamDisplayName(playerTeam)}</div>
+          {/* Cabecera del equipo: rótulo de retransmisión con su color */}
+          <div className="relative overflow-hidden rounded-2xl mb-3" style={{ background: teamGradient(accent, 1.2), border: `1px solid ${withAlpha(accent, 0.45)}`, boxShadow: "0 10px 28px rgba(0,0,0,0.4)", animation: "seasonHubIn 0.45s ease-out both" }}>
+            <div className="absolute inset-0" style={{ background: SCANLINES }} />
+            <div className="absolute -right-10 top-1/2 -translate-y-1/2 pointer-events-none" style={{ opacity: 0.1 }}>
+              <TeamLogo team={playerTeam} size={narrow ? 170 : 250} />
             </div>
-            <div className="flex-shrink-0">{renderBudget(false)}</div>
+            <div className="relative flex items-center gap-3 sm:gap-5 px-3.5 sm:px-6 py-3.5 sm:py-5">
+              <div className="flex-shrink-0" style={{ filter: "drop-shadow(0 6px 14px rgba(0,0,0,0.5))" }}>
+                <TeamLogo team={playerTeam} size={narrow ? 56 : 88} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <SlantTag color={withAlpha(accent, 0.9)} textColor="#fff">{narrow ? txj("T{0} · Ronda {1}/{2}", seasonNumber, round + 1, CIRCUITS.length) : txj("Temporada {0} · Ronda {1} / {2}", seasonNumber, round + 1, CIRCUITS.length)}</SlantTag>
+                <h2 className="mt-1.5 text-[21px] sm:text-[34px] font-bold uppercase italic leading-[1] tracking-tight line-clamp-2 break-words pr-2" style={{ fontFamily: RAJ }}>{teamDisplayName(playerTeam)}</h2>
+                {narrow && (
+                  <div className="mt-1.5 flex items-baseline gap-1.5">
+                    <span className="text-[9px] uppercase tracking-[0.18em] font-semibold" style={{ color: "rgba(255,255,255,0.6)", fontFamily: RAJ }}>{tx("Presupuesto")}</span>
+                    <span className="text-base font-bold italic leading-none pr-0.5" style={{ fontFamily: RAJ, color: budget < 0 ? COLORS.danger : COLORS.text }}>€{Math.round(budget).toLocaleString()}</span>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-col items-end gap-2 sm:gap-3 flex-shrink-0 self-start sm:self-center">
+                <ChampionshipLogo categoryKey={category} area={narrow ? 800 : 2000} maxHeight={narrow ? 22 : 36} maxWidth={narrow ? 70 : 140} style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.6))" }} />
+                {!narrow && renderBudget(false)}
+              </div>
+            </div>
           </div>
 
           <div className="flex items-center justify-between mb-3 gap-3" style={{ animation: "seasonHubIn 0.45s ease-out both", animationDelay: "100ms" }}>
             {renderBell()}
-            {renderSimularButton(false)}
+            {narrow ? <div className="flex-1 min-w-0">{renderSimularButton(true)}</div> : renderSimularButton(false)}
           </div>
 
           {!canRace && (

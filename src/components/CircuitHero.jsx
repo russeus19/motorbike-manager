@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { ChevronDown, ChevronUp, MapPin } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
+import { RAJ, SCANLINES, SlantTag } from "./Broadcast.jsx";
 import { CircuitDetailContent } from "./CircuitInfo.jsx";
 import { COLORS } from "../data/colors.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
@@ -90,25 +91,33 @@ export function CircuitHero({ gpName, circuitName, fullCircuitName, circuitProfi
   const c = circuitProfile;
   const [showDetails, setShowDetails] = useState(false);
   return (
-    <div className="rounded-2xl overflow-hidden mb-4" style={{ border: `1px solid ${COLORS.rule}` }}>
+    <div className="rounded-2xl overflow-hidden mb-4" style={{ border: `1px solid ${COLORS.rule}`, boxShadow: "0 10px 28px rgba(0,0,0,0.35)" }}>
       <div className="relative" style={{ height: 220 }}>
         <CircuitBackgroundPhoto ladder={ladder} index={assetIndex} />
-        <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(10,11,14,0.92), rgba(10,11,14,0.15) 60%)" }} />
+        <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(10,11,14,0.94), rgba(10,11,14,0.15) 62%)" }} />
+        <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
         <CircuitOutlineOverlay fullCircuitName={fullCircuitName} accent={accent} />
         <div className="absolute inset-0 p-4 flex flex-col justify-end" style={{ paddingRight: "calc(min(26%, 112px) + 1.25rem)" }}>
-          <div className="flex items-center gap-1.5 mb-1">
-            <CountryFlag nat={c.flag} width={16} />
-            <span className="text-[10px] uppercase tracking-[0.2em] font-semibold" style={{ color: COLORS.muted }}>{tx("Próxima carrera")}</span>
+          <div className="mb-2"><SlantTag color={accent || COLORS.gold} textColor="#fff">{tx("Próxima carrera")}</SlantTag></div>
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="flex-shrink-0 flex"><CountryFlag nat={c.flag} width={26} /></span>
+            <h3 className="min-w-0 text-2xl sm:text-3xl font-bold uppercase italic leading-[1] tracking-tight line-clamp-2 pr-2" style={{ fontFamily: RAJ }}>{gpName}</h3>
           </div>
-          <h3 className="text-xl font-bold leading-tight" style={{ fontFamily: "Rajdhani, sans-serif" }}>{gpName}</h3>
-          <p className="text-xs" style={{ color: COLORS.muted }}>{circuitName || ""}</p>
+          <p className="text-xs sm:text-sm mt-1 truncate" style={{ color: "rgba(255,255,255,0.7)" }}>{circuitName || ""}</p>
         </div>
       </div>
-      <div className="px-4 py-2.5 flex items-center justify-between text-xs" style={{ background: COLORS.panel, color: COLORS.muted }}>
-        <span className="flex items-center gap-1"><MapPin size={12} /> {c.lengthKm} km</span>
-        <span>{txj("{0} curvas", c.cornersLeft + c.cornersRight)}</span>
-        {laps != null && <span>{txj("{0} vueltas", laps)}</span>}
-        <span>☀️ {c.dryPct}% · 🌧️ {c.wetPct}%</span>
+      <div className="grid grid-cols-4" style={{ background: "#0B0D11", borderTop: `1px solid ${COLORS.rule}` }}>
+        {[
+          [<span key="k" className="flex items-center gap-1"><MapPin size={12} style={{ color: accent }} />{c.lengthKm}</span>, tx("km")],
+          [c.cornersLeft + c.cornersRight, tx("Curvas")],
+          [laps ?? "—", tx("Vueltas")],
+          [`${c.wetPct}%`, tx("Lluvia")],
+        ].map(([v, label], i) => (
+          <div key={i} className="px-2 py-2 text-center" style={{ borderLeft: i ? `1px solid ${COLORS.rule}` : "none" }}>
+            <div className="text-base sm:text-lg font-bold italic leading-none flex justify-center pr-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{v}</div>
+            <div className="text-[9px] sm:text-[10px] uppercase tracking-wider mt-1 font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{label}</div>
+          </div>
+        ))}
       </div>
       {/* This row always shows — "Ver información del circuito" isn't
           tied to whether a day-countdown happens to be computable
@@ -119,7 +128,7 @@ export function CircuitHero({ gpName, circuitName, fullCircuitName, circuitProfi
           whenever there was no countdown to show, not just the days
           text specifically. */}
       <button onClick={() => setShowDetails((v) => !v)}
-        className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-bold"
+        className="w-full px-4 py-2.5 flex items-center justify-between text-sm font-bold uppercase italic tracking-wide"
         style={{ background: COLORS.panel2, color: accent, fontFamily: "Rajdhani, sans-serif" }}>
         <span>{daysLabel || ""}</span>
         <span className="flex items-center gap-1 text-xs font-semibold" style={{ color: COLORS.muted }}>{tx("Ver información del circuito")}{showDetails ? <ChevronUp size={14} /> : <ChevronDown size={14} />}

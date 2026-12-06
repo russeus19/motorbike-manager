@@ -2169,4 +2169,9 @@ export const EN = {
   "Probador": "Test rider",
   "Probadora": "Test rider",
   "Carácter": "Personality",
+  "km": "km",
+  "Curvas": "Corners",
+  "Temporada {0} · Ronda {1} / {2}": "Season {0} · Round {1} / {2}",
+  "Contrato {0} año{1}": "Contract {0} year{1}",
+  "T{0} · Ronda {1}/{2}": "S{0} · Round {1}/{2}",
 };
