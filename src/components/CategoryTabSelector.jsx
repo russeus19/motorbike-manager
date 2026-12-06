@@ -42,33 +42,43 @@ export function CategoryTabSelector({ value, onChange, accent, playerCategory, s
   const activeLadder = ladderOf(value);
   const compact = size === "compact";
   const color = accent || COLORS.gold;
-  // Pestañas solo con el logo de cada campeonato (el nombre va en
-  // aria-label/alt). Superficie igual para todos los logos, así WCR
-  // (una tira muy ancha) y Moto3 Junior (casi cuadrado) pesan lo mismo.
-  const tabStyle = (isActive) => ({
-    background: isActive ? withAlpha(color, 0.16) : COLORS.panel2,
-    border: `1px solid ${isActive ? color : COLORS.rule}`,
-    boxShadow: isActive ? `inset 0 -3px 0 ${color}` : "none",
-  });
-  const logoStyle = (isActive) => ({ opacity: isActive ? 1 : 0.6, filter: isActive ? "none" : "saturate(0.7)" });
+  // Pestañas de carpeta: la competición activa (MotoGP / WorldSBK /
+  // MotoJunior) se funde con el panel que contiene sus categorías, así se
+  // ve que las categorías cuelgan de ella. Solo logos (el nombre va en
+  // aria-label/alt); superficie igual para todos, así WCR (una tira muy
+  // ancha) y Moto3 Junior (casi cuadrado) pesan lo mismo.
+  const line = withAlpha(color, 0.55);
+  const fill = withAlpha(color, 0.08);
+  const edge = `1px solid ${line}`;
+  const ladders = Object.entries(CATEGORY_LADDERS);
+  const dim = (isActive) => ({ opacity: isActive ? 1 : 0.5, filter: isActive ? "none" : "saturate(0.6)" });
 
   return (
     <div className="mb-3">
-      <div className="grid grid-cols-3 gap-2 mb-1.5 sm:flex sm:flex-wrap">
-        {Object.entries(CATEGORY_LADDERS).map(([ladderKey, ladder]) => {
+      <div className="flex items-end">
+        <span className="w-2 sm:w-3 self-stretch flex-shrink-0" style={{ borderBottom: edge }} />
+        {ladders.map(([ladderKey, ladder], idx) => {
           const isActive = ladderKey === activeLadder;
           return (
-            <button key={ladderKey} aria-label={ladder.label} aria-pressed={isActive}
-              onClick={() => { if (!isActive) onChange(ladder.categories[0]); }}
-              className={`${compact ? "h-9 px-2 sm:px-3" : "h-11 px-2 sm:px-4"} min-w-0 rounded-md flex items-center justify-center transition-transform active:scale-95 hover:brightness-125`}
-              style={tabStyle(isActive)}>
-              <ChampionshipLogo categoryKey={LADDER_LOGO[ladderKey]} label={ladder.label}
-                area={compact ? 1500 : 2200} maxHeight={compact ? 22 : 28} style={logoStyle(isActive)} />
-            </button>
+            <div key={ladderKey} className="contents">
+              {idx > 0 && <span className="w-1 sm:w-1.5 self-stretch flex-shrink-0" style={{ borderBottom: edge }} />}
+              <button aria-label={ladder.label} aria-pressed={isActive}
+                onClick={() => { if (!isActive) onChange(ladder.categories[0]); }}
+                className={`relative flex-1 sm:flex-none min-w-0 ${compact ? "h-10 px-2 sm:px-4" : "h-12 px-2 sm:px-5"} rounded-t-lg flex items-center justify-center transition hover:brightness-125`}
+                style={isActive
+                  ? { background: fill, borderTop: edge, borderLeft: edge, borderRight: edge, borderBottom: "1px solid transparent" }
+                  : { borderBottom: edge, borderTop: "1px solid transparent" }}>
+                {isActive && <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] rounded-t-lg" style={{ background: color }} />}
+                <ChampionshipLogo categoryKey={LADDER_LOGO[ladderKey]} label={ladder.label}
+                  area={compact ? 1500 : 2200} maxHeight={compact ? 22 : 28} style={dim(isActive)} />
+              </button>
+            </div>
           );
         })}
+        <span className="hidden sm:block flex-1 self-stretch" style={{ borderBottom: edge }} />
       </div>
-      <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap">
+      <div className={`grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap rounded-b-lg ${compact ? "p-1.5" : "p-2"}`}
+        style={{ background: fill, borderLeft: edge, borderRight: edge, borderBottom: edge }}>
         {CATEGORY_LADDERS[activeLadder].categories.map((ck) => {
           const isActive = ck === value;
           const mine = ck === playerCategory;
@@ -76,11 +86,14 @@ export function CategoryTabSelector({ value, onChange, accent, playerCategory, s
           const label = `${CATEGORY_DATA[ck].label}${mine ? ` (${tx("tuya")})` : ""}${extra ? ` ${extra}` : ""}`;
           return (
             <button key={ck} onClick={() => onChange(ck)} aria-label={label} aria-pressed={isActive} title={label}
-              className={`relative ${compact ? "h-9 px-2 sm:px-2.5" : "h-11 px-2 sm:px-3"} min-w-0 rounded flex items-center justify-center gap-1.5 transition-transform active:scale-95 hover:brightness-125`}
-              style={tabStyle(isActive)}>
-              <ChampionshipLogo categoryKey={ck} area={compact ? 1250 : 1800} maxHeight={compact ? 24 : 30} style={logoStyle(isActive)} />
+              className={`relative ${compact ? "h-8 px-2" : "h-10 px-2 sm:px-3"} min-w-0 rounded flex items-center justify-center gap-1.5 transition-transform active:scale-95 hover:brightness-125`}
+              style={{
+                background: isActive ? withAlpha(color, 0.2) : "rgba(11,13,17,0.45)",
+                border: `1px solid ${isActive ? color : COLORS.rule}`,
+              }}>
+              <ChampionshipLogo categoryKey={ck} area={compact ? 1100 : 1500} maxHeight={compact ? 22 : 26} style={{ opacity: isActive ? 1 : 0.6, filter: isActive ? "none" : "saturate(0.7)" }} />
               {extra && <span className="text-[11px] font-bold" style={{ color: isActive ? COLORS.text : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>{extra}</span>}
-              {mine && <span aria-hidden className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full" style={{ background: color, border: `2px solid ${COLORS.bg || "#12151A"}` }} />}
+              {mine && <span aria-hidden className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full" style={{ background: color, border: `2px solid ${COLORS.bg}` }} />}
             </button>
           );
         })}
