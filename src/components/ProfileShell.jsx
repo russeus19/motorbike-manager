@@ -23,10 +23,10 @@ export function useNarrow(maxWidth = 639) {
  * —no cambia al cambiar de pestaña—, cabecera de retransmisión, franja de
  * pestañas y cuerpo con desplazamiento propio. Clic fuera o X para cerrar.
  */
-export function ProfileShell({ onClose, onTop = true, hero, tabs, tab, onTab, children }) {
+export function ProfileShell({ onClose, onTop = true, zIndex, hero, tabs, tab, onTab, children }) {
   const narrow = useNarrow();
   return (
-    <div className="fixed inset-0 flex items-center justify-center p-3 sm:p-4" style={{ background: "rgba(0,0,0,0.7)", zIndex: onTop ? 70 : 60 }} onClick={onClose}>
+    <div className="fixed inset-0 flex items-center justify-center p-3 sm:p-4" style={{ background: "rgba(0,0,0,0.7)", zIndex: zIndex ?? (onTop ? 70 : 60) }} onClick={onClose}>
       <div className="relative w-full max-w-3xl rounded-2xl overflow-hidden flex flex-col"
         style={{ height: narrow ? "80vh" : "min(88vh, 860px)", background: COLORS.panel, border: `1px solid ${COLORS.rule}`, boxShadow: "0 24px 60px rgba(0,0,0,0.6)" }}
         onClick={(e) => e.stopPropagation()}>

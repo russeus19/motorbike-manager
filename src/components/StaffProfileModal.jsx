@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useState } from "react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { StaffPhoto } from "./StaffPhoto.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
+import { ChampionshipLogo, hasChampionshipLogo } from "./ChampionshipLogo.jsx";
+import { RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
+import { ProfileShell, useNarrow } from "./ProfileShell.jsx";
 import { Ring, SectionTitle, attrColor } from "./RiderProfileStats.jsx";
 import { ContractTile, SecondaryAction, compactMoney } from "./RiderProfileModal.jsx";
 import { COLORS } from "../data/colors.js";
@@ -82,14 +84,7 @@ function contributionLines(member, team) {
  * mode "candidate": alguien del mercado (hacer oferta).
  */
 export function StaffProfileModal({ member, team, categoryKey, rider, mode = "own", accent, scale, budget, seasonNumber = 1, round = 0, ask, fee = 0, replacing = null, targetRole = null, workTeam = null, onClose, onRenew, onFire, onReplace, onOffer }) {
-  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches);
-  useEffect(() => {
-    const mq = window.matchMedia?.("(max-width: 639px)");
-    if (!mq) return undefined;
-    const on = () => setNarrow(mq.matches);
-    mq.addEventListener?.("change", on);
-    return () => mq.removeEventListener?.("change", on);
-  }, []);
+  const narrow = useNarrow();
   const [tab, setTab] = useState("datos");
   const [msg, setMsg] = useState(null);
   const [confirmFire, setConfirmFire] = useState(false);
@@ -98,7 +93,6 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
   const [years, setYears] = useState(2);
   if (!member) return null;
 
-  const photoSize = narrow ? 84 : 100;
   const ov = staffOverall(member);
   const fireCost = staffFireCost(member);
   const replaceCost = replacing ? staffFireCost(replacing) : 0;
@@ -118,55 +112,66 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
     else setMsg({ ok: false, text: txj("Rechaza la oferta. Pedía al menos {0}/año y no volverá a escucharte en unos GP.", compactMoney(r?.ask || askNow)) });
   };
 
-  return (
-    <div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)", zIndex: 75 }} onClick={onClose}>
-      <div className="w-full max-w-lg rounded-2xl border" style={{ background: COLORS.panel, borderColor: COLORS.rule, maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 50px rgba(0,0,0,0.45)" }} onClick={(e) => e.stopPropagation()}>
-        {/* Cabecera, como la del piloto */}
-        <div className="flex-shrink-0 rounded-t-2xl" style={{ borderBottom: `1px solid ${COLORS.rule}`, background: `linear-gradient(120deg, ${COLORS.panel2} 0%, ${COLORS.panel} 75%)` }}>
-          <div className="flex items-stretch gap-3 sm:gap-4 px-4 sm:px-5 py-4">
-            <div className="relative flex-shrink-0" style={{ width: photoSize, height: photoSize }}>
-              <div className="rounded-xl overflow-hidden" style={{ width: photoSize, height: photoSize, border: `2px solid ${accent}` }}>
-                <StaffPhoto member={member} size={photoSize - 4} />
-              </div>
-              {rider && (
-                <div className="absolute -bottom-1 -left-1 rounded-lg overflow-hidden flex" style={{ background: team?.color || accent, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
-                  <RiderPhoto rider={rider} size={narrow ? 30 : 34} />
-                </div>
-              )}
+  // Cabecera de retransmisión, la misma que la ficha del piloto:
+  // media + nombre, equipo, y abajo bandera, puesto y edad
+  const teamColor = team?.color || COLORS.gold;
+  const heroH = narrow ? 150 : 180;
+  const facePx = narrow ? 120 : 172;
+  const nameSize = narrow ? 24 : 36;
+  const nameLine = narrow ? 26 : 38;
+  const roleLine = [roleLabel(member.role), member.role === "scout" && member.region ? scoutRegionLabel(member.region) : null].filter(Boolean).join(" · ");
+  const hero = (
+    <div className="relative overflow-hidden" style={{ background: teamGradient(teamColor, 1.25) }}>
+      <div className="absolute inset-0" style={{ background: SCANLINES }} />
+      <div className="absolute inset-y-0 right-0 w-2/3" style={{ background: `radial-gradient(ellipse at 85% 20%, ${withAlpha(COLORS.gold, 0.14)}, transparent 65%)` }} />
+      {team && (
+        <div className="absolute -right-8 top-1/2 -translate-y-1/2 pointer-events-none" style={{ opacity: 0.1 }}>
+          <TeamLogo team={team} size={narrow ? 170 : 240} />
+        </div>
+      )}
+      {categoryKey && hasChampionshipLogo(categoryKey) && (
+        <div className="absolute top-3 right-12 h-[30px] flex items-center">
+          <ChampionshipLogo categoryKey={categoryKey} area={narrow ? 650 : 1300} maxHeight={narrow ? 18 : 26} maxWidth={narrow ? 64 : 100} style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
+        </div>
+      )}
+      <div className="relative flex items-end" style={{ minHeight: heroH }}>
+        <div className="self-end -mb-px flex-shrink-0 ml-1 sm:ml-3" style={{ filter: "drop-shadow(0 8px 18px rgba(0,0,0,0.6))" }}>
+          <StaffPhoto member={member} size={facePx} />
+        </div>
+        <div style={{ rowGap: narrow ? 8 : 12 }} className="min-w-0 flex-1 self-stretch flex flex-col justify-center pl-2 sm:pl-4 pr-4 sm:pr-8 pt-11 pb-3 sm:pt-5 sm:pb-4">
+          <div className="flex items-start min-w-0" style={{ gap: narrow ? 8 : 12 }}>
+            <div className="flex-shrink-0 flex items-center justify-center font-bold italic rounded" title={tx("Media")}
+              style={{ height: nameLine, minWidth: Math.round(nameLine * 1.3), padding: "0 4px 0 2px", fontSize: Math.round(nameLine * 0.74), lineHeight: 1, fontFamily: RAJ, background: "rgba(11,13,17,0.85)", color: ov >= 80 ? attrColor(ov) : COLORS.text, boxShadow: "0 2px 6px rgba(0,0,0,0.4)" }}>
+              {ov}
             </div>
-            <div className="min-w-0 flex-1 flex flex-col justify-between" style={{ height: photoSize }}>
-              <div className="flex items-center gap-2 min-w-0">
-                {member.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={member.nat} width={narrow ? 22 : 26} /></span>}
-                <h3 className="flex-1 text-xl sm:text-2xl font-bold min-w-0 line-clamp-2 leading-[1.05]" style={DISPLAY}>{member.name}</h3>
-                <button onClick={onClose} aria-label={tx("Cerrar")} className="flex-shrink-0 p-1.5 rounded-full transition-transform active:scale-90 ml-auto" style={{ background: COLORS.panel, color: COLORS.muted }}><X size={16} /></button>
-              </div>
-              <div className="flex items-center gap-2 text-sm min-w-0" style={{ color: COLORS.text }}>
-                {team && <TeamLogo team={team} size={20} />}
-                <span className="font-semibold truncate">{teamLabel}</span>
-              </div>
-              {!narrow && <div style={{ height: 1, background: COLORS.rule }} />}
-              <div className="text-xs sm:text-sm truncate" style={{ color: COLORS.muted }}>
-                {[roleLabel(member.role), member.role === "scout" && member.region ? scoutRegionLabel(member.region) : null, rider ? txj("con {0}", rider.name) : null, categoryKey && CATEGORY_DATA[categoryKey]?.label, txj("{0} años", member.age)].filter(Boolean).join(" · ")}
-              </div>
-            </div>
+            <h3 className="min-w-0 font-bold uppercase italic tracking-tight line-clamp-2 break-words pr-2" style={{ fontFamily: RAJ, fontSize: nameSize, lineHeight: `${nameLine}px` }}>{member.name}</h3>
           </div>
-          {mode === "candidate" && targetRole && targetRole !== member.role && (
-            <div className="px-4 sm:px-5 py-1.5 text-xs font-semibold text-center" style={{ background: "#E08E451A", color: "#E08E45", borderTop: "1px solid #E08E4540" }}>
-              {txj("Cambiaría de puesto: de {0} a {1}.", roleLabel(member.role).toLowerCase(), roleLabel(targetRole).toLowerCase())}
-            </div>
-          )}
+          <div className="min-w-0 flex items-center gap-2">
+            {team && <TeamLogo team={team} size={narrow ? 22 : 30} />}
+            <span className="text-sm sm:text-lg font-semibold truncate pr-1" style={{ fontFamily: RAJ, color: team ? COLORS.text : COLORS.muted }}>{teamLabel}</span>
+          </div>
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            {member.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={member.nat} width={narrow ? 22 : 28} /></span>}
+            <span className="text-sm sm:text-base font-semibold truncate" style={{ fontFamily: RAJ, color: "rgba(255,255,255,0.8)" }}>{[roleLine, txj("{0} años", member.age)].join(" · ")}</span>
+            {rider && (
+              <span className="flex items-center gap-1.5 flex-shrink-0 min-w-0" title={txj("con {0}", rider.name)}>
+                <span className="rounded-md overflow-hidden flex" style={{ background: "rgba(11,13,17,0.6)" }}><RiderPhoto rider={rider} size={narrow ? 24 : 30} /></span>
+                {!narrow && <span className="text-sm truncate" style={{ color: "rgba(255,255,255,0.7)" }}>{rider.name}</span>}
+              </span>
+            )}
+          </div>
         </div>
-
-        <div className="flex flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-          {[["datos", tx("Datos")], ["contrato", mode === "own" ? tx("Contrato") : tx("Fichaje")]].map(([key, label]) => (
-            <button key={key} onClick={() => setTab(key)} className="flex-1 py-3 text-base sm:text-lg font-bold transition-colors"
-              style={{ background: tab === key ? `${accent}12` : "transparent", color: tab === key ? accent : COLORS.muted, borderBottom: tab === key ? `3px solid ${accent}` : "3px solid transparent", marginBottom: -1, ...DISPLAY }}>
-              {label}
-            </button>
-          ))}
+      </div>
+      {mode === "candidate" && targetRole && targetRole !== member.role && (
+        <div className="relative px-4 sm:px-5 py-1.5 text-xs font-semibold text-center" style={{ background: "#E08E452E", color: "#E08E45", borderTop: "1px solid #E08E4566" }}>
+          {txj("Cambiaría de puesto: de {0} a {1}.", roleLabel(member.role).toLowerCase(), roleLabel(targetRole).toLowerCase())}
         </div>
+      )}
+    </div>
+  );
 
-        <div className="p-5 pt-4 flex-1 min-h-0" style={{ overflowY: "auto" }}>
+  return (
+    <ProfileShell onClose={onClose} zIndex={75} hero={hero} tabs={[["datos", tx("Datos")], ["contrato", mode === "own" ? tx("Contrato") : tx("Fichaje")]]} tab={tab} onTab={setTab}>
           {tab === "datos" && (
             <>
               <div className="flex items-center gap-4 mb-5">
@@ -178,9 +183,10 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
                 </div>
                 <div className="flex-1 min-w-0 grid gap-1.5">
                   {contributionLines(member, workTeam || (mode === "own" ? team : null)).map(([label, value]) => (
-                    <div key={label} className="flex items-baseline justify-between gap-2 rounded-lg px-3 py-1.5" style={{ background: COLORS.panel2 }}>
-                      <span className="text-xs" style={{ color: COLORS.muted }}>{label}</span>
-                      <span className="text-sm font-bold truncate" style={{ ...DISPLAY, color: COLORS.text }}>{value}</span>
+                    <div key={label} className="relative overflow-hidden flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2 rounded-lg pl-3.5 pr-3 py-2" style={{ background: `linear-gradient(115deg, rgba(255,255,255,0.05), ${COLORS.panel2} 60%)`, border: `1px solid ${COLORS.rule}` }}>
+                      <span className="absolute left-0 inset-y-0 w-1" style={{ background: accent }} />
+                      <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, ...DISPLAY }}>{label}</span>
+                      <span className="text-base font-bold italic truncate pr-0.5 leading-tight" style={{ ...DISPLAY, color: COLORS.text }}>{value}</span>
                     </div>
                   ))}
                 </div>
@@ -228,7 +234,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
 
               {!(msg?.ok) && (
                 <div className="mb-4 rounded-xl p-3.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-                  <h4 className="text-base font-bold mb-2.5" style={{ ...DISPLAY, color: COLORS.text }}>{mode === "own" ? tx("Renovación") : tx("Tu oferta")}</h4>
+                  <SectionTitle>{mode === "own" ? tx("Renovación") : tx("Tu oferta")}</SectionTitle>
                   <div className="grid grid-cols-2 gap-2 text-sm mb-3">
                     <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Sueldo anual")}
                       <input type="number" inputMode="numeric" step={1000} value={salary} onChange={(e) => setSalary(Math.max(0, Number(e.target.value) || 0))}
@@ -245,7 +251,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
                   </div>
                   <div className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Contrato hasta el final de la temporada {0}", staffContractEndSeason(staffContractYears(years, round), seasonNumber))}</div>
                   {mode === "candidate" && signingCost > 0 && <div className="text-xs mb-2" style={{ color: "#E08E45" }}>{txj("Pago al firmar: {0}", compactMoney(signingCost))}</div>}
-                  <button onClick={submit} className="w-full py-3 rounded-xl text-base font-bold text-white transition hover:brightness-110 active:scale-[0.99]" style={{ background: GREEN, ...DISPLAY }}>
+                  <button onClick={submit} className="w-full py-3 rounded-xl text-base font-bold uppercase italic tracking-wide text-white transition hover:brightness-110 active:scale-[0.99]" style={{ background: `linear-gradient(115deg, ${GREEN}, #2F7A33)`, ...DISPLAY }}>
                     {mode === "own" ? tx("Proponer renovación") : tx("Hacer oferta")}
                   </button>
                 </div>
@@ -260,8 +266,6 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
               )}
             </>
           )}
-        </div>
-      </div>
-    </div>
+    </ProfileShell>
   );
 }
