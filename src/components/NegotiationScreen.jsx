@@ -32,6 +32,7 @@ export function NegotiationScreen({
   playerBikeAvg, currentTeamBikeAvg, releaseFee, scale, onSendOffer, onClose,
   motogpSeatTiers, manufacturerPreviousBikes, playerCategoryKey, breakDeal = null,
   persuasion = null, persuasionLocks = {}, onPersuade = null, waitingCallUp = false, marketPressure = 0,
+  preseasonClause = null,
 }) {
   const personality = riderPersonality(rider);
   const fairSalary = rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15);
@@ -101,7 +102,7 @@ export function NegotiationScreen({
   // now when NO team-side release step was needed — a renewal, a free
   // agent, a rider with a year or less left, or someone whose current
   // team already cleared the release separately (TeamNegotiationScreen).
-  const needsTeamDeal = !isUnemployed && contractYearsLeft > 1 && currentTeamName;
+  const needsTeamDeal = !preseasonClause && !isUnemployed && contractYearsLeft > 1 && currentTeamName;
 
   // El representante: interés por el proyecto (sin dinero), lo que pide
   // y los años que prefiere. Lo que pide te llega en una horquilla: más
@@ -232,6 +233,15 @@ export function NegotiationScreen({
           )}
 
           {/* Condiciones económicas */}
+          {preseasonClause != null && (
+            <div className="rounded-lg px-3 py-2 text-xs" style={{ background: `${COLORS.gold}14`, border: `1px solid ${COLORS.gold}`, color: COLORS.muted }}>
+              <div className="flex items-center justify-between gap-2 text-sm">
+                <span style={{ color: COLORS.text }}>{txj("Cláusula de rescisión con {0}", currentTeamName)}</span>
+                <span className="font-mono shrink-0" style={{ color: COLORS.gold }}>€{preseasonClause.toLocaleString()}</span>
+              </div>
+              <div className="mt-1">{tx("Con el mercado cerrado se paga el doble de su valor. Solo se cobra si firma.")}</div>
+            </div>
+          )}
           {needsTeamDeal && (
             <div className="flex items-center justify-between text-sm rounded-lg px-3 py-2" style={{ background: `${COLORS.danger}18`, border: `1px solid ${COLORS.danger}` }}>
               <span style={{ color: COLORS.text }}>{txj("Rescisión de contrato con {0}", currentTeamName)}</span>

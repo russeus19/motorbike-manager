@@ -82,6 +82,7 @@ import { PreseasonScreen } from "./pages/Preseason.jsx";
 import { LiveRaceScreen } from "./pages/LiveRace.jsx";
 import { SeasonEndScreen } from "./pages/SeasonEnd.jsx";
 import { RosterCompletionScreen } from "./pages/RosterCompletion.jsx";
+import { applyPlayerClauseSigning, contractedCandidates, preseasonClauseFor } from "./utils/preseasonClause.js";
 import { SeasonScreen } from "./pages/SeasonHub.jsx";
 import { MarketSummaryScreen } from "./pages/TransferSummary.jsx";
 import { acceptPendingPackage, aiResolvePrototypes, applyFacilityDowngrade, applyPrototype, bikeAvg, canStartFacilityDowngrade, canStartFacilityUpgrade, canStartProject, categoryBikeBaseline, completeAllPendingResearchAndFacilities, discardPendingPackage, normalizeCategoryBikes, discardPrototype, riderPrototypeOpinion, rolloverBike, startFacilityUpgrade, startProjectOnTeam, testPrototype } from "./utils/bikeDevelopment.js";
@@ -2241,6 +2242,16 @@ export default function MotorbikeManager() {
         // "dudoso" branch's own complete-roster special case just
         // below: apply it right here, right now, exactly like
         // createRosterCompletionOffer used to for this same screen.
+        if (fromTeam && fromTeam.id !== "player") {
+          // Piloto con contrato: se paga su cláusula y su equipo cubre la baja
+          const clause = preseasonClauseFor(rider, categoryKey);
+          if (clause > (budget || 0)) {
+            pushNotifications([{ type: "market", category, text: tx("No tenéis presupuesto para pagar la cláusula de {0} (€{1}).", rider.name, clause.toLocaleString()) }]);
+            return "frio";
+          }
+          setGame((g) => (g ? applyPlayerClauseSigning(g, { riderId: rider.id, fromCk: categoryKey, riderTerms }) || g : g));
+          return "favorable";
+        }
         setGame((g) => {
           if (!g || !g.playerTeam || g.playerTeam.riders.length >= rosterSize(g.playerTeam)) return g;
           const nextFreeAgents = (g.freeAgents || []).filter((r) => r.id !== rider.id);
@@ -2332,11 +2343,16 @@ export default function MotorbikeManager() {
         // waiting for a round that's never going to arrive.
         setGame((g) => {
           if (!g) return g;
-          const negotiation = createNegotiation({
-            kind: "signing", rider, categoryKey, fromTeam: null,
-            toTeamId: "player", toTeamName: teamDisplayName(playerTeam),
-            teamOfferAmount: null, riderTerms, round, seasonNumber,
-          });
+          // Con contrato: la cláusula se paga cuando diga que sí (resolveRosterNegotiationsNow)
+          const withContract = fromTeam && fromTeam.id !== "player";
+          const negotiation = {
+            ...createNegotiation({
+              kind: "signing", rider, categoryKey, fromTeam: withContract ? fromTeam : null,
+              toTeamId: "player", toTeamName: teamDisplayName(playerTeam),
+              teamOfferAmount: null, riderTerms, round, seasonNumber,
+            }),
+            ...(withContract ? { preseasonClause: true } : {}),
+          };
           return resolveRosterNegotiationsNow(g, [...(g.marketNegotiations || []), negotiation]);
         });
       } else {
@@ -2424,6 +2440,18 @@ export default function MotorbikeManager() {
     // that clearance is remembered so reopening this same rider's
     // profile skips straight to the rider conversation, exactly like
     // point 3 of the design: no need to re-clear a deal already struck.
+    // Completar plantilla: con el mercado cerrado no hay negociación con
+    // el equipo — se paga su cláusula (el doble de su valor), y solo si
+    // el piloto acaba firmando
+    if (phase === "complete-roster" && sellingTeam && !isRenewal) {
+      const clause = preseasonClauseFor(rider, categoryKey);
+      if (clause > (budget || 0)) {
+        pushNotifications([{ type: "market", category, text: tx("No tenéis presupuesto para pagar la cláusula de {0} (€{1}).", rider.name, clause.toLocaleString()) }]);
+        return;
+      }
+      setNegotiationTarget({ rider, categoryKey, preseasonClause: clause });
+      return;
+    }
     const alreadyCleared = playerTeam?.releaseClearances?.[rider.id];
     const needsTeamStep = !isRenewal && sellingTeam && !alreadyCleared && (rider.contractYears ?? 0) > 1;
     if (needsTeamStep) {
@@ -2666,7 +2694,8 @@ export default function MotorbikeManager() {
     const forced = negotiations.map((n) => (
       TERMINAL.includes(n.status) || n.toTeamId !== "player"
         ? n
-        : { ...n, categoryKey: g.category, resolveAtRound: g.round }
+        // Una cláusula de pretemporada conserva la categoría de origen del piloto
+        : { ...n, categoryKey: n.preseasonClause ? n.categoryKey : g.category, resolveAtRound: g.round }
     ));
     const pass = resolvePendingNegotiations(forced, g.round, {
       findTeam: (teamId, catKey) => findTeamInGame(g, teamId, catKey),
@@ -2675,7 +2704,21 @@ export default function MotorbikeManager() {
     });
     let nextPlayerTeam = g.playerTeam;
     let nextFreeAgents = g.freeAgents;
+    // Cláusulas de pretemporada aceptadas por el piloto: se pagan ahora
+    let clauseGame = null;
+    const clauseDone = {};
+    pass.negotiations.forEach((n) => {
+      if (!n.preseasonClause || n.status !== "confirmed" || n.toTeamId !== "player") return;
+      const applied = applyPlayerClauseSigning(clauseGame || g, { riderId: n.riderId, fromCk: n.categoryKey, riderTerms: n.riderTerms });
+      clauseDone[n.id] = applied ? "applied" : "failed";
+      if (applied) clauseGame = applied;
+    });
+    if (clauseGame) {
+      nextPlayerTeam = clauseGame.playerTeam;
+      nextFreeAgents = clauseGame.freeAgents;
+    }
     const finalNegotiations = pass.negotiations.map((n) => {
+      if (clauseDone[n.id]) return { ...n, status: clauseDone[n.id] };
       if (n.status === "confirmed" && n.toTeamId === "player" && !n.fromTeamId && nextPlayerTeam.riders.length < rosterSize(nextPlayerTeam)) {
         const rider = nextFreeAgents.find((r) => r.id === n.riderId);
         if (rider) {
@@ -2686,7 +2729,7 @@ export default function MotorbikeManager() {
       }
       return n;
     });
-    return { ...g, playerTeam: nextPlayerTeam, freeAgents: nextFreeAgents, marketNegotiations: finalNegotiations };
+    return { ...(clauseGame || g), playerTeam: nextPlayerTeam, freeAgents: nextFreeAgents, marketNegotiations: finalNegotiations };
   }
 
   function acceptRosterCompletionCounter(negotiationId) {
@@ -5151,6 +5194,7 @@ export default function MotorbikeManager() {
       {phase === "complete-roster" && playerTeam && (
         <RosterCompletionScreen
           playerTeam={playerTeam} freeAgents={freeAgents} category={category} accent={playerTeam.color}
+          contracted={contractedCandidates(game, category, null)} budget={budget}
           openProfile={openProfile} onContinue={() => goToSeasonPreseasonOrSubstitute(playerTeam)}
         />
       )}
@@ -5266,6 +5310,7 @@ export default function MotorbikeManager() {
             playerBikeAvg={playerBikeAvgVal}
             currentTeamBikeAvg={fromTeam ? bikeAvg(fromTeam.bike) : playerBikeAvgVal}
             releaseFee={0}
+            preseasonClause={negotiationTarget.preseasonClause ?? null}
             scale={catScale}
             motogpSeatTiers={motogpSeatTiers}
             manufacturerPreviousBikes={manufacturerPreviousBikes}
