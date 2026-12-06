@@ -1169,6 +1169,10 @@ export function aiMaybeFireRider(team, categoryKey, ctx, poolRef, notifQueue) {
   // Quien ya tiene contrato (o renovación) para el año que viene no se
   // toca: lo cerrado es sagrado
   if ((weakest.contractYears ?? 0) > 1) return team;
+  // Ni quien está negociando su renovación o ya la ha cerrado: la
+  // renovación se aplica en este mismo GP y el despido no puede pisarla
+  if ((ctx.marketNegotiations || []).some((n) => n.kind === "renewal" && n.riderId === weakest.id && n.toTeamId === team.id
+    && !["failed", "withdrawn"].includes(n.status))) return team;
 
   const eligiblePool = poolRef.pool.filter((r) => isFreeAgentEligibleForCategory(r, categoryKey)
     && !(r._fromCategoryKey && categoryRankDelta(categoryKey, r._fromCategoryKey) < 0 && !isNaturalDrop(r._fromCategoryKey, categoryKey))
