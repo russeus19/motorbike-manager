@@ -155,6 +155,15 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
     const tag = (el) => el ? `${el.tagName}${el.getAttribute?.("aria-label") ? `[${el.getAttribute("aria-label")}]` : ""}` : "-";
     let touching = false;
     let lastY = window.scrollY;
+    // Si el nombre sigue con el cursor, cualquier toque fuera de él lo
+    // suelta: en algunos móviles (Chrome en Xiaomi/Poco) los botones no se
+    // quedan el foco, el nombre lo conserva y Chrome vuelve a centrarlo en
+    // pantalla con cada cambio que se hace más abajo.
+    const releaseName = (e) => {
+      const el = document.activeElement;
+      if (el && el.tagName === "INPUT" && el.type === "text" && e.target !== el) el.blur();
+    };
+    window.addEventListener("pointerdown", releaseName, true);
     const onTouchStart = () => { touching = true; };
     const onTouchEnd = () => { touching = false; };
     const onScroll = () => {
@@ -181,6 +190,7 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
       window.visualViewport?.addEventListener("resize", onVV);
     }
     return () => {
+      window.removeEventListener("pointerdown", releaseName, true);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchend", onTouchEnd);
       window.removeEventListener("touchcancel", onTouchEnd);
@@ -246,7 +256,8 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
             <div className="flex-1 min-w-0 space-y-3">
               <div>
                 <label className="text-xs uppercase tracking-wider block mb-1.5" style={{ color: COLORS.muted }}>{tx("Nombre")}</label>
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder={namePlaceholder} maxLength={32}
+                <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={namePlaceholder} maxLength={32}
+                  enterKeyHint="done" onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
                   className="w-full rounded-md px-3 py-2 outline-none border" style={{ background: COLORS.panel2, borderColor: COLORS.rule, color: COLORS.text }} />
               </div>
               <div>
