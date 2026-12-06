@@ -2,7 +2,7 @@ import { EVAL_LABELS } from "../data/evaluationLabels.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { evolveRiderPrestigeForSeason } from "./prestige.js";
 import { clamp } from "./random.js";
-import { overallRating } from "./riders.js";
+import { overallRating, teammatePointsOf } from "./riders.js";
 import { teamDisplayName } from "./teamNaming.js";
 
 /** Standalone version of the ranking buildHistoryEntryIfRaced does
@@ -60,7 +60,6 @@ export function recordSeasonHistory(teams, standingsForCategory, categoryKey, se
   sorted.forEach(([id], i) => { posById[id] = i + 1; });
   const totalRiders = sorted.length;
   return teams.map((t) => {
-    const [r1, r2] = t.riders;
     const riders = t.riders.map((r) => {
       const withHistory = buildHistoryEntryIfRaced(r, teamDisplayName(t), standingsForCategory, posById, categoryKey, seasonNum);
       const lastEntry = withHistory.history?.[withHistory.history.length - 1];
@@ -72,7 +71,7 @@ export function recordSeasonHistory(teams, standingsForCategory, categoryKey, se
       // race at all this season".
       const usingPending = !!r._pendingHistoryEntry;
       const pos = usingPending ? r._pendingHistoryEntry.position : posById[r.id];
-      const teammatePoints = r.id === r1?.id ? standingsForCategory[r2?.id]?.points : standingsForCategory[r1?.id]?.points;
+      const teammatePoints = teammatePointsOf(t.riders, r.id, standingsForCategory) ?? undefined;
       const prestige = evolveRiderPrestigeForSeason(withHistory, {
         position: pos, totalRiders, points: usingPending ? r._pendingHistoryEntry.points : (standingsForCategory[r.id]?.points ?? 0),
         teammatePoints: usingPending ? null : teammatePoints, badge: pos ? lastEntry?.badge : null,

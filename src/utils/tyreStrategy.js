@@ -905,32 +905,34 @@ export function fastestLapOf({ results, ctx, byRider, refLap = 100 }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Órdenes de equipo (tus dos pilotos)                                 */
+/* Órdenes de equipo (tus pilotos: 2, o 1-3 en equipos de otras plazas) */
 /* ------------------------------------------------------------------ */
 
 const ORDER_GAP = 0.3; // décimas a las que se queda el que no puede pasar
 const SWAP_RANGE = 2; // el de detrás tiene que estar a menos de esto para el intercambio
 
 /**
- * Aplica las órdenes de equipo a la carrera de tus dos pilotos.
+ * Aplica las órdenes de equipo a la carrera de tus pilotos (dos, o los
+ * que tenga el equipo).
  * orders = [{ fromLap, mode: "free" | "hold" | "swap" }]; el orden entre
  * ellos se toma al final de la vuelta anterior a la orden.
- * - hold: el de detrás no puede adelantar; se queda a unas décimas y el
- *   tiempo que pierde no lo recupera.
- * - swap: cuando el de detrás llega a menos de 2 s, el de delante le deja
- *   pasar; después, posiciones mantenidas.
+ * - hold: nadie adelanta al compañero que tiene delante; se queda a unas
+ *   décimas y el tiempo que pierde no lo recupera.
+ * - swap: el primer compañero que llega a menos de 2 s del que tiene
+ *   delante pasa (el de delante le deja); después, posiciones mantenidas.
+ *   Con dos pilotos es exactamente el intercambio entre ellos.
  * gaps[id][lap]: diferencia base (fotogramas); D[id]: tiempo de su plan;
  * crash[id]: vuelta de abandono o null.
  * Devuelve el tiempo extra de cada uno (acumulado por vuelta), los
- * eventos y la "factura" en moral (yielded: cedió; heldFaster: retenido
- * siendo más rápido).
+ * eventos y la "factura" en moral (yielded: cedió; heldFasterIds: los
+ * retenidos siendo más rápidos; heldFaster: el primero de ellos).
  */
 export function applyTeamOrders({ ids, gaps, D, crash, orders, laps, names }) {
-  const [a, b] = ids;
-  const extra = { [a]: [0], [b]: [0] };
-  const out = { extra, events: {}, yielded: null, heldFaster: null, swappedLap: null };
-  if (!a || !b || !orders?.length) {
-    for (let l = 1; l <= laps; l++) { extra[a] && extra[a].push(0); extra[b] && extra[b].push(0); }
+  const list = (ids || []).filter(Boolean);
+  const extra = Object.fromEntries(list.map((id) => [id, [0]]));
+  const out = { extra, events: {}, yielded: null, heldFaster: null, heldFasterIds: [], swappedLap: null };
+  if (list.length < 2 || !orders?.length) {
+    for (let l = 1; l <= laps; l++) list.forEach((id) => extra[id].push(0));
     return out;
   }
   const g = (id, l, ex) => (gaps[id]?.[l] ?? 0) + (D[id]?.[l] ?? 0) + ex;
@@ -939,60 +941,81 @@ export function applyTeamOrders({ ids, gaps, D, crash, orders, laps, names }) {
     orders.forEach((x) => { if (x.fromLap <= l) o = x; });
     return o && o.mode !== "free" ? o : null;
   };
-  let carry = { [a]: 0, [b]: 0 };
-  let front = null;
+  const carry = Object.fromEntries(list.map((id) => [id, 0]));
+  const heldLoss = Object.fromEntries(list.map((id) => [id, 0]));
+  let rank = null; // de delante a atrás, fijado al dar la orden
   let swapDone = false;
   let lastOrder = null;
-  let heldLoss = 0;
   for (let l = 1; l <= laps; l++) {
     const o = orderAt(l);
     const alive = (id) => crash[id] == null || l < crash[id];
     if (o !== lastOrder) {
-      // Nueva orden: quién va delante al final de la vuelta anterior
+      // Nueva orden: el orden entre ellos al final de la vuelta anterior
       lastOrder = o;
       swapDone = false;
-      if (o) front = g(a, l - 1, carry[a]) <= g(b, l - 1, carry[b]) ? a : b;
+      if (o) rank = [...list].sort((x, y) => g(x, l - 1, carry[x]) - g(y, l - 1, carry[y]));
     }
-    if (o && alive(a) && alive(b)) {
-      const rear = front === a ? b : a;
+    const run = o ? rank.filter(alive) : [];
+    if (run.length >= 2) {
       if (o.mode === "swap" && !swapDone) {
-        const gf = g(front, l, carry[front]);
-        const gr = g(rear, l, carry[rear]);
-        if (gr - gf < SWAP_RANGE) {
-          // El de delante levanta y deja pasar
-          carry[front] = Math.max(carry[front], gr + ORDER_GAP - (gaps[front]?.[l] ?? 0) - (D[front]?.[l] ?? 0));
-          swapDone = true;
-          out.yielded = front;
-          out.swappedLap = l;
-          (out.events[l] ||= []).push(tx("Vuelta {0}: orden de equipo — {1} deja pasar a {2}.", l, names?.[front] ?? "", names?.[rear] ?? ""));
-          front = rear;
+        for (let i = 0; i < run.length - 1; i++) {
+          const front = run[i];
+          const rear = run[i + 1];
+          const gf = g(front, l, carry[front]);
+          const gr = g(rear, l, carry[rear]);
+          if (gr - gf < SWAP_RANGE) {
+            // El de delante levanta y deja pasar
+            carry[front] = Math.max(carry[front], gr + ORDER_GAP - (gaps[front]?.[l] ?? 0) - (D[front]?.[l] ?? 0));
+            swapDone = true;
+            out.yielded = front;
+            out.swappedLap = l;
+            (out.events[l] ||= []).push(tx("Vuelta {0}: orden de equipo — {1} deja pasar a {2}.", l, names?.[front] ?? "", names?.[rear] ?? ""));
+            const a = rank.indexOf(front);
+            const b = rank.indexOf(rear);
+            [rank[a], rank[b]] = [rank[b], rank[a]];
+            break;
+          }
         }
       } else {
-        // Mantener posiciones: el de detrás no pasa
-        const rearId = front === a ? b : a;
-        const need = g(front, l, carry[front]) + ORDER_GAP - (gaps[rearId]?.[l] ?? 0) - (D[rearId]?.[l] ?? 0);
-        if (need > carry[rearId]) { heldLoss += need - carry[rearId]; carry[rearId] = need; }
-        if (heldLoss > 1) out.heldFaster = rearId;
+        // Mantener posiciones: de delante a atrás, nadie pasa al de delante
+        for (let i = 1; i < run.length; i++) {
+          const front = run[i - 1];
+          const rear = run[i];
+          const need = g(front, l, carry[front]) + ORDER_GAP - (gaps[rear]?.[l] ?? 0) - (D[rear]?.[l] ?? 0);
+          if (need > carry[rear]) { heldLoss[rear] += need - carry[rear]; carry[rear] = need; }
+          if (heldLoss[rear] > 1 && !out.heldFasterIds.includes(rear)) out.heldFasterIds.push(rear);
+        }
       }
     }
-    extra[a].push(carry[a]);
-    extra[b].push(carry[b]);
+    list.forEach((id) => extra[id].push(carry[id]));
   }
+  out.heldFaster = out.heldFasterIds[0] ?? null;
   return out;
 }
 
-/** Vueltas en que tus dos pilotos van pegados (menos de medio segundo) con libertad para luchar. */
+/** Vueltas en que dos de tus pilotos van pegados (menos de medio segundo)
+ * con libertad para luchar. Devuelve el conjunto de vueltas (cualquier
+ * pareja) y, en `.byRider`, las de cada piloto: solo arriesga más el que
+ * está en la pelea. */
 export function teammateBattleLaps({ ids, gaps, D, extra, orders, laps }) {
-  const [a, b] = ids;
+  const list = (ids || []).filter(Boolean);
   const close = new Set();
-  if (!a || !b) return close;
+  close.byRider = Object.fromEntries(list.map((id) => [id, new Set()]));
+  if (list.length < 2) return close;
+  const at = (id, l) => (gaps[id]?.[l] ?? 0) + (D[id]?.[l] ?? 0) + (extra?.[id]?.[l] ?? 0);
   for (let l = 2; l <= laps; l++) {
     let o = null;
     (orders || []).forEach((x) => { if (x.fromLap <= l) o = x; });
     if (o && o.mode !== "free") continue;
-    const ga = (gaps[a]?.[l - 1] ?? 0) + (D[a]?.[l - 1] ?? 0) + (extra?.[a]?.[l - 1] ?? 0);
-    const gb = (gaps[b]?.[l - 1] ?? 0) + (D[b]?.[l - 1] ?? 0) + (extra?.[b]?.[l - 1] ?? 0);
-    if (Math.abs(ga - gb) < 0.5) close.add(l);
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        if (Math.abs(at(list[i], l - 1) - at(list[j], l - 1)) < 0.5) {
+          close.add(l);
+          close.byRider[list[i]].add(l);
+          close.byRider[list[j]].add(l);
+        }
+      }
+    }
   }
   return close;
 }

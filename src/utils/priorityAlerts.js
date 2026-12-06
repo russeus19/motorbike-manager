@@ -16,7 +16,7 @@
  */
 
 import { BIKE_LABELS } from "../data/bikeAreas.js";
-import { tx } from "../i18n/index.js";
+import { tx, txj } from "../i18n/index.js";
 
 // Any negotiation in one of these states is still genuinely "in play" —
 // used both to suppress the contract-expiring alert (a renewal or an
@@ -141,7 +141,7 @@ export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLa
         id: "incoming-offers-grouped-both",
         priority: 2,
         iconKey: "mail",
-        text: tx("📨 Hay varias ofertas por tus dos pilotos."),
+        text: ridersWithOffers.length === 2 ? tx("📨 Hay varias ofertas por tus dos pilotos.") : txj("📨 Hay ofertas por {0} de tus pilotos.", ridersWithOffers.length),
         target: "offers",
       });
     }

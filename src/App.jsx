@@ -107,7 +107,7 @@ import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto3J
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
-import { rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
+import { agesOutNextSeason, rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
@@ -1973,7 +1973,7 @@ export default function MotorbikeManager() {
      equipo solo podrá tener dos pilotos con contrato para la siguiente
      temporada"). */
   function nextSeasonPlayerRiderCount() {
-    return nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player");
+    return nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player", category);
   }
 
   /* Starts a new negotiation for the player — "Hacer una oferta" (rider
@@ -2403,6 +2403,14 @@ export default function MotorbikeManager() {
     // exempt since it doesn't add a new body to the roster at all.
     const sellingTeam = findTeamOwningRider(rider.id, categoryKey);
     const isRenewal = sellingTeam?.id === "player";
+    if (!isRenewal && phase !== "complete-roster" && agesOutNextSeason(rider, category)) {
+      pushNotifications([{ type: "market", category, text: tx("{0} no podrá correr en {1} la temporada que viene: supera la edad máxima.", rider.name, CATEGORY_DATA[category]?.label ?? category) }]);
+      return;
+    }
+    if (isRenewal && playerTeam?.testRider?.id !== rider.id && (rider.contractYears ?? 0) <= 1 && agesOutNextSeason(rider, category)) {
+      pushNotifications([{ type: "market", category, text: tx("No podéis renovarle: la temporada que viene supera la edad máxima de {0}.", CATEGORY_DATA[category]?.label ?? category) }]);
+      return;
+    }
     // Bug fixed (feature): same gap as createPlayerOffer/canStartNewOffer
     // (see their own comments) — this never knew a genuine test-rider
     // vacancy (playerTeam is a MotoGP factory team, playerTeam.testRider
@@ -3421,7 +3429,7 @@ export default function MotorbikeManager() {
       const yielder = (playerTeam?.riders || []).find((r) => r.id === team.yielded);
       if ((yielder?.promises || []).some((p) => p.kind === "first_rider" && p.status === "open")) add(team.yielded, "promise_first");
     }
-    if (team.heldFaster) add(team.heldFaster, "order_held");
+    (team.heldFasterIds?.length ? team.heldFasterIds : team.heldFaster ? [team.heldFaster] : []).forEach((id) => add(id, "order_held"));
     return out;
   }
 
@@ -5212,6 +5220,7 @@ export default function MotorbikeManager() {
         />
       )}
       <RiderProfileModal
+        marketForNextSeason={phase !== "complete-roster"}
         standings={profileTarget ? ((profileTarget.categoryKey ?? category) === category ? riderStandings : otherCategories?.[profileTarget.categoryKey]?.riderStandings) || {} : {}}
         target={resolveLiveProfileTarget()}
         onClose={() => setProfileTarget(null)}

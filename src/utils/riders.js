@@ -9,6 +9,15 @@ export function rosterSize(team) {
   return Number.isFinite(team?.seats) && team.seats > 0 ? team.seats : 2;
 }
 
+/** Puntos de referencia de los compañeros de `riderId`: los del otro
+ * piloto en un equipo de dos, la media de los demás en uno de tres, y
+ * null si corre solo. */
+export function teammatePointsOf(riders, riderId, standings) {
+  const mates = (riders || []).filter((x) => x && x.id !== riderId);
+  if (!mates.length) return null;
+  return mates.reduce((s, x) => s + (standings?.[x.id]?.points || 0), 0) / mates.length;
+}
+
 export function overallRating(r) {
   const sum = ATTRS.reduce((s, a) => s + r[a.key], 0);
   return Math.round(sum / ATTRS.length);
@@ -82,6 +91,23 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
     return fromJunior || overallRating(rider) <= 60;
   }
   return rider.age <= 25;
+}
+
+/** ¿Dejará de poder correr en esta categoría la temporada que viene,
+ * solo por cumplir un año más? (Moto3 ≤25, Moto3 Junior ≤20.) El paso
+ * de temporada le saca del equipo aunque tenga contrato, así que ni se
+ * le renueva ni se cuenta con él para las plazas del año que viene.
+ * Moto2 no echa a nadie por edad (su tope solo filtra fichajes nuevos). */
+export function agesOutNextSeason(rider, categoryKey) {
+  if (!rider || categoryKey === "moto2") return false;
+  return isFreeAgentEligibleForCategory(rider, categoryKey)
+    && !isFreeAgentEligibleForCategory({ ...rider, age: (rider.age ?? 0) + 1 }, categoryKey);
+}
+
+/** Elegible para la temporada que viene (todo fichaje del mercado es
+ * para entonces): que lo sea ahora y que no la supere por edad. */
+export function isEligibleNextSeason(rider, categoryKey) {
+  return isFreeAgentEligibleForCategory(rider, categoryKey) && !agesOutNextSeason(rider, categoryKey);
 }
 
 /** How much of a chance any female rider has of being seriously

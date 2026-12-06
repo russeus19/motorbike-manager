@@ -1,4 +1,4 @@
-import { computeMarketValue } from "./riders.js";
+import { computeMarketValue, rosterSize } from "./riders.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 
 /**
@@ -44,7 +44,7 @@ export function nextSeasonSeats(team, negotiations) {
   const order = { stays: 0, renewed: 0, incoming: 1, doubt: 2 };
   seats.sort((a, b) => order[a.kind] - order[b.kind]);
   const firm = seats.filter((s) => s.kind !== "doubt").length;
-  while (seats.length < 2) seats.push({ kind: "open" });
+  while (seats.length < rosterSize(team)) seats.push({ kind: "open" });
   const chasing = negs.filter((n) => n.toTeamId === team.id && n.kind !== "renewal" && ACTIVE.includes(n.status));
   return { seats, leaving, firm, chasing };
 }

@@ -2116,4 +2116,7 @@ export const EN = {
   "{0} cubre la baja con {1}, que estaba sin equipo.": "{0} fills the seat with {1}, who was without a team.",
   "Pagáis la cláusula de {0} (€{1}) a {2}: ficha por vosotros.": "You pay {0}'s release clause (€{1}) to {2}: he signs for you.",
   "Presupuesto del equipo": "Team budget",
+  "📨 Hay ofertas por {0} de tus pilotos.": "📨 There are offers for {0} of your riders.",
+  "No podéis renovarle: la temporada que viene supera la edad máxima de {0}.": "You can't renew him: next season he will be over the {0} age limit.",
+  "{0} no podrá correr en {1} la temporada que viene: supera la edad máxima.": "{0} won't be able to race in {1} next season: he will be over the age limit.",
 };

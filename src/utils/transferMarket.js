@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin, isPromisingYoung } from "./marketAI.js";
-import { CATEGORY_RANK, DROP_ROUTE, rosterSize, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, rosterSize, teammatePointsOf, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -159,10 +159,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       if (t.id === excludeTeamId) return t;
       teamExpectationVerdictById[`${ck}:${t.id}`] = evaluateSeasonVsExpectation(teamPosById[t.id], t.expectation);
       const tier = teamExpectationTier(t);
-      const [r1, r2] = t.riders;
       const riders = [];
       t.riders.forEach((r) => {
-        const teammatePts = r.id === r1?.id ? (riderStandings?.[r2?.id]?.points || 0) : (riderStandings?.[r1?.id]?.points || 0);
+        const teammatePts = teammatePointsOf(t.riders, r.id, riderStandings) ?? 0;
         const points = riderStandings?.[r.id]?.points || 0;
         const crashes = r.crashesThisSeason || 0;
         const evalLabelForRetire = evaluateRiderSeason(r, points, teammatePts, tier, crashes);
@@ -299,7 +298,6 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     const teamExpectationVerdict = teamExpectationVerdictById[`${ck}:${teamId}`];
     const riderPosById = riderPosByIdByCategory[ck];
     const riderStandings = categoriesData[ck].riderStandings;
-    const [r1, r2] = t.riders;
     const kept = [];
     t.riders.forEach((r) => {
       // A category's own age ceiling overrides even an active contract
@@ -353,7 +351,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       const isAmbitious = higherOptions?.length && ownRank && ownRank <= ambitionSliceSize(ck)
         && higherOptions.some((hk) => isFreeAgentEligibleForCategory(r, hk));
 
-      const teammatePts = r.id === r1?.id ? (riderStandings?.[r2?.id]?.points || 0) : (riderStandings?.[r1?.id]?.points || 0);
+      const teammatePts = teammatePointsOf(t.riders, r.id, riderStandings) ?? 0;
       const points = riderStandings?.[r.id]?.points || 0;
       const crashes = r.crashesThisSeason || 0;
 

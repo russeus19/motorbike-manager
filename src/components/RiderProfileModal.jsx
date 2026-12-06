@@ -7,7 +7,7 @@ import { TeamNumberBadge } from "./TeamNumberBadge.jsx";
 import { AttributesBlock, FormStrip, HeadlineStats, MoralePanel, ObjectiveRow, TalkPanel } from "./RiderProfileStats.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
-import { rosterSize, badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeSalary, fireRiderCost, isFreeAgentEligibleForCategory, overallRating } from "../utils/riders.js";
+import { agesOutNextSeason, isEligibleNextSeason, rosterSize, badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeSalary, fireRiderCost, isFreeAgentEligibleForCategory, overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { nextSeasonCommittedRiderCount } from "../utils/marketNegotiations.js";
 import { precontractBreakFee, riderMarketStatus } from "../utils/marketStatus.js";
@@ -72,7 +72,7 @@ function tagDescription(tag) {
   return tag.description || tx("Aporta una ventaja concreta en una situación determinada.");
 }
 
-export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTalkToRider, seasonNumber, round, onTop = true }) {
+export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTalkToRider, seasonNumber, round, onTop = true, marketForNextSeason = true }) {
   const [confirmFire, setConfirmFire] = useState(false);
   // Cabecera: foto y columna de texto a la misma altura; algo menor en móvil
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches);
@@ -190,18 +190,22 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   const ownSeatTaken = (rider.contractYears ?? 0) > 1;
   // El probador no ocupa plaza de titular: su renovación nunca la bloquean
   const isOwnTestRider = isOwnRider && playerTeam?.testRider?.id === rider.id;
-  const renewalBlockedBySeats = isOwnRider && !isOwnTestRider && !ownSeatTaken && nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player") >= 2;
-  const offerEligible = !existingNegotiation && (!blocksNewOffer || (canBreakPrecontract && breakFee <= (budget ?? 0))) && isFreeAgentEligibleForCategory(rider, category)
-    && (isOwnRider ? !rider.releasedAtSeasonEnd && !renewalBlockedBySeats : canStartNewOffer);
+  const renewalBlockedBySeats = isOwnRider && !isOwnTestRider && !ownSeatTaken && nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player", category) >= rosterSize(playerTeam);
+  // Con un año más ya no podrá correr en la categoría: no hay renovación posible
+  const renewalBlockedByAge = isOwnRider && !isOwnTestRider && !ownSeatTaken && agesOutNextSeason(rider, category);
+  // Lo que se negocia en temporada es para la que viene: tiene que poder correrla
+  const eligibleForOffer = marketForNextSeason ? isEligibleNextSeason(rider, category) : isFreeAgentEligibleForCategory(rider, category);
+  const offerEligible = !existingNegotiation && (!blocksNewOffer || (canBreakPrecontract && breakFee <= (budget ?? 0))) && eligibleForOffer
+    && (isOwnRider ? !rider.releasedAtSeasonEnd && !renewalBlockedBySeats && !renewalBlockedByAge : canStartNewOffer);
   // Once both of next season's seats are already committed through firm
   // contracts (staying riders + confirmed incoming signings), undoing a
   // "designar para quedar libre" would over-commit the roster to 3
   // riders for 2 spots — the exact scenario this fix closes.
-  const nextSeasonCommittedCount = nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player");
+  const nextSeasonCommittedCount = nextSeasonCommittedRiderCount(playerTeam, marketNegotiations, "player", category);
   // Deshacer la salida del probador solo choca con otro probador ya fichado
   const rosterPlanningLocked = isOwnTestRider
     ? (marketNegotiations || []).some((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.riderTerms?.role === "probador" && !["failed", "withdrawn", "applied"].includes(n.status))
-    : nextSeasonCommittedCount >= 2;
+    : nextSeasonCommittedCount >= rosterSize(playerTeam);
 
   // Shared input fields for both a fresh offer and a counter-offer
   // revision — same parameters either way (section 1: "el jugador podrá
@@ -459,7 +463,12 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
               </div>
             )}
 
-            {renewalBlockedBySeats && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
+            {renewalBlockedByAge && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
+                {txj("No podéis renovarle: la temporada que viene supera la edad máxima de {0}.", CATEGORY_DATA[category]?.label ?? category)}
+              </div>
+            )}
+            {!renewalBlockedByAge && renewalBlockedBySeats && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
               <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
                 {tx("No podéis renovarle: ya tenéis todas las plazas cubiertas para la próxima temporada.")}
               </div>

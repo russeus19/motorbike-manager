@@ -304,7 +304,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
       let fail = null;
       const hits = [];
       for (let l = done + 1; l <= currentLap && !fail; l++) {
-        const ch = teamRef.current?.battle?.has(l) ? { ...proj.chances[l], crash: proj.chances[l].crash * TEAMMATE_BATTLE_CRASH } : proj.chances[l];
+        const ch = (teamRef.current?.battle?.byRider?.[id] ?? teamRef.current?.battle)?.has(l) ? { ...proj.chances[l], crash: proj.chances[l].crash * TEAMMATE_BATTLE_CRASH } : proj.chances[l];
         const cause = rollLap(ch);
         if (cause) fail = { crashLap: l, cause };
         else if (Math.random() < proj.chances[l].limits) hits.push(l);
@@ -416,7 +416,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
       managedIds.forEach((id) => {
         const plan = next[id];
         if (plan.failure) return;
-        const r = finishRide(managed.riders[id], managed.ctx, plan, rolledRef.current[id] || 0, teamRef.current?.battle);
+        const r = finishRide(managed.riders[id], managed.ctx, plan, rolledRef.current[id] || 0, teamRef.current?.battle?.byRider?.[id] ?? teamRef.current?.battle);
         rolledRef.current[id] = laps;
         next[id] = { ...plan, limits: r.limits, ...(r.crashLap ? { failure: { crashLap: r.crashLap, cause: r.cause } } : {}) };
       });
@@ -807,7 +807,7 @@ const ORDER_LABEL = {
   swap: () => tx("Intercambiad posiciones"),
 };
 
-/** Órdenes de equipo entre tus dos pilotos. */
+/** Órdenes de equipo entre tus pilotos. */
 function TeamOrdersBar({ riders, board, plans, laps, orders, onOrder, team, names, accent }) {
   if (riders.length < 2) return null;
   const rows = riders.map((r) => board.rows.find((x) => x.id === r.id));
