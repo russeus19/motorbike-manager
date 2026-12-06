@@ -36,17 +36,15 @@ export const SUPERBIKES_TEAMS_DATA = [
       { name: "Yari Montella", photoId: 104, nat: "🇮🇹", age: 24, potential: 72, tecnica: 78, ritmo: 76, adelantamientos: 75, mental: 67, adaptabilidad: 69, fisico: 73 , number: 5 },
       { name: "Álvaro Bautista", photoId: 105, nat: "🇪🇸", age: 41, potential: 20, tecnica: 79, ritmo: 79, adelantamientos: 76, mental: 78, adaptabilidad: 72, fisico: 66 , number: 19 },
     ] },
-  { name: "ELF Marc VDS Racing Team", nameTemplate: "{sponsor} Marc VDS Racing Team", logoId: "elf_marcvds_wsbk", tier: "Satélite", slots: 2, manufacturer: "Ducati", color: "#762629",
+  { name: "ELF Marc VDS Racing Team", nameTemplate: "{sponsor} Marc VDS Racing Team", logoId: "elf_marcvds_wsbk", tier: "Satélite", slots: 2, seats: 1, manufacturer: "Ducati", color: "#762629",
     bike: { aero: 85, chasis: 84, motor: 84, freno: 83, electronica: 84 }, budget: 1850000,
     riders: [
       { name: "Sam Lowes", photoId: 106, nat: "🇬🇧", age: 35, potential: 32, tecnica: 73, ritmo: 71, adelantamientos: 70, mental: 70, adaptabilidad: 68, fisico: 68 , number: 14 },
-      { name: "Thomas Bridewell", photoId: 107, nat: "🇬🇧", age: 33, potential: 38, tecnica: 67, ritmo: 65, adelantamientos: 63, mental: 67, adaptabilidad: 61, fisico: 67 , number: 46 },
     ] },
-  { name: "Team Goeleven", nameTemplate: "{sponsor} Team Goeleven", logoId: "team_goeleven_wsbk", tier: "Satélite", slots: 2, manufacturer: "Ducati", color: "#d2ae00",
+  { name: "Team Goeleven", nameTemplate: "{sponsor} Team Goeleven", logoId: "team_goeleven_wsbk", tier: "Satélite", slots: 2, seats: 1, manufacturer: "Ducati", color: "#d2ae00",
     bike: { aero: 84, chasis: 83, motor: 83, freno: 82, electronica: 83 }, budget: 1800000,
     riders: [
       { name: "Lorenzo Baldassarri", photoId: 108, nat: "🇮🇹", age: 29, potential: 40, tecnica: 74, ritmo: 72, adelantamientos: 70, mental: 68, adaptabilidad: 66, fisico: 70 , number: 34 },
-      { name: "Ryan Vickers", photoId: 109, nat: "🇬🇧", age: 25, potential: 60, tecnica: 63, ritmo: 61, adelantamientos: 61, mental: 56, adaptabilidad: 56, fisico: 63 , number: 17 },
     ] },
   { name: "Motoxracing WorldSBK Team", nameTemplate: "{sponsor} Motoxracing WorldSBK Team", logoId: "motoxracing_wsbk", tier: "Satélite", slots: 2, manufacturer: "Yamaha", color: "#1d47c3",
     bike: { aero: 71, chasis: 70, motor: 70, freno: 69, electronica: 70 }, budget: 1750000,
@@ -60,22 +58,34 @@ export const SUPERBIKES_TEAMS_DATA = [
       { name: "Stefano Manzi", photoId: 112, nat: "🇮🇹", age: 28, potential: 45, tecnica: 67, ritmo: 65, adelantamientos: 63, mental: 62, adaptabilidad: 62, fisico: 65 , number: 62 },
       { name: "Remy Gardner", photoId: 113, nat: "🇦🇺", age: 28, potential: 50, tecnica: 68, ritmo: 66, adelantamientos: 66, mental: 62, adaptabilidad: 62, fisico: 66 , number: 87 },
     ] },
-  { name: "MGM Optical Express Racing", nameTemplate: "{sponsor} Express Racing", logoId: "mgm_optical_wsbk", tier: "Independiente", slots: 2, manufacturer: "Ducati", color: "#4dcdd0",
+  // Equipo real de Tommy Bridewell en 2026 (Ducati, un solo piloto)
+  { name: "Superbike Advocates Racing", nameTemplate: "{sponsor} Superbike Advocates Racing", logoId: "sbk_advocates_wsbk", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Ducati", color: "#1d2a44",
+    bike: { aero: 81, chasis: 80, motor: 80, freno: 79, electronica: 80 }, budget: 1450000,
+    riders: [
+      { name: "Thomas Bridewell", photoId: 107, nat: "🇬🇧", age: 33, potential: 38, tecnica: 67, ritmo: 65, adelantamientos: 63, mental: 67, adaptabilidad: 61, fisico: 67 , number: 46 },
+    ] },
+  { name: "MGM Optical Express Racing", nameTemplate: "{sponsor} Express Racing", logoId: "mgm_optical_wsbk", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Ducati", color: "#4dcdd0",
     bike: { aero: 81, chasis: 80, motor: 80, freno: 79, electronica: 80 }, budget: 1550000,
     riders: [
       { name: "Tarran Mackenzie", photoId: 114, nat: "🇬🇧", age: 29, potential: 42, tecnica: 70, ritmo: 67, adelantamientos: 66, mental: 64, adaptabilidad: 62, fisico: 67 , number: 95 },
-      { name: "Hannes Soomer", photoId: 115, nat: "🇪🇪", age: 26, potential: 46, tecnica: 61, ritmo: 60, adelantamientos: 58, mental: 56, adaptabilidad: 56, fisico: 63 , number: 38 },
     ] },
-  { name: "Kawasaki WorldSBK Team", nameTemplate: "{sponsor} Kawasaki WorldSBK Team", logoId: "kawasaki_wsbk_indep", tier: "Independiente", slots: 2, manufacturer: "Kawasaki", color: "#57ce3c",
+  { name: "Kawasaki WorldSBK Team", nameTemplate: "{sponsor} Kawasaki WorldSBK Team", logoId: "kawasaki_wsbk_indep", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Kawasaki", color: "#57ce3c",
     bike: { aero: 83, chasis: 82, motor: 82, freno: 81, electronica: 82 }, budget: 1600000,
     riders: [
       { name: "Garrett Gerloff", photoId: 116, nat: "🇺🇸", age: 30, potential: 44, tecnica: 71, ritmo: 69, adelantamientos: 67, mental: 67, adaptabilidad: 65, fisico: 69 , number: 31 },
-      { name: "Michael van der Mark", photoId: 117, nat: "🇳🇱", age: 33, potential: 30, tecnica: 66, ritmo: 66, adelantamientos: 64, mental: 65, adaptabilidad: 65, fisico: 64 , number: 60 },
     ] },
-  { name: "Motocorsa Racing", nameTemplate: "{sponsor} Motocorsa Racing", logoId: "motocorsa_wsbk", tier: "Independiente", slots: 2, manufacturer: "Ducati", color: "#ff4b35",
+  { name: "Motocorsa Racing", nameTemplate: "{sponsor} Motocorsa Racing", logoId: "motocorsa_wsbk", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Ducati", color: "#ff4b35",
     bike: { aero: 78, chasis: 77, motor: 77, freno: 76, electronica: 77 }, budget: 1650000,
     riders: [
       { name: "Alberto Surra", photoId: 118, nat: "🇮🇹", age: 24, potential: 55, tecnica: 71, ritmo: 69, adelantamientos: 68, mental: 61, adaptabilidad: 61, fisico: 72 , number: 67 },
-      { name: "Jonathan Rea", photoId: 119, nat: "🇬🇧", age: 39, potential: 15, tecnica: 73, ritmo: 71, adelantamientos: 70, mental: 75, adaptabilidad: 71, fisico: 60 , number: 65 },
     ] },
+];
+
+/** Pilotos que en 2026 solo hicieron sustituciones o wildcards en
+ * WorldSBK (no tenían plaza fija): empiezan la partida como libres. */
+export const SUPERBIKES_FREE_AGENTS = [
+  { name: "Ryan Vickers", photoId: 109, nat: "🇬🇧", age: 25, potential: 60, tecnica: 63, ritmo: 61, adelantamientos: 61, mental: 56, adaptabilidad: 56, fisico: 63 , number: 17 },
+  { name: "Hannes Soomer", photoId: 115, nat: "🇪🇪", age: 26, potential: 46, tecnica: 61, ritmo: 60, adelantamientos: 58, mental: 56, adaptabilidad: 56, fisico: 63 , number: 38 },
+  { name: "Michael van der Mark", photoId: 117, nat: "🇳🇱", age: 33, potential: 30, tecnica: 66, ritmo: 66, adelantamientos: 64, mental: 65, adaptabilidad: 65, fisico: 64 , number: 60 },
+  { name: "Jonathan Rea", photoId: 119, nat: "🇬🇧", age: 39, potential: 15, tecnica: 73, ritmo: 71, adelantamientos: 70, mental: 75, adaptabilidad: 71, fisico: 60 , number: 65 },
 ];

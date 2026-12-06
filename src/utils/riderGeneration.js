@@ -2,6 +2,8 @@ import { CATEGORY_DATA } from "../data/categories.js";
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { FREE_AGENT_LEGENDS_DATA } from "../data/freeAgentLegends.js";
 import { MOTO3JUNIOR_FREE_AGENTS } from "../data/teamsMoto3Junior.js";
+import { SUPERBIKES_FREE_AGENTS } from "../data/teamsSuperbikes.js";
+import { WORLDWCR_FREE_AGENTS } from "../data/teamsWorldWCR.js";
 // (escala de Moto3 Junior; ver data/categories.js)
 const CATEGORY_DATA_SCALE_MOTO3JUNIOR = 0.18;
 import { pickRookieNat, pickRookieName } from "../data/rookieNames.js";
@@ -264,7 +266,18 @@ export function makeLegend(base) {
 
 
 export function seedLegendFreeAgents() {
-  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents()];
+  return [...FREE_AGENT_LEGENDS_DATA.map(makeLegend), ...seedMoto3JuniorFreeAgents(), ...seedNoSeatFreeAgents()];
+}
+
+/** Pilotos reales de WorldSBK y WorldWCR 2026 sin plaza fija (solo
+ * hicieron sustituciones o wildcards): libres al empezar la partida,
+ * con el precio y el prestigio de su categoría. */
+export function seedNoSeatFreeAgents() {
+  const seed = (list, k) => list.map((r) => {
+    const legend = makeLegend({ ...r, scale: CATEGORY_DATA[k].scale, _fromCategoryKey: k });
+    return { ...legend, prestige: initialRiderPrestige(legend, k) };
+  });
+  return [...seed(SUPERBIKES_FREE_AGENTS, "superbikes"), ...seed(WORLDWCR_FREE_AGENTS, "worldwcr")];
 }
 
 /** Pilotos de Moto3 Junior 2026 sin plaza fija al empezar la partida. */

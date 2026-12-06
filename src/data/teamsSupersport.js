@@ -49,7 +49,7 @@ export const SUPERSPORT_TEAMS_DATA = [
       { name: "Oli Bayliss", photoId: 147, nat: "🇦🇺", age: 21, potential: 65, tecnica: 67, ritmo: 71, adelantamientos: 68, mental: 58, adaptabilidad: 60, fisico: 66, number: 32 },
       { name: "Tom Booth-Amos", photoId: 148, nat: "🇬🇧", age: 24, potential: 58, tecnica: 74, ritmo: 75, adelantamientos: 74, mental: 64, adaptabilidad: 66, fisico: 73, number: 69 },
     ] },
-  { name: "Feel Racing WorldSSP Team", nameTemplate: "{sponsor} Feel Racing WorldSSP Team", logoId: "feel_racing_wssp", tier: "Satélite", slots: 2, manufacturer: "Ducati", color: "#960a0e",
+  { name: "Feel Racing WorldSSP Team", nameTemplate: "{sponsor} Feel Racing WorldSSP Team", logoId: "feel_racing_wssp", tier: "Satélite", slots: 2, seats: 1, manufacturer: "Ducati", color: "#960a0e",
     bike: { aero: 77, chasis: 76, motor: 76, freno: 75, electronica: 76 }, budget: 720000,
     riders: [
       { name: "Philipp Öttl", photoId: 132, nat: "🇩🇪", age: 30, potential: 40, tecnica: 75, ritmo: 73, adelantamientos: 71, mental: 70, adaptabilidad: 67, fisico: 64, number: 65 },
@@ -72,17 +72,17 @@ export const SUPERSPORT_TEAMS_DATA = [
       { name: "Alessandro Zaccone", photoId: 131, nat: "🇮🇹", age: 29, potential: 42, tecnica: 73, ritmo: 70, adelantamientos: 70, mental: 68, adaptabilidad: 66, fisico: 67, number: 16 },
       { name: "Leonardo Taccini", photoId: 130, nat: "🇮🇹", age: 20, potential: 60, tecnica: 55, ritmo: 54, adelantamientos: 54, mental: 48, adaptabilidad: 52, fisico: 60, number: 10 },
     ] },
-  { name: "EAB Racing Team", nameTemplate: "{sponsor} EAB Racing Team", logoId: "eab_racing_wssp", tier: "Independiente", slots: 2, manufacturer: "Ducati", color: "#960a0e",
+  { name: "EAB Racing Team", nameTemplate: "{sponsor} EAB Racing Team", logoId: "eab_racing_wssp", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Ducati", color: "#960a0e",
     bike: { aero: 71, chasis: 70, motor: 70, freno: 69, electronica: 70 }, budget: 600000,
     riders: [
       { name: "Simon Jespersen", photoId: 129, nat: "🇩🇰", age: 21, potential: 58, tecnica: 67, ritmo: 66, adelantamientos: 66, mental: 58, adaptabilidad: 62, fisico: 71, number: 43 },
     ] },
-  { name: "VFT Racing Yamaha", nameTemplate: "{sponsor} VFT Racing Yamaha", logoId: "vft_racing_wssp", tier: "Independiente", slots: 2, manufacturer: "Yamaha", color: "#2d3faa",
+  { name: "VFT Racing Yamaha", nameTemplate: "{sponsor} VFT Racing Yamaha", logoId: "vft_racing_wssp", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Yamaha", color: "#2d3faa",
     bike: { aero: 70, chasis: 69, motor: 69, freno: 68, electronica: 69 }, budget: 580000,
     riders: [
       { name: "Filippo Farioli", photoId: 157, nat: "🇮🇹", age: 24, potential: 46, tecnica: 67, ritmo: 65, adelantamientos: 64, mental: 59, adaptabilidad: 61, fisico: 68, number: 7 },
     ] },
-  { name: "D34G WorldSSP Racing Team", nameTemplate: "{sponsor} D34G WorldSSP Racing Team", logoId: "d34g_wssp", tier: "Independiente", slots: 2, manufacturer: "Ducati", color: "#960a0e",
+  { name: "D34G WorldSSP Racing Team", nameTemplate: "{sponsor} D34G WorldSSP Racing Team", logoId: "d34g_wssp", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Ducati", color: "#960a0e",
     bike: { aero: 69, chasis: 68, motor: 68, freno: 67, electronica: 68 }, budget: 560000,
     riders: [
       { name: "Mattia Casadei", photoId: 128, nat: "🇮🇹", age: 32, potential: 30, tecnica: 68, ritmo: 64, adelantamientos: 62, mental: 67, adaptabilidad: 63, fisico: 60, number: 40 },
@@ -99,12 +99,12 @@ export const SUPERSPORT_TEAMS_DATA = [
       { name: "Ana Carrasco", photoId: 139, nat: "🇪🇸", age: 29, gender: "F", potential: 63, tecnica: 60, ritmo: 70, adelantamientos: 61, mental: 60, adaptabilidad: 58, fisico: 57, number: 22 },
       { name: "Corentin Perolari", photoId: 138, nat: "🇫🇷", age: 29, potential: 30, tecnica: 66, ritmo: 62, adelantamientos: 61, mental: 62, adaptabilidad: 60, fisico: 61, number: 6 },
     ] },
-  { name: "Motozoo by Madforce Dubai", nameTemplate: "{sponsor} by Madforce Dubai", logoId: "motozoo_madforce_wssp", tier: "Independiente", slots: 2, manufacturer: "MV Agusta", color: "#b5121b",
+  { name: "Motozoo by Madforce Dubai", nameTemplate: "{sponsor} by Madforce Dubai", logoId: "motozoo_madforce_wssp", tier: "Independiente", slots: 2, seats: 1, manufacturer: "MV Agusta", color: "#b5121b",
     bike: { aero: 65, chasis: 64, motor: 64, freno: 63, electronica: 64 }, budget: 480000,
     riders: [
       { name: "Andrea Giombini", photoId: 143, nat: "🇮🇹", age: 24, potential: 32, tecnica: 62, ritmo: 59, adelantamientos: 58, mental: 57, adaptabilidad: 58, fisico: 66, number: 88 },
     ] },
-  { name: "Cerba Yamaha Racing Team", nameTemplate: "{sponsor} Yamaha Racing Team", logoId: "cerba_yamaha_wssp", tier: "Independiente", slots: 2, manufacturer: "Yamaha", color: "#2d3faa",
+  { name: "Cerba Yamaha Racing Team", nameTemplate: "{sponsor} Yamaha Racing Team", logoId: "cerba_yamaha_wssp", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Yamaha", color: "#2d3faa",
     bike: { aero: 64, chasis: 63, motor: 63, freno: 62, electronica: 63 }, budget: 460000,
     riders: [
       { name: "Xavier Cardelús", photoId: 151, nat: "🇦🇩", age: 24, potential: 30, tecnica: 61, ritmo: 58, adelantamientos: 57, mental: 56, adaptabilidad: 57, fisico: 65, number: 20 },
@@ -115,12 +115,12 @@ export const SUPERSPORT_TEAMS_DATA = [
       { name: "Marcos Ramírez", photoId: 91, nat: "🇪🇸", age: 27, potential: 52, tecnica: 65, ritmo: 65, adelantamientos: 63, mental: 61, adaptabilidad: 63, fisico: 61, number: 24 },
       { name: "Raffaele De Rosa", photoId: 144, nat: "🇮🇹", age: 38, potential: 15, tecnica: 62, ritmo: 58, adelantamientos: 55, mental: 66, adaptabilidad: 60, fisico: 50, number: 3 },
     ] },
-  { name: "Flembbo by Racing Development", nameTemplate: "{sponsor} Flembbo by Racing Development", logoId: "flembbo_racingdev_wssp", tier: "Independiente", slots: 2, manufacturer: "MV Agusta", color: "#b5121b",
+  { name: "Flembbo by Racing Development", nameTemplate: "{sponsor} Flembbo by Racing Development", logoId: "flembbo_racingdev_wssp", tier: "Independiente", slots: 2, seats: 1, manufacturer: "MV Agusta", color: "#b5121b",
     bike: { aero: 61, chasis: 60, motor: 60, freno: 59, electronica: 60 }, budget: 400000,
     riders: [
       { name: "Jacopo Cretaro", photoId: 142, nat: "🇮🇹", age: 24, potential: 28, tecnica: 51, ritmo: 49, adelantamientos: 48, mental: 47, adaptabilidad: 48, fisico: 55, number: 73 },
     ] },
-  { name: "Motorsport Kofler", nameTemplate: "{sponsor} Motorsport Kofler", logoId: "motorsport_kofler_wssp", tier: "Independiente", slots: 2, manufacturer: "Yamaha", color: "#2d3faa",
+  { name: "Motorsport Kofler", nameTemplate: "{sponsor} Motorsport Kofler", logoId: "motorsport_kofler_wssp", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Yamaha", color: "#2d3faa",
     bike: { aero: 60, chasis: 59, motor: 59, freno: 58, electronica: 59 }, budget: 380000,
     riders: [
       { name: "Andreas Kofler", photoId: 154, nat: "🇦🇹", age: 30, potential: 18, tecnica: 50, ritmo: 48, adelantamientos: 47, mental: 52, adaptabilidad: 49, fisico: 52, number: 19 },

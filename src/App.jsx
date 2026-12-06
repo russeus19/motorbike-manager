@@ -844,6 +844,33 @@ export default function MotorbikeManager() {
       repairedFreeAgents = (repairedFreeAgents || []).filter((r) => !newKeys.has(keyOf(r)));
     }
 
+    // Plazas reales (equipos de 1 piloto en WorldSSP/WorldSBK/WorldWCR):
+    // en partidas de antes, los equipos de la IA se quedan con sus plazas
+    // reales y quien sobre (los novatos inventados para cuadrar, las
+    // wildcards...) pasa a la bolsa de libres. Tu equipo no se toca.
+    const applyRealSeats = (teams, k) => (teams || []).map((t) => {
+      if (Number.isFinite(t.seats)) return t;
+      const dataTeam = (CATEGORY_DATA[k]?.teams || []).find((d) => d.logoId === t.logoId || d.name === t.name);
+      if (!dataTeam || !Number.isFinite(dataTeam.seats)) return t;
+      const listed = new Set((dataTeam.riders || []).map((r) => r.name));
+      const ordered = [...t.riders].sort((a, b) => (listed.has(b.name) - listed.has(a.name)) || (overallRating(b) - overallRating(a)));
+      const kept = ordered.slice(0, dataTeam.seats);
+      ordered.slice(dataTeam.seats).forEach((r) => {
+        repairedFreeAgents = [...(repairedFreeAgents || []), { ...r, contractYears: 0, seasonsUnsigned: 0, isNewTeamThisSeason: false, _fromCategoryKey: k }];
+      });
+      const keptIds = new Set(kept.map((r) => r.id));
+      const substitutes = t.substitutes ? Object.fromEntries(Object.entries(t.substitutes).filter(([ownerId, sub]) => {
+        if (keptIds.has(ownerId)) return true;
+        if (sub && sub.id !== t.testRider?.id) repairedFreeAgents = [...repairedFreeAgents, { ...sub, contractYears: 0, _fromCategoryKey: k }];
+        return false;
+      })) : t.substitutes;
+      return { ...t, seats: dataTeam.seats, riders: kept, ...(t.substitutes ? { substitutes } : {}) };
+    });
+    finalRivalTeamsLoaded = applyRealSeats(finalRivalTeamsLoaded, category);
+    Object.keys(otherCategories).forEach((k) => {
+      otherCategories[k] = { ...otherCategories[k], teams: applyRealSeats(otherCategories[k].teams, k) };
+    });
+
     setGame({
       notifications: emptyNotifications(),
       pendingSubstitution: null,

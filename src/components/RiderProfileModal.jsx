@@ -461,12 +461,12 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
 
             {renewalBlockedBySeats && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
               <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
-                {tx("No podéis renovarle: ya tenéis a dos pilotos atados para la próxima temporada.")}
+                {tx("No podéis renovarle: ya tenéis todas las plazas cubiertas para la próxima temporada.")}
               </div>
             )}
             {!isOwnRider && !offerEligible && !existingNegotiation && !blocksNewOffer && !canStartNewOffer && onOpenNegotiation && isFreeAgentEligibleForCategory(rider, category) && (
               <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
-                {tx("No tenéis plaza libre para la próxima temporada: vuestros dos pilotos tienen contrato o están renovando. Si uno acaba contrato y no le renováis, su plaza queda libre; también podéis designarle para quedar libre.")}
+                {tx("No tenéis plaza libre para la próxima temporada: todos vuestros pilotos tienen contrato o están renovando. Si uno acaba contrato y no le renováis, su plaza queda libre; también podéis designarle para quedar libre.")}
               </div>
             )}
             {offerEligible && !existingNegotiation && onOpenNegotiation && (
