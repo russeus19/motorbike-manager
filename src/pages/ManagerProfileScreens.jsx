@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Minus, Plus, Trash2, UserPlus, Briefcase } from "lucide-react";
+import { ChevronRight, Minus, Pencil, Plus, Trash2, UserPlus, Briefcase } from "lucide-react";
 import { BroadcastHeader, RAJ, SCANLINES, SectionBar, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
 import { CountryFlag } from "../components/CountryFlag.jsx";
 import { ManagerAttrBar, ManagerAttrMini, ManagerPhoto, managerAttrColor } from "../components/ManagerProfileCard.jsx";
@@ -58,7 +58,7 @@ function StatTile({ label, value, highlight = false }) {
 /* Elegir mánager                                                      */
 /* ------------------------------------------------------------------ */
 
-function ManagerCard({ p, confirming, onSelect, onAskDelete, onCancelDelete, onDelete }) {
+function ManagerCard({ p, confirming, onSelect, onEdit, onAskDelete, onCancelDelete, onDelete }) {
   const color = bgColor(p.background);
   const pal = p.palmares || {};
   const titles = (pal.riderTitles || 0) + (pal.teamTitles || 0);
@@ -96,9 +96,16 @@ function ManagerCard({ p, confirming, onSelect, onAskDelete, onCancelDelete, onD
               <button onClick={onDelete} className="text-xs px-2.5 py-1 rounded-md font-semibold" style={{ background: COLORS.danger, color: "#fff" }}>{tx("Borrar")}</button>
             </>
           ) : (
-            <button onClick={onAskDelete} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: COLORS.muted }} aria-label={tx("Borrar mánager")}>
-              <Trash2 size={13} /> {tx("Borrar")}
-            </button>
+            <>
+              {onEdit && (
+                <button onClick={() => onEdit(p)} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: COLORS.muted }} aria-label={tx("Editar mánager")}>
+                  <Pencil size={13} /> {tx("Editar")}
+                </button>
+              )}
+              <button onClick={onAskDelete} className="text-xs flex items-center gap-1 px-2 py-1 rounded-md" style={{ color: COLORS.muted }} aria-label={tx("Borrar mánager")}>
+                <Trash2 size={13} /> {tx("Borrar")}
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -106,7 +113,7 @@ function ManagerCard({ p, confirming, onSelect, onAskDelete, onCancelDelete, onD
   );
 }
 
-export function ManagerSelectScreen({ profiles, loading, modeLabel, onSelect, onCreate, onDelete, goHome }) {
+export function ManagerSelectScreen({ profiles, loading, modeLabel, onSelect, onCreate, onEdit, onDelete, goHome }) {
   const [confirmId, setConfirmId] = useState(null);
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
@@ -121,7 +128,7 @@ export function ManagerSelectScreen({ profiles, loading, modeLabel, onSelect, on
           {profiles.length > 0 && <SectionBar count={profiles.length}>{tx("Tus mánagers")}</SectionBar>}
           <div className="grid md:grid-cols-2 gap-3">
             {profiles.map((p) => (
-              <ManagerCard key={p.id} p={p} confirming={confirmId === p.id} onSelect={onSelect}
+              <ManagerCard key={p.id} p={p} confirming={confirmId === p.id} onSelect={onSelect} onEdit={onEdit}
                 onAskDelete={() => setConfirmId(p.id)} onCancelDelete={() => setConfirmId(null)}
                 onDelete={() => { setConfirmId(null); onDelete(p.id); }} />
             ))}
@@ -170,7 +177,7 @@ function SlantTab({ on, color, onClick, children }) {
 }
 
 /** Ficha del mánager que se va creando, en vivo */
-function ManagerPreviewHero({ name, nat, age, photo, background, attrs, left }) {
+function ManagerPreviewHero({ name, nat, age, photo, background, attrs, left = null }) {
   const color = bgColor(background);
   const shown = name.trim() || tx("Tu mánager");
   return (
@@ -193,10 +200,12 @@ function ManagerPreviewHero({ name, nat, age, photo, background, attrs, left }) 
             <span className="text-sm" style={{ color: COLORS.muted }}>{txj("{0} años", age)}</span>
           </div>
           <div className="hidden sm:block mt-3 max-w-md"><ManagerAttrMini attrs={attrs} /></div>
-          <div className="mt-3 inline-flex items-baseline gap-1.5 px-3 py-1 rounded-md" style={{ background: "rgba(11,13,17,0.55)", border: `1px solid ${COLORS.rule}` }}>
-            <span className="text-2xl font-bold italic leading-none" style={{ fontFamily: RAJ, color: left > 0 ? COLORS.gold : COLORS.success }}>{left}</span>
-            <span className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("puntos libres")}</span>
-          </div>
+          {left != null && (
+            <div className="mt-3 inline-flex items-baseline gap-1.5 px-3 py-1 rounded-md" style={{ background: "rgba(11,13,17,0.55)", border: `1px solid ${COLORS.rule}` }}>
+              <span className="text-2xl font-bold italic leading-none" style={{ fontFamily: RAJ, color: left > 0 ? COLORS.gold : COLORS.success }}>{left}</span>
+              <span className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("puntos libres")}</span>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -222,14 +231,20 @@ function StepButton({ onClick, disabled, children, label, onBeforeStep }) {
   );
 }
 
-export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
+/** Crear un mánager o, con `editing` (un perfil ya creado), corregir su
+ * identidad: nombre, nacionalidad y cara. La trayectoria, los atributos
+ * y la edad no se tocan: son lo que ha ido ganando partida a partida. */
+export function ManagerCreateScreen({ modeLabel, onSave, onBack, editing = null }) {
   const [namePlaceholder] = useState(randomManagerNamePlaceholder);
-  const [name, setName] = useState("");
-  const [nat, setNat] = useState("🇪🇸");
-  const [age, setAge] = useState(38);
-  const [band, setBand] = useState(() => faceBandForAge(38));
-  const [photo, setPhoto] = useState(() => managerFaces(faceBandForAge(38))[0]);
-  const [background, setBackground] = useState("exPiloto");
+  const [name, setName] = useState(editing?.name ?? "");
+  const [nat, setNat] = useState(editing?.nat ?? "🇪🇸");
+  const [age, setAge] = useState(editing?.age ?? 38);
+  const [band, setBand] = useState(() => {
+    const own = editing?.photo && MANAGER_FACE_BANDS.find((b) => managerFaces(b).includes(editing.photo));
+    return own || faceBandForAge(editing?.age ?? 38);
+  });
+  const [photo, setPhoto] = useState(() => editing?.photo ?? managerFaces(faceBandForAge(38))[0]);
+  const [background, setBackground] = useState(editing?.background ?? "exPiloto");
   const [extra, setExtra] = useState(() => Object.fromEntries(MANAGER_ATTRS.map((k) => [k, 0])));
   const [saving, setSaving] = useState(false);
   // Al sumar/quitar puntos la página se queda donde está: se guarda la
@@ -289,8 +304,9 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
   const base = MANAGER_BACKGROUNDS[background].attrs;
   const spent = Object.values(extra).reduce((s, v) => s + v, 0);
   const left = FREE_POINTS - spent;
-  const attrs = useMemo(() => Object.fromEntries(MANAGER_ATTRS.map((k) => [k, base[k] + extra[k]])), [base, extra]);
-  const canSave = name.trim().length > 0 && left === 0 && !!photo && !saving;
+  const builtAttrs = useMemo(() => Object.fromEntries(MANAGER_ATTRS.map((k) => [k, base[k] + extra[k]])), [base, extra]);
+  const attrs = editing ? editing.attrs : builtAttrs;
+  const canSave = name.trim().length > 0 && (editing || left === 0) && !!photo && !saving;
 
   const pickBackground = (key) => {
     setBackground(key);
@@ -317,7 +333,7 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
-    await onSave(createManagerProfile({ name, nat, age, photo, background, attrs }));
+    await onSave(editing ? { ...editing, name: name.trim(), nat, photo } : createManagerProfile({ name, nat, age, photo, background, attrs }));
     setSaving(false);
   };
 
@@ -325,10 +341,12 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
       <button onClick={onBack} className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("← Volver")}</button>
-      <BroadcastHeader Icon={UserPlus} kicker={modeLabel} title={tx("Nuevo mánager")}
-        sub={tx("Tu trayectoria marca de dónde partes; los puntos libres, en qué destacas. El resto lo ganarás temporada a temporada.")} />
+      <BroadcastHeader Icon={editing ? Pencil : UserPlus} kicker={modeLabel} title={editing ? tx("Editar mánager") : tx("Nuevo mánager")}
+        sub={editing
+          ? tx("Corrige su nombre, su nacionalidad o su cara. La trayectoria, los atributos y el palmarés se quedan como están.")
+          : tx("Tu trayectoria marca de dónde partes; los puntos libres, en qué destacas. El resto lo ganarás temporada a temporada.")} />
 
-      <ManagerPreviewHero name={name} nat={nat} age={age} photo={photo} background={background} attrs={attrs} left={left} />
+      <ManagerPreviewHero name={name} nat={nat} age={age} photo={photo} background={background} attrs={attrs} left={editing ? null : left} />
 
       <div className="space-y-6">
         {/* Identidad */}
@@ -338,14 +356,14 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
               <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1.5" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Nombre")}</label>
               <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={namePlaceholder} maxLength={32}
                 enterKeyHint="done" onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-                className="w-full rounded-md px-3 py-2 outline-none border text-lg font-bold uppercase italic tracking-tight" style={{ background: COLORS.panel2, borderColor: COLORS.rule, color: COLORS.text, fontFamily: RAJ }} />
+                className="w-full rounded-md px-3 py-2 outline-none border text-lg font-bold italic tracking-tight" style={{ background: COLORS.panel2, borderColor: COLORS.rule, color: COLORS.text, fontFamily: RAJ }} />
             </div>
             <div>
               <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1.5" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Edad")}</label>
               <div className="flex items-center gap-2">
-                <StepButton onClick={() => changeAge(age - 1)} disabled={age <= MANAGER_MIN_AGE} label={tx("Menos")}><Minus size={14} /></StepButton>
-                <span className="w-12 text-center text-2xl font-bold italic leading-none" style={DISPLAY}>{age}</span>
-                <StepButton onClick={() => changeAge(age + 1)} disabled={age >= MANAGER_MAX_AGE} label={tx("Más")}><Plus size={14} /></StepButton>
+                {!editing && <StepButton onClick={() => changeAge(age - 1)} disabled={age <= MANAGER_MIN_AGE} label={tx("Menos")}><Minus size={14} /></StepButton>}
+                <span className={`${editing ? "" : "w-12 text-center"} text-2xl font-bold italic leading-none`} style={DISPLAY}>{age}</span>
+                {!editing && <StepButton onClick={() => changeAge(age + 1)} disabled={age >= MANAGER_MAX_AGE} label={tx("Más")}><Plus size={14} /></StepButton>}
                 <span className="text-xs ml-1" style={{ color: COLORS.muted }}>{tx("años")}</span>
               </div>
             </div>
@@ -385,6 +403,7 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
           </div>
         </Section>
 
+        {!editing && <>
         {/* Trayectoria */}
         <Section title={tx("Trayectoria")} color={accent}>
           <div className="grid sm:grid-cols-2 gap-2">
@@ -435,14 +454,15 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack }) {
           </div>
           <p className="text-[11px] mt-3" style={{ color: COLORS.muted }}>{txj("Escala de 0 a 99, como pilotos y técnicos. Arrastra la barra o usa − y +. Al crear el perfil, ningún atributo pasa de {0}.", CREATION_CAP)}</p>
         </Section>
+        </>}
 
         <div>
           {!name.trim() && <p className="text-sm mb-2" style={{ color: COLORS.danger }}>{tx("Escribe el nombre de tu mánager.")}</p>}
-          {name.trim() && left > 0 && <p className="text-sm mb-2" style={{ color: COLORS.gold }}>{tx("Reparte todos los puntos libres para continuar.")}</p>}
+          {!editing && name.trim() && left > 0 && <p className="text-sm mb-2" style={{ color: COLORS.gold }}>{tx("Reparte todos los puntos libres para continuar.")}</p>}
           <button disabled={!canSave} onClick={save}
             className="w-full py-3.5 rounded-md font-bold uppercase italic tracking-wider flex items-center justify-center gap-2 disabled:opacity-40 transition-transform active:scale-[0.98]"
             style={{ background: COLORS.gold, color: INK, fontFamily: RAJ, clipPath: "polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)" }}>
-            {tx("Crear mánager y continuar")} <ChevronRight size={18} />
+            {editing ? tx("Guardar cambios") : tx("Crear mánager y continuar")} <ChevronRight size={18} />
           </button>
         </div>
       </div>

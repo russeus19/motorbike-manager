@@ -698,11 +698,23 @@ export default function MotorbikeManager() {
     selectManagerProfile(profile);
   }
 
+  // Corregir nombre, nacionalidad o cara de un mánager ya creado
+  const [editingManager, setEditingManager] = useState(null);
+  function openManagerEdit(profile) {
+    setEditingManager(profile);
+    setPhase("manager-edit");
+  }
+  async function saveEditedManagerProfile(profile) {
+    setManagerProfiles(await saveManagerProfile(profile));
+    setEditingManager(null);
+    setPhase("manager-select");
+  }
+
   async function removeManagerProfile(id) {
     setManagerProfiles(await deleteManagerProfile(id));
   }
 
-  const ONBOARDING_PHASES = ["home", "setup", "career-name", "career-picker", "slotpick-new", "loadslots", "manager-select", "manager-create"];
+  const ONBOARDING_PHASES = ["home", "setup", "career-name", "career-picker", "slotpick-new", "loadslots", "manager-select", "manager-create", "manager-edit"];
 
   function loadFromSlot(n, data) {
     setActiveSlot(n);
@@ -910,6 +922,17 @@ export default function MotorbikeManager() {
     // faltaban en el historial de cada piloto (y endereza las dañadas por
     // un ascenso de Modo Carrera)
     setGame((g) => backfillGameHistories(repairCareerSeasonDrift(g)));
+    // Si el perfil del mánager se ha editado (nombre, nacionalidad, cara),
+    // la partida lo recoge al cargarla
+    if (data.manager?.id) {
+      loadManagerProfiles().then((list) => {
+        const prof = list.find((x) => x.id === data.manager.id);
+        if (!prof) return;
+        setGame((g) => (g?.manager?.id === prof.id
+          ? { ...g, manager: { ...g.manager, name: prof.name, nat: prof.nat, photo: prof.photo }, managerName: prof.name }
+          : g));
+      });
+    }
 
     // Bulletproof phase restoration — this is the actual fix for "loading
     // a save shows the manager-creation screen again". A save that has a
@@ -5114,7 +5137,7 @@ export default function MotorbikeManager() {
         <ManagerSelectScreen
           profiles={managerProfiles} loading={managerProfilesLoading}
           modeLabel={gameMode === "quick" ? tx("Partida rápida") : tx("Modo Carrera")}
-          onSelect={selectManagerProfile} onCreate={() => setPhase("manager-create")} onDelete={removeManagerProfile} goHome={goHome}
+          onSelect={selectManagerProfile} onCreate={() => setPhase("manager-create")} onEdit={openManagerEdit} onDelete={removeManagerProfile} goHome={goHome}
         />
       )}
 
@@ -5122,6 +5145,13 @@ export default function MotorbikeManager() {
         <ManagerCreateScreen
           modeLabel={gameMode === "quick" ? tx("Partida rápida") : tx("Modo Carrera")}
           onSave={createManagerProfileAndContinue} onBack={() => setPhase("manager-select")}
+        />
+      )}
+
+      {phase === "manager-edit" && editingManager && (
+        <ManagerCreateScreen key={editingManager.id} editing={editingManager}
+          modeLabel={gameMode === "quick" ? tx("Partida rápida") : tx("Modo Carrera")}
+          onSave={saveEditedManagerProfile} onBack={() => { setEditingManager(null); setPhase("manager-select"); }}
         />
       )}
 
