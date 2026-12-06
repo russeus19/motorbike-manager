@@ -10,7 +10,7 @@ import { compactMoney } from "./RiderProfileModal.jsx";
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
-import { AREA_CHIEF_ROLES, INTERIM_RATING, TECH_STAFF_ROLES, expiringStaff, staffImprovedSalary, memberInRole, roleLabel, scoutRegionLabel, staffContractEndSeason, staffContractYears, staffOverall, staffRenewAsk } from "../utils/staff.js";
+import { AREA_CHIEF_ROLES, INTERIM_RATING, crewSlotsOf, TECH_STAFF_ROLES, expiringStaff, staffImprovedSalary, memberInRole, roleLabel, scoutRegionLabel, staffContractEndSeason, staffContractYears, staffOverall, staffRenewAsk } from "../utils/staff.js";
 import { tx, txj } from "../i18n/index.js";
 
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
@@ -205,7 +205,7 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
           </section>
           <section>
             <SectionLabel>{tx("Jefes de mecánicos")}</SectionLabel>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">{[0, 1].map((slot) => slotRow("crew", slot))}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">{crewSlotsOf(playerTeam).map((slot) => slotRow("crew", slot))}</div>
           </section>
         </div>
       )}

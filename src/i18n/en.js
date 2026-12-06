@@ -2100,4 +2100,6 @@ export const EN = {
   "Empieza desde Moto3 Junior y construye una leyenda.": "Start in Moto3 Junior and build a legend.",
   "Solo aparecen pilotos que vienen de esta categoría o de una cercana: un sustituto sale de su propio paddock.": "Only riders from this category or a nearby one are shown: a substitute comes from their own paddock.",
   "Solo se muestran agentes libres de {1} años o menos: {0} no ficha veteranos como sustitutos.": "Only free agents aged {1} or under are shown: {0} doesn't sign veterans as substitutes.",
+  "No podéis renovarle: ya tenéis todas las plazas cubiertas para la próxima temporada.": "You cannot renew him: every seat is already filled for next season.",
+  "No tenéis plaza libre para la próxima temporada: todos vuestros pilotos tienen contrato o están renovando. Si uno acaba contrato y no le renováis, su plaza queda libre; también podéis designarle para quedar libre.": "You have no free seat for next season: all your riders are under contract or renewing. If one's contract is ending and you don't renew him, his seat becomes free; you can also designate him to leave.",
 };

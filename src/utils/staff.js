@@ -25,6 +25,13 @@ import { REAL_CREW_CHIEFS, REAL_SPORTING_DIRECTORS, REAL_TECH_DIRECTORS } from "
 import { REGEN_FACE_REGION_BY_NAT } from "../data/regenFaceRegions.js";
 import { clamp, pick, randInt } from "./random.js";
 import { tx } from "../i18n/index.js";
+import { rosterSize } from "./riders.js";
+
+/** Un jefe de mecánicos por plaza de piloto (2, o las plazas reales del
+ * equipo: 1 a 3 en Moto3 Junior y algunos de WorldSBK/WSSP/WCR). */
+export function crewSlotsOf(team) {
+  return Array.from({ length: rosterSize(team) }, (_, i) => i);
+}
 
 export const STAFF_ROLES = ["td", "motor", "chasis", "aero", "electronica", "crew", "dd", "scout"];
 export const AREA_CHIEF_ROLES = ["motor", "chasis", "aero", "electronica"];
@@ -238,12 +245,13 @@ export function generateTeamStaff(team, categoryKey) {
   const realTd = REAL_TECH_DIRECTORS[categoryKey]?.[team.name] || null;
   members.push(makeMember({ role: "td", base, team, real: realTd }));
   AREA_CHIEF_ROLES.forEach((role) => members.push(makeMember({ role, base, team })));
-  (team.riders || []).slice(0, 2).forEach((r, i) => {
+  const seats = rosterSize(team);
+  (team.riders || []).slice(0, seats).forEach((r, i) => {
     const real = REAL_CREW_CHIEFS[r.name] || null;
     members.push({ ...makeMember({ role: "crew", slot: i, base, team, real }), riderId: r.id });
   });
-  if ((team.riders || []).length < 2) {
-    for (let i = (team.riders || []).length; i < 2; i++) members.push(makeMember({ role: "crew", slot: i, base, team }));
+  if ((team.riders || []).length < seats) {
+    for (let i = (team.riders || []).length; i < seats; i++) members.push(makeMember({ role: "crew", slot: i, base, team }));
   }
   return [...members.map((m) => ({ ...m, salary: staffSalaryFor(m, scale) })), ...generateSportingStaff(team, categoryKey)];
 }
@@ -318,7 +326,7 @@ export function crewChiefForRider(team, riderId) {
  * jefe de mecánicos. El slot (0/1) se alinea con la posición del piloto. */
 export function syncCrewToRiders(team) {
   if (!Array.isArray(team?.staffMembers)) return team;
-  const riders = (team.riders || []).slice(0, 2);
+  const riders = (team.riders || []).slice(0, rosterSize(team));
   const crews = team.staffMembers.filter((m) => m.role === "crew");
   const others = team.staffMembers.filter((m) => m.role !== "crew");
   const used = new Set();
@@ -327,7 +335,7 @@ export function syncCrewToRiders(team) {
     const c = crews.find((x) => !used.has(x.id) && x.riderId === r.id);
     if (c) { used.add(c.id); assigned.push({ ...c, slot: i, riderId: r.id }); }
   });
-  const freeSlots = [0, 1].filter((i) => !assigned.some((c) => c.slot === i));
+  const freeSlots = crewSlotsOf(team).filter((i) => !assigned.some((c) => c.slot === i));
   crews.filter((c) => !used.has(c.id)).sort((a, b) => (a.slot ?? 9) - (b.slot ?? 9)).forEach((c) => {
     const i = freeSlots.shift();
     if (i == null) return;
@@ -343,7 +351,10 @@ const LEVEL_WEIGHTS = { td: 0.3, motor: 0.125, chasis: 0.125, aero: 0.125, elect
 export function staffLevelOf(team) {
   let sum = 0;
   ["td", ...AREA_CHIEF_ROLES].forEach((role) => { sum += staffOverall(memberInRole(team, role)) * LEVEL_WEIGHTS[role]; });
-  [0, 1].forEach((slot) => { sum += staffOverall(memberInRole(team, "crew", slot)) * LEVEL_WEIGHTS.crew; });
+  // (el peso total de los jefes de mecánicos es el mismo tenga el equipo
+  // 1, 2 o 3 pilotos)
+  const crewSlots = crewSlotsOf(team);
+  crewSlots.forEach((slot) => { sum += staffOverall(memberInRole(team, "crew", slot)) * LEVEL_WEIGHTS.crew * (2 / crewSlots.length); });
   return clamp(Math.round(sum), 1, 99);
 }
 
@@ -488,7 +499,7 @@ export function aiFillStaffVacancies(team, pool, categoryKey) {
   const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
   let current = team;
   let nextPool = [...(pool || [])];
-  const needs = [["td", null], ...AREA_CHIEF_ROLES.map((r) => [r, null]), ["crew", 0], ["crew", 1], ["dd", null]];
+  const needs = [["td", null], ...AREA_CHIEF_ROLES.map((r) => [r, null]), ...crewSlotsOf(team).map((i) => ["crew", i]), ["dd", null]];
   const scoutsWanted = scoutTarget(team, categoryKey);
   const usedScoutSlots = new Set(scoutsOf(team).map((m) => m.slot));
   let missingScouts = Math.max(0, scoutsWanted - usedScoutSlots.size);
@@ -809,7 +820,7 @@ export function resolveStaffOffer(g, offerId, choice, counterSalary = null) {
   let pool = next.staffPool || [];
   next = updateTeam(next, offer.teamId, offer.categoryKey, (t) => {
     const slot = member.role === "crew"
-      ? ([0, 1].sort((a, b) => staffOverall(memberInRole(t, "crew", a)) - staffOverall(memberInRole(t, "crew", b)))[0])
+      ? (crewSlotsOf(t).sort((a, b) => staffOverall(memberInRole(t, "crew", a)) - staffOverall(memberInRole(t, "crew", b)))[0])
       : member.role === "scout" ? scoutSlotForIncoming(t) : null;
     const replaced = memberInRole(t, member.role, slot);
     if (replaced) pool = [...pool, { ...replaced, contractYears: 0, salary: 0, slot: null }];
