@@ -13,7 +13,7 @@
  * Los que no puntuaron, según su edad.
  *
  * Edades contadas a 1 de enero de 2026.
- * Fotos: las de 2026 (David Gomez y Miguel Roig Quero, pendientes). Logos: los equipos que ya
+ * Fotos: las de 2026. Logos: los equipos que ya
  * estaban en el juego usan el suyo; el resto (`*_m4`), pendientes.
  * Tier según los puntos de sus pilotos en 2026.
  */
@@ -155,12 +155,12 @@ export const MOTO4EC_FREE_AGENTS = [
   { name: "Luuk Borggreve", photoId: 389, nat: "🇳🇱", age: 14, potential: 57, tecnica: 34, ritmo: 33, adelantamientos: 28, mental: 25, adaptabilidad: 23, fisico: 25, number: 13 },
   { name: "Cesc Obiol", photoId: 383, nat: "🇪🇸", age: 13, potential: 63, tecnica: 30, ritmo: 34, adelantamientos: 34, mental: 22, adaptabilidad: 24, fisico: 24, number: 15 },
   { name: "Daniel Climent", photoId: 366, nat: "🇪🇸", age: 13, potential: 61, tecnica: 30, ritmo: 31, adelantamientos: 33, mental: 23, adaptabilidad: 25, fisico: 26, number: 29 },
-  { name: "Miguel Roig Quero", nat: "🇪🇸", age: 14, potential: 58, tecnica: 28, ritmo: 35, adelantamientos: 27, mental: 26, adaptabilidad: 25, fisico: 27, number: 30 },
+  { name: "Miguel Roig Quero", photoId: 412, nat: "🇪🇸", age: 14, potential: 58, tecnica: 28, ritmo: 35, adelantamientos: 27, mental: 26, adaptabilidad: 25, fisico: 27, number: 30 },
   { name: "Luca Rizzi", photoId: 401, nat: "🇮🇹", age: 13, potential: 64, tecnica: 32, ritmo: 32, adelantamientos: 33, mental: 21, adaptabilidad: 25, fisico: 25, number: 43 },
   { name: "Iker Rodriguez", photoId: 376, nat: "🇪🇸", age: 14, potential: 56, tecnica: 33, ritmo: 33, adelantamientos: 30, mental: 22, adaptabilidad: 23, fisico: 27, number: 60 },
   { name: "Julia Jantarska", photoId: 404, nat: "🇵🇱", gender: "F", age: 13, potential: 61, tecnica: 31, ritmo: 30, adelantamientos: 34, mental: 24, adaptabilidad: 26, fisico: 23, number: 72 },
   { name: "Hayato Chishiki", photoId: 395, nat: "🇯🇵", age: 14, potential: 60, tecnica: 28, ritmo: 29, adelantamientos: 37, mental: 25, adaptabilidad: 22, fisico: 27, number: 88 },
-  { name: "David Gomez", nat: "🇪🇸", age: 14, potential: 60, tecnica: 32, ritmo: 30, adelantamientos: 31, mental: 27, adaptabilidad: 24, fisico: 24, number: 92 },
+  { name: "David Gomez", photoId: 411, nat: "🇪🇸", age: 14, potential: 60, tecnica: 32, ritmo: 30, adelantamientos: 31, mental: 27, adaptabilidad: 24, fisico: 24, number: 92 },
   { name: "Sebastian Ferrucci", photoId: 387, nat: "🇵🇱", age: 14, potential: 56, tecnica: 27, ritmo: 34, adelantamientos: 29, mental: 23, adaptabilidad: 23, fisico: 26, number: 12 },
   { name: "Smilla Göttlich", photoId: 390, nat: "🇩🇪", gender: "F", age: 14, potential: 55, tecnica: 29, ritmo: 35, adelantamientos: 28, mental: 21, adaptabilidad: 23, fisico: 26, number: 14 },
   { name: "Luuk de Vries", photoId: 394, nat: "🇳🇱", age: 14, potential: 55, tecnica: 29, ritmo: 34, adelantamientos: 29, mental: 24, adaptabilidad: 23, fisico: 23, number: 24 },
