@@ -76,7 +76,7 @@ export const SPORTBIKE_TEAMS_DATA = [
   { name: "Kove Racing Team 109", nameTemplate: "{sponsor} Kove Racing Team 109", logoId: "kove_racing109_spb", tier: "Independiente", slots: 2, manufacturer: "Kove", color: "#3eb8c8",
     bike: { aero: 47, chasis: 48, motor: 47, freno: 47, electronica: 48 }, budget: 190000,
     riders: [
-      { name: "Beñat Fernández", photoId: 178, nat: "🇪🇸", age: 19, potential: 88, tecnica: 68, ritmo: 69, adelantamientos: 67, mental: 65, adaptabilidad: 64, fisico: 68, number: 7 },
+      { name: "Beñat Fernández", photoId: 178, nat: "🇪🇸", age: 18, potential: 88, tecnica: 68, ritmo: 69, adelantamientos: 67, mental: 65, adaptabilidad: 64, fisico: 68, number: 7 },
       { name: "Phillip Tonn", photoId: 179, nat: "🇩🇪", age: 21, potential: 46, tecnica: 43, ritmo: 42, adelantamientos: 43, mental: 41, adaptabilidad: 40, fisico: 44, number: 66 },
     ] },
   { name: "ProGP NitiRacing", nameTemplate: "{sponsor} ProGP NitiRacing", logoId: "progp_nitiracing_spb", tier: "Independiente", slots: 2, manufacturer: "Yamaha", color: "#2cb8de",
