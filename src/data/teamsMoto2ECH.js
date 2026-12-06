@@ -53,8 +53,8 @@ export const MOTO2ECH_TEAMS_DATA = [
   { name: "Team Ciatti - Boscoscuro", logoId: "ciatti_ech", tier: "Puntero", slots: 2, seats: 2, manufacturer: "Boscoscuro", color: "#b5121b",
     bike: { aero: 68, chasis: 69, motor: 68, freno: 67, electronica: 68 }, budget: 450000,
     riders: [
-      { name: "Dennis Foggia", photoId: 87, nat: "🇮🇹", age: 24, potential: 70, tecnica: 70, ritmo: 72, adelantamientos: 74, mental: 64, adaptabilidad: 66, fisico: 68, prestige: 49, number: 7 },
-      { name: "Jacob Roulstone", photoId: 90, nat: "🇦🇺", age: 20, potential: 78, tecnica: 67, ritmo: 71, adelantamientos: 69, mental: 63, adaptabilidad: 65, fisico: 67, prestige: 34, number: 12 },
+      { name: "Dennis Foggia", photoId: 87, nat: "🇮🇹", age: 24, potential: 70, tecnica: 67, ritmo: 69, adelantamientos: 71, mental: 61, adaptabilidad: 63, fisico: 65, prestige: 49, number: 7 },
+      { name: "Jacob Roulstone", photoId: 90, nat: "🇦🇺", age: 20, potential: 78, tecnica: 65, ritmo: 69, adelantamientos: 67, mental: 61, adaptabilidad: 63, fisico: 65, prestige: 34, number: 12 },
     ] },
   { name: "Cardoso Racing", logoId: "cardoso_ech", tier: "Satélite", slots: 2, seats: 2, manufacturer: "Kalex", color: "#00843d",
     bike: { aero: 66, chasis: 67, motor: 66, freno: 65, electronica: 66 }, budget: 400000,
