@@ -265,7 +265,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   })() : null;
 
   const hero = (
-    <div className="relative overflow-hidden" style={{ background: teamGradient(teamColor, 1.25), boxShadow: isOwnRider ? `inset 0 0 0 2px ${COLORS.gold}` : "none" }}>
+    <div className="relative overflow-hidden" style={{ background: teamGradient(teamColor, 1.25) }}>
       <div className="absolute inset-0" style={{ background: SCANLINES }} />
       <div className="absolute inset-y-0 right-0 w-2/3" style={{ background: `radial-gradient(ellipse at 85% 20%, ${withAlpha(COLORS.gold, 0.14)}, transparent 65%)` }} />
       <div className="absolute inset-x-0 top-0 h-1.5" style={{ background: `linear-gradient(90deg, ${teamColor}, ${COLORS.gold})` }} />
@@ -280,8 +280,15 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
           <RiderPhoto rider={rider} size={facePx} />
         </div>
         <div className="min-w-0 flex-1 self-stretch flex flex-col justify-center gap-1.5 sm:gap-2.5 pr-4 sm:pr-8 pt-8 pb-3 sm:pt-6">
-          {/* 1 · Nombre */}
-          <h3 className="min-w-0 text-[24px] sm:text-[40px] font-bold uppercase italic leading-none tracking-tight line-clamp-2 break-words pr-2 pt-0.5" style={{ fontFamily: RAJ }}>{rider.name}</h3>
+          {/* 1 · Nombre y media */}
+          <div className="flex items-center gap-3 min-w-0">
+            <h3 className="min-w-0 text-[24px] sm:text-[40px] font-bold uppercase italic leading-none tracking-tight line-clamp-2 break-words pr-2 pt-0.5" style={{ fontFamily: RAJ }}>{rider.name}</h3>
+            <div className="flex-shrink-0 flex items-center justify-center font-bold italic leading-none rounded-md"
+              title={tx("Media")}
+              style={{ width: narrow ? 42 : 58, height: narrow ? 42 : 58, fontSize: narrow ? 25 : 35, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overall >= 80 ? attrColor(overall) : COLORS.text, boxShadow: "0 4px 10px rgba(0,0,0,0.45)", paddingRight: 2 }}>
+              {overall}
+            </div>
+          </div>
           {/* 2 · Equipo (o su situación) */}
           {currentTeam && !isFreeAgent && !rider.retired ? (
             <button onClick={() => onOpenTeamProfile?.(currentTeam, categoryKey)} disabled={!onOpenTeamProfile}
@@ -294,13 +301,8 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
               {rider.retired ? gx(rider, "Retirado", "Retirada") : isFreeAgent ? tx("Agente libre") : (tx(teamName) || tx("Sin equipo"))}
             </span>
           )}
-          {/* 3 · Datos: media, dorsal, bandera y edad */}
+          {/* 3 · Dorsal, nacionalidad y edad */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="flex-shrink-0 flex items-center justify-center font-bold italic leading-none rounded-md"
-              title={tx("Media")}
-              style={{ width: narrow ? 36 : 48, height: narrow ? 36 : 48, fontSize: narrow ? 21 : 29, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overall >= 80 ? attrColor(overall) : COLORS.text, boxShadow: `inset 0 -3px 0 ${teamColor}, 0 4px 10px rgba(0,0,0,0.45)`, paddingRight: 2 }}>
-              {overall}
-            </div>
             {rider.number != null && <RiderNumber rider={rider} size={narrow ? 30 : 40} categoryKey={categoryKey} />}
             {rider.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={rider.nat} width={narrow ? 22 : 28} /></span>}
             <span className="text-sm sm:text-base font-semibold whitespace-nowrap" style={{ fontFamily: RAJ, color: "rgba(255,255,255,0.8)" }}>{txj("{0} años", rider.age)}</span>
