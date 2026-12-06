@@ -1,7 +1,7 @@
 import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { tx } from "../i18n/index.js";
-import { withAlpha } from "./Broadcast.jsx";
+import { SCANLINES, withAlpha } from "./Broadcast.jsx";
 import { ChampionshipLogo, LADDER_LOGO } from "./ChampionshipLogo.jsx";
 
 // The two "ladders" the game's six categories fall into. Adding a
@@ -42,43 +42,37 @@ export function CategoryTabSelector({ value, onChange, accent, playerCategory, s
   const activeLadder = ladderOf(value);
   const compact = size === "compact";
   const color = accent || COLORS.gold;
-  // Pestañas de carpeta: la competición activa (MotoGP / WorldSBK /
-  // MotoJunior) se funde con el panel que contiene sus categorías, así se
-  // ve que las categorías cuelgan de ella. Solo logos (el nombre va en
-  // aria-label/alt); superficie igual para todos, así WCR (una tira muy
-  // ancha) y Moto3 Junior (casi cuadrado) pesan lo mismo.
-  const line = withAlpha(color, 0.55);
-  const fill = withAlpha(color, 0.08);
-  const edge = `1px solid ${line}`;
+  // Franja de retransmisión: las competiciones (MotoGP / WorldSBK /
+  // MotoJunior) en una barra oscura, la activa sobre un bloque inclinado
+  // de color; debajo, más pequeñas, las categorías de esa competición.
+  // Solo logos (el nombre va en aria-label/alt); superficie igual para
+  // todos, así WCR (tira muy ancha) y Moto3 Junior (casi cuadrado)
+  // pesan lo mismo.
   const ladders = Object.entries(CATEGORY_LADDERS);
-  const dim = (isActive) => ({ opacity: isActive ? 1 : 0.5, filter: isActive ? "none" : "saturate(0.6)" });
 
   return (
     <div className="mb-3">
-      <div className="flex items-end">
-        <span className="w-2 sm:w-3 self-stretch flex-shrink-0" style={{ borderBottom: edge }} />
-        {ladders.map(([ladderKey, ladder], idx) => {
+      <div className="relative overflow-hidden rounded-md grid grid-cols-3 sm:flex sm:gap-1 sm:px-1"
+        style={{ background: "rgba(11,13,17,0.75)", border: `1px solid ${COLORS.rule}`, boxShadow: `inset 0 -2px 0 ${withAlpha(color, 0.6)}` }}>
+        <div aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+        {ladders.map(([ladderKey, ladder]) => {
           const isActive = ladderKey === activeLadder;
           return (
-            <div key={ladderKey} className="contents">
-              {idx > 0 && <span className="w-1 sm:w-1.5 self-stretch flex-shrink-0" style={{ borderBottom: edge }} />}
-              <button aria-label={ladder.label} aria-pressed={isActive}
-                onClick={() => { if (!isActive) onChange(ladder.categories[0]); }}
-                className={`relative flex-1 sm:flex-none min-w-0 ${compact ? "h-10 px-2 sm:px-4" : "h-12 px-2 sm:px-5"} rounded-t-lg flex items-center justify-center transition hover:brightness-125`}
-                style={isActive
-                  ? { background: fill, borderTop: edge, borderLeft: edge, borderRight: edge, borderBottom: "1px solid transparent" }
-                  : { borderBottom: edge, borderTop: "1px solid transparent" }}>
-                {isActive && <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] rounded-t-lg" style={{ background: color }} />}
-                <ChampionshipLogo categoryKey={LADDER_LOGO[ladderKey]} label={ladder.label}
-                  area={compact ? 1500 : 2200} maxHeight={compact ? 22 : 28} style={dim(isActive)} />
-              </button>
-            </div>
+            <button key={ladderKey} aria-label={ladder.label} aria-pressed={isActive}
+              onClick={() => { if (!isActive) onChange(ladder.categories[0]); }}
+              className={`relative min-w-0 ${compact ? "h-10 px-3 sm:px-6" : "h-12 px-3 sm:px-8"} flex items-center justify-center transition hover:brightness-125`}>
+              {isActive && (
+                <span aria-hidden className="absolute inset-y-0 inset-x-0 sm:-inset-x-0.5"
+                  style={{ background: `linear-gradient(115deg, ${color}, ${withAlpha(color, 0.6)})`, clipPath: "polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%)" }} />
+              )}
+              <ChampionshipLogo categoryKey={LADDER_LOGO[ladderKey]} label={ladder.label}
+                area={compact ? 1500 : 2200} maxHeight={compact ? 22 : 28} className="relative"
+                style={isActive ? { filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.65))" } : { opacity: 0.5, filter: "saturate(0.6)" }} />
+            </button>
           );
         })}
-        <span className="hidden sm:block flex-1 self-stretch" style={{ borderBottom: edge }} />
       </div>
-      <div className={`grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap rounded-b-lg ${compact ? "p-1.5" : "p-2"}`}
-        style={{ background: fill, borderLeft: edge, borderRight: edge, borderBottom: edge }}>
+      <div className="grid grid-cols-3 gap-1.5 mt-1.5 sm:flex sm:flex-wrap sm:pl-3">
         {CATEGORY_LADDERS[activeLadder].categories.map((ck) => {
           const isActive = ck === value;
           const mine = ck === playerCategory;
@@ -88,7 +82,7 @@ export function CategoryTabSelector({ value, onChange, accent, playerCategory, s
             <button key={ck} onClick={() => onChange(ck)} aria-label={label} aria-pressed={isActive} title={label}
               className={`relative ${compact ? "h-8 px-2" : "h-10 px-2 sm:px-3"} min-w-0 rounded flex items-center justify-center gap-1.5 transition-transform active:scale-95 hover:brightness-125`}
               style={{
-                background: isActive ? withAlpha(color, 0.2) : "rgba(11,13,17,0.45)",
+                background: isActive ? withAlpha(color, 0.18) : COLORS.panel2,
                 border: `1px solid ${isActive ? color : COLORS.rule}`,
               }}>
               <ChampionshipLogo categoryKey={ck} area={compact ? 1100 : 1500} maxHeight={compact ? 22 : 26} style={{ opacity: isActive ? 1 : 0.6, filter: isActive ? "none" : "saturate(0.7)" }} />
