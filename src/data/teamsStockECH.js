@@ -39,7 +39,7 @@ export const STOCKECH_TEAMS_DATA = [
       { name: "Filippo Fuligni", photoId: 447, nat: "🇮🇹", age: 26, potential: 60, tecnica: 49, ritmo: 47, adelantamientos: 47, mental: 42, adaptabilidad: 42, fisico: 43, number: 11 },
       { name: "Emanuele Andrenacci", photoId: 448, nat: "🇮🇹", age: 17, potential: 66, tecnica: 37, ritmo: 39, adelantamientos: 46, mental: 33, adaptabilidad: 33, fisico: 34, number: 51 },
     ] },
-  { name: "GV Tamoil Racing", logoId: "gv_tamoil_stk", tier: "Puntero", slots: 5, seats: 5, manufacturer: "Yamaha", color: "#e2001a",
+  { name: "GV Tamoil Racing", logoId: "gv_ebc_ech", tier: "Puntero", slots: 5, seats: 5, manufacturer: "Yamaha", color: "#e2001a",
     bike: { aero: 56, chasis: 57, motor: 56, freno: 55, electronica: 56 }, budget: 260000,
     riders: [
       { name: "Blai Trias", photoId: 449, nat: "🇪🇸", age: 19, potential: 77, tecnica: 51, ritmo: 46, adelantamientos: 49, mental: 45, adaptabilidad: 44, fisico: 47, number: 62 },
