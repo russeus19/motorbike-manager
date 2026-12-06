@@ -1,0 +1,184 @@
+import { AlertTriangle, Award, Bike, Box, ChevronRight, Eye, Factory, Users, Wallet } from "lucide-react";
+import { RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
+import { BikePhoto } from "./BikePhoto.jsx";
+import { SponsorLogo } from "./SponsorLogo.jsx";
+import { StaffPhoto } from "./StaffPhoto.jsx";
+import { Ring } from "./RiderProfileStats.jsx";
+import { compactMoneyHub } from "./EscTile.jsx";
+import { COLORS } from "../data/colors.js";
+import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
+import { WAREHOUSE_LABELS, WAREHOUSE_PARTS } from "../data/warehouseParts.js";
+import { TECH_STAFF_ROLES } from "../utils/staff.js";
+import { tx, txj } from "../i18n/index.js";
+
+const GOOD = "#4CAF7D";
+
+/**
+ * "Box del equipo": cada área de Escudería es un bloque visual que ya
+ * cuenta su estado sin abrir nada (la moto con su foto, las caras del
+ * staff, los logos de los patrocinadores, el stock de cada pieza...).
+ * Pulsar un bloque abre esa área a pantalla completa para gestionarla.
+ */
+function BoxBlock({ Icon, title, accent, alert, onClick, className = "", children, bg }) {
+  const alertColor = alert === "red" ? COLORS.danger : alert === "gold" ? COLORS.gold : null;
+  return (
+    <button onClick={onClick}
+      className={`group relative overflow-hidden rounded-2xl text-left transition hover:brightness-110 active:scale-[0.99] flex flex-col ${className}`}
+      style={{ background: bg || `linear-gradient(160deg, ${COLORS.panel2} 0%, ${COLORS.panel} 65%)`, border: `1px solid ${alertColor ? withAlpha(alertColor, 0.55) : COLORS.rule}`, boxShadow: "0 8px 20px rgba(0,0,0,0.3)" }}>
+      <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+      {alertColor && <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: alertColor }} />}
+      <div className="relative flex items-center gap-2 px-3.5 sm:px-4 pt-3">
+        <span className="flex items-center justify-center flex-shrink-0" style={{ width: 26, height: 22, background: accent, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)" }}>
+          <Icon size={13} style={{ color: "#fff" }} />
+        </span>
+        <span className="text-xs sm:text-sm font-bold uppercase italic tracking-wider truncate pr-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{title}</span>
+        {alertColor && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: alertColor, boxShadow: `0 0 8px ${alertColor}` }} />}
+        <ChevronRight size={16} className="ml-auto flex-shrink-0 transition-transform group-hover:translate-x-0.5" style={{ color: COLORS.muted }} />
+      </div>
+      <div className="relative flex-1 px-3.5 sm:px-4 pb-3.5 pt-2">{children}</div>
+    </button>
+  );
+}
+
+const Big = ({ children, color, className = "" }) => (
+  <div className={`text-[26px] sm:text-[32px] font-bold italic leading-none pr-1 ${className}`} style={{ fontFamily: RAJ, color: color || COLORS.text }}>{children}</div>
+);
+const Small = ({ children, color }) => <div className="text-[11px] sm:text-xs mt-1 truncate" style={{ color: color || COLORS.muted }}>{children}</div>;
+const Unit = ({ children }) => <span className="text-xs font-semibold not-italic ml-0.5" style={{ color: COLORS.muted }}>{children}</span>;
+
+function Face({ member, size = 40, ring }) {
+  return (
+    <span className="relative flex-shrink-0 rounded-full overflow-hidden flex items-end justify-center" title={member?.name}
+      style={{ width: size, height: size, background: "rgba(11,13,17,0.7)", border: `1.5px solid ${ring || COLORS.rule}` }}>
+      {member ? <StaffPhoto member={member} size={size} /> : <span className="text-xs self-center" style={{ color: COLORS.muted }}>—</span>}
+    </span>
+  );
+}
+
+export function EscuderiaBox({ team, category, accent, budget, seatBike, model, pendingPackages, seasonTotals, sponsors, sponsorPending, rd, sportingLevel, scouts, missions, ridersNeeded, missingParts, onOpen }) {
+  const members = team.staffMembers || [];
+  const tech = members.filter((m) => TECH_STAFF_ROLES.includes(m.role));
+  const dd = members.find((m) => m.role === "dd");
+  const wh = team.warehouse || {};
+  const avg = Math.round(BIKE_AREA_KEYS.reduce((a, k) => a + (seatBike?.[k] || 0), 0) / BIKE_AREA_KEYS.length);
+  const income = (seasonTotals?.prize || 0) + (seasonTotals?.sponsors || 0) + (seasonTotals?.support || 0);
+  const costs = (seasonTotals?.runningCost || 0) + (seasonTotals?.salaries || 0);
+  const maxIO = Math.max(income, costs, 1);
+  const net = seasonTotals?.net ?? 0;
+  const perGp = (sponsors.main?.payoutPerGp || 0) + (sponsors.secondary?.payoutPerGp || 0);
+  const lowParts = WAREHOUSE_PARTS.filter((p) => (wh[p]?.stock ?? 0) <= 2).length;
+  const factory = rd.factory;
+
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 sm:gap-3">
+      {/* MOTO: la foto manda */}
+      <BoxBlock Icon={Bike} title={tx("Moto")} accent={accent} alert={pendingPackages ? "gold" : null} onClick={() => onOpen("moto")}
+        className="col-span-2 sm:col-span-4 min-h-[190px] sm:min-h-[230px]" bg={teamGradient(accent, 0.9)}>
+        <div className="absolute -right-6 sm:right-0 -bottom-10 sm:-bottom-16 pointer-events-none w-[62%] sm:w-[58%] h-[150%]" style={{ opacity: 0.95 }}>
+          <BikePhoto team={team} categoryKey={category} accent={accent} size={300} sizeClassName="w-full h-full" objectFit="contain" objectPosition="center bottom" loading="eager" />
+        </div>
+        <div className="relative w-[52%] sm:w-[45%]">
+          <div className="text-sm sm:text-lg font-bold uppercase italic leading-tight truncate pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{model || team.manufacturer}</div>
+          <Big className="mt-1">{avg}<Unit>/100</Unit></Big>
+          <div className="mt-2.5 space-y-1.5">
+            {BIKE_AREA_KEYS.map((k) => (
+              <div key={k} className="flex items-center gap-2">
+                <span className="w-[68px] sm:w-20 text-[10px] uppercase tracking-wider truncate font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{BIKE_LABELS[k]}</span>
+                <div className="flex-1 h-1.5 rounded-full" style={{ background: "rgba(11,13,17,0.6)" }}>
+                  <div className="h-1.5 rounded-full" style={{ width: `${Math.round(seatBike?.[k] || 0)}%`, background: accent }} />
+                </div>
+                <span className="w-6 text-right text-xs font-bold italic" style={{ fontFamily: RAJ }}>{Math.round(seatBike?.[k] || 0)}</span>
+              </div>
+            ))}
+          </div>
+          {pendingPackages > 0 && <Small color={COLORS.gold}>{txj("{0} paquete(s) por revisar", pendingPackages)}</Small>}
+        </div>
+      </BoxBlock>
+
+      {/* ECONOMÍA */}
+      <BoxBlock Icon={Wallet} title={tx("Economía")} accent={accent} alert={budget < 0 ? "red" : null} onClick={() => onOpen("economia")} className="col-span-2 sm:col-span-2">
+        <Big color={budget < 0 ? COLORS.danger : null}>{compactMoneyHub(budget)}</Big>
+        <Small>{tx("Presupuesto")}</Small>
+        <div className="mt-3 space-y-2">
+          {[[tx("Ingresos"), income, GOOD], [tx("Gastos"), costs, COLORS.danger]].map(([label, v, c]) => (
+            <div key={label}>
+              <div className="flex justify-between text-[10px] uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>
+                <span>{label}</span><span style={{ color: c }}>{compactMoneyHub(v)}</span>
+              </div>
+              <div className="h-2 rounded-full mt-1" style={{ background: "rgba(11,13,17,0.6)" }}>
+                <div className="h-2 rounded-full" style={{ width: `${(v / maxIO) * 100}%`, background: c }} />
+              </div>
+            </div>
+          ))}
+        </div>
+        <Small color={net > 0 ? GOOD : net < 0 ? COLORS.danger : null}>{txj("Balance temporada: {0}{1}", net >= 0 ? "+" : "−", compactMoneyHub(Math.abs(net)))}</Small>
+      </BoxBlock>
+
+      {/* PATROCINADORES: sus logos */}
+      <BoxBlock Icon={Award} title={tx("Patrocinadores")} accent={accent} alert={sponsorPending ? "gold" : null} onClick={() => onOpen("patrocinadores")} className="col-span-2 sm:col-span-3">
+        <div className="grid grid-cols-2 gap-2">
+          {[["main", tx("Principal")], ["secondary", tx("Oficial")]].map(([kind, label]) => (
+            <div key={kind} className="rounded-lg flex flex-col items-center justify-center p-2 min-w-0" style={{ background: "rgba(11,13,17,0.55)", border: `1px solid ${COLORS.rule}`, height: 74 }}>
+              {sponsors[kind] ? <SponsorLogo name={sponsors[kind].name} height={38} className="max-h-[38px] max-w-full" /> : <span className="text-xs italic" style={{ color: COLORS.muted }}>{tx("Hueco libre")}</span>}
+              <span className="text-[9px] uppercase tracking-wider mt-1.5 font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{label}</span>
+            </div>
+          ))}
+        </div>
+        <Small color={sponsorPending ? COLORS.gold : null}>{sponsorPending ? txj("{0} por elegir", sponsorPending) : txj("+{0}/GP", compactMoneyHub(perGp))}</Small>
+      </BoxBlock>
+
+      {/* STAFF: sus caras */}
+      <BoxBlock Icon={Users} title={tx("Staff")} accent={accent} onClick={() => onOpen("personal")} className="col-span-2 sm:col-span-3">
+        <div className="flex items-end justify-between gap-2">
+          <div className="flex -space-x-2.5">
+            {tech.slice(0, 7).map((m) => <Face key={m.id} member={m} size={40} ring={m.role === "td" ? accent : undefined} />)}
+          </div>
+          <Big>{txj("Nv. {0}", rd.staff.level)}</Big>
+        </div>
+        <Small>{txj("{0} personas", tech.length)}</Small>
+      </BoxBlock>
+
+      {/* ALMACÉN: stock de cada pieza */}
+      <BoxBlock Icon={Box} title={tx("Almacén")} accent={accent} alert={missingParts.length ? "red" : lowParts ? "gold" : null} onClick={() => onOpen("almacen")} className="col-span-2 sm:col-span-2">
+        <div className="space-y-1.5">
+          {WAREHOUSE_PARTS.map((p) => {
+            const stock = wh[p]?.stock ?? 0;
+            const c = stock < ridersNeeded ? COLORS.danger : stock <= 2 ? COLORS.gold : GOOD;
+            return (
+              <div key={p} className="flex items-center gap-2">
+                <span className="w-24 text-[11px] truncate" style={{ color: COLORS.text }}>{WAREHOUSE_LABELS[p]}</span>
+                <div className="flex gap-1 flex-1">
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <span key={i} className="h-2.5 flex-1 max-w-[18px]" style={{ background: i < stock ? c : "rgba(11,13,17,0.6)", transform: "skewX(-14deg)" }} />
+                  ))}
+                </div>
+                <span className="w-5 text-right text-xs font-bold italic" style={{ fontFamily: RAJ, color: c }}>{stock}</span>
+              </div>
+            );
+          })}
+        </div>
+        {missingParts.length > 0 && <Small color={COLORS.danger}><AlertTriangle size={11} className="inline mr-1 -mt-0.5" />{tx("No puedes correr el GP")}</Small>}
+      </BoxBlock>
+
+      {/* FÁBRICA */}
+      <BoxBlock Icon={Factory} title={tx("Fábrica")} accent={accent} onClick={() => onOpen("fabrica")} className="col-span-1 sm:col-span-2">
+        <div className="flex flex-col items-center text-center">
+          <Ring value={factory.level} max={99} color={accent} size={70}>
+            <span className="text-2xl font-bold italic leading-none" style={{ fontFamily: RAJ }}>{factory.level}</span>
+          </Ring>
+          <Small>{factory.upgrading ? txj("Ampliando · {0} GP", factory.upgrading.remaining) : tx("Nivel")}</Small>
+        </div>
+      </BoxBlock>
+
+      {/* DIRECCIÓN DEPORTIVA: director y ojeadores */}
+      <BoxBlock Icon={Eye} title={tx("Ojeo")} accent={accent} onClick={() => onOpen("direccion")} className="col-span-1 sm:col-span-2">
+        <div className="flex items-center -space-x-2">
+          {dd && <Face member={dd} size={40} ring={accent} />}
+          {scouts.slice(0, 4).map((m) => <Face key={m.id} member={m} size={34} />)}
+        </div>
+        <div className="mt-2 text-2xl font-bold italic leading-none pr-1" style={{ fontFamily: RAJ }}>{txj("Nv. {0}", sportingLevel)}</div>
+        <Small>{txj("{0} ojeador(es) · {1} en misión", scouts.length, missions)}</Small>
+      </BoxBlock>
+    </div>
+  );
+}

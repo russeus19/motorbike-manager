@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Award, Bell, Bike, Box, ChevronDown, ChevronRight, ChevronUp, Eye, Factory, Flag, LogOut, Save, Star, Users, Wallet, Wrench, Gauge } from "lucide-react";
+import { AlertTriangle, Award, Bell, Bike, Box, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Eye, Factory, Flag, LogOut, Save, Star, Users, Wallet, Wrench, Gauge } from "lucide-react";
 import { clamp } from "../utils/random.js";
 import { BottomNavBar } from "../components/BottomNavBar.jsx";
 import { PlayerCareerPanel } from "../components/PlayerCareerPanel.jsx";
@@ -32,12 +32,14 @@ import { useNarrow } from "../components/ProfileShell.jsx";
 import { textOnColor } from "../components/Broadcast.jsx";
 import { CircuitHero } from "../components/CircuitHero.jsx";
 import { Panel, PriorityAlertBanner } from "../components/UIPrimitives.jsx";
-import { EscTile, compactMoneyHub } from "../components/EscTile.jsx";
+import { compactMoneyHub } from "../components/EscTile.jsx";
+import { EscuderiaBox } from "../components/EscuderiaBox.jsx";
+import { bikeModelFor } from "../data/bikeModels.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
 import { ensureSponsors } from "../utils/sponsors.js";
 import { TECH_STAFF_ROLES, scoutsOf } from "../utils/staff.js";
 import { sportingLevelOf } from "../utils/scouting.js";
-import { bikeForSeat } from "../data/motogpBikeTiers.js";
+import { bikeForSeat, bikeTierForSeat } from "../data/motogpBikeTiers.js";
 import { WarehousePanel } from "../components/WarehousePanel.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
@@ -60,12 +62,13 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // Todas las secciones se ven abiertas y seguidas; cada una se puede
   // plegar. Las tarjetas del cuadro de mando son atajos: abren la suya
   // (si estaba plegada) y bajan hasta ella.
-  const [escOpen, setEscOpen] = useState({ economia: true, patrocinadores: true, personal: true, direccion: true, almacen: true });
-  const escToggle = (key) => (v) => setEscOpen((o) => ({ ...o, [key]: typeof v === "function" ? v(o[key]) : v }));
+  // "Box del equipo": la Escudería es un panel visual por áreas; cada
+  // área se abre a pantalla completa (escView) con botón de volver.
+  const [escView, setEscView] = useState(null);
   const openEscSection = (key) => {
     setSeasonTab("escuderia");
-    setEscOpen((o) => ({ ...o, [key]: true }));
-    setTimeout(() => document.getElementById(`esc-${key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    setEscView(key);
+    window.scrollTo(0, 0);
   };
   const openSponsorsPanel = () => openEscSection("patrocinadores");
   const isSbkCalendarCategory = isSideCalendarCategory(category);
@@ -124,42 +127,6 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // disappears on its own the moment the underlying alert does (package
   // reviewed, contract renewed, offer decided...), same as the alerts
   // themselves already do.
-  // Datos de cada tarjeta del cuadro de mando de Escudería
-  const escTiles = (() => {
-    const has = (target) => priorityAlerts.some((a) => a.target === target);
-    const rd = ensureRD(playerTeam);
-    const seatBike = bikeForSeat(playerTeam, 0, category, manufacturerPreviousBikes, motogpSeatTiers);
-    const pendingPkgs = (playerTeam.pendingPackages || []).length;
-    const { sponsors, pendingSponsorOffers } = ensureSponsors(playerTeam);
-    const sponsorCount = (sponsors.main ? 1 : 0) + (sponsors.secondary ? 1 : 0);
-    const sponsorPending = (pendingSponsorOffers?.main ? 1 : 0) + (pendingSponsorOffers?.secondary ? 1 : 0);
-    const perGp = (sponsors.main?.payoutPerGp || 0) + (sponsors.secondary?.payoutPerGp || 0);
-    const members = playerTeam.staffMembers || [];
-    const techOffers = (staffOffers || []).filter((o) => members.some((m) => m.id === o.memberId && TECH_STAFF_ROLES.includes(m.role))).length;
-    const scouts = scoutsOf(playerTeam);
-    const missions = (playerTeam.scoutingMissions || []).length;
-    const wh = playerTeam.warehouse || initWarehouse();
-    const lowParts = WAREHOUSE_PARTS.filter((p) => wh[p].stock <= 2).length;
-    const net = seasonEconomyTotals?.net;
-    return [
-      { key: "moto", Icon: Bike, title: tx("Moto"), value: <>{Math.round(bikeAvg(seatBike))}<span className="text-xs font-semibold not-italic ml-0.5" style={{ color: COLORS.muted }}>/100</span></>,
-        sub: pendingPkgs ? txj("{0} paquete(s) por revisar", pendingPkgs) : tx("Desarrollo e investigación"), alert: pendingPkgs || has("package") ? "gold" : null },
-      { key: "economia", Icon: Wallet, title: tx("Economía"), value: compactMoneyHub(budget), valueColor: budget < 0 ? COLORS.danger : null,
-        sub: Number.isFinite(net) ? txj("Balance temporada: {0}{1}", net >= 0 ? "+" : "−", compactMoneyHub(Math.abs(net))) : tx("Ingresos y gastos"), alert: budget < 0 ? "red" : null },
-      { key: "patrocinadores", Icon: Award, title: tx("Patrocinadores"), value: <>{sponsorCount}<span className="text-xs font-semibold not-italic ml-0.5" style={{ color: COLORS.muted }}>/2</span></>,
-        sub: sponsorPending ? txj("{0} por elegir", sponsorPending) : txj("+{0}/GP", compactMoneyHub(perGp)), alert: sponsorPending ? "gold" : null },
-      { key: "fabrica", Icon: Factory, title: tx("Fábrica"), value: txj("Nv. {0}", rd.factory.level),
-        sub: rd.factory.upgrading ? txj("Ampliando · {0} GP", rd.factory.upgrading.remaining) : tx("Capacidad de producción") },
-      { key: "personal", Icon: Users, title: tx("Staff"), value: txj("Nv. {0}", rd.staff.level),
-        sub: techOffers ? txj("{0} oferta(s) por tu personal", techOffers) : txj("{0} personas", members.filter((m) => TECH_STAFF_ROLES.includes(m.role)).length), alert: techOffers || has("staff") ? "gold" : null },
-      { key: "direccion", Icon: Eye, title: tx("Dirección deportiva"), value: txj("Nv. {0}", sportingLevelOf(playerTeam)),
-        sub: txj("{0} ojeador(es) · {1} en misión", scouts.length, missions), alert: has("sporting") ? "gold" : null },
-      { key: "almacen", Icon: Box, title: tx("Almacén"), value: missingParts.length ? txj("Faltan {0}", missingParts.length) : lowParts ? txj("{0} bajo mínimos", lowParts) : tx("OK"),
-        valueColor: missingParts.length ? COLORS.danger : lowParts ? COLORS.gold : "#4CAF7D",
-        sub: missingParts.length ? tx("No puedes correr el GP") : tx("Piezas para los GP"), alert: missingParts.length ? "red" : lowParts || has("warehouse") ? "gold" : null },
-    ];
-  })();
-
   const navBadgeTabs = [...new Set(priorityAlerts.map((a) => (a.target === "warehouse" || a.target === "package" || a.target === "staff" || a.target === "sporting" || a.target === "brand" ? "escuderia" : "pilotos")))];
   // El aviso de "contrato por vencer" vive ahora en Pilotos, justo
   // encima de Mis pilotos — es la pantalla a la que ya te llevaba al
@@ -352,7 +319,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
         </div>
       )}
 
-      {seasonTab === "escuderia" && (
+      {seasonTab === "escuderia" && !escView && (
         <div className="space-y-4">
           <TeamHeroBand team={playerTeam} category={category}
             kicker={[tx(playerTeam.tier), playerTeam.manufacturer].filter(Boolean).join(" · ")}>
@@ -442,21 +409,39 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           </div>
           ) : null}
 
-          {/* Cuadro de mando: una tarjeta por área con su dato clave */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
-            {escTiles.map((t, i) => (
-              <EscTile key={t.key} tile={t} accent={accent} wide={i === escTiles.length - 1}
-                onClick={() => openEscSection(t.key)} />
-            ))}
-          </div>
+          <EscuderiaBox team={playerTeam} category={category} accent={accent} budget={budget}
+            seatBike={bikeForSeat(playerTeam, 0, category, manufacturerPreviousBikes, motogpSeatTiers)}
+            model={bikeModelFor(category, playerTeam.manufacturer, seasonNumber, bikeTierForSeat(playerTeam, 0, category, motogpSeatTiers) || "factory")}
+            pendingPackages={(playerTeam.pendingPackages || []).length}
+            seasonTotals={seasonEconomyTotals}
+            sponsors={ensureSponsors(playerTeam).sponsors}
+            sponsorPending={(ensureSponsors(playerTeam).pendingSponsorOffers?.main ? 1 : 0) + (ensureSponsors(playerTeam).pendingSponsorOffers?.secondary ? 1 : 0)}
+            rd={ensureRD(playerTeam)} sportingLevel={sportingLevelOf(playerTeam)} scouts={scoutsOf(playerTeam)}
+            missions={(playerTeam.scoutingMissions || []).length} ridersNeeded={ridersNeeded} missingParts={missingParts}
+            onOpen={openEscSection} />
+        </div>
+      )}
 
-          <div id="esc-moto" style={{ scrollMarginTop: 12 }}><BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={() => openEscSection("patrocinadores")} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} /></div>
-          <div id="esc-economia" style={{ scrollMarginTop: 12 }}><EconomyPanel category={category} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals} economyLog={economyLog} budget={budget} accent={accent} playerTeam={playerTeam} round={round} seasonNumber={seasonNumber} expanded={escOpen.economia} onToggleExpanded={escToggle("economia")} /></div>
-          <div id="esc-patrocinadores" style={{ scrollMarginTop: 12 }}><SponsorsPanel playerTeam={playerTeam} onChooseSponsorOffer={onChooseSponsorOffer} onSearchSponsor={onSearchSponsor} onCancelSearchSponsor={onCancelSearchSponsor} onCancelSponsorContract={onCancelSponsorContract} accent={accent} expanded={escOpen.patrocinadores} onToggleExpanded={escToggle("patrocinadores")} /></div>
-          <div id="esc-fabrica" style={{ scrollMarginTop: 12 }}><FactoryPanel playerTeam={playerTeam} budget={budget} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} accent={accent} scale={scale} /></div>
-          <div id="esc-personal" style={{ scrollMarginTop: 12 }}><StaffPanel seasonNumber={seasonNumber} round={round} expanded={escOpen.personal} onToggleExpanded={escToggle("personal")} playerTeam={playerTeam} budget={budget} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} /></div>
-          <div id="esc-direccion" style={{ scrollMarginTop: 12 }}><SportingDirectorPanel playerTeam={playerTeam} categoryKey={category} seasonNumber={seasonNumber} round={round} freeAgents={freeAgents} budget={budget} onCancelScout={onCancelScout} onOpenRiderProfileById={onOpenRiderProfileById} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} expanded={escOpen.direccion} onToggleExpanded={escToggle("direccion")} /></div>
-          <div id="esc-almacen" style={{ scrollMarginTop: 12 }}><WarehousePanel playerTeam={playerTeam} budget={budget} scale={scale} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} expanded={escOpen.almacen} onToggleExpanded={escToggle("almacen")} /></div>
+      {seasonTab === "escuderia" && escView && (
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <button onClick={() => { setEscView(null); window.scrollTo(0, 0); }}
+              className="flex items-center gap-1.5 h-9 pl-2 pr-3 rounded-lg text-sm font-bold uppercase italic tracking-wide hover:brightness-125 transition"
+              style={{ background: "rgba(11,13,17,0.6)", border: `1px solid ${COLORS.rule}`, color: COLORS.text, fontFamily: RAJ }}>
+              <ChevronLeft size={16} /> <span className="pr-0.5">{tx("Escudería")}</span>
+            </button>
+            <div className="min-w-0 flex items-center gap-2">
+              <TeamLogo team={playerTeam} size={26} />
+              <span className="text-sm font-semibold truncate" style={{ color: COLORS.muted }}>{teamDisplayName(playerTeam)}</span>
+            </div>
+          </div>
+          {escView === "moto" && <BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={() => openEscSection("patrocinadores")} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />}
+          {escView === "economia" && <EconomyPanel category={category} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals} economyLog={economyLog} budget={budget} accent={accent} playerTeam={playerTeam} round={round} seasonNumber={seasonNumber} expanded onToggleExpanded={() => {}} />}
+          {escView === "patrocinadores" && <SponsorsPanel playerTeam={playerTeam} onChooseSponsorOffer={onChooseSponsorOffer} onSearchSponsor={onSearchSponsor} onCancelSearchSponsor={onCancelSearchSponsor} onCancelSponsorContract={onCancelSponsorContract} accent={accent} expanded onToggleExpanded={() => {}} />}
+          {escView === "fabrica" && <FactoryPanel playerTeam={playerTeam} budget={budget} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} accent={accent} scale={scale} />}
+          {escView === "personal" && <StaffPanel seasonNumber={seasonNumber} round={round} expanded onToggleExpanded={() => {}} playerTeam={playerTeam} budget={budget} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} />}
+          {escView === "direccion" && <SportingDirectorPanel playerTeam={playerTeam} categoryKey={category} seasonNumber={seasonNumber} round={round} freeAgents={freeAgents} budget={budget} onCancelScout={onCancelScout} onOpenRiderProfileById={onOpenRiderProfileById} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} expanded onToggleExpanded={() => {}} />}
+          {escView === "almacen" && <WarehousePanel playerTeam={playerTeam} budget={budget} scale={scale} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} expanded onToggleExpanded={() => {}} />}
         </div>
       )}
 
@@ -509,6 +494,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           // screen, instead of only working for one specific tab while
           // the other four silently did nothing when tapped again.
           if (key === seasonTab) {
+            if (key === "escuderia" && escView) { setEscView(null); window.scrollTo(0, 0); return; }
             window.scrollTo({ top: 0, behavior: "smooth" });
             return;
           }
@@ -521,6 +507,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           // new screen's content appearing, not a scroll animation
           // within the same one.
           window.scrollTo(0, 0);
+          setEscView(null);
           setSeasonTab(key);
         }}
         accent={accent}

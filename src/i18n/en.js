@@ -2199,4 +2199,6 @@ export const EN = {
   "OK": "OK",
   "No puedes correr el GP": "You can't race the GP",
   "Piezas para los GP": "Parts for the GPs",
+  "Ingresos": "Income",
+  "Gastos": "Costs",
 };
