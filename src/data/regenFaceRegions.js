@@ -57,7 +57,7 @@ export const REGEN_FACE_REGION_BY_NAT = {
 export const REGEN_FACE_COUNTS = {
   europa_occidental: 25,
   europa_central: 10,
-  asia_oriental: 5,
+  asia_oriental: 15,
   norteamerica: 13,
   sudeste_asiatico: 2,
   latinoamerica: 1,
