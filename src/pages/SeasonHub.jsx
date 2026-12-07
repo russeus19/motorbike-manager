@@ -8,7 +8,6 @@ import { CareerBoardPanel, CareerHistoryPanel } from "../components/CareerBoardP
 import { LanguageSelector } from "../components/LanguageSelector.jsx";
 import { HallOfFamePanel } from "../components/HallOfFamePanel.jsx";
 import { CalendarPanel, CircuitInfoPanel } from "../components/CircuitInfo.jsx";
-import { BikeHero } from "../components/BikeHero.jsx";
 import { ManufacturerLogo } from "../components/ManufacturerLogo.jsx";
 import { brandHasRecentExperience } from "../utils/manufacturerEntries.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
@@ -66,6 +65,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // "Box del equipo": la Escudería es un panel visual por áreas; al
   // pulsar un área se despliega debajo de su bloque (una a la vez).
   const [escView, setEscView] = useState(null);
+  const [inicioMotoOpen, setInicioMotoOpen] = useState(false);
   const openEscSection = (key) => {
     setSeasonTab("escuderia");
     setEscView(key);
@@ -290,8 +290,15 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
             <MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />
           </div>
 
+          {/* Mi moto: el mismo bloque del box de Escudería, desplegable al taller de I+D */}
           <div className="mb-4">
-            <BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={openSponsorsPanel} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />
+            <EscuderiaBox motoOnly team={playerTeam} category={category} accent={accent} budget={budget}
+              seatBike={bikeForSeat(playerTeam, 0, category, manufacturerPreviousBikes, motogpSeatTiers)}
+              model={bikeModelFor(category, playerTeam.manufacturer, seasonNumber, bikeTierForSeat(playerTeam, 0, category, motogpSeatTiers) || "factory")}
+              pendingPackages={(playerTeam.pendingPackages || []).length}
+              seasonTotals={seasonEconomyTotals} sponsors={ensureSponsors(playerTeam).sponsors} sponsorPending={0}
+              rd={ensureRD(playerTeam)} sportingLevel={0} scouts={[]} missions={0} ridersNeeded={ridersNeeded} missingParts={missingParts}
+              openKey={inicioMotoOpen ? "moto" : null} onToggle={() => { const next = !inicioMotoOpen; setInicioMotoOpen(next); if (next) setTimeout(() => document.getElementById("esc-open")?.scrollIntoView({ behavior: "smooth", block: "start" }), 80); }} renderSection={renderEscSection} />
           </div>
 
           <StandingsPanel

@@ -85,7 +85,7 @@ function Face({ member, size = 40, ring }) {
   );
 }
 
-export function EscuderiaBox({ team, category, accent, budget, seatBike, model, pendingPackages, seasonTotals, sponsors, sponsorPending, rd, sportingLevel, scouts, missions, ridersNeeded, missingParts, openKey = null, onToggle, renderSection }) {
+export function EscuderiaBox({ team, category, accent, budget, seatBike, model, pendingPackages, seasonTotals, sponsors, sponsorPending, rd, sportingLevel, scouts, missions, ridersNeeded, missingParts, openKey = null, onToggle, renderSection, motoOnly = false }) {
   // Al pulsar un bloque se despliega su área justo debajo de su fila (la
   // rejilla "densa" sube los bloques que quedaban detrás al hueco).
   const onOpen = (key) => onToggle(key);
@@ -139,7 +139,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
       `}</style>
       {/* MOTO: la foto manda */}
       <BoxBlock Icon={Bike} title={tx("Moto")} accent={accent} alert={pendingPackages ? "gold" : null} open={openKey === "moto"} blockRef={ref("moto")} onClick={() => onOpen("moto")}
-        className="col-span-2 sm:col-span-4 min-h-[190px] sm:min-h-[230px]" bg={teamGradient(accent, 0.9)}>
+        className={`col-span-2 ${motoOnly ? "sm:col-span-6" : "sm:col-span-4"} min-h-[190px] sm:min-h-[230px]`} bg={teamGradient(accent, 0.9)}>
         <div className="absolute -right-6 sm:right-0 -bottom-10 sm:-bottom-16 pointer-events-none w-[62%] sm:w-[58%] h-[150%]" style={{ opacity: 0.95 }}>
           <BikePhoto team={team} categoryKey={category} accent={accent} size={300} sizeClassName="w-full h-full" objectFit="contain" objectPosition="center bottom" loading="eager" />
         </div>
@@ -161,6 +161,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
         </div>
       </BoxBlock>
       {section("moto")}
+      {!motoOnly && (<>
 
       {/* ECONOMÍA */}
       <BoxBlock Icon={Wallet} title={tx("Economía")} accent={accent} alert={budget < 0 ? "red" : null} open={openKey === "economia"} blockRef={ref("economia")} onClick={() => onOpen("economia")} className="col-span-2 sm:col-span-2">
@@ -252,6 +253,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
         <Small>{txj("{0} ojeador(es) · {1} en misión", scouts.length, missions)}</Small>
       </BoxBlock>
       {section("direccion")}
+      </>)}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { ChevronDown, ChevronUp, MapPin } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
-import { RAJ, SCANLINES, SlantTag } from "./Broadcast.jsx";
+import { RAJ, SlantTag } from "./Broadcast.jsx";
 import { CircuitDetailContent } from "./CircuitInfo.jsx";
 import { COLORS } from "../data/colors.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
@@ -95,7 +95,6 @@ export function CircuitHero({ gpName, circuitName, fullCircuitName, circuitProfi
       <div className="relative" style={{ height: 220 }}>
         <CircuitBackgroundPhoto ladder={ladder} index={assetIndex} />
         <div className="absolute inset-0" style={{ background: "linear-gradient(to top, rgba(10,11,14,0.94), rgba(10,11,14,0.15) 62%)" }} />
-        <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
         <CircuitOutlineOverlay fullCircuitName={fullCircuitName} accent={accent} />
         <div className="absolute inset-0 p-4 flex flex-col justify-end" style={{ paddingRight: "calc(min(26%, 112px) + 1.25rem)" }}>
           <div className="mb-2"><SlantTag color={accent || COLORS.gold} textColor="#fff">{tx("Próxima carrera")}</SlantTag></div>
