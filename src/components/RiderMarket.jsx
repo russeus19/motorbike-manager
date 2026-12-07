@@ -35,7 +35,7 @@ export function FutureBadge({ rider, marketNegotiations, hasTeam = true }) {
 }
 
 /** Recuadro de la media, del mismo alto que la línea del nombre (como en la ficha) */
-function RatingBox({ value, line }) {
+export function RatingBox({ value, line }) {
   return (
     <span className="flex-shrink-0 flex items-center justify-center font-bold italic rounded"
       style={{ height: line, minWidth: Math.round(line * 1.3), padding: "0 4px 0 2px", fontSize: Math.round(line * 0.74), lineHeight: 1, fontFamily: RAJ, background: "rgba(11,13,17,0.85)", color: value >= 80 ? attrColor(value) : COLORS.text }}>{value}</span>
@@ -53,7 +53,7 @@ function FilterLabel({ children, accent }) {
 }
 
 /** Selector segmentado de retransmisión: la opción activa sobre bloque inclinado */
-function Segmented({ value, onChange, options, accent }) {
+export function Segmented({ value, onChange, options, accent }) {
   return (
     <div className="relative flex rounded-lg overflow-hidden" style={{ background: "rgba(11,13,17,0.7)", border: `1px solid ${COLORS.rule}` }}>
       {options.map(([key, label]) => {
@@ -124,6 +124,39 @@ function NationalityPicker({ value, options, accent }) {
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** Tarjeta de piloto de mercado (la de los pilotos libres): cara recortada,
+ * dorsal de fondo, media junto al nombre en cursiva y líneas de datos.
+ * `tint`: color de la entrada diagonal; `lines`: filas bajo el nombre;
+ * `children`: lo que va al pie (p. ej. un botón propio). */
+export function BroadcastRiderCard({ rider, tint = COLORS.gold, accent = COLORS.gold, onClick, lines = [], dim = false, chevron = true, children }) {
+  const ovr = overallRating(rider);
+  return (
+    <div role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} onClick={onClick}
+      onKeyDown={onClick ? (e) => { if (e.key === "Enter") onClick(); } : undefined}
+      className={`relative overflow-hidden min-w-0 text-left rounded-xl transition ${onClick ? "cursor-pointer hover:brightness-110" : ""}`}
+      style={{ background: `linear-gradient(115deg, ${withAlpha(tint, 0.2)} 0%, ${withAlpha(tint, 0.06)} 40%, ${COLORS.panel2} 72%)`, border: `1px solid ${COLORS.rule}`, opacity: dim ? 0.55 : 1 }}>
+      <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+      <GhostNumber number={rider.number} riderId={rider.photoId || rider.id} imgSize={120} imgOpacity={0.12} imgClassName="-right-5 -bottom-9" className="right-2 -bottom-3 text-[70px]" />
+      <div className="relative flex items-stretch">
+        <div className="self-end -mb-px flex-shrink-0 ml-1" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
+          <RiderPhoto rider={rider} size={84} />
+        </div>
+        <div className="min-w-0 flex-1 py-2.5 pl-2 pr-3">
+          <div className="flex items-start gap-2 min-w-0">
+            <RatingBox value={ovr} line={22} />
+            <span className="min-w-0 flex-1 truncate text-[19px] font-bold uppercase italic tracking-tight pr-1" style={{ fontFamily: RAJ, lineHeight: "22px" }}>{rider.name}</span>
+            {chevron && onClick && <ChevronRight size={16} style={{ color: accent }} className="flex-shrink-0 mt-0.5" />}
+          </div>
+          {lines.map((l, i) => (
+            <div key={i} className="flex items-center gap-2 mt-1 min-w-0 text-xs" style={{ color: i === 0 ? "rgba(255,255,255,0.75)" : COLORS.muted }}>{l}</div>
+          ))}
+          {children}
+        </div>
+      </div>
     </div>
   );
 }

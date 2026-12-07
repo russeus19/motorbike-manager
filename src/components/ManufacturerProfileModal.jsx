@@ -1,15 +1,17 @@
-import { X, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { manufacturerInfo } from "../data/manufacturers.js";
 import { ManufacturerLogo } from "./ManufacturerLogo.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
 import { CountryFlag } from "./CountryFlag.jsx";
-import { RiderPhoto } from "./RiderPhoto.jsx";
-import { OverallBadge } from "./UIPrimitives.jsx";
+import { ChampionshipLogo, hasChampionshipLogo } from "./ChampionshipLogo.jsx";
+import { ProfileShell, useNarrow } from "./ProfileShell.jsx";
+import { RosterCard } from "./TeamProfileModal.jsx";
+import { SectionTitle } from "./RiderProfileStats.jsx";
+import { RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
 import { bikeForSeat, bikeTierForSeat, teamHasSplitBikeTiers, MOTOGP_BIKE_TIER_LABELS } from "../data/motogpBikeTiers.js";
-import { overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx, txj } from "../i18n/index.js";
 
@@ -23,79 +25,88 @@ import { tx, txj } from "../i18n/index.js";
  * always scoped to a single categoryKey, never "every category at once".
  */
 export function ManufacturerProfileModal({ target, onClose, onOpenTeamProfile, onOpenRiderProfile, motogpSeatTiers, manufacturerPreviousBikes, onTop = true }) {
+  const narrow = useNarrow();
   if (!target) return null;
   const { manufacturer, categoryKey, teams } = target;
   const { nat } = manufacturerInfo(manufacturer);
-  const accent = COLORS.gold;
+  const accent = teams.find((t) => t.tier === "Fábrica")?.color || teams[0]?.color || COLORS.gold;
+  const ridersCount = teams.reduce((n, t) => n + (t.riders || []).length, 0);
 
-  return (
-    <div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)", zIndex: onTop ? 70 : 60 }} onClick={onClose}>
-      <div className="w-full max-w-lg rounded-2xl border" style={{ background: COLORS.panel, borderColor: COLORS.rule, maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 50px rgba(0,0,0,0.45)" }} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between p-5 pb-4 flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="flex items-center justify-center rounded-xl flex-shrink-0 overflow-hidden" style={{ width: 72, height: 72, background: COLORS.panel2, border: `2px solid ${accent}` }}>
-              <ManufacturerLogo name={manufacturer} accent={accent} size={54} />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-2xl font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif" }}>{manufacturer}</h3>
-              <div className="text-xs mt-0.5 flex items-center gap-1.5" style={{ color: COLORS.muted }}>
-                {nat && <CountryFlag nat={nat} width={16} />}
-                <span>{CATEGORY_DATA[categoryKey]?.label}</span>
-              </div>
-            </div>
-          </div>
-          <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0 transition-transform active:scale-90" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
+  const hero = (
+    <div className="relative overflow-hidden" style={{ background: teamGradient(accent, 1.3) }}>
+      <div className="absolute inset-0" style={{ background: SCANLINES }} />
+      <div className="absolute -right-8 top-1/2 -translate-y-1/2 pointer-events-none" style={{ opacity: 0.1 }}>
+        <ManufacturerLogo name={manufacturer} accent={accent} size={narrow ? 200 : 280} />
+      </div>
+      {hasChampionshipLogo(categoryKey) && (
+        <div className="absolute top-3 right-12 h-[30px] flex items-center">
+          <ChampionshipLogo categoryKey={categoryKey} area={narrow ? 650 : 1300} maxHeight={narrow ? 18 : 26} maxWidth={narrow ? 64 : 100} style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.7))" }} />
         </div>
-
-        <div className="p-5 pt-4" style={{ overflowY: "auto" }}>
-          <div className="text-xs uppercase tracking-wider mb-2" style={{ color: COLORS.muted }}>{txj("{0} equipo{1} con {2}", teams.length, teams.length === 1 ? "" : "s", manufacturer)}</div>
-          <div className="space-y-3">
-            {teams.map((team) => {
-              const isSplit = teamHasSplitBikeTiers(team, categoryKey, motogpSeatTiers);
-              // Bug fixed: this used to read team.bike directly,
-              // regardless of tier — for a team whose seats are
-              // uniformly "previous" (demoted together, not split,
-              // since split means the two seats DIFFER), that showed
-              // a stale customerTop-era value that was never updated
-              // when the team got demoted, instead of the real,
-              // 10%-penalized frozen snapshot. bikeForSeat resolves
-              // the correct value for whichever tier the team's seats
-              // actually hold now.
-              const avg = isSplit ? null : Math.round(bikeAvg(bikeForSeat(team, 0, categoryKey, manufacturerPreviousBikes, motogpSeatTiers)));
-              const teamAccent = team.color || accent;
-              return (
-                <div key={team.id} className="rounded-xl p-3" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-                  <button onClick={() => onOpenTeamProfile(team, categoryKey)} className="w-full flex items-center gap-2.5 mb-2 text-left">
-                    <TeamLogo team={team} size={32} className="rounded flex-shrink-0" />
-                    <span className="flex-1 min-w-0 text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{teamDisplayName(team)}</span>
-                    {avg != null && <span className="text-xs font-mono flex-shrink-0" style={{ color: teamAccent }}>{txj("Moto: {0}", avg)}</span>}
-                    <ChevronRight size={16} style={{ color: COLORS.muted }} className="flex-shrink-0" />
-                  </button>
-                  <div className="grid grid-cols-2 gap-2">
-                    {(team.riders || []).map((r, i) => {
-                      const tier = bikeTierForSeat(team, i, categoryKey, motogpSeatTiers);
-                      const riderBikeAvg = isSplit ? Math.round(bikeAvg(bikeForSeat(team, i, categoryKey, manufacturerPreviousBikes, motogpSeatTiers))) : null;
-                      return (
-                        <button key={r.id} onClick={() => onOpenRiderProfile(r, teamDisplayName(team), categoryKey)}
-                          className="flex items-center gap-2 rounded-lg p-1.5 text-left" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-                          <RiderPhoto rider={r} size={32} className="rounded flex-shrink-0" />
-                          <div className="flex-1 min-w-0">
-                            <div className="text-xs font-semibold truncate" style={{ color: COLORS.text }}>{r.name}</div>
-                            {isSplit && tier && (
-                              <div className="text-[9px] truncate" style={{ color: teamAccent }}>{MOTOGP_BIKE_TIER_LABELS[tier]} · {riderBikeAvg}</div>
-                            )}
-                          </div>
-                          <OverallBadge value={overallRating(r)} accent={teamAccent} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
+      )}
+      <div className="relative flex items-center gap-3 sm:gap-5 px-4 sm:px-6 pt-9 pb-4 sm:py-6" style={{ minHeight: narrow ? 130 : 170 }}>
+        <div className="flex-shrink-0 rounded-2xl p-2" style={{ background: "rgba(11,13,17,0.6)", border: `1px solid ${COLORS.rule}`, filter: "drop-shadow(0 8px 18px rgba(0,0,0,0.5))" }}>
+          <ManufacturerLogo name={manufacturer} accent={accent} size={narrow ? 60 : 96} />
+        </div>
+        <div className="min-w-0 flex-1">
+          <SlantTag color={withAlpha(accent, 0.9)} textColor="#fff">{tx("Fabricante")}</SlantTag>
+          <h3 className="mt-2 text-3xl sm:text-5xl font-bold uppercase italic leading-[0.92] tracking-tight truncate pr-2" style={{ fontFamily: RAJ }}>{manufacturer}</h3>
+          <div className="flex items-center gap-2 mt-3 flex-wrap">
+            {nat && <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md" style={{ background: "rgba(11,13,17,0.6)", border: `1px solid ${COLORS.rule}` }}><CountryFlag nat={nat} width={18} /><span className="text-xs font-semibold" style={{ fontFamily: RAJ }}>{CATEGORY_DATA[categoryKey]?.label}</span></span>}
+            {[[teams.length, tx("Equipos")], [ridersCount, tx("Pilotos")]].map(([v, l]) => (
+              <span key={l} className="inline-flex items-baseline gap-1.5 px-2.5 py-1 rounded-md" style={{ background: "rgba(11,13,17,0.6)", border: `1px solid ${COLORS.rule}` }}>
+                <span className="text-lg font-bold italic leading-none" style={{ fontFamily: RAJ, color: COLORS.gold }}>{v}</span>
+                <span className="text-[10px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{l}</span>
+              </span>
+            ))}
           </div>
         </div>
       </div>
     </div>
+  );
+
+  return (
+    <ProfileShell onClose={onClose} onTop={onTop} hero={hero}>
+      <SectionTitle color={accent}>{txj("{0} equipo{1} con {2}", teams.length, teams.length === 1 ? "" : "s", manufacturer)}</SectionTitle>
+      <div className="space-y-5">
+        {teams.map((team) => {
+          const isSplit = teamHasSplitBikeTiers(team, categoryKey, motogpSeatTiers);
+          // Un equipo no partido usa el nivel real de sus asientos (bikeForSeat):
+          // el de las motos del año anterior lleva su penalización, no el valor
+          // de cuando era cliente-top
+          const avg = isSplit ? null : Math.round(bikeAvg(bikeForSeat(team, 0, categoryKey, manufacturerPreviousBikes, motogpSeatTiers)));
+          const teamAccent = team.color || accent;
+          return (
+            <div key={team.id}>
+              <button onClick={() => onOpenTeamProfile(team, categoryKey)}
+                className="relative overflow-hidden w-full flex items-center gap-3 mb-2 rounded-xl pl-3 pr-3 py-2 text-left hover:brightness-125 transition"
+                style={{ background: teamGradient(teamAccent, 0.8), border: `1px solid ${withAlpha(teamAccent, 0.4)}` }}>
+                <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+                <span className="relative flex-shrink-0"><TeamLogo team={team} size={40} /></span>
+                <span className="relative flex-1 min-w-0">
+                  <span className="block text-base sm:text-lg font-bold uppercase italic leading-none truncate pr-1" style={{ fontFamily: RAJ }}>{teamDisplayName(team)}</span>
+                  {team.tier && <span className="block text-[11px] mt-1" style={{ color: "rgba(255,255,255,0.7)" }}>{tx(team.tier)}</span>}
+                </span>
+                {avg != null && (
+                  <span className="relative flex items-center justify-center font-bold italic leading-none rounded-md flex-shrink-0" title={tx("Media de la moto")}
+                    style={{ width: 38, height: 32, fontSize: 19, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: COLORS.text, boxShadow: `inset 0 -3px 0 ${teamAccent}` }}>{avg}</span>
+                )}
+                <ChevronRight size={16} style={{ color: COLORS.muted }} className="relative flex-shrink-0" />
+              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(team.riders || []).map((r, i) => {
+                  const tier = bikeTierForSeat(team, i, categoryKey, motogpSeatTiers);
+                  const riderBikeAvg = isSplit ? Math.round(bikeAvg(bikeForSeat(team, i, categoryKey, manufacturerPreviousBikes, motogpSeatTiers))) : null;
+                  return (
+                    <RosterCard key={r.id} small rider={r} tier={tier} color={teamAccent}
+                      roleLabel={isSplit && tier ? `${MOTOGP_BIKE_TIER_LABELS[tier]} · ${riderBikeAvg}` : undefined}
+                      onOpen={() => onOpenRiderProfile(r, teamDisplayName(team), categoryKey)} />
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </ProfileShell>
   );
 }

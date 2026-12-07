@@ -1,16 +1,34 @@
-import { AlertTriangle, FlaskConical } from "lucide-react";
+import { AlertTriangle, Check, FlaskConical, Timer, TrendingDown, TrendingUp, X } from "lucide-react";
 import { BIKE_LABELS } from "../data/bikeAreas.js";
 import { CIRCUITS, CIRCUIT_PROFILES } from "../data/circuits.js";
 import { COLORS } from "../data/colors.js";
 import { RiderPhoto } from "../components/RiderPhoto.jsx";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
+import { BroadcastHeader, RAJ, SCANLINES, SectionBar, SlantButton, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
+import { PosBlock } from "../components/Standings.jsx";
 import { tx, txj, tGp } from "../i18n/index.js";
 
 // Sepang, Jerez, Tailandia — must match App.jsx's PRESEASON_TEST_ROUNDS.
 // With more prototypes than venues, these three simply repeat in a cycle.
 const TEST_ROUNDS = [18, 3, 0];
 
-const TONE_COLOR = { favorable: "#3F9142", desfavorable: "#D64545" };
+const GOOD = "#4CAF7D";
+const TONE_COLOR = { favorable: GOOD, desfavorable: COLORS.danger };
+
+/** Lectura del test: cifra grande con el área */
+function Readout({ value, label, good }) {
+  const color = good ? GOOD : COLORS.danger;
+  const Icon = good ? TrendingUp : TrendingDown;
+  return (
+    <div className="relative overflow-hidden rounded-xl px-4 py-3 flex items-center gap-3 min-w-0"
+      style={{ background: `linear-gradient(115deg, ${withAlpha(color, 0.22)}, rgba(11,13,17,0.6) 70%)`, border: `1px solid ${withAlpha(color, 0.5)}` }}>
+      <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: color }} />
+      <Icon size={22} style={{ color }} className="flex-shrink-0" />
+      <span className="text-4xl font-bold italic leading-none pr-1" style={{ fontFamily: RAJ, color }}>{value}</span>
+      <span className="text-sm font-bold uppercase italic truncate pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{label}</span>
+    </div>
+  );
+}
 
 export function PreseasonScreen({ preseasonState, accent, onTest, onDecide }) {
   const { prototypes, sessionIndex, perceivedGain, riderOpinions, classification, tested } = preseasonState;
@@ -19,80 +37,97 @@ export function PreseasonScreen({ preseasonState, accent, onTest, onDecide }) {
   const circuitName = CIRCUITS[round];
   const proto = prototypes[sessionIndex];
   const areaLabel = BIKE_LABELS[proto.area];
+  const color = accent || COLORS.gold;
 
   return (
-    <div className="max-w-lg mx-auto px-6 py-10">
-      <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>{txj("Pretemporada · Entrenamiento {0} de {1}", sessionIndex + 1, prototypes.length)}</div>
-      <h2 className="text-2xl font-bold mb-1 flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-        <FlaskConical size={22} style={{ color: accent }} /> {tGp(circuitName)}
-      </h2>
-      <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{circuit.country} {circuit.flag}</p>
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
+      <BroadcastHeader Icon={FlaskConical} kicker={txj("Pretemporada · Entrenamiento {0} de {1}", sessionIndex + 1, prototypes.length)}
+        title={tGp(circuitName)} sub={`${circuit.country} ${circuit.flag}`} />
 
-      <div className="rounded-lg p-5 mb-4" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-        {!tested && (
-          <>
-            <p className="text-sm mb-4" style={{ color: COLORS.text }}>{txj("Vais a probar la mejora investigada en {0} durante la temporada pasada.", <strong key="a">{areaLabel}</strong>)}</p>
-            <button onClick={onTest}
-              className="w-full py-2.5 rounded-md font-bold flex items-center justify-center gap-2"
-              style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>{tx("Realizar el entrenamiento")}</button>
-          </>
-        )}
+      {/* El prototipo que se prueba */}
+      <div className="relative overflow-hidden rounded-2xl mb-5" style={{ background: teamGradient(color, 1), border: `1px solid ${withAlpha(color, 0.45)}`, boxShadow: "0 12px 30px rgba(0,0,0,0.4)" }}>
+        <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+        <div className="relative p-4 sm:p-5">
+          <SlantTag color={withAlpha(color, 0.9)} textColor="#fff"><FlaskConical size={11} />{tx("Prototipo")}</SlantTag>
+          <div className="mt-2 text-3xl sm:text-4xl font-bold uppercase italic leading-none tracking-tight pr-1" style={{ fontFamily: RAJ }}>{areaLabel}</div>
 
-        {tested && (
-          <>
-            <p className="text-sm mb-2" style={{ color: COLORS.text }}>{txj("El test sugiere una mejora aproximada de {0} en {1}.", <strong key="g" style={{ color: accent }}>+{perceivedGain}</strong>, <strong key="a">{areaLabel}</strong>)}
-            </p>
-            {proto.downsideArea && (
-              <p className="text-sm mb-2" style={{ color: COLORS.danger }}>{txj("También se ha notado un perjuicio de {0} en {1}.", <strong key="d">-{proto.downsideAmount}</strong>, <strong key="a">{BIKE_LABELS[proto.downsideArea]}</strong>)}
-              </p>
-            )}
-            <p className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("La mejora es solo una estimación con margen de error — cuanto mejor sea vuestra Fábrica y Staff, más fiable será esta lectura, pero nunca es exacta del todo.")}</p>
+          {!tested && (
+            <>
+              <p className="text-sm mt-3 mb-4" style={{ color: "rgba(255,255,255,0.8)" }}>{txj("Vais a probar la mejora investigada en {0} durante la temporada pasada.", <strong key="a">{areaLabel}</strong>)}</p>
+              <SlantButton color={color} onClick={onTest}><Timer size={18} />{tx("Realizar el entrenamiento")}</SlantButton>
+            </>
+          )}
 
-            {riderOpinions && riderOpinions.length > 0 && (
-              <div className="space-y-2 mb-4">
-                {riderOpinions.map(({ rider, tone, text }) => (
-                  <div key={rider.id} className="flex items-center gap-3 rounded-md p-2.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-                    <RiderPhoto rider={rider} size={40} className="rounded-lg flex-shrink-0" />
-                    <p className="text-xs" style={{ color: TONE_COLOR[tone] || COLORS.muted }}>{text}</p>
-                  </div>
-                ))}
+          {tested && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
+                <Readout value={`+${perceivedGain}`} label={areaLabel} good />
+                {proto.downsideArea && <Readout value={`-${proto.downsideAmount}`} label={BIKE_LABELS[proto.downsideArea]} good={false} />}
               </div>
-            )}
-
-            <div className="flex gap-2">
-              <button onClick={() => onDecide(true)}
-                className="flex-1 py-2.5 rounded-md font-bold" style={{ background: "#3F9142", color: "#fff" }}>{tx("Quedarnos con la pieza")}</button>
-              <button onClick={() => onDecide(false)}
-                className="flex-1 py-2.5 rounded-md font-bold" style={{ background: COLORS.panel2, color: COLORS.danger, border: `1px solid ${COLORS.danger}` }}>{tx("Descartarla")}</button>
-            </div>
-          </>
-        )}
+              <p className="text-xs mt-3" style={{ color: COLORS.muted }}>{tx("La mejora es solo una estimación con margen de error — cuanto mejor sea vuestra Fábrica y Staff, más fiable será esta lectura, pero nunca es exacta del todo.")}</p>
+            </>
+          )}
+        </div>
       </div>
 
-      {tested && classification && (
+      {tested && (
         <>
-          <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{tx("Tiempos del entrenamiento")}</div>
-          <div className="rounded-lg border overflow-hidden" style={{ borderColor: COLORS.rule, maxHeight: 340, overflowY: "auto" }}>
-            {classification.map((r, i) => (
-              <div key={r.id} className="flex items-start justify-between px-4 py-2.5 text-sm"
-                style={{ background: i % 2 === 0 ? COLORS.panel : COLORS.panel2, borderBottom: `1px solid ${COLORS.rule}` }}>
-                <div className="flex items-start gap-3 min-w-0">
-                  <span className="w-6 text-right font-mono flex-shrink-0 pt-0.5" style={{ color: i < 3 && !r.crashed ? accent : COLORS.muted }}>{r.gridPosition}</span>
-                  <TeamNumberBadge color={r.teamColor} number={r.number} riderId={r.photoId ?? r.id} />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate" style={{ fontWeight: r.teamId === "player" ? 700 : 400 }}>{r.name}</span>
-                      {r.crashed && <AlertTriangle size={13} style={{ color: COLORS.danger }} className="flex-shrink-0" />}
+          {riderOpinions && riderOpinions.length > 0 && (
+            <>
+              <SectionBar color={color}>{tx("Lo que dicen los pilotos")}</SectionBar>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-5">
+                {riderOpinions.map(({ rider, tone, text }) => {
+                  const tc = TONE_COLOR[tone] || COLORS.muted;
+                  return (
+                    <div key={rider.id} className="relative overflow-hidden rounded-xl flex items-end gap-2"
+                      style={{ background: `linear-gradient(115deg, ${withAlpha(tc, 0.16)}, ${COLORS.panel2} 65%)`, border: `1px solid ${COLORS.rule}` }}>
+                      <span className="absolute left-0 inset-y-0 w-1" style={{ background: tc }} />
+                      <div className="self-end -mb-px ml-2 flex-shrink-0" style={{ filter: "drop-shadow(0 4px 10px rgba(0,0,0,0.5))" }}>
+                        <RiderPhoto rider={rider} size={64} />
+                      </div>
+                      <div className="min-w-0 flex-1 py-2.5 pr-3">
+                        <div className="text-sm font-bold uppercase italic truncate pr-1" style={{ fontFamily: RAJ }}>{rider.name}</div>
+                        <p className="text-xs mt-0.5 leading-snug" style={{ color: tc === COLORS.muted ? COLORS.muted : "rgba(255,255,255,0.82)" }}>{text}</p>
+                      </div>
                     </div>
-                    <div className="text-xs truncate" style={{ color: COLORS.muted }}>{r.teamName}</div>
-                  </div>
-                </div>
-                <span className="font-mono text-xs flex-shrink-0 pt-0.5" style={{ color: r.crashed ? COLORS.danger : (i === 0 ? accent : COLORS.muted) }}>
-                  {r.qualyTimeDisplay}
-                </span>
+                  );
+                })}
               </div>
-            ))}
+            </>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-6">
+            <SlantButton color={GOOD} textColor="#fff" onClick={() => onDecide(true)}><Check size={18} />{tx("Quedarnos con la pieza")}</SlantButton>
+            <SlantButton variant="ghost" color={COLORS.danger} onClick={() => onDecide(false)}><X size={18} />{tx("Descartarla")}</SlantButton>
           </div>
+
+          {classification && (
+            <>
+              <SectionBar color={color} Icon={Timer}>{tx("Tiempos del entrenamiento")}</SectionBar>
+              <div className="space-y-1.5">
+                {classification.map((r, i) => {
+                  const mine = r.teamId === "player";
+                  const tc = r.teamColor || COLORS.muted;
+                  return (
+                    <div key={r.id} className="relative overflow-hidden flex items-center gap-2 sm:gap-2.5 pl-1.5 pr-3 rounded-lg"
+                      style={{ minHeight: 42, background: mine ? `linear-gradient(90deg, ${withAlpha(color, 0.3)}, ${withAlpha(color, 0.06)} 70%)` : `linear-gradient(90deg, ${withAlpha(tc, 0.16)}, rgba(11,13,17,0.5) 45%)`, border: `1px solid ${mine ? withAlpha(color, 0.6) : COLORS.rule}` }}>
+                      <PosBlock pos={r.gridPosition ?? i + 1} />
+                      <span className="self-stretch w-1 flex-shrink-0" style={{ background: tc }} />
+                      <TeamNumberBadge color={r.teamColor} number={r.number} riderId={r.photoId ?? r.id} />
+                      <span className="min-w-0 flex-1 py-1">
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate text-sm sm:text-[15px] font-bold uppercase italic pr-1" style={{ fontFamily: RAJ }}>{r.name}</span>
+                          {r.crashed && <AlertTriangle size={13} style={{ color: COLORS.danger }} className="flex-shrink-0" />}
+                        </span>
+                        <span className="block text-[11px] truncate" style={{ color: COLORS.muted }}>{r.teamName}</span>
+                      </span>
+                      <span className="flex-shrink-0 text-sm sm:text-base font-bold italic pr-0.5" style={{ fontFamily: RAJ, color: r.crashed ? COLORS.danger : i === 0 ? COLORS.gold : COLORS.text }}>{r.qualyTimeDisplay}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

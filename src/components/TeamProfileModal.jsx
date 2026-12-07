@@ -25,7 +25,7 @@ import { tx, txj } from "../i18n/index.js";
 
 /** Piloto de la plantilla: tarjeta de retransmisión con la cara recortada,
  * el dorsal de fondo, su media y los puntos de esta temporada. */
-function RosterCard({ rider, tier, points, color, onOpen, small = false, roleLabel }) {
+export function RosterCard({ rider, tier, points, color, onOpen, small = false, roleLabel }) {
   const ovr = overallRating(rider);
   const face = small ? 78 : 104;
   return (

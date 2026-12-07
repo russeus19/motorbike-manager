@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AlertTriangle, Briefcase, CheckCircle2, Circle, Landmark, MessageSquare, Target, XCircle } from "lucide-react";
 import { TeamLogo } from "./TeamLogo.jsx";
 import { Panel } from "./UIPrimitives.jsx";
+import { RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { mainGradeLabel, objectiveLabel, reputationLabel } from "../utils/managerCareer.js";
@@ -206,19 +207,31 @@ export function CareerReviewCard({ review, career, teamName }) {
 /** Mientras no puedes decidir: destituido a mitad de año o en paro. */
 export function CareerAutoSimOverlay({ career, round, totalRounds, seasonNumber }) {
   const unemployed = career.status === "unemployed";
+  const color = unemployed ? COLORS.muted : COLORS.danger;
+  const pct = (Math.min(round, totalRounds) / totalRounds) * 100;
   return (
-    <div className="fixed inset-0 flex items-center justify-center p-6" style={{ background: "rgba(10,12,16,0.92)", zIndex: 90 }}>
-      <div className="w-full max-w-md rounded-2xl border p-6 text-center" style={{ background: COLORS.panel, borderColor: COLORS.rule }}>
-        <Briefcase size={28} style={{ color: unemployed ? COLORS.muted : COLORS.danger, margin: "0 auto" }} />
-        <h2 className="text-2xl font-bold mt-3" style={DISPLAY}>{unemployed ? tx("Año sabático") : tx("Destituido")}</h2>
-        <p className="text-sm mt-2" style={{ color: COLORS.muted }}>
-          {unemployed
-            ? tx("Sin equipo esta temporada. Sigues el campeonato desde fuera mientras esperas una oportunidad.")
-            : tx("La directiva ha puesto a un interino al frente del equipo. La temporada sigue sin ti.")}
-        </p>
-        <div className="mt-5">
-          <Meter value={(Math.min(round, totalRounds) / totalRounds) * 100} color={COLORS.gold} height={6} />
-          <p className="text-xs mt-2 font-mono" style={{ color: COLORS.muted }}>{txj("Temporada {0} · ronda {1}/{2}", seasonNumber, Math.min(round + 1, totalRounds), totalRounds)}</p>
+    <div className="fixed inset-0 flex items-center justify-center p-4 sm:p-6" style={{ background: "rgba(10,12,16,0.92)", zIndex: 90 }}>
+      <div className="relative w-full max-w-lg rounded-2xl overflow-hidden" style={{ background: teamGradient(color, 1), border: `1px solid ${withAlpha(color, 0.5)}`, boxShadow: "0 24px 60px rgba(0,0,0,0.6)" }}>
+        <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+        <div className="absolute inset-x-0 top-0 h-1" style={{ background: color }} />
+        <div className="relative p-5 sm:p-6">
+          <SlantTag color={color} textColor="#fff"><Briefcase size={11} />{tx("Modo carrera")}</SlantTag>
+          <h2 className="mt-2 text-4xl sm:text-5xl font-bold uppercase italic leading-none tracking-tight pr-1" style={{ fontFamily: RAJ }}>{unemployed ? tx("Año sabático") : tx("Destituido")}</h2>
+          <p className="text-sm mt-3" style={{ color: "rgba(255,255,255,0.8)" }}>
+            {unemployed
+              ? tx("Sin equipo esta temporada. Sigues el campeonato desde fuera mientras esperas una oportunidad.")
+              : tx("La directiva ha puesto a un interino al frente del equipo. La temporada sigue sin ti.")}
+          </p>
+          <div className="mt-5 flex items-end justify-between gap-3">
+            <span className="text-xs uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{txj("Temporada {0}", seasonNumber)}</span>
+            <span className="font-bold italic leading-none" style={{ fontFamily: RAJ }}>
+              <span className="text-3xl" style={{ color: COLORS.gold }}>{Math.min(round + 1, totalRounds)}</span>
+              <span className="text-lg pr-0.5" style={{ color: COLORS.muted }}>/{totalRounds}</span>
+            </span>
+          </div>
+          <div className="relative h-2 mt-2 overflow-hidden" style={{ background: "rgba(11,13,17,0.7)", clipPath: "polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)" }}>
+            <div className="absolute inset-y-0 left-0 transition-all duration-500" style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${withAlpha(COLORS.gold, 0.7)}, ${COLORS.gold})` }} />
+          </div>
         </div>
       </div>
     </div>

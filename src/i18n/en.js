@@ -2315,4 +2315,13 @@ export const EN = {
   "Recuperar": "Restore",
   "Volver a recordármelo": "Remind me again",
   "Descartados ({0})": "Dismissed ({0})",
+  "Media de la moto": "Bike average",
+  "Pilotos candidatos": "Candidate riders",
+  "GP de baja": "GP out",
+  "Elige un piloto libre para cubrir su asiento hasta que se recupere — al volver, el sustituto regresará automáticamente al mercado de libres.": "Pick a free agent to cover the seat until he recovers — when he returns, the substitute goes straight back to the free-agent market.",
+  "Pilotos disponibles": "Available riders",
+  "Coste": "Cost",
+  "Prototipo": "Prototype",
+  "Lo que dicen los pilotos": "What the riders say",
+  "Plazas cubiertas": "Seats filled",
 };

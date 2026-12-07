@@ -5,6 +5,7 @@ import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { ManufacturerLogo } from "./ManufacturerLogo.jsx";
 import { ManufacturerBikeRevealPhoto } from "./ManufacturerBikeRevealPhoto.jsx";
+import { GhostNumber, RAJ, SCANLINES, SectionBar, SlantButton, SlantTag, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { bikeModelFor } from "../data/bikeModels.js";
 import { bikeForSeat, bikeTierForSeat, teamHasSplitBikeTiers, MOTOGP_BIKE_TIER_LABELS } from "../data/motogpBikeTiers.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
@@ -66,31 +67,35 @@ export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogp
   const seatIndexForRider = (riderIndex) => (swapped ? 1 - riderIndex : riderIndex);
 
   const factoryModel = bikeModelFor(categoryKey, team.manufacturer, seasonNumber, "factory");
+  const color = accent || COLORS.gold;
+  const modelName = factoryModel ? factoryModel.replace(team.manufacturer, "").trim() : "";
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center p-4 z-50" style={{ background: "rgba(0,0,0,0.8)" }}>
-      <div className="w-full max-w-lg rounded-2xl border flex flex-col overflow-hidden" style={{ background: COLORS.bg, borderColor: COLORS.rule, maxHeight: "90vh", boxShadow: "0 20px 60px rgba(0,0,0,0.55)" }}>
-        <div className="relative h-64 sm:h-80 flex-shrink-0" style={{ background: "#171723" }}>
-          <ManufacturerBikeRevealPhoto manufacturer={team.manufacturer} accent={accent} className="w-full h-full" />
-          <div className="absolute top-3 left-3 text-[10px] uppercase tracking-[0.2em] font-semibold px-2 py-1 rounded" style={{ background: "rgba(0,0,0,0.5)", color: accent }}>{txj("Temporada {0}", seasonNumber)}</div>
-        </div>
-
-        <div className="px-5 pt-1 pb-4 flex-shrink-0" style={{ marginTop: -8 }}>
-          <div className="flex items-center gap-2.5">
-            <ManufacturerLogo name={team.manufacturer} accent={accent} size={32} />
+    <div className="fixed inset-0 flex items-center justify-center p-3 sm:p-4 z-50" style={{ background: "rgba(0,0,0,0.8)" }}>
+      <div className="w-full max-w-xl rounded-2xl flex flex-col overflow-hidden" style={{ background: COLORS.panel, border: `1px solid ${withAlpha(color, 0.45)}`, maxHeight: "92vh", boxShadow: "0 24px 60px rgba(0,0,0,0.6)" }}>
+        {/* La moto, a toda la anchura, con el rótulo encima */}
+        <div className="relative h-56 sm:h-72 flex-shrink-0" style={{ background: "#171723" }}>
+          <ManufacturerBikeRevealPhoto manufacturer={team.manufacturer} accent={color} className="w-full h-full" />
+          <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${color}, ${COLORS.gold})` }} />
+          <div className="absolute inset-x-0 bottom-0 h-2/3 pointer-events-none" style={{ background: `linear-gradient(180deg, transparent, ${withAlpha("#12151A", 0.75)} 55%, ${COLORS.panel})` }} />
+          <div className="absolute top-3 left-3"><SlantTag><Bike size={12} />{txj("Temporada {0}", seasonNumber)}</SlantTag></div>
+          <div className="absolute inset-x-0 bottom-0 px-4 sm:px-5 pb-3 flex items-end gap-3">
+            <div className="flex-shrink-0 rounded-xl p-1.5" style={{ background: "rgba(11,13,17,0.7)", border: `1px solid ${COLORS.rule}` }}>
+              <ManufacturerLogo name={team.manufacturer} accent={color} size={40} />
+            </div>
             <div className="min-w-0">
-              <div className="text-lg font-bold leading-tight" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{team.manufacturer}{factoryModel ? ` ${factoryModel.replace(team.manufacturer, "").trim()}` : ""}</div>
-              <div className="text-xs" style={{ color: COLORS.muted }}>{teamDisplayName(team)}</div>
+              <div className="text-2xl sm:text-[34px] font-bold uppercase italic leading-[0.95] tracking-tight line-clamp-2 break-words pr-1" style={{ fontFamily: RAJ }}>
+                {team.manufacturer}{modelName && <span style={{ color }}> {modelName}</span>}
+              </div>
+              <div className="text-xs mt-1 truncate" style={{ color: "rgba(255,255,255,0.75)" }}>{teamDisplayName(team)}</div>
             </div>
           </div>
         </div>
 
-        <div className="overflow-y-auto px-5 pb-4 space-y-3">
-          <div className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>
-            {isSplit ? tx("Así arrancáis la temporada — ¿quién lleva cuál?") : tx("Así arrancáis la temporada")}
-          </div>
+        <div className="overflow-y-auto px-4 sm:px-5 pt-3 pb-4">
+          <SectionBar color={color}>{isSplit ? tx("Así arrancáis la temporada — ¿quién lleva cuál?") : tx("Así arrancáis la temporada")}</SectionBar>
 
-          <div className={isSplit ? "grid grid-cols-1 gap-2" : "grid grid-cols-2 gap-2"}>
+          <div className={isSplit || team.riders.length === 1 ? "grid grid-cols-1 gap-2" : "grid grid-cols-1 sm:grid-cols-2 gap-2"}>
             {team.riders.map((r, riderIndex) => {
               const seatIndex = seatIndexForRider(riderIndex);
               const tier = bikeTierForSeat(team, seatIndex, categoryKey, motogpSeatTiers);
@@ -99,20 +104,26 @@ export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogp
               const avg = Math.round(bikeAvg(bike));
               const lastSeason = lastSeasonResultFor(r, seasonNumber, categoryKey);
               return (
-                <div key={r?.id ?? riderIndex} className="flex items-center gap-3 rounded-xl p-3" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-                  <RiderPhoto rider={r} size={56} className="rounded-lg flex-shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 mb-0.5">
-                      <CountryFlag nat={r?.nat} width={16} />
-                      <span className="text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{r?.name || "—"}</span>
+                <div key={r?.id ?? riderIndex} className="relative overflow-hidden rounded-xl flex items-end gap-2" style={{ background: teamGradient(color, 0.85), border: `1px solid ${withAlpha(color, 0.35)}` }}>
+                  <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+                  <GhostNumber number={r?.number} riderId={r?.photoId || r?.id} imgSize={130} imgOpacity={0.14} imgClassName="-right-6 -bottom-9" className="right-2 -bottom-3 text-[70px]" />
+                  <div className="relative self-end -mb-px ml-1 flex-shrink-0" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
+                    <RiderPhoto rider={r} size={92} />
+                  </div>
+                  <div className="relative min-w-0 flex-1 py-2.5 pr-3">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {r?.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={r.nat} width={17} /></span>}
+                      <span className="text-base sm:text-lg font-bold uppercase italic leading-none truncate pr-1" style={{ fontFamily: RAJ }}>{r?.name || "—"}</span>
                     </div>
-                    {tier && (
-                      <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded mb-1" style={{ background: `${accent}24`, color: accent }}>{MOTOGP_BIKE_TIER_LABELS[tier]}</span>
-                    )}
-                    <div className="text-xs" style={{ color: COLORS.muted }}>{model} · <span style={{ color: accent, fontWeight: 700 }}>{avg}/100</span></div>
-                    <div className="text-[11px] mt-0.5" style={{ color: COLORS.muted }}>
+                    {tier && <div className="mt-1.5"><SlantTag color={withAlpha(color, 0.9)} textColor="#fff">{MOTOGP_BIKE_TIER_LABELS[tier]}</SlantTag></div>}
+                    <div className="flex items-center gap-2 mt-1.5 min-w-0">
+                      <span className="flex items-center justify-center font-bold italic leading-none rounded-md flex-shrink-0" title={tx("Media de la moto")}
+                        style={{ width: 34, height: 30, fontSize: 18, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: COLORS.text, boxShadow: `inset 0 -3px 0 ${color}` }}>{avg}</span>
+                      <span className="text-xs truncate" style={{ color: "rgba(255,255,255,0.75)" }}>{model}</span>
+                    </div>
+                    <div className="text-[11px] mt-1 truncate" style={{ color: COLORS.muted }}>
                       {lastSeason
-                        ? <>{tx("Año pasado:")} <span style={{ color: COLORS.text, fontWeight: 600 }}>{ordinal(lastSeason.position)}</span> ({lastSeason.points} pts)</>
+                        ? <>{tx("Año pasado:")} <b className="italic pr-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{ordinal(lastSeason.position)}</b> ({lastSeason.points} pts)</>
                         : tx("Novato — sin temporada anterior")}
                     </div>
                   </div>
@@ -122,17 +133,14 @@ export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogp
           </div>
 
           {isSplit && (
-            <button onClick={() => setSwapped((v) => !v)}
-              className="w-full flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-semibold"
-              style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-              <ArrowLeftRight size={15} style={{ color: accent }} />{tx("Intercambiar motos entre pilotos")}</button>
+            <div className="mt-3">
+              <SlantButton variant="ghost" size="md" color={color} onClick={() => setSwapped((v) => !v)}><ArrowLeftRight size={15} />{tx("Intercambiar motos entre pilotos")}</SlantButton>
+            </div>
           )}
         </div>
 
-        <div className="p-4 flex-shrink-0" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
-          <button onClick={() => onConfirm(swapped)}
-            className="w-full py-3 rounded-lg font-bold flex items-center justify-center gap-2" style={{ background: accent, color: "#12151A" }}>
-            <Flag size={16} />{tx("Empezar la temporada")}</button>
+        <div className="px-4 sm:px-5 py-3.5 flex-shrink-0" style={{ borderTop: `1px solid ${COLORS.rule}`, background: "rgba(11,13,17,0.45)" }}>
+          <SlantButton onClick={() => onConfirm(swapped)}><Flag size={17} />{tx("Empezar la temporada")}</SlantButton>
         </div>
       </div>
     </div>

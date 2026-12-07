@@ -20,7 +20,7 @@ import { tx, txj } from "../i18n/index.js";
 const MEDAL = ["#E3A427", "#C9CED6", "#C98A4B"];
 
 /** Cajetín de la posición: inclinado; oro, plata y bronce para el podio */
-function PosBlock({ pos, big = false }) {
+export function PosBlock({ pos, big = false }) {
   const medal = MEDAL[pos - 1];
   return (
     <span className="flex-shrink-0 flex items-center justify-center font-bold italic leading-none"

@@ -1,32 +1,36 @@
-import { ArrowRight, PackageCheck, TrendingDown, TrendingUp, X } from "lucide-react";
+import { ArrowRight, Hammer, PackageCheck, TrendingDown, TrendingUp, X } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { BIKE_LABELS } from "../data/bikeAreas.js";
 import { WAREHOUSE_LABELS } from "../data/warehouseParts.js";
 import { AREA_TO_WAREHOUSE_PART } from "../utils/bikeDevelopment.js";
+import { BroadcastAlert, BroadcastModal, RAJ, SlantButton, SlantTag, withAlpha } from "./Broadcast.jsx";
 import { tx, txj } from "../i18n/index.js";
 
-/** One area's before → after comparison, reused for both the gain side
- * and the downside side so they look identical except for the color and
- * the direction of the arrow. */
-function BeforeAfterRow({ label, before, after, positive, accent }) {
+const GOOD = "#4CAF7D";
+
+/** Antes → después de un área, con la diferencia grande; igual para la
+ * mejora y para la contrapartida, solo cambian el color y la flecha. */
+function BeforeAfterRow({ label, before, after, positive }) {
   const clampedAfter = Math.max(1, Math.min(99, after));
+  const color = positive ? GOOD : COLORS.danger;
+  const Icon = positive ? TrendingUp : TrendingDown;
   return (
-    <div className="rounded-md p-3 mb-2" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-      <div className="flex items-center justify-between text-sm mb-2">
-        <span className="flex items-center gap-1.5 font-bold" style={{ color: positive ? accent : COLORS.danger, fontFamily: "Rajdhani, sans-serif" }}>
-          {positive ? <TrendingUp size={15} /> : <TrendingDown size={15} />} {label}
-        </span>
-        <span className="text-xs" style={{ color: positive ? accent : COLORS.danger }}>
-          {positive ? "+" : "-"}{Math.abs(clampedAfter - before)}
+    <div className="relative overflow-hidden rounded-xl pl-4 pr-3 py-3 mb-2"
+      style={{ background: `linear-gradient(115deg, ${withAlpha(color, 0.2)}, rgba(11,13,17,0.6) 70%)`, border: `1px solid ${withAlpha(color, 0.5)}` }}>
+      <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: color }} />
+      <div className="flex items-center gap-3">
+        <Icon size={20} style={{ color }} className="flex-shrink-0" />
+        <span className="flex-1 min-w-0 text-base font-bold uppercase italic truncate pr-1" style={{ fontFamily: RAJ }}>{label}</span>
+        <span className="flex items-center gap-1.5 flex-shrink-0 font-bold italic" style={{ fontFamily: RAJ }}>
+          <span className="text-lg" style={{ color: COLORS.muted }}>{before}</span>
+          <ArrowRight size={14} style={{ color: COLORS.muted }} />
+          <span className="text-2xl leading-none" style={{ color: COLORS.text }}>{clampedAfter}</span>
+          <span className="text-2xl leading-none pl-1 pr-0.5" style={{ color }}>{positive ? "+" : "−"}{Math.abs(clampedAfter - before)}</span>
         </span>
       </div>
-      <div className="flex items-center gap-2 text-sm font-mono">
-        <span style={{ color: COLORS.muted }}>{before}</span>
-        <ArrowRight size={14} style={{ color: COLORS.muted }} />
-        <span style={{ color: positive ? accent : COLORS.danger, fontWeight: 700 }}>{clampedAfter}</span>
-      </div>
-      <div className="h-1.5 rounded-full w-full mt-2" style={{ background: COLORS.rule }}>
-        <div className="h-1.5 rounded-full transition-all duration-500" style={{ width: `${clampedAfter}%`, background: positive ? accent : COLORS.danger }} />
+      <div className="relative h-1.5 rounded-full w-full mt-2.5" style={{ background: COLORS.rule }}>
+        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(before, clampedAfter)}%`, background: "rgba(255,255,255,0.35)" }} />
+        <div className="absolute inset-y-0 rounded-full transition-all duration-500" style={{ left: `${Math.min(before, clampedAfter)}%`, width: `${Math.abs(clampedAfter - before)}%`, background: color }} />
       </div>
     </div>
   );
@@ -34,6 +38,7 @@ function BeforeAfterRow({ label, before, after, positive, accent }) {
 
 export function BikePackageModal({ pkg, playerTeam, accent, onClose, onAccept, onDiscard }) {
   if (!pkg) return null;
+  const color = accent || COLORS.gold;
   const gainAreaBefore = playerTeam.bike[pkg.area];
   const gainAreaAfter = gainAreaBefore + pkg.gain;
   const hasDownside = !!pkg.downsideArea;
@@ -44,42 +49,35 @@ export function BikePackageModal({ pkg, playerTeam, accent, onClose, onAccept, o
   const stock = playerTeam.warehouse?.[part]?.stock ?? 0;
   const readyToInstall = stock >= 2;
 
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)" }} onClick={onClose}>
-      <div className="w-full max-w-md rounded-lg border" style={{ background: COLORS.panel, borderColor: COLORS.rule, maxHeight: "85vh", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between p-5 pb-3 flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-          <div className="flex items-center gap-2.5">
-            <PackageCheck size={26} style={{ color: accent }} />
-            <div>
-              <h3 className="text-xl font-bold" style={{ fontFamily: "Rajdhani, sans-serif" }}>{txj("Nuevo paquete de {0}", BIKE_LABELS[pkg.area])}</h3>
-              <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("Resultado del desarrollo: {0}", tx(pkg.tier))}</div>
-            </div>
-          </div>
-          <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
-        </div>
-
-        <div className="p-5 pt-4" style={{ overflowY: "auto" }}>
-          <BeforeAfterRow label={BIKE_LABELS[pkg.area]} before={gainAreaBefore} after={gainAreaAfter} positive accent={accent} />
-          {hasDownside ? (
-            <BeforeAfterRow label={BIKE_LABELS[pkg.downsideArea]} before={downsideAreaBefore} after={downsideAreaAfter} positive={false} accent={accent} />
-          ) : (
-            <div className="rounded-md p-2.5 mb-2 text-xs" style={{ background: "rgba(63,145,66,0.12)", border: "1px solid #3F9142", color: "#3F9142" }}>{tx("Paquete limpio: no ha traído ninguna contrapartida a otras áreas.")}</div>
-          )}
-
-          <div className="text-xs mt-3 mb-4" style={{ color: COLORS.muted }}>
-            {readyToInstall
-              ? tx("Hay piezas de {0} suficientes en el almacén para instalarlo en las dos motos ahora mismo.", WAREHOUSE_LABELS[part])
-              : tx("Necesitarás fabricar piezas de {0} para las dos motos — al aceptar, se pondrán en fabricación y se instalará automáticamente en cuanto estén listas.", WAREHOUSE_LABELS[part])}
-          </div>
-
-          <div className="flex gap-2">
-            <button onClick={onDiscard} className="flex-1 py-2.5 rounded-md text-sm font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx("Descartar")}</button>
-            <button onClick={onAccept} className="flex-1 py-2.5 rounded-md text-sm font-bold text-white" style={{ background: accent }}>
-              {readyToInstall ? tx("Instalar") : tx("Aceptar y fabricar")}
-            </button>
-          </div>
-        </div>
+  const header = (
+    <div className="flex items-start gap-3 px-4 sm:px-5 pt-5 pb-4">
+      <div className="min-w-0 flex-1">
+        <SlantTag color={withAlpha(color, 0.9)} textColor="#fff"><PackageCheck size={11} />{txj("Resultado del desarrollo: {0}", tx(pkg.tier))}</SlantTag>
+        <h3 className="mt-2 text-2xl sm:text-3xl font-bold uppercase italic leading-none tracking-tight pr-1" style={{ fontFamily: RAJ }}>{txj("Nuevo paquete de {0}", BIKE_LABELS[pkg.area])}</h3>
       </div>
+      <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0 hover:brightness-150" style={{ background: "rgba(11,13,17,0.7)", color: COLORS.text, border: `1px solid ${COLORS.rule}` }}><X size={16} /></button>
     </div>
+  );
+  const footer = (
+    <div className="grid grid-cols-2 gap-2">
+      <SlantButton variant="ghost" size="md" color={COLORS.muted} onClick={onDiscard}>{tx("Descartar")}</SlantButton>
+      <SlantButton size="md" color={color} onClick={onAccept}>{readyToInstall ? <><PackageCheck size={16} />{tx("Instalar")}</> : <><Hammer size={16} />{tx("Aceptar y fabricar")}</>}</SlantButton>
+    </div>
+  );
+
+  return (
+    <BroadcastModal onClose={onClose} header={header} footer={footer} color={color} maxWidth="max-w-md" zIndex={70} maxHeight="85vh">
+      <BeforeAfterRow label={BIKE_LABELS[pkg.area]} before={gainAreaBefore} after={gainAreaAfter} positive />
+      {hasDownside ? (
+        <BeforeAfterRow label={BIKE_LABELS[pkg.downsideArea]} before={downsideAreaBefore} after={downsideAreaAfter} positive={false} />
+      ) : (
+        <div className="mb-2"><BroadcastAlert color={GOOD} Icon={TrendingUp}><span style={{ color: COLORS.text }}>{tx("Paquete limpio: no ha traído ninguna contrapartida a otras áreas.")}</span></BroadcastAlert></div>
+      )}
+      <p className="text-xs mt-3" style={{ color: COLORS.muted }}>
+        {readyToInstall
+          ? tx("Hay piezas de {0} suficientes en el almacén para instalarlo en las dos motos ahora mismo.", WAREHOUSE_LABELS[part])
+          : tx("Necesitarás fabricar piezas de {0} para las dos motos — al aceptar, se pondrán en fabricación y se instalará automáticamente en cuanto estén listas.", WAREHOUSE_LABELS[part])}
+      </p>
+    </BroadcastModal>
   );
 }

@@ -122,3 +122,59 @@ export function BroadcastTabs({ tabs, value, onChange, color = COLORS.gold, text
     </div>
   );
 }
+
+/** Botón de retransmisión: bloque inclinado en cursiva. `variant`:
+    "solid" (color de fondo), "ghost" (oscuro con borde de color) */
+export function SlantButton({ children, onClick, disabled = false, color = COLORS.gold, textColor, variant = "solid", className = "", size = "lg" }) {
+  const solid = variant === "solid";
+  const h = size === "lg" ? "px-4 py-3.5 text-[15px] sm:text-base" : "px-4 py-2.5 text-xs sm:text-sm";
+  return (
+    <button onClick={onClick} disabled={disabled}
+      className={`w-full ${h} font-bold uppercase italic tracking-wider flex items-center justify-center gap-2 transition hover:brightness-110 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 ${className}`}
+      style={{
+        fontFamily: RAJ,
+        background: solid ? color : `linear-gradient(115deg, ${withAlpha(color, 0.18)}, rgba(11,13,17,0.75) 70%)`,
+        color: solid ? (textColor || textOnColor(color)) : (textColor || COLORS.text),
+        boxShadow: solid ? "none" : `inset 0 0 0 1px ${withAlpha(color, 0.65)}`,
+        clipPath: "polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)",
+      }}>
+      {children}
+    </button>
+  );
+}
+
+/** Aviso en franja (rojo de peligro, dorado de información…) */
+export function BroadcastAlert({ children, color = COLORS.danger, Icon }) {
+  return (
+    <div className="relative overflow-hidden rounded-xl pl-4 pr-3 py-2.5 flex items-start gap-2.5 text-sm"
+      style={{ background: `linear-gradient(115deg, ${withAlpha(color, 0.22)}, rgba(11,13,17,0.6) 70%)`, border: `1px solid ${withAlpha(color, 0.55)}` }}>
+      <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: color }} />
+      <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+      {Icon && <Icon size={16} className="relative flex-shrink-0 mt-0.5" style={{ color }} />}
+      <div className="relative min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Ventana de retransmisión (para avisos y decisiones que no son fichas):
+ * cabecera con franja de color y rayado, cuerpo con desplazamiento y pie
+ * fijo para el botón. `header`: contenido de la cabecera.
+ */
+export function BroadcastModal({ onClose, header, footer, children, color = COLORS.gold, maxWidth = "max-w-lg", zIndex = 50, maxHeight = "88vh", headerStyle = {} }) {
+  return (
+    <div className="fixed inset-0 flex items-center justify-center p-3 sm:p-4" style={{ background: "rgba(0,0,0,0.72)", zIndex }} onClick={onClose}>
+      <div className={`relative w-full ${maxWidth} rounded-2xl overflow-hidden flex flex-col`}
+        style={{ maxHeight, background: COLORS.panel, border: `1px solid ${COLORS.rule}`, boxShadow: "0 24px 60px rgba(0,0,0,0.6)" }}
+        onClick={(e) => e.stopPropagation()}>
+        <div className="relative flex-shrink-0 overflow-hidden" style={{ background: teamGradient(color, 1.1), borderBottom: `1px solid ${withAlpha(color, 0.45)}`, ...headerStyle }}>
+          <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+          <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${color}, ${COLORS.gold})` }} />
+          <div className="relative">{header}</div>
+        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4">{children}</div>
+        {footer && <div className="flex-shrink-0 px-4 sm:px-5 py-3.5" style={{ borderTop: `1px solid ${COLORS.rule}`, background: "rgba(11,13,17,0.45)" }}>{footer}</div>}
+      </div>
+    </div>
+  );
+}
