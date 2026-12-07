@@ -571,7 +571,7 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const color = accent || COLORS.gold;
 
   const [showGaps, setShowGaps] = useState(false);
-  const towerW = towerSizes(narrow).width(showGaps);
+  const towerW = towerSizes(narrow).width();
   // Una sola barra de mandos arriba; en vertical ocupa todo el ancho y la torre va debajo
   const BAR_H = 36;
   const towerTop = narrow ? 12 + BAR_H + 8 : 12;
@@ -875,11 +875,11 @@ function sessionTitle(kind) {
 /** Medidas de la torre: la misma maqueta en vertical y en horizontal, solo cambia la escala */
 function towerSizes(compact) {
   const z = compact
-    ? { rowH: 21, posW: 25, posF: 10, nameF: 11.5, numF: 11.5, numW: 28, boxH: 16, padX: 8, gapW: 36, mark: 17, markF: 6, logoH: 15, logoW: 80, titleF: 13, labelF: 10, lapF: 22, deF: 10, footF: 10 }
-    : { rowH: 24, posW: 30, posF: 11.5, nameF: 13, numF: 13, numW: 32, boxH: 18, padX: 10, gapW: 56, mark: 20, markF: 7, logoH: 18, logoW: 96, titleF: 15, labelF: 11, lapF: 26, deF: 11, footF: 11 };
+    ? { rowH: 21, posW: 25, posF: 10, nameF: 11.5, numF: 11.5, numW: 28, boxH: 16, padX: 8, mark: 17, markF: 6, logoH: 15, logoW: 80, titleF: 13, labelF: 10, lapF: 22, deF: 10, footF: 10 }
+    : { rowH: 24, posW: 30, posF: 11.5, nameF: 13, numF: 13, numW: 32, boxH: 18, padX: 10, mark: 20, markF: 7, logoH: 18, logoW: 96, titleF: 15, labelF: 11, lapF: 26, deF: 11, footF: 11 };
   // Inicial + tres letras del apellido: ~4,6 em en MGP Display (M y W son las más anchas)
   z.nameW = Math.ceil(z.nameF * 4.6);
-  z.width = (gaps) => z.posW + z.nameW + 6 + (gaps ? z.gapW : 0) + z.numW + z.padX - 2;
+  z.width = () => z.posW + z.nameW + 6 + z.numW + z.padX - 2;
   return z;
 }
 
@@ -1029,7 +1029,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     const { initial, short: sn } = towerName(r.info.name);
     const big = c.phase === "big";
     return (
-      <div key={r.id} data-crash-row={c.phase} className="absolute top-0 flex items-center overflow-hidden" style={{ left: -4, right: 0, height: z.rowH, zIndex: 2, transform: `translateY(${slot * z.rowH}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
+      <div key={r.id} data-crash-row={c.phase} className="absolute top-0 flex items-center overflow-hidden" style={{ left: -4, right: 0, height: z.rowH, zIndex: 2, transform: `translateY(${slot}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
         <span className="absolute inset-0" style={{ background: CRASH_RED, animation: "crashWipe 300ms ease-out both" }} />
         {big ? (
           <span className="relative w-full text-center" style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: Math.round(z.rowH * 0.8), color: "#FFFFFF", letterSpacing: "0.02em", ...CAP_TRIM, paddingBlock: 4 }}>
@@ -1050,16 +1050,24 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
       </div>
     );
   };
-  const renderRow = (r, i, isOut, slot, prev) => {
+  const renderGapRow = (id, gap, y) => (
+    <div key={`gap-${id}`} className="absolute left-0 right-0 top-0 flex items-center" aria-label={gap == null ? undefined : `GAP ${gap.toFixed(3)}`}
+      style={{ height: z.rowH, padding: `0 ${z.padX}px 0 ${Math.round(z.posW * 0.3)}px`, background: "linear-gradient(90deg, #5C5C61, #45454A)", color: "#FFFFFF",
+        transform: `translateY(${y}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)", animation: "gfxFadeIn 220ms ease-out both" }}>
+      <span style={{ fontFamily: MGP_EXPANDED, fontWeight: 300, fontSize: z.nameF, ...CAP_TRIM }}>GAP</span>
+      <span className="flex-1" />
+      <span className="tabular-nums" style={{ fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: z.nameF, ...CAP_TRIM }}>{gap == null ? "" : gap.toFixed(3)}</span>
+    </div>
+  );
+  const renderRow = (r, i, isOut, slot) => {
     const { initial, short: sn } = towerName(r.info.name);
     const mine = playerRiderIds.includes(r.id);
     const inPit = !isOut && r.pitBlend > 0.05 && !finished;
-    const interval = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
     const marker = isOut ? null : inPit ? "BOX" : llp(r.id) ? "LLP" : null;
     const fl = !isOut && flash[r.id];
     const boxBg = isOut ? "#3A3D44" : r.info.teamColor || "#555";
     return (
-      <div key={r.id} className="absolute left-0 right-0 top-0 flex items-center" style={{ height: z.rowH, paddingRight: z.padX - 2, opacity: isOut ? 0.45 : 1, transform: `translateY(${slot * z.rowH}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
+      <div key={r.id} className="absolute left-0 right-0 top-0 flex items-center" style={{ height: z.rowH, paddingRight: z.padX - 2, opacity: isOut ? 0.45 : 1, transform: `translateY(${slot}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
         {marker && (
           <span className="absolute flex items-center justify-center rounded-full font-bold" style={{ left: -(z.mark + 5), width: z.mark, height: z.mark, fontSize: z.markF, fontFamily: MGP_TEXT, background: marker === "LLP" ? "#E8C21A" : "#FFFFFF", color: "#0B0B0D", boxShadow: "0 0 0 2px rgba(11,11,13,0.85)" }}>{marker}</span>
         )}
@@ -1070,11 +1078,6 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
           <span style={{ fontWeight: 500 }}>{sn}</span>
         </span>
         <span className="flex-1" style={{ minWidth: 6 }} />
-        {showGaps && (
-          <span className="flex-shrink-0 text-right tabular-nums" style={{ width: z.gapW, paddingRight: 6, fontFamily: MGP_TEXT, fontWeight: 500, fontSize: z.footF, color: "rgba(255,255,255,0.75)" }}>
-            {isOut ? "" : i === 0 ? (finished ? "" : "Leader") : interval == null ? "" : `+${interval.toFixed(compact ? 1 : 3)}`}
-          </span>
-        )}
         <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: z.numW, height: z.boxH, borderRadius: 2, background: boxBg, color: textOnColor(boxBg), fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: z.numF, lineHeight: 1 }}>
           <span style={CAP_TRIM}>{r.info.number ?? ""}</span>
         </span>
@@ -1094,9 +1097,10 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     );
   };
   return (
-    <div className="flex flex-col min-h-0" style={{ pointerEvents: "auto", maxHeight: "100%" }}>
-      <button onClick={onToggleGaps} title={showGaps ? tx("Ver solo posiciones") : tx("Ver diferencias")}
-        className="flex-shrink-0 text-left" style={{ background: TOWER_BG, padding: `${z.padX}px ${z.padX}px ${z.padX - 2}px`, borderRadius: "4px 4px 0 0" }}>
+    <div className="flex flex-col min-h-0 cursor-pointer" role="button" tabIndex={0} aria-pressed={showGaps}
+      onClick={onToggleGaps} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggleGaps(); } }}
+      title={showGaps ? tx("Ver solo posiciones") : tx("Ver diferencias")} style={{ pointerEvents: "auto", maxHeight: "100%" }}>
+      <div className="flex-shrink-0 text-left" style={{ background: TOWER_BG, padding: `${z.padX}px ${z.padX}px ${z.padX - 2}px`, borderRadius: "4px 4px 0 0" }}>
         <ChampionshipLogo categoryKey={category} area={z.logoW * z.logoH * 0.7} maxHeight={z.logoH} maxWidth={z.logoW} style={{ filter: "brightness(0) invert(1)" }} />
         <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: z.titleF, lineHeight: 1.05, color: "#FFFFFF", letterSpacing: "0.01em", marginTop: 1 }}>{sessionTitle(kind).toUpperCase()}</div>
         <div style={{ height: 3, background: "rgba(255,255,255,0.35)", margin: "6px 0 5px", borderRadius: 2 }} />
@@ -1106,20 +1110,33 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
           <span style={{ fontWeight: 500, fontSize: z.deF }}>OF</span>
           <span style={{ fontWeight: 500, fontSize: z.lapF }}>{laps}</span>
         </div>
-      </button>
+      </div>
       {open && (
         <div className="min-h-0 overflow-y-auto" style={{ marginLeft: -(z.mark + 8), paddingLeft: z.mark + 8, scrollbarWidth: "none" }}>
           <div style={{ background: TOWER_BG, padding: "3px 0 2px" }}>
-          <div className="relative" style={{ height: display.length * z.rowH }}>
-            {yellowFlag && <span className="absolute left-0 top-0 bottom-0" style={{ width: 3, background: FLAG_YELLOW, animation: "crashWipeDown 400ms ease-out both" }} />}
-            {display.map((d, k) => {
-              if (d.kind === "crash") return renderCrashRow(d.r, d.c, k);
-              if (d.kind === "out") return renderRow(d.r, -1, true, k, null);
-              let p = k - 1;
-              while (p >= 0 && display[p].kind !== "run") p--;
-              return renderRow(d.r, k, false, k, p >= 0 ? display[p].r : null);
-            })}
-          </div>
+          {(() => {
+            // Con las diferencias abiertas, entre cada dos pilotos en carrera va una fila GAP
+            const nodes = [];
+            let y = 0;
+            display.forEach((d, k) => {
+              if (d.kind === "crash") { nodes.push(renderCrashRow(d.r, d.c, y)); y += z.rowH; return; }
+              if (d.kind === "out") { nodes.push(renderRow(d.r, -1, true, y, null)); y += z.rowH; return; }
+              const prevD = display[k - 1];
+              if (showGaps && prevD?.kind === "run") {
+                const gap = d.r.gap != null && prevD.r.gap != null ? Math.abs(d.r.gap - prevD.r.gap) : null; // abs: durante una barra el orden pintado va un instante por detrás
+                nodes.push(renderGapRow(d.r.id, gap, y));
+                y += z.rowH;
+              }
+              nodes.push(renderRow(d.r, k, false, y, null));
+              y += z.rowH;
+            });
+            return (
+              <div className="relative" style={{ height: y, transition: "height 320ms cubic-bezier(.3,.7,.2,1)" }}>
+                {yellowFlag && <span className="absolute left-0 top-0 bottom-0" style={{ width: 3, background: FLAG_YELLOW, zIndex: 3, animation: "crashWipeDown 400ms ease-out both" }} />}
+                {nodes}
+              </div>
+            );
+          })()}
           </div>
         </div>
       )}

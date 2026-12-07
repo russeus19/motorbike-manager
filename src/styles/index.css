@@ -23,6 +23,7 @@ body {
 @font-face { font-family: "MGP Text"; src: url("/assets/fonts/MGP/Text/MGPText-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "MGP Text"; src: url("/assets/fonts/MGP/Text/MGPText-Medium.ttf") format("truetype"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "MGP Text"; src: url("/assets/fonts/MGP/Text/MGPText-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "MGP Display Expanded"; src: url("/assets/fonts/MGP/Display/MGPDisplay-LightExpanded.otf") format("opentype"); font-weight: 300; font-display: swap; }
 @font-face { font-family: "MGP Display Expanded"; src: url("/assets/fonts/MGP/Display/MGPDisplay-MediumExpanded.otf") format("opentype"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "MGP Display Expanded"; src: url("/assets/fonts/MGP/Display/MGPDisplay-BoldExpanded.otf") format("opentype"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "MGP Inline"; src: url("/assets/fonts/MGP/Inline/MGPInline-MediumExpanded.otf") format("opentype"); font-weight: 500; font-display: swap; }
