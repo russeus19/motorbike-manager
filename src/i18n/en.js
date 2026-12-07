@@ -2269,4 +2269,9 @@ export const EN = {
   "Puestos vacíos": "Empty roles",
   "El nivel de Staff sale de tu personal técnico: el director técnico y los jefes de área deciden cuánto, qué tan rápido y qué tan fiable sale cada proyecto de I+D; los jefes de mecánicos, el ritmo y la moral de su piloto.": "The Staff level comes from your technical staff: the technical director and area chiefs decide how much, how fast and how reliably each R&D project delivers; crew chiefs, their rider's pace and morale.",
   "{0} pts de capacidad": "{0} capacity pts",
+  "LÍDER": "LEADER",
+  "Vic.": "Wins",
+  "Pod.": "Pod.",
+  "Ver solo los 8 primeros": "Show top 8 only",
+  "Ver los {0}": "Show all {0}",
 };

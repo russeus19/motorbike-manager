@@ -1,6 +1,11 @@
 import { useState } from "react";
 import { Archive, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, TrendingUp, Trophy } from "lucide-react";
 import { Panel, RiderNameButton } from "./UIPrimitives.jsx";
+import { RiderPhoto } from "./RiderPhoto.jsx";
+import { TeamLogo } from "./TeamLogo.jsx";
+import { CountryFlag } from "./CountryFlag.jsx";
+import { ManufacturerLogo } from "./ManufacturerLogo.jsx";
+import { RAJ, SCANLINES, textOnColor, withAlpha } from "./Broadcast.jsx";
 import { CategoryTabSelector } from "./CategoryTabSelector.jsx";
 import { ChampionshipLogo } from "./ChampionshipLogo.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
@@ -8,137 +13,224 @@ import { COLORS } from "../data/colors.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx, txj } from "../i18n/index.js";
 
-export function StandingsPanel({ category, riderStandings, teamStandings, otherCategories, playerTeam, rivalTeams, accent, findRiderInCategory, openProfile, onOpenTeamProfile, onOpenManufacturerProfile, tab: controlledTab, onTabChange }) {
-  // Optionally controlled from outside (see SeasonEnd.jsx, where the
-  // champion header and the awards panels need to react to the exact
-  // same category tab this panel already has, instead of duplicating
-  // a second, separate tab row elsewhere on the same screen). Falls
-  // back to its own internal state when no controlled value is passed
-  // in, so the other place this panel is used (SeasonHub's Info tab)
-  // keeps working exactly as before, fully self-contained.
+/* ---------------------------------------------------------------------- */
+/* Grafismo de clasificación: torre de tiempos de retransmisión            */
+/* ---------------------------------------------------------------------- */
+
+const MEDAL = ["#E3A427", "#C9CED6", "#C98A4B"];
+
+/** Cajetín de la posición: inclinado; oro, plata y bronce para el podio */
+function PosBlock({ pos, big = false }) {
+  const medal = MEDAL[pos - 1];
+  return (
+    <span className="flex-shrink-0 flex items-center justify-center font-bold italic leading-none"
+      style={{ width: 38, height: big ? 32 : 26, fontFamily: RAJ, fontSize: big ? 20 : 16, background: medal || "rgba(11,13,17,0.75)", color: medal ? "#12151A" : COLORS.text, clipPath: "polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)", paddingRight: 1 }}>
+      {pos}
+    </span>
+  );
+}
+
+/** Lo que va a la derecha de cada fila: puntos grandes y la distancia al líder */
+function PointsCell({ points, gap, accent }) {
+  return (
+    <span className="flex-shrink-0 w-14 sm:w-16 text-right leading-none">
+      <span className="block text-lg sm:text-xl font-bold italic pr-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{points}</span>
+      <span className="block text-[10px] font-semibold mt-0.5" style={{ color: gap ? COLORS.muted : accent, fontFamily: RAJ }}>{gap ? `−${gap}` : tx("LÍDER")}</span>
+    </span>
+  );
+}
+
+function StatCell({ value }) {
+  return <span className="hidden sm:block w-9 text-center text-sm font-bold italic flex-shrink-0" style={{ fontFamily: RAJ, color: value ? COLORS.text : COLORS.muted }}>{value}</span>;
+}
+
+/** Fila de piloto: posición, franja del equipo, cara, bandera, nombre y equipo */
+function RiderStandingRow({ pos, row, rider, team, leaderPts, isMine, accent, showStats, onClick, onTeamClick }) {
+  const color = team?.color || COLORS.muted;
+  const podium = pos <= 3;
+  return (
+    <div role="button" tabIndex={0} onClick={onClick} onKeyDown={(e) => { if (e.key === "Enter") onClick(); }}
+      className="relative overflow-hidden flex items-center gap-2 sm:gap-2.5 pl-1.5 pr-2.5 rounded-lg cursor-pointer hover:brightness-125 transition"
+      style={{ minHeight: podium ? 50 : 44, background: isMine ? `linear-gradient(90deg, ${withAlpha(accent, 0.3)}, ${withAlpha(accent, 0.06)} 70%)` : `linear-gradient(90deg, ${withAlpha(color, 0.16)}, rgba(11,13,17,0.5) 45%)`, border: `1px solid ${isMine ? withAlpha(accent, 0.6) : COLORS.rule}` }}>
+      <PosBlock pos={pos} big={podium} />
+      <span className="self-stretch w-1 flex-shrink-0" style={{ background: color }} />
+      <span className="flex-shrink-0 self-end -mb-px" style={{ width: podium ? 46 : 38, height: podium ? 46 : 38 }}>
+        <RiderPhoto rider={rider || { id: row.id, name: row.name }} size={podium ? 46 : 38} />
+      </span>
+      <span className="min-w-0 flex-1 py-1">
+        <span className="flex items-center gap-1.5 min-w-0">
+          {rider?.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={rider.nat} width={16} /></span>}
+          <span className={`truncate font-bold uppercase italic pr-1 ${podium ? "text-[15px] sm:text-base" : "text-sm sm:text-[15px]"}`} style={{ fontFamily: RAJ, color: COLORS.text }}>{row.name}</span>
+        </span>
+        <button onClick={(e) => { e.stopPropagation(); onTeamClick?.(); }} className="flex items-center gap-1.5 min-w-0 max-w-full text-left hover:brightness-150">
+          {team && <TeamLogo team={team} size={14} />}
+          <span className="text-[11px] truncate" style={{ color: COLORS.muted }}>{tx(row.teamName)}</span>
+        </button>
+      </span>
+      {showStats && <><StatCell value={row.wins} /><StatCell value={row.podiums} /></>}
+      <PointsCell points={row.points} gap={leaderPts - row.points} accent={accent} />
+    </div>
+  );
+}
+
+/** Fila de escudería o de marca */
+function TeamStandingRow({ pos, name, points, leaderPts, team, manufacturer, isMine, accent, wins, podiums, showStats, onClick }) {
+  const color = team?.color || COLORS.muted;
+  return (
+    <button onClick={onClick}
+      className="relative overflow-hidden w-full flex items-center gap-2 sm:gap-2.5 pl-1.5 pr-2.5 rounded-lg text-left hover:brightness-125 transition"
+      style={{ minHeight: 42, background: isMine ? `linear-gradient(90deg, ${withAlpha(accent, 0.3)}, ${withAlpha(accent, 0.06)} 70%)` : `linear-gradient(90deg, ${withAlpha(color, 0.16)}, rgba(11,13,17,0.5) 45%)`, border: `1px solid ${isMine ? withAlpha(accent, 0.6) : COLORS.rule}` }}>
+      <PosBlock pos={pos} />
+      {team && <span className="self-stretch w-1 flex-shrink-0" style={{ background: color }} />}
+      <span className="flex-shrink-0 flex items-center justify-center" style={{ width: 30, height: 30 }}>
+        {team ? <TeamLogo team={team} size={28} /> : <ManufacturerLogo name={manufacturer} accent={accent} size={28} />}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm sm:text-[15px] font-bold uppercase italic pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{name}</span>
+      {showStats && <><StatCell value={wins} /><StatCell value={podiums} /></>}
+      <PointsCell points={points} gap={leaderPts - points} accent={accent} />
+    </button>
+  );
+}
+
+/** Cabecera de columnas (solo cuando se muestran victorias y podios) */
+function ColumnsHeader({ first }) {
+  return (
+    <div className="hidden sm:flex items-center gap-2.5 pl-1.5 pr-2.5 pb-1.5 text-[10px] uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>
+      <span className="flex-1">{first}</span>
+      <span className="w-9 text-center">{tx("Vic.")}</span>
+      <span className="w-9 text-center">{tx("Pod.")}</span>
+      <span className="w-16 text-right">{tx("Pts")}</span>
+    </div>
+  );
+}
+
+/** Selector Pilotos / Escuderías / Constructores (bloque inclinado) */
+function ViewSwitch({ value, onChange, options, accent }) {
+  return (
+    <div className="relative flex rounded-lg overflow-hidden mb-3" style={{ background: "rgba(11,13,17,0.75)", border: `1px solid ${COLORS.rule}` }}>
+      <div aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+      {options.map(([key, label]) => {
+        const active = key === value;
+        return (
+          <button key={key} onClick={() => onChange(key)} aria-pressed={active}
+            className="relative flex-1 min-w-0 h-9 px-1 flex items-center justify-center hover:brightness-125 transition">
+            {active && <span aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(115deg, ${accent}, ${withAlpha(accent, 0.75)})`, clipPath: "polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)" }} />}
+            <span className="relative truncate text-[11px] sm:text-sm font-bold uppercase italic pl-0.5 pr-1" style={{ fontFamily: RAJ, color: active ? textOnColor(accent) : COLORS.muted }}>{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Datos comunes de las dos vistas de clasificación para la categoría elegida */
+function useStandingsData({ tab, category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams }) {
+  const isCurrent = tab === category;
+  const rs = isCurrent ? riderStandings : (otherCategories[tab]?.riderStandings || {});
+  const rw = (isCurrent ? riderWins : otherCategories[tab]?.riderWins) || {};
+  const rp = (isCurrent ? riderPodiums : otherCategories[tab]?.riderPodiums) || {};
+  const ts = isCurrent ? teamStandings : (otherCategories[tab]?.teamStandings || {});
+  const teamsList = isCurrent ? [playerTeam, ...rivalTeams] : (otherCategories[tab]?.teams || []);
+  const teamById = {};
+  const teamByName = {};
+  const riderInfo = {};
+  teamsList.forEach((t) => {
+    teamById[t.id] = t;
+    teamByName[teamDisplayName(t)] = t;
+    [...(t.riders || []), ...Object.values(t.substitutes || {}), ...(t.testRider ? [t.testRider] : [])].forEach((r) => {
+      if (!riderInfo[r.id]) riderInfo[r.id] = { rider: r, team: t };
+    });
+  });
+  const riderRows = Object.entries(rs).map(([id, v]) => ({ id, ...v, wins: rw[id] || 0, podiums: rp[id] || 0 })).sort((a, b) => b.points - a.points);
+  const idsOf = (t) => [...t.riders.map((r) => r.id), ...Object.values(t.substitutes || {}).map((r) => r.id)];
+  const teamRows = teamsList.map((t) => ({
+    id: t.id, name: teamDisplayName(t), team: t, points: ts[t.id] || 0,
+    wins: idsOf(t).reduce((s, id) => s + (rw[id] || 0), 0), podiums: idsOf(t).reduce((s, id) => s + (rp[id] || 0), 0),
+  })).sort((a, b) => b.points - a.points);
+  const cmap = {};
+  teamsList.forEach((t) => {
+    const mfr = t.manufacturer || "—";
+    const e = cmap[mfr] || { id: mfr, name: mfr, points: 0, wins: 0, podiums: 0 };
+    e.points += ts[t.id] || 0;
+    e.wins += idsOf(t).reduce((s, id) => s + (rw[id] || 0), 0);
+    e.podiums += idsOf(t).reduce((s, id) => s + (rp[id] || 0), 0);
+    cmap[mfr] = e;
+  });
+  const constructorRows = Object.values(cmap).sort((a, b) => b.points - a.points);
+  // Un piloto que ya no está en ningún equipo se dibuja con el equipo con el que puntuó
+  const infoFor = (row) => riderInfo[row.id] || { rider: null, team: teamByName[row.teamName] || null };
+  return { isCurrent, riderRows, teamRows, constructorRows, infoFor, teamById };
+}
+
+function StandingsList({ view, data, category, tab, playerTeam, accent, showStats, limit, findRiderInCategory, openProfile, onOpenTeamProfile, onOpenManufacturerProfile }) {
+  const { isCurrent, riderRows, teamRows, constructorRows, infoFor } = data;
+  const isMineTeam = (id) => isCurrent && id === playerTeam.id;
+  const openRider = (id) => { const f = findRiderInCategory(tab, id); if (f) openProfile(f.rider, f.teamName, tab); };
+  if (view === "pilotos") {
+    const rows = limit ? riderRows.slice(0, limit) : riderRows;
+    const lead = riderRows[0]?.points || 0;
+    return (
+      <>
+        {showStats && <ColumnsHeader first={tx("Piloto")} />}
+        <div className="space-y-1.5">
+          {rows.map((r, i) => {
+            const { rider, team } = infoFor(r);
+            return (
+              <RiderStandingRow key={r.id} pos={i + 1} row={r} rider={rider} team={team} leaderPts={lead}
+                isMine={isCurrent && team?.id === playerTeam.id} accent={accent} showStats={showStats}
+                onClick={() => openRider(r.id)} onTeamClick={team && onOpenTeamProfile ? () => onOpenTeamProfile(team, tab) : undefined} />
+            );
+          })}
+        </div>
+      </>
+    );
+  }
+  const rows = view === "equipos" ? teamRows : constructorRows;
+  const lead = rows[0]?.points || 0;
+  return (
+    <>
+      {showStats && <ColumnsHeader first={view === "equipos" ? tx("Equipo") : tx("Marca")} />}
+      <div className="space-y-1.5">
+        {rows.map((t, i) => (
+          <TeamStandingRow key={t.id} pos={i + 1} name={t.name} points={t.points} leaderPts={lead} wins={t.wins} podiums={t.podiums} showStats={showStats}
+            team={view === "equipos" ? t.team : null} manufacturer={view === "equipos" ? null : t.name}
+            isMine={view === "equipos" ? isMineTeam(t.id) : isCurrent && playerTeam.manufacturer === t.name} accent={accent}
+            onClick={() => (view === "equipos" ? onOpenTeamProfile?.(t.team, tab) : onOpenManufacturerProfile?.(t.name, tab))} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function StandingsPanel({ category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams, accent, findRiderInCategory, openProfile, onOpenTeamProfile, onOpenManufacturerProfile, tab: controlledTab, onTabChange }) {
+  // Puede controlarse desde fuera (fin de temporada: el campeón y los
+  // premios siguen a la misma pestaña); si no, lleva su propio estado.
   const [internalTab, setInternalTab] = useState(category);
   const tab = controlledTab ?? internalTab;
   const setTab = onTabChange ?? setInternalTab;
   const [showAll, setShowAll] = useState(false);
   const [teamView, setTeamView] = useState("equipos");
-
-  const isCurrent = tab === category;
-  const rs = isCurrent ? riderStandings : (otherCategories[tab]?.riderStandings || {});
-  const ts = isCurrent ? teamStandings : (otherCategories[tab]?.teamStandings || {});
-
-  // Reliable id -> real team lookup (this used to only keep the name,
-  // which meant a clicked row had no way to open that team's profile).
-  const teamById = {};
-  if (isCurrent) {
-    teamById[playerTeam.id] = playerTeam;
-    rivalTeams.forEach((t) => { teamById[t.id] = t; });
-  } else {
-    (otherCategories[tab]?.teams || []).forEach((t) => { teamById[t.id] = t; });
-  }
-
-  const riderRowsAll = Object.entries(rs).map(([id, v]) => ({ id, ...v })).sort((a, b) => b.points - a.points);
-  const riderRows = showAll ? riderRowsAll : riderRowsAll.slice(0, 8);
-  const teamRows = Object.entries(ts)
-    .map(([id, pts]) => ({ id, name: teamById[id] ? teamDisplayName(teamById[id]) : id, points: pts }))
-    .sort((a, b) => b.points - a.points);
-
-  const constructorMap = {};
-  Object.entries(ts).forEach(([id, pts]) => {
-    const mfr = teamById[id]?.manufacturer || "—";
-    constructorMap[mfr] = (constructorMap[mfr] || 0) + pts;
-  });
-  const constructorRows = Object.entries(constructorMap)
-    .map(([name, points]) => ({ id: name, name, points }))
-    .sort((a, b) => b.points - a.points);
-
-  const teamOrConstructorRows = teamView === "equipos" ? teamRows : constructorRows;
-
-  function handleRiderClick(id) {
-    const found = findRiderInCategory(tab, id);
-    if (found) openProfile(found.rider, found.teamName, tab);
-  }
-
-  /* Bug fixed: a "constructores" row's own id is the manufacturer's
-     name, not a real team id — teamById[mfr] was always undefined, so
-     this silently did nothing on click. Branches on the active view
-     now: a real team id still opens that team's profile as before; a
-     constructor row opens the manufacturer profile instead. */
-  function handleTeamClick(id) {
-    if (teamView === "constructores") {
-      if (onOpenManufacturerProfile) onOpenManufacturerProfile(id, tab);
-      return;
-    }
-    const team = teamById[id];
-    if (team && onOpenTeamProfile) onOpenTeamProfile(team, tab);
-  }
+  const data = useStandingsData({ tab, category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams });
+  const common = { data, category, tab, playerTeam, accent, findRiderInCategory, openProfile, onOpenTeamProfile, onOpenManufacturerProfile };
 
   return (
     <div className="space-y-4">
       <CategoryTabSelector value={tab} onChange={setTab} accent={accent} playerCategory={category} />
 
-      <Panel
-        title={tx("Clasificación de pilotos")}
-        icon={Trophy}
-        accent={accent}
-        onHeaderClick={() => setShowAll((v) => !v)}
-        headerRight={
-          <div className="flex items-center gap-3">
-            <ChampionshipLogo key={tab} categoryKey={tab} area={1600} maxHeight={34} maxWidth={130} />
-            {showAll ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
-          </div>
-        }
-      >
-        <ol className={`text-sm space-y-1.5 ${showAll ? "max-h-80 overflow-y-auto pr-1" : ""}`}>
-          {riderRows.map((r, i) => (
-            <li key={r.id} className="flex items-start justify-between gap-2">
-              <div className="flex items-start gap-1.5 min-w-0">
-                <span className="flex-shrink-0" style={{ color: i < 3 ? COLORS.gold : COLORS.muted }}>{i + 1}.</span>
-                <div className="min-w-0">
-                  <div className="truncate" style={{ color: i < 3 ? COLORS.gold : COLORS.text }}>
-                    <RiderNameButton rider={{ name: r.name }} onClick={() => handleRiderClick(r.id)} />
-                  </div>
-                  <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
-                </div>
-              </div>
-              <span className="font-mono flex-shrink-0" style={{ color: COLORS.muted }}>{r.points}</span>
-            </li>
-          ))}
-        </ol>
+      <Panel title={tx("Clasificación de pilotos")} icon={Trophy} accent={accent}
+        headerRight={<ChampionshipLogo key={tab} categoryKey={tab} area={1400} maxHeight={30} maxWidth={120} className="hidden sm:block" />}>
+        <StandingsList view="pilotos" limit={showAll ? 0 : 8} {...common} />
+        {data.riderRows.length > 8 && (
+          <button onClick={() => setShowAll((v) => !v)} className="w-full mt-2.5 flex items-center justify-center gap-1.5 h-9 rounded-lg text-xs font-bold uppercase italic tracking-wide hover:brightness-125 transition"
+            style={{ fontFamily: RAJ, background: "rgba(11,13,17,0.55)", border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
+            {showAll ? <><ChevronUp size={14} />{tx("Ver solo los 8 primeros")}</> : <><ChevronDown size={14} />{txj("Ver los {0}", data.riderRows.length)}</>}
+          </button>
+        )}
       </Panel>
 
-      <Panel
-        title={teamView === "equipos" ? tx("Clasificación de escuderías") : tx("Clasificación de constructores")}
-        icon={TrendingUp}
-        accent={accent}
-        headerRight={
-          <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
-            <button onClick={() => setTeamView("equipos")}
-              className="text-xs px-2 py-0.5 rounded font-semibold"
-              style={{ background: teamView === "equipos" ? accent : COLORS.panel2, color: teamView === "equipos" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "equipos" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{tx("Equipos")}</button>
-            <button onClick={() => setTeamView("constructores")}
-              className="text-xs px-2 py-0.5 rounded font-semibold"
-              style={{ background: teamView === "constructores" ? accent : COLORS.panel2, color: teamView === "constructores" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "constructores" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{tx("Constructores")}</button>
-          </div>
-        }
-      >
-        <ol className="text-sm space-y-1">
-          {teamOrConstructorRows.map((t, i) => (
-            <li key={t.id} className="flex justify-between">
-              {teamView === "equipos" ? (
-                <button onClick={() => handleTeamClick(t.id)}
-                  className="text-left hover:opacity-80 cursor-pointer"
-                  style={{ color: isCurrent && t.id === playerTeam.id ? accent : COLORS.text, fontWeight: isCurrent && t.id === playerTeam.id ? 700 : 400 }}>
-                  {i + 1}. {t.name}
-                </button>
-              ) : (
-                <button onClick={() => handleTeamClick(t.id)} className="text-left hover:opacity-80 cursor-pointer" style={{ color: COLORS.text }}>
-                  {i + 1}. {t.name}
-                </button>
-              )}
-              <span className="font-mono" style={{ color: COLORS.muted }}>{t.points}</span>
-            </li>
-          ))}
-        </ol>
+      <Panel title={teamView === "equipos" ? tx("Clasificación de escuderías") : tx("Clasificación de constructores")} icon={TrendingUp} accent={accent}>
+        <ViewSwitch value={teamView} onChange={setTeamView} accent={accent} options={[["equipos", tx("Equipos")], ["constructores", tx("Constructores")]]} />
+        <StandingsList view={teamView} {...common} />
       </Panel>
     </div>
   );
@@ -151,124 +243,17 @@ export function StandingsPanel({ category, riderStandings, teamStandings, otherC
 
 export function DetailedStandingsPanel({ category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams, accent, findRiderInCategory, openProfile, onOpenTeamProfile, onOpenManufacturerProfile }) {
   const [tab, setTab] = useState(category);
-  const [teamView, setTeamView] = useState("equipos");
-  const isCurrent = tab === category;
-  const rs = isCurrent ? riderStandings : (otherCategories[tab]?.riderStandings || {});
-  const rw = isCurrent ? riderWins : (otherCategories[tab]?.riderWins || {});
-  const rp = isCurrent ? riderPodiums : (otherCategories[tab]?.riderPodiums || {});
-  const ts = isCurrent ? teamStandings : (otherCategories[tab]?.teamStandings || {});
-  const teamsList = isCurrent ? [playerTeam, ...rivalTeams] : (otherCategories[tab]?.teams || []);
-
-  const riderRows = Object.entries(rs)
-    .map(([id, v]) => ({ id, ...v, wins: rw[id] || 0, podiums: rp[id] || 0 }))
-    .sort((a, b) => b.points - a.points);
-
-  const teamRows = teamsList.map((t) => {
-    const ids = [...t.riders.map((r) => r.id), ...Object.values(t.substitutes || {}).map((r) => r.id)];
-    return {
-      id: t.id, name: teamDisplayName(t),
-      points: ts[t.id] || 0,
-      wins: ids.reduce((s, id) => s + (rw[id] || 0), 0),
-      podiums: ids.reduce((s, id) => s + (rp[id] || 0), 0),
-    };
-  }).sort((a, b) => b.points - a.points);
-
-  const constructorMap = {};
-  teamsList.forEach((t) => {
-    const mfr = t.manufacturer || "—";
-    const ids = [...t.riders.map((r) => r.id), ...Object.values(t.substitutes || {}).map((r) => r.id)];
-    const entry = constructorMap[mfr] || { id: mfr, name: mfr, points: 0, wins: 0, podiums: 0 };
-    entry.points += ts[t.id] || 0;
-    entry.wins += ids.reduce((s, id) => s + (rw[id] || 0), 0);
-    entry.podiums += ids.reduce((s, id) => s + (rp[id] || 0), 0);
-    constructorMap[mfr] = entry;
-  });
-  const constructorRows = Object.values(constructorMap).sort((a, b) => b.points - a.points);
-
-  function handleRiderClick(id) {
-    const found = findRiderInCategory(tab, id);
-    if (found) openProfile(found.rider, found.teamName, tab);
-  }
-
-  function handleTeamClick(id) {
-    if (teamView === "constructores") {
-      if (onOpenManufacturerProfile) onOpenManufacturerProfile(id, tab);
-      return;
-    }
-    const team = teamsList.find((t) => t.id === id);
-    if (team && onOpenTeamProfile) onOpenTeamProfile(team, tab);
-  }
-
-  const teamOrConstructorRows = teamView === "equipos" ? teamRows : constructorRows;
+  const [view, setView] = useState("pilotos");
+  const data = useStandingsData({ tab, category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams });
 
   return (
     <Panel title={tx("Clasificaciones")} icon={Trophy} accent={accent}
       headerRight={<ChampionshipLogo key={tab} categoryKey={tab} area={1300} maxHeight={30} maxWidth={110} />}>
       <CategoryTabSelector value={tab} onChange={setTab} accent={accent} playerCategory={category} size="compact" />
-
-      <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{tx("Pilotos")}</div>
-      <div style={{ maxHeight: 320, overflowY: "auto" }}>
-        <div className="flex items-center px-1 py-1 text-xs uppercase" style={{ color: COLORS.muted }}>
-          <span className="w-6 text-right">#</span>
-          <span className="flex-1 ml-2">{tx("Piloto")}</span>
-          <span className="w-8 text-right">V</span>
-          <span className="w-8 text-right">P</span>
-          <span className="w-12 text-right">{tx("Pts")}</span>
-        </div>
-        {riderRows.map((r, i) => (
-          <div key={r.id} className="flex items-start px-1 py-1.5 text-sm" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-            <span className="w-6 text-right font-mono flex-shrink-0 pt-0.5" style={{ color: i < 3 ? COLORS.gold : COLORS.muted }}>{i + 1}</span>
-            <div className="flex-1 ml-2 min-w-0">
-              <div className="truncate">
-                <RiderNameButton rider={{ name: r.name }} onClick={() => handleRiderClick(r.id)} />
-              </div>
-              <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
-            </div>
-            <span className="w-8 text-right font-mono text-xs flex-shrink-0 pt-0.5" style={{ color: COLORS.muted }}>{r.wins}</span>
-            <span className="w-8 text-right font-mono text-xs flex-shrink-0 pt-0.5" style={{ color: COLORS.muted }}>{r.podiums}</span>
-            <span className="w-12 text-right font-mono flex-shrink-0 pt-0.5" style={{ color: accent }}>{r.points}</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex items-center justify-between mb-1.5 mt-4">
-        <div className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{teamView === "equipos" ? tx("Escuderías") : tx("Constructores")}</div>
-        <div className="flex gap-1.5">
-          <button onClick={() => setTeamView("equipos")}
-            className="text-xs px-2 py-0.5 rounded font-semibold"
-            style={{ background: teamView === "equipos" ? accent : COLORS.panel2, color: teamView === "equipos" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "equipos" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{tx("Equipos")}</button>
-          <button onClick={() => setTeamView("constructores")}
-            className="text-xs px-2 py-0.5 rounded font-semibold"
-            style={{ background: teamView === "constructores" ? accent : COLORS.panel2, color: teamView === "constructores" ? "#12151A" : COLORS.muted, border: `1px solid ${teamView === "constructores" ? accent : COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{tx("Constructores")}</button>
-        </div>
-      </div>
-      <div style={{ maxHeight: 240, overflowY: "auto" }}>
-        <div className="flex items-center px-1 py-1 text-xs uppercase" style={{ color: COLORS.muted }}>
-          <span className="w-6 text-right">#</span>
-          <span className="flex-1 ml-2">{teamView === "equipos" ? tx("Equipo") : tx("Marca")}</span>
-          <span className="w-8 text-right">V</span>
-          <span className="w-8 text-right">P</span>
-          <span className="w-12 text-right">{tx("Pts")}</span>
-        </div>
-        {teamOrConstructorRows.map((t, i) => (
-          <div key={t.id} className="flex items-center px-1 py-1.5 text-sm" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-            <span className="w-6 text-right font-mono" style={{ color: i < 3 ? COLORS.gold : COLORS.muted }}>{i + 1}</span>
-            {teamView === "equipos" ? (
-              <button onClick={() => handleTeamClick(t.id)}
-                className="flex-1 ml-2 min-w-0 truncate text-left hover:opacity-80 cursor-pointer"
-                style={{ color: isCurrent && t.id === "player" ? accent : COLORS.text, fontWeight: isCurrent && t.id === "player" ? 700 : 400 }}>
-                {t.name}
-              </button>
-            ) : (
-              <button onClick={() => handleTeamClick(t.id)} className="flex-1 ml-2 min-w-0 truncate text-left hover:opacity-80 cursor-pointer" style={{ color: COLORS.text }}>
-                {t.name}
-              </button>
-            )}
-            <span className="w-8 text-right font-mono text-xs" style={{ color: COLORS.muted }}>{t.wins}</span>
-            <span className="w-8 text-right font-mono text-xs" style={{ color: COLORS.muted }}>{t.podiums}</span>
-            <span className="w-12 text-right font-mono" style={{ color: accent }}>{t.points}</span>
-          </div>
-        ))}
+      <ViewSwitch value={view} onChange={setView} accent={accent} options={[["pilotos", tx("Pilotos")], ["equipos", tx("Escuderías")], ["constructores", tx("Constructores")]]} />
+      <div className="pr-0.5" style={{ maxHeight: 560, overflowY: "auto" }}>
+        <StandingsList view={view} showStats data={data} category={category} tab={tab} playerTeam={playerTeam} accent={accent}
+          findRiderInCategory={findRiderInCategory} openProfile={openProfile} onOpenTeamProfile={onOpenTeamProfile} onOpenManufacturerProfile={onOpenManufacturerProfile} />
       </div>
     </Panel>
   );
