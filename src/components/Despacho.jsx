@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { AlertTriangle, Briefcase, ChevronRight, Clock, Inbox, Landmark, Mail, Megaphone, PackageCheck, Users, Wrench } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AlertTriangle, Briefcase, ChevronDown, ChevronRight, ChevronUp, Clock, Inbox, Landmark, Mail, Megaphone, PackageCheck, RotateCcw, Users, Wrench, X } from "lucide-react";
 import { RAJ, SCANLINES, SlantTag, teamGradient, textOnColor, withAlpha } from "./Broadcast.jsx";
 import { ProfileShell, useNarrow } from "./ProfileShell.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
@@ -61,7 +61,7 @@ export function buildDespachoItems({ priorityAlerts = [], career = null, missing
   }
   priorityAlerts.forEach((a) => {
     items.push({
-      id: a.id, urgency: a.priority === 1 ? "alta" : a.priority === 2 ? "media" : "baja",
+      id: a.id, target: a.target, urgency: a.priority === 1 ? "alta" : a.priority === 2 ? "media" : "baja",
       Icon: ICON_FOR[a.target] || Inbox, kind: { package: tx("I+D"), warehouse: tx("Almacén"), staff: tx("Staff"), sporting: tx("Dirección deportiva"), brand: tx("Fabricante"), offers: tx("Mercado"), roster: tx("Pilotos") }[a.target] || tx("Equipo"),
       title: stripEmoji(a.text), deadline: deadlineFor(a), action: { label: a.target === "package" ? tx("Revisar") : tx("Ir"), onClick: () => onAlert(a) },
     });
@@ -69,39 +69,49 @@ export function buildDespachoItems({ priorityAlerts = [], career = null, missing
   return items.sort((x, y) => RANK[x.urgency] - RANK[y.urgency] || (x.deadline.key === "gp" ? -1 : 0) - (y.deadline.key === "gp" ? -1 : 0));
 }
 
-function ItemCard({ item, big = false }) {
+export function ItemCard({ item, big = false, onDismiss, onRestore, dim = false, className = "" }) {
   const u = URG[item.urgency];
   const { Icon } = item;
+  const act = () => item.action?.onClick?.();
   return (
-    <button onClick={item.action?.onClick}
-      className="relative overflow-hidden w-full text-left rounded-xl flex items-center gap-3 pl-4 pr-3 transition hover:brightness-125 active:scale-[0.995]"
-      style={{ minHeight: big ? 72 : 62, background: `linear-gradient(115deg, ${withAlpha(u.color, 0.22)} 0%, rgba(11,13,17,0.55) 60%)`, border: `1px solid ${withAlpha(u.color, 0.55)}` }}>
+    <div role="button" tabIndex={0} onClick={act} onKeyDown={(e) => { if (e.key === "Enter") act(); }}
+      className={`relative overflow-hidden w-full text-left rounded-xl flex items-center gap-3 pl-4 pr-3 cursor-pointer transition hover:brightness-125 active:scale-[0.995] ${className}`}
+      style={{ minHeight: big ? 76 : 62, opacity: dim ? 0.6 : 1, background: `linear-gradient(115deg, ${withAlpha(u.color, 0.22)} 0%, rgba(11,13,17,0.55) 60%)`, border: `1px solid ${withAlpha(u.color, 0.55)}` }}>
       <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
       <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: u.color }} />
       <span className="relative flex items-center justify-center flex-shrink-0" style={{ width: 34, height: 28, background: u.color, clipPath: "polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)" }}>
         <Icon size={15} style={{ color: textOnColor(u.color) }} />
       </span>
       <span className="relative min-w-0 flex-1 py-2.5">
-        <span className="flex items-center gap-2 min-w-0">
+        <span className="flex items-center gap-2 min-w-0 pr-6">
           <span className="text-[10px] font-bold uppercase italic tracking-wider pr-0.5 flex-shrink-0" style={{ fontFamily: RAJ, color: u.color }}>{u.label}</span>
           <span className="text-[10px] uppercase tracking-wider font-semibold truncate" style={{ fontFamily: RAJ, color: COLORS.muted }}>{item.kind}</span>
         </span>
-        <span className={`block font-semibold leading-snug mt-0.5 ${big ? "text-[15px]" : "text-sm"}`} style={{ color: COLORS.text }}>{item.title}</span>
+        <span className={`font-semibold leading-snug mt-0.5 ${big ? "text-[15px] line-clamp-2" : "block text-sm"}`} style={{ color: COLORS.text }}>{item.title}</span>
         <span className="flex items-center gap-1 text-[11px] mt-0.5" style={{ color: item.deadline.key === "gp" ? u.color : COLORS.muted }}><Clock size={11} />{item.deadline.text}</span>
       </span>
       {item.action && (
-        <span className="relative flex-shrink-0 flex items-center gap-0.5 text-xs font-bold uppercase italic pr-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>
+        <span className="relative flex-shrink-0 flex items-center gap-0.5 text-xs font-bold uppercase italic pr-0.5 self-end mb-2.5" style={{ fontFamily: RAJ, color: COLORS.text }}>
           <span className="hidden sm:inline">{item.action.label}</span><ChevronRight size={16} />
         </span>
       )}
-    </button>
+      {onDismiss && (
+        <button onClick={(e) => { e.stopPropagation(); onDismiss(item.id); }} aria-label={tx("Descartar")} title={tx("No recordármelo")}
+          className="absolute top-1.5 right-1.5 p-1 rounded-full hover:brightness-150" style={{ background: "rgba(11,13,17,0.7)", color: COLORS.muted }}><X size={13} /></button>
+      )}
+      {onRestore && (
+        <button onClick={(e) => { e.stopPropagation(); onRestore(item.id); }} aria-label={tx("Recuperar")} title={tx("Volver a recordármelo")}
+          className="absolute top-1.5 right-1.5 p-1 rounded-full hover:brightness-150" style={{ background: "rgba(11,13,17,0.7)", color: COLORS.text }}><RotateCcw size={13} /></button>
+      )}
+    </div>
   );
 }
 
 /** El Despacho completo (pestaña Mánager) */
-export function DespachoPanel({ items }) {
+export function DespachoPanel({ items, dismissed = [], onDismiss, onRestore }) {
+  const [showDismissed, setShowDismissed] = useState(false);
   return (
-    <section id="despacho">
+    <section id="despacho" style={{ scrollMarginTop: 12 }}>
       <div className="flex items-center gap-2 mb-2.5">
         <span className="h-4 w-1.5 flex-shrink-0" style={{ background: COLORS.gold, transform: "skewX(-18deg)" }} />
         <h3 className="text-sm font-bold uppercase italic tracking-wider pr-0.5" style={{ fontFamily: RAJ }}>{tx("Despacho")}</h3>
@@ -117,16 +127,28 @@ export function DespachoPanel({ items }) {
           </div>
         </div>
       ) : (
-        <div className="space-y-2">{items.map((it) => <ItemCard key={it.id} item={it} />)}</div>
+        <div className="space-y-2">{items.map((it) => <ItemCard key={it.id} item={it} onDismiss={onDismiss} />)}</div>
+      )}
+      {dismissed.length > 0 && (
+        <div className="mt-2.5">
+          <button onClick={() => setShowDismissed((v) => !v)} className="flex items-center gap-1.5 text-xs font-bold uppercase italic tracking-wide pr-0.5 hover:brightness-125" style={{ fontFamily: RAJ, color: COLORS.muted }}>
+            {showDismissed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}{txj("Descartados ({0})", dismissed.length)}
+          </button>
+          {showDismissed && <div className="space-y-2 mt-2">{dismissed.map((it) => <ItemCard key={it.id} item={it} dim onRestore={onRestore} />)}</div>}
+        </div>
       )}
     </section>
   );
 }
 
-/** Franja de Inicio: cuántos asuntos hay y el más urgente */
-export function DespachoStrip({ items, onOpen }) {
+/** Franja de Inicio: los asuntos en un carrusel horizontal; cada uno se puede descartar */
+export function DespachoStrip({ items, onOpen, onDismiss }) {
+  // El carrusel empieza siempre por el asunto más urgente
+  const rowRef = useRef(null);
+  const sig = items.map((it) => it.id).join("|");
+  useLayoutEffect(() => { if (rowRef.current) rowRef.current.scrollLeft = 0; }, [sig]);
   if (!items.length) return null;
-  const top = items[0];
+  const many = items.length > 1;
   return (
     <div className="mb-4">
       <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -134,13 +156,21 @@ export function DespachoStrip({ items, onOpen }) {
           <span className="h-3.5 w-1" style={{ background: COLORS.gold, transform: "skewX(-18deg)" }} />
           {items.length === 1 ? tx("1 asunto pendiente") : txj("{0} asuntos pendientes", items.length)}
         </span>
-        {items.length > 1 && (
-          <button onClick={onOpen} className="flex items-center gap-0.5 text-xs font-bold uppercase italic hover:brightness-125 pr-0.5" style={{ fontFamily: RAJ, color: COLORS.gold }}>
-            {tx("Abrir despacho")}<ChevronRight size={14} />
-          </button>
-        )}
+        <button onClick={onOpen} className="flex items-center gap-0.5 text-xs font-bold uppercase italic hover:brightness-125 pr-0.5" style={{ fontFamily: RAJ, color: COLORS.gold }}>
+          {tx("Abrir despacho")}<ChevronRight size={14} />
+        </button>
       </div>
-      <ItemCard item={top} big />
+      {many ? (
+        <div ref={rowRef} className="flex gap-2 overflow-x-auto pb-1.5 -mx-3 px-3 sm:mx-0 sm:px-0" style={{ scrollSnapType: "x mandatory", scrollPaddingInline: 12, scrollbarWidth: "thin" }}>
+          {items.map((it) => (
+            <div key={it.id} className="flex-shrink-0 w-[85%] sm:w-[420px]" style={{ scrollSnapAlign: "start" }}>
+              <ItemCard item={it} big onDismiss={onDismiss} className="h-full" />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <ItemCard item={items[0]} big onDismiss={onDismiss} />
+      )}
     </div>
   );
 }

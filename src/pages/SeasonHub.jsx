@@ -30,10 +30,10 @@ import { RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "../components
 import { useNarrow } from "../components/ProfileShell.jsx";
 import { textOnColor } from "../components/Broadcast.jsx";
 import { CircuitHero } from "../components/CircuitHero.jsx";
-import { Panel, PriorityAlertBanner } from "../components/UIPrimitives.jsx";
+import { Panel } from "../components/UIPrimitives.jsx";
 import { compactMoneyHub } from "../components/EscTile.jsx";
 import { EscuderiaBox } from "../components/EscuderiaBox.jsx";
-import { CareerEventModal, DespachoPanel, DespachoStrip, ManagerHero, buildDespachoItems } from "../components/Despacho.jsx";
+import { CareerEventModal, DespachoPanel, DespachoStrip, ItemCard, ManagerHero, buildDespachoItems } from "../components/Despacho.jsx";
 import { EconomyDrawer, FactoryDrawer, MotoDrawer, SponsorsDrawer, WarehouseDrawer } from "../components/EscuderiaDrawers.jsx";
 import { bikeModelFor } from "../data/bikeModels.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
@@ -54,7 +54,7 @@ import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
 import { tx, txj } from "../i18n/index.js";
 
-export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [] }) {
+export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [], dismissedAlerts = [], onDismissAlert, onRestoreAlert }) {
   const accent = playerTeam.color;
   const narrow = useNarrow();
   // Escudería: cuadro de mando con una tarjeta por área; la sección
@@ -137,7 +137,6 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // El aviso de "contrato por vencer" vive ahora en Pilotos, justo
   // encima de Mis pilotos — es la pantalla a la que ya te llevaba al
   // tocarlo, así que directamente se muestra ahí en vez de en Inicio.
-  const rosterAlerts = priorityAlerts.filter((a) => a.target === "roster");
   // Despacho: todo lo que pide una decisión, con plazo y urgencia
   const [eventForce, setEventForce] = useState(false);
   const career = careerBoard?.career || null;
@@ -149,6 +148,10 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
     priorityAlerts, career, missingParts, partLabel: (p) => WAREHOUSE_LABELS[p].toLowerCase(), seasonNumber,
     onAlert: (a) => handleAlertClick(a), onEvent: () => setEventForce(true), onBoard: () => goManager("career-board"),
   });
+  // Descartados: no se recuerdan en Inicio ni cuentan en la pestaña durante esta temporada
+  const dismissedIds = new Set((dismissedAlerts || []).filter((d) => d.season === seasonNumber).map((d) => d.id));
+  const activeItems = despachoItems.filter((it) => !dismissedIds.has(it.id));
+  const dismissedItems = despachoItems.filter((it) => dismissedIds.has(it.id));
 
   function handleAlertClick(alert) {
     if (alert.target === "package") {
@@ -283,7 +286,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
 
       {seasonTab === "inicio" && (
         <>
-          <DespachoStrip items={despachoItems} onOpen={() => goManager("despacho")} />
+          <DespachoStrip items={activeItems} onOpen={() => goManager("despacho")} onDismiss={onDismissAlert} />
 
           <div className="mb-4">
             <MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />
@@ -319,10 +322,10 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
 
       {seasonTab === "pilotos" && (
         <div className="space-y-4">
-          {rosterAlerts.length > 0 && (
+          {activeItems.some((it) => it.target === "roster" || it.target === "offers") && (
             <div className="space-y-2">
-              {rosterAlerts.map((a) => (
-                <PriorityAlertBanner key={a.id} iconKey={a.iconKey} text={a.text} onClick={() => handleAlertClick(a)} />
+              {activeItems.filter((it) => it.target === "roster" || it.target === "offers").map((it) => (
+                <ItemCard key={it.id} item={it} onDismiss={onDismissAlert} />
               ))}
             </div>
           )}
@@ -471,7 +474,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       {seasonTab === "ajustes" && (
         <div className="space-y-4">
           <ManagerHero manager={manager} team={playerTeam} category={category} career={career} />
-          <DespachoPanel items={despachoItems} />
+          <DespachoPanel items={activeItems} dismissed={dismissedItems} onDismiss={onDismissAlert} onRestore={onRestoreAlert} />
           {careerBoard && (
             <div id="career-board" style={{ scrollMarginTop: 12 }}>
               <CareerBoardPanel board={careerBoard} accent={accent} seasonNumber={seasonNumber} round={round} />
@@ -528,9 +531,9 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           setSeasonTab(key);
         }}
         accent={accent}
-        badgeTabs={navBadgeTabs}
-        badgeCounts={{ ajustes: despachoItems.length }}
-        badgeUrgent={despachoItems.some((it) => it.urgency === "alta")}
+        badgeTabs={[...new Set(activeItems.filter((it) => it.target).map((it) => (["warehouse", "package", "staff", "sporting", "brand"].includes(it.target) ? "escuderia" : "pilotos")))]}
+        badgeCounts={{ ajustes: activeItems.length }}
+        badgeUrgent={activeItems.some((it) => it.urgency === "alta")}
       />
     </div>
   );

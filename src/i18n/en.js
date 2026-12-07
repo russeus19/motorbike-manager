@@ -2311,4 +2311,8 @@ export const EN = {
   "1 novedad desde la última vez": "1 new item since last time",
   "{0} novedades desde la última vez": "{0} new items since last time",
   "Sin novedades desde la última vez": "Nothing new since last time",
+  "No recordármelo": "Don't remind me",
+  "Recuperar": "Restore",
+  "Volver a recordármelo": "Remind me again",
+  "Descartados ({0})": "Dismissed ({0})",
 };
