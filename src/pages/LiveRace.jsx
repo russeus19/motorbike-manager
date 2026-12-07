@@ -918,7 +918,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
   const activeRef = useRef(new Map()); // piloto -> cuándo se va su barra
   const flashIds = (pairs) => {
     const at = performance.now();
-    pairs.forEach(([id]) => activeRef.current.set(id, at + OVERTAKE_MS));
+    pairs.forEach(([id]) => activeRef.current.set(id, at + OVERTAKE_MS + 120));
     setFlash((f) => {
       const next = { ...f };
       pairs.forEach(([id, up]) => { next[id] = { up, at }; });
@@ -928,7 +928,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
       const next = { ...f };
       pairs.forEach(([id]) => { if (next[id]?.at === at) delete next[id]; });
       return next;
-    }), OVERTAKE_MS);
+    }), OVERTAKE_MS + 120); // un pelín después de que termine la animación, para no cortar la salida
   };
   const apply = (ids) => {
     const prev = shownRef.current;
@@ -1143,7 +1143,9 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
             return (
               <div className="relative" style={{ height: y, transition: "height 320ms cubic-bezier(.3,.7,.2,1)" }}>
                 {yellowFlag && <span className="absolute left-0 top-0 bottom-0" style={{ width: 3, background: FLAG_YELLOW, zIndex: 3, animation: "crashWipeDown 400ms ease-out both" }} />}
-                {nodes}
+                {/* Orden fijo en el DOM (la posición la da el transform): si React moviera el nodo
+                    al cambiar de puesto, el navegador reiniciaría la animación de su barra. */}
+                {nodes.sort((p, q) => (String(p.key) < String(q.key) ? -1 : 1))}
               </div>
             );
           })()}
