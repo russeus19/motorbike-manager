@@ -2304,4 +2304,11 @@ export const EN = {
   "Reputación": "Reputation",
   "Atributos y palmarés": "Attributes and record",
   "Partida": "Game",
+  "Lesiones": "Injuries",
+  "Nueva": "New",
+  "Paddock": "Paddock",
+  "Centro de notificaciones": "Notification centre",
+  "1 novedad desde la última vez": "1 new item since last time",
+  "{0} novedades desde la última vez": "{0} new items since last time",
+  "Sin novedades desde la última vez": "Nothing new since last time",
 };

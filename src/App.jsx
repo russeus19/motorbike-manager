@@ -184,6 +184,7 @@ export default function MotorbikeManager() {
   const [draftManager, setDraftManager] = useState(null);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notifUnreadAtOpen, setNotifUnreadAtOpen] = useState({});
   const [saveModal, setSaveModal] = useState({ open: false, andExit: false, pendingOverwrite: null });
 
   // --- THE single source of truth for an in-progress game. Every field in
@@ -4044,6 +4045,8 @@ export default function MotorbikeManager() {
      from the history. */
   function openNotificationCenter() {
     const visibleCategories = sameGroupCategories(category);
+    // Lo que no se había leído se destaca como "Nueva" mientras está abierto
+    setNotifUnreadAtOpen(Object.fromEntries(visibleCategories.map((ck) => [ck, countUnread(notifications?.[ck])])));
     setNotifications((prev) => markAllNotificationsRead(prev, visibleCategories));
     setShowNotifications(true);
   }
@@ -5434,7 +5437,7 @@ export default function MotorbikeManager() {
       )}
 
       {showNotifications && (
-        <NotificationCenterModal notifications={notifications} category={category} onClose={() => setShowNotifications(false)} />
+        <NotificationCenterModal notifications={notifications} category={category} unreadAtOpen={notifUnreadAtOpen} onClose={() => setShowNotifications(false)} />
       )}
 
       {showExitConfirm && (
