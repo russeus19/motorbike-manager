@@ -1,4 +1,6 @@
-import { AlertTriangle, Award, Bike, Box, ChevronRight, Eye, Factory, Users, Wallet } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { AlertTriangle, Award, Bike, Box, ChevronRight, Eye, Factory, Users, Wallet, X } from "lucide-react";
+import { PanelBareContext } from "./UIPrimitives.jsx";
 import { RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { BikePhoto } from "./BikePhoto.jsx";
 import { SponsorLogo } from "./SponsorLogo.jsx";
@@ -17,14 +19,15 @@ const GOOD = "#4CAF7D";
  * "Box del equipo": cada área de Escudería es un bloque visual que ya
  * cuenta su estado sin abrir nada (la moto con su foto, las caras del
  * staff, los logos de los patrocinadores, el stock de cada pieza...).
- * Pulsar un bloque abre esa área a pantalla completa para gestionarla.
+ * Pulsar un bloque despliega esa área justo debajo de su fila, en un
+ * cajón de retransmisión unido al bloque por una pestaña.
  */
-function BoxBlock({ Icon, title, accent, alert, onClick, className = "", children, bg, open = false }) {
+function BoxBlock({ Icon, title, accent, alert, onClick, className = "", children, bg, open = false, blockRef }) {
   const alertColor = alert === "red" ? COLORS.danger : alert === "gold" ? COLORS.gold : null;
   return (
-    <button onClick={onClick} aria-expanded={open}
+    <button ref={blockRef} onClick={onClick} aria-expanded={open}
       className={`group relative overflow-hidden rounded-2xl text-left transition hover:brightness-110 active:scale-[0.99] flex flex-col ${className}`}
-      style={{ background: bg || `linear-gradient(160deg, ${COLORS.panel2} 0%, ${COLORS.panel} 65%)`, border: `1px solid ${open ? accent : alertColor ? withAlpha(alertColor, 0.55) : COLORS.rule}`, boxShadow: open ? `inset 0 -3px 0 ${accent}, 0 8px 20px rgba(0,0,0,0.3)` : "0 8px 20px rgba(0,0,0,0.3)" }}>
+      style={{ background: bg || `linear-gradient(160deg, ${COLORS.panel2} 0%, ${COLORS.panel} 65%)`, border: `1px solid ${open ? accent : alertColor ? withAlpha(alertColor, 0.55) : COLORS.rule}`, boxShadow: open ? `inset 0 -4px 0 ${accent}, 0 0 0 1px ${withAlpha(accent, 0.35)}, 0 10px 28px ${withAlpha(accent, 0.28)}` : "0 8px 20px rgba(0,0,0,0.3)" }}>
       <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
       {alertColor && <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: alertColor }} />}
       <div className="relative flex items-center gap-2 px-3.5 sm:px-4 pt-3">
@@ -37,6 +40,33 @@ function BoxBlock({ Icon, title, accent, alert, onClick, className = "", childre
       </div>
       <div className="relative flex-1 px-3.5 sm:px-4 pb-3.5 pt-2">{children}</div>
     </button>
+  );
+}
+
+/** Cajón desplegado: cuelga del bloque abierto con una pestaña que lo
+    señala, franja de color arriba, rótulo inclinado y el contenido. */
+function Drawer({ Icon, title, accent, notchX, onClose, children }) {
+  return (
+    <div className="relative mt-1" style={{ filter: "drop-shadow(0 14px 30px rgba(0,0,0,0.45))" }}>
+      {notchX != null && (
+        <span aria-hidden className="absolute -top-[11px] w-[22px] h-[12px]" style={{ left: notchX - 11, background: accent, clipPath: "polygon(50% 0, 100% 100%, 0 100%)" }} />
+      )}
+      <div className="relative overflow-hidden rounded-2xl" style={{ background: `linear-gradient(180deg, ${withAlpha(accent, 0.13)} 0px, ${COLORS.panel} 140px)`, border: `1px solid ${withAlpha(accent, 0.6)}`, animation: "escDrawerIn 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both" }}>
+        <div className="absolute inset-x-0 top-0 h-[3px]" style={{ background: `linear-gradient(90deg, ${accent}, ${COLORS.gold})` }} />
+        <div className="relative flex items-center gap-3 px-4 sm:px-5 pt-4 pb-3" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
+          <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+          <span className="relative flex items-center justify-center flex-shrink-0" style={{ width: 34, height: 28, background: accent, clipPath: "polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)" }}>
+            <Icon size={16} style={{ color: "#fff" }} />
+          </span>
+          <h3 className="relative min-w-0 flex-1 text-xl sm:text-2xl font-bold uppercase italic tracking-tight truncate pr-1" style={{ fontFamily: RAJ }}>{title}</h3>
+          <button onClick={onClose} aria-label={tx("Cerrar")} className="relative flex-shrink-0 p-1.5 rounded-full hover:brightness-150 transition"
+            style={{ background: "rgba(11,13,17,0.7)", color: COLORS.text, border: `1px solid ${COLORS.rule}` }}><X size={15} /></button>
+        </div>
+        <div className="relative px-3.5 sm:px-5 py-4">
+          <PanelBareContext.Provider value={true}>{children}</PanelBareContext.Provider>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -59,9 +89,30 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
   // Al pulsar un bloque se despliega su área justo debajo de su fila (la
   // rejilla "densa" sube los bloques que quedaban detrás al hueco).
   const onOpen = (key) => onToggle(key);
+  // Posición de la pestaña del cajón: el centro del bloque abierto
+  const gridRef = useRef(null);
+  const blocks = useRef({});
+  const [notchX, setNotchX] = useState(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const b = openKey && blocks.current[openKey];
+      const g = gridRef.current;
+      if (!b || !g) { setNotchX(null); return; }
+      const br = b.getBoundingClientRect();
+      const gr = g.getBoundingClientRect();
+      setNotchX(br.left - gr.left + br.width / 2);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [openKey]);
+  const ref = (key) => (el) => { blocks.current[key] = el; };
+  const META = { moto: [Bike, tx("Moto")], economia: [Wallet, tx("Economía")], patrocinadores: [Award, tx("Patrocinadores")], personal: [Users, tx("Staff")], almacen: [Box, tx("Almacén")], fabrica: [Factory, tx("Fábrica")], direccion: [Eye, tx("Dirección deportiva")] };
   const section = (key) => openKey === key && (
-    <div id="esc-open" className="col-span-2 sm:col-span-6" style={{ scrollMarginTop: 12, animation: "escOpenIn 0.25s ease-out both" }}>
-      {renderSection(key)}
+    <div id="esc-open" className="col-span-2 sm:col-span-6" style={{ scrollMarginTop: 12 }}>
+      <Drawer Icon={META[key][0]} title={META[key][1]} accent={accent} notchX={notchX} onClose={() => onToggle(key)}>
+        {renderSection(key)}
+      </Drawer>
     </div>
   );
   const members = team.staffMembers || [];
@@ -78,10 +129,16 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
   const factory = rd.factory;
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 sm:gap-3" style={{ gridAutoFlow: "row dense" }}>
-      <style>{`@keyframes escOpenIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }`}</style>
+    <div ref={gridRef} className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 sm:gap-3" style={{ gridAutoFlow: "row dense" }}>
+      <style>{`
+        @keyframes escDrawerIn {
+          from { opacity: 0; clip-path: inset(0 0 100% 0 round 16px); transform: translateY(-8px); }
+          to { opacity: 1; clip-path: inset(0 0 0 0 round 16px); transform: none; }
+        }
+        @media (prefers-reduced-motion: reduce) { [style*="escDrawerIn"] { animation: none !important; } }
+      `}</style>
       {/* MOTO: la foto manda */}
-      <BoxBlock Icon={Bike} title={tx("Moto")} accent={accent} alert={pendingPackages ? "gold" : null} open={openKey === "moto"} onClick={() => onOpen("moto")}
+      <BoxBlock Icon={Bike} title={tx("Moto")} accent={accent} alert={pendingPackages ? "gold" : null} open={openKey === "moto"} blockRef={ref("moto")} onClick={() => onOpen("moto")}
         className="col-span-2 sm:col-span-4 min-h-[190px] sm:min-h-[230px]" bg={teamGradient(accent, 0.9)}>
         <div className="absolute -right-6 sm:right-0 -bottom-10 sm:-bottom-16 pointer-events-none w-[62%] sm:w-[58%] h-[150%]" style={{ opacity: 0.95 }}>
           <BikePhoto team={team} categoryKey={category} accent={accent} size={300} sizeClassName="w-full h-full" objectFit="contain" objectPosition="center bottom" loading="eager" />
@@ -106,7 +163,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
       {section("moto")}
 
       {/* ECONOMÍA */}
-      <BoxBlock Icon={Wallet} title={tx("Economía")} accent={accent} alert={budget < 0 ? "red" : null} open={openKey === "economia"} onClick={() => onOpen("economia")} className="col-span-2 sm:col-span-2">
+      <BoxBlock Icon={Wallet} title={tx("Economía")} accent={accent} alert={budget < 0 ? "red" : null} open={openKey === "economia"} blockRef={ref("economia")} onClick={() => onOpen("economia")} className="col-span-2 sm:col-span-2">
         <Big color={budget < 0 ? COLORS.danger : null}>{compactMoneyHub(budget)}</Big>
         <Small>{tx("Presupuesto")}</Small>
         <div className="mt-3 space-y-2">
@@ -126,7 +183,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
       {section("economia")}
 
       {/* PATROCINADORES: sus logos */}
-      <BoxBlock Icon={Award} title={tx("Patrocinadores")} accent={accent} alert={sponsorPending ? "gold" : null} open={openKey === "patrocinadores"} onClick={() => onOpen("patrocinadores")} className="col-span-2 sm:col-span-3">
+      <BoxBlock Icon={Award} title={tx("Patrocinadores")} accent={accent} alert={sponsorPending ? "gold" : null} open={openKey === "patrocinadores"} blockRef={ref("patrocinadores")} onClick={() => onOpen("patrocinadores")} className="col-span-2 sm:col-span-3">
         <div className="grid grid-cols-2 gap-2">
           {[["main", tx("Principal")], ["secondary", tx("Oficial")]].map(([kind, label]) => (
             <div key={kind} className="rounded-lg flex flex-col items-center justify-center p-2 min-w-0" style={{ background: "rgba(11,13,17,0.55)", border: `1px solid ${COLORS.rule}`, height: 74 }}>
@@ -140,7 +197,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
       {section("patrocinadores")}
 
       {/* STAFF: sus caras */}
-      <BoxBlock Icon={Users} title={tx("Staff")} accent={accent} open={openKey === "personal"} onClick={() => onOpen("personal")} className="col-span-2 sm:col-span-3">
+      <BoxBlock Icon={Users} title={tx("Staff")} accent={accent} open={openKey === "personal"} blockRef={ref("personal")} onClick={() => onOpen("personal")} className="col-span-2 sm:col-span-3">
         <div className="flex items-end justify-between gap-2">
           <div className="flex -space-x-2.5">
             {tech.slice(0, 7).map((m) => <Face key={m.id} member={m} size={40} ring={m.role === "td" ? accent : undefined} />)}
@@ -152,7 +209,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
       {section("personal")}
 
       {/* ALMACÉN: stock de cada pieza */}
-      <BoxBlock Icon={Box} title={tx("Almacén")} accent={accent} alert={missingParts.length ? "red" : lowParts ? "gold" : null} open={openKey === "almacen"} onClick={() => onOpen("almacen")} className="col-span-2 sm:col-span-2">
+      <BoxBlock Icon={Box} title={tx("Almacén")} accent={accent} alert={missingParts.length ? "red" : lowParts ? "gold" : null} open={openKey === "almacen"} blockRef={ref("almacen")} onClick={() => onOpen("almacen")} className="col-span-2 sm:col-span-2">
         <div className="space-y-1.5">
           {WAREHOUSE_PARTS.map((p) => {
             const stock = wh[p]?.stock ?? 0;
@@ -175,7 +232,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
       {section("almacen")}
 
       {/* FÁBRICA */}
-      <BoxBlock Icon={Factory} title={tx("Fábrica")} accent={accent} open={openKey === "fabrica"} onClick={() => onOpen("fabrica")} className="col-span-1 sm:col-span-2">
+      <BoxBlock Icon={Factory} title={tx("Fábrica")} accent={accent} open={openKey === "fabrica"} blockRef={ref("fabrica")} onClick={() => onOpen("fabrica")} className="col-span-1 sm:col-span-2">
         <div className="flex flex-col items-center text-center">
           <Ring value={factory.level} max={99} color={accent} size={70}>
             <span className="text-2xl font-bold italic leading-none" style={{ fontFamily: RAJ }}>{factory.level}</span>
@@ -186,7 +243,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
       {section("fabrica")}
 
       {/* DIRECCIÓN DEPORTIVA: director y ojeadores */}
-      <BoxBlock Icon={Eye} title={tx("Ojeo")} accent={accent} open={openKey === "direccion"} onClick={() => onOpen("direccion")} className="col-span-1 sm:col-span-2">
+      <BoxBlock Icon={Eye} title={tx("Ojeo")} accent={accent} open={openKey === "direccion"} blockRef={ref("direccion")} onClick={() => onOpen("direccion")} className="col-span-1 sm:col-span-2">
         <div className="flex items-center -space-x-2">
           {dd && <Face member={dd} size={40} ring={accent} />}
           {scouts.slice(0, 4).map((m) => <Face key={m.id} member={m} size={34} />)}

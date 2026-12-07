@@ -1,4 +1,5 @@
 import { AlertTriangle, Mail, PackageCheck } from "lucide-react";
+import { createContext, useContext } from "react";
 import { ATTRS } from "../data/attributes.js";
 import { COLORS } from "../data/colors.js";
 
@@ -75,7 +76,14 @@ export function AttrGrid({ rider, accent }) {
 }
 
 
+/** Dentro de un contenedor que ya pone su propio marco y título (el
+    despliegue del box de Escudería), los Panel se pintan "desnudos":
+    solo su contenido, sin caja ni cabecera. Solo afecta al primer nivel. */
+export const PanelBareContext = createContext(false);
+
 export function Panel({ title, icon: Icon, accent = COLORS.gold, children, className = "", onHeaderClick, headerRight }) {
+  const bare = useContext(PanelBareContext);
+  if (bare) return <PanelBareContext.Provider value={false}>{children}</PanelBareContext.Provider>;
   // Grafismo de retransmisión: rótulo inclinado con el color del equipo,
   // título en cursiva y filete que se desvanece (como SectionBar).
   return (

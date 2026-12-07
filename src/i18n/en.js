@@ -2201,4 +2201,7 @@ export const EN = {
   "Piezas para los GP": "Parts for the GPs",
   "Ingresos": "Income",
   "Gastos": "Costs",
+  "de {0}": "of {0}",
+  "Ampliar (+{0} niveles)": "Expand (+{0} levels)",
+  "Reducir (-{0} niveles)": "Reduce (-{0} levels)",
 };
