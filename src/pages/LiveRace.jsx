@@ -633,6 +633,7 @@ function CtaButton({ finished, onClick, compact }) {
    Tocándola alterna entre posiciones y diferencias con el de delante. */
 const MGP_DISPLAY = '"MGP Display", Rajdhani, sans-serif';
 const MGP_TEXT = '"MGP Text", Inter, sans-serif';
+const MGP_EXPANDED = '"MGP Display Expanded", "MGP Display", Rajdhani, sans-serif';
 const TOWER_BG = "#0B0B0D";
 
 function towerName(name) {
@@ -664,7 +665,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
   const running = board.order.filter((r) => r.status !== "crashed");
   const out = board.order.filter((r) => r.status === "crashed");
   const rowH = compact ? 24 : 28;
-  const numW = compact ? 28 : 34;
+  const numW = compact ? 30 : 38;
   const shownLap = finished ? laps : lap;
   // Vuelta larga pendiente de tus pilotos (LLP, como en la tele)
   const llp = (id) => {
@@ -687,8 +688,8 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
           <span className="absolute flex items-center justify-center rounded-full font-bold" style={{ left: -(compact ? 22 : 27), width: compact ? 18 : 22, height: compact ? 18 : 22, fontSize: compact ? 6.5 : 7.5, fontFamily: MGP_TEXT, background: marker === "LLP" ? "#E8C21A" : "#FFFFFF", color: "#0B0B0D", boxShadow: "0 0 0 2px rgba(11,11,13,0.85)" }}>{marker}</span>
         )}
         {mine && <span className="absolute inset-y-[3px] w-[3px] rounded-sm" style={{ left: -5, background: "#FFFFFF" }} />}
-        <span className="flex-shrink-0 text-right tabular-nums" style={{ width: compact ? 22 : 28, paddingRight: compact ? 5 : 7, fontFamily: MGP_DISPLAY, fontWeight: 700, fontSize: compact ? 12 : 14, color: "#FFFFFF" }}>{isOut ? "–" : i + 1}</span>
-        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_TEXT, fontSize: compact ? 12.5 : 15, letterSpacing: "0.01em", color: "#FFFFFF" }}>
+        <span className="flex-shrink-0 text-right tabular-nums" style={{ width: compact ? 26 : 34, paddingRight: compact ? 5 : 7, fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 11 : 13, color: "#FFFFFF" }}>{isOut ? "–" : i + 1}</span>
+        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_DISPLAY, fontSize: compact ? 12.5 : 15, letterSpacing: "0.01em", color: "#FFFFFF" }}>
           {!compact && <span style={{ fontWeight: 300, marginRight: 5 }}>{initial}</span>}
           <span style={{ fontWeight: 500 }}>{sn}</span>
         </span>
@@ -697,7 +698,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
             {i === 0 ? (finished ? "" : tx("Líder")) : interval == null ? "" : `+${interval.toFixed(compact ? 1 : 3)}`}
           </span>
         )}
-        <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: numW, height: rowH - (compact ? 6 : 8), borderRadius: 2, background: isOut ? "#3A3D44" : r.info.teamColor || "#555", color: textOnColor(isOut ? "#3A3D44" : r.info.teamColor || "#555"), fontFamily: MGP_DISPLAY, fontWeight: 700, fontSize: compact ? 13 : 16, lineHeight: 1 }}>
+        <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: numW, height: rowH - (compact ? 6 : 8), borderRadius: 2, background: isOut ? "#3A3D44" : r.info.teamColor || "#555", color: textOnColor(isOut ? "#3A3D44" : r.info.teamColor || "#555"), fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: compact ? 12 : 15, lineHeight: 1 }}>
           {r.info.number ?? ""}
         </span>
       </div>
