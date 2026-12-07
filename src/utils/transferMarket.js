@@ -302,6 +302,19 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   // team happens to have an empty seat once every renewal is already
   // decided.
   const MARKET_SWAP_MARGIN = 12;
+  // ¿Hay un equipo más atractivo de su categoría con una plaza a su
+  // alcance? (una vacante sin comprometer, o un piloto que acaba contrato
+  // y es peor que él)
+  const hasBetterSeat = (r, t, ck) => {
+    const ownPull = teamPullingPower(t, ck);
+    const ovr = overallRating(r);
+    return (teamsByCategory[ck] || []).some((o) => {
+      if (o.id === t.id || teamPullingPower(o, ck) <= ownPull) return false;
+      const promised = lockedDeals.filter((d) => d.toTeamId === o.id && d.kind !== "renewal" && !o.riders.some((x) => x.id === d.riderId)).length;
+      if (o.riders.length + promised < rosterSize(o)) return true;
+      return o.riders.some((x) => (x.contractYears ?? 0) <= 0 && !lockedRiderIds.has(x.id) && overallRating(x) < ovr);
+    });
+  };
   const teamOrder = [];
   Object.entries(teamsByCategory).forEach(([ck, teams]) => {
     teams.forEach((t) => { if (t.id !== categoriesData[ck].excludeTeamId) teamOrder.push({ ck, teamId: t.id }); });
@@ -427,7 +440,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       // as a normal one would — most of the time they'd rather test
       // whether somewhere higher comes calling instead of just taking
       // the renewal on offer.
-      const riderWillingToStay = teamWantsToRenew ? (riderWantsToStay(r, t, ck) && (!isAmbitious || Math.random() < 0.25)) : false;
+      // Nadie deja su equipo sin tener adónde ir: si quiere irse pero no
+      // hay ningún equipo mejor con sitio, se queda
+      const riderWillingToStay = teamWantsToRenew ? ((riderWantsToStay(r, t, ck) || !hasBetterSeat(r, t, ck)) && (!isAmbitious || Math.random() < 0.25)) : false;
 
       if (teamWantsToRenew && riderWillingToStay) {
         const years = isAmbitious ? 1 : proposedContractYears(r);

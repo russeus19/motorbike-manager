@@ -348,7 +348,9 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // Sin equipo, esa brecha pesa mucho menos — la alternativa real no es
   // "seguir en un proyecto mejor", es "no correr esta temporada".
   const gap = teamPrestige - riderPrestige;
-  score += isUnemployed ? Math.max(gap * 0.003, -0.08) : gap * 0.009;
+  // Y para renovar en su propio equipo pesa poco: quien ya está a gusto
+  // en un proyecto (Álex Márquez en Gresini) no lo deja solo por cartel
+  score += isUnemployed ? Math.max(gap * 0.003, -0.08) : isRenewal ? Math.max(gap * 0.009, -0.12) : gap * 0.009;
 
   // Salario: puede compensar un proyecto menos atractivo. Quien baja de
   // categoría sabe que allí se cobra menos: lo compara con lo que se

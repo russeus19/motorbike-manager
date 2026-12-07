@@ -4638,6 +4638,13 @@ export default function MotorbikeManager() {
     // needs no change — it already guarantees no AI team is left short. ---
     const catTeams = {};
     CATEGORY_ORDER.forEach((ck) => { catTeams[ck] = ck === ctxCategory ? evolvedRivals : nextOther[ck].teams; });
+    // Quien ha corrido esta temporada ya ha cumplido años (y evolucionado)
+    // con su equipo: si ahora acaba en la bolsa no vuelve a envejecer abajo
+    const evolvedThisSeason = new Set([
+      ...evolvedOwn.map((r) => r.id),
+      ...(evolvedOwnTestRider ? [evolvedOwnTestRider.id] : []),
+      ...CATEGORY_ORDER.flatMap((ck) => (catTeams[ck] || []).flatMap((t) => [...(t.riders || []).map((r) => r.id), ...(t.testRider ? [t.testRider.id] : [])])),
+    ]);
     const catRiderStandings = {};
     CATEGORY_ORDER.forEach((ck) => { catRiderStandings[ck] = ck === ctxCategory ? ctxRiderStandings : ctxOtherCategories[ck].riderStandings; });
     const catTeamStandings = {};
@@ -4719,6 +4726,7 @@ export default function MotorbikeManager() {
       // this), then whichever category she last actually raced in, and
       // only fall back to a modest default — never straight to
       // MotoGP's — if neither is known.
+      if (evolvedThisSeason.has(bumped.id)) { nextFreeAgents.push(bumped); return; }
       const idleScale = bumped.scale ?? CATEGORY_DATA[bumped._fromCategoryKey]?.scale ?? 0.32;
       const { rider: evolved } = evolveRider(bumped, { idleMultiplier: 0.35, scale: idleScale });
       nextFreeAgents.push(evolved);

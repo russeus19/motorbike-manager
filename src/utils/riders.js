@@ -109,7 +109,18 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // just an accident of not being listed. Sportbike is meant to carry
   // no age restriction at all, same as MotoGP/Superbikes/Supersport.
   if (categoryKey === "motogp" || categoryKey === "superbikes" || categoryKey === "supersport" || categoryKey === "sportbike") return true;
-  if (categoryKey === "moto2") return rider.age <= 30;
+  if (categoryKey === "moto2") {
+    // Un piloto hecho de MotoGP no vuelve a Moto2 (se va al Superbike o,
+    // como mucho, a WorldSSP). Solo un chaval tras una única temporada
+    // en MotoGP (Lüthi, Darryn Binder…) puede volver a intentarlo
+    const gpSeasons = new Set((rider.history || []).filter((h) => h.category === "motogp").map((h) => h.season)).size;
+    const fromGp = gpSeasons > 0 || (rider.careerRaces?.motogp || 0) > 0 || rider._fromCategoryKey === "motogp";
+    if (fromGp && (gpSeasons > 1 || rider.age > 25)) return false;
+    // Lo mismo un piloto hecho del Superbike: a Moto2 solo vuelve un chaval
+    const ref = subReferenceCategory(rider);
+    if (["superbikes", "supersport", "sportbike"].includes(ref) && rider.age > 23) return false;
+    return rider.age <= 30;
+  }
   // Moto2 ECh: quien ya corre en el Europeo sigue hasta los 30; de fuera
   // llegan pilotos jóvenes (de 16 a 25) que aún buscan el Mundial y con
   // el nivel de la categoría: ni un veterano o un titular hecho de Moto2
