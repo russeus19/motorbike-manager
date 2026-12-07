@@ -58,7 +58,7 @@ export const REGEN_FACE_COUNTS = {
   europa_occidental: 25,
   europa_central: 10,
   asia_oriental: 5,
-  norteamerica: 3,
+  norteamerica: 13,
   sudeste_asiatico: 2,
   latinoamerica: 1,
   sudafrica: 1,
