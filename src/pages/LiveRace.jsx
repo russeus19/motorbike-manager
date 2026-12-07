@@ -4,6 +4,7 @@ import { RAJ, SCANLINES, textOnColor, withAlpha } from "../components/Broadcast.
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { RiderPhoto } from "../components/RiderPhoto.jsx";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { tx, txEn, txj } from "../i18n/index.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { buildRaceTimeline, buildTrackModel, raceStateAt } from "../utils/trackModel.js";
@@ -691,6 +692,29 @@ function YellowFlagBanner({ sector, leaving, compact }) {
   );
 }
 
+/** Dorsal del rótulo de caída: la imagen personalizada del piloto si la tiene;
+ * si no, el número en recuadro blanco con la tipografía de la retransmisión. */
+function CrashDorsal({ riderId, number, compact }) {
+  const original = riderId ? `/assets/numbers/${riderId}.png` : null;
+  const [src, setSrc] = useState(webpOf(original));
+  const [broken, setBroken] = useState(!original);
+  const w = compact ? 46 : 58;
+  if (!broken) {
+    return (
+      <span className="flex-shrink-0 relative overflow-hidden" style={{ width: w, height: compact ? 26 : 32 }}>
+        <img src={src} alt="" width={w} height={w} decoding="async"
+          style={{ position: "absolute", left: 0, top: "50%", width: w, height: w, objectFit: "contain", transform: "translateY(-50%)" }}
+          onError={() => { if (!retryOriginal(src, original, setSrc)) setBroken(true); }} />
+      </span>
+    );
+  }
+  return (
+    <span className="flex-shrink-0 flex items-center justify-center" style={{ minWidth: compact ? 34 : 44, height: compact ? 22 : 28, padding: "0 4px", border: "2px solid #FFFFFF", borderRadius: 3, background: "rgba(0,0,0,0.12)" }}>
+      <span style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: compact ? 15 : 19, color: "#FFFFFF", ...CAP_TRIM }}>{number ?? ""}</span>
+    </span>
+  );
+}
+
 /** Rótulo del piloto caído: primero "CAÍDA" grande y luego compacto con dorsal y cara */
 function CrashCard({ r, leaving, compact, width, maxWidth }) {
   const [full, setFull] = useState(false);
@@ -712,9 +736,7 @@ function CrashCard({ r, leaving, compact, width, maxWidth }) {
         <div className="absolute inset-0 flex items-center" style={{ transform: full ? "none" : "translateX(35%)", opacity: full ? 1 : 0, transition: ease }}>
           <span className="flex-shrink-0" style={{ paddingLeft: compact ? 9 : 12, fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 12 : 15, color: "#FFFFFF", ...CAP_TRIM }}>CRASH</span>
           <span className="flex-1" />
-          <span className="flex-shrink-0 flex items-center justify-center" style={{ minWidth: compact ? 34 : 44, height: compact ? 22 : 28, padding: "0 4px", border: "2px solid #FFFFFF", borderRadius: 3, background: "rgba(0,0,0,0.12)" }}>
-            <span style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: compact ? 15 : 19, color: "#FFFFFF", ...CAP_TRIM }}>{r.info.number ?? ""}</span>
-          </span>
+          <CrashDorsal riderId={r.info.photoId ?? r.id} number={r.info.number} compact={compact} />
           <span className="flex-shrink-0 self-end" style={{ marginLeft: compact ? 4 : 6, width: topH, height: topH }}>
             <RiderPhoto riderId={r.info.photoId ?? r.id} gender={r.info.gender} size={topH} />
           </span>
