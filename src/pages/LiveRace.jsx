@@ -905,8 +905,10 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     timersRef.current.add(t);
   };
   const commit = (list) => { shownRef.current = list; setShownIds(list); };
+  const activeRef = useRef(new Map()); // piloto -> cuándo se va su barra
   const flashIds = (pairs) => {
     const at = performance.now();
+    pairs.forEach(([id]) => activeRef.current.set(id, at + OVERTAKE_MS));
     setFlash((f) => {
       const next = { ...f };
       pairs.forEach(([id, up]) => { next[id] = { up, at }; });
@@ -927,6 +929,15 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     const moved = ids.map((id, k) => [id, prevIdx.has(id) ? Math.sign(prevIdx.get(id) - k) : 0]).filter(([, d]) => d !== 0);
     // Sin cambios, o un salto masivo (salida, saltar al resultado): se aplica tal cual
     if (!moved.length || moved.length > 8 || before.length !== ids.length) return commit(ids);
+    // Si alguno ya tiene su barra puesta, se espera a que se vaya: así las dos barras de cada
+    // adelantamiento entran y salen siempre juntas (lo que pase mientras se junta en el siguiente).
+    const t = performance.now();
+    const busyUntil = Math.max(0, ...moved.map(([id]) => activeRef.current.get(id) || 0));
+    if (busyUntil > t) {
+      frozenRef.current = true;
+      later(() => { frozenRef.current = false; apply(latestRef.current); }, busyUntil - t + 40);
+      return;
+    }
     flashIds(moved.map(([id, d]) => [id, d > 0]));
     commit(before);
     frozenRef.current = true;
@@ -989,7 +1000,11 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     const k = disp.findIndex((d) => d.id === id);
     const next = disp[k + 1];
     if (k < 0 || !next || next.kind === "out") { crashRef.current.delete(id); bump(); return; }
-    if (next.kind === "run") flashIds([[next.id, true]]);
+    if (next.kind === "run") {
+      // Si ya tenía barra, se vuelve verde sin reiniciarla; si no, entra la suya
+      if ((activeRef.current.get(next.id) || 0) > performance.now()) setFlash((f) => (f[next.id] ? { ...f, [next.id]: { ...f[next.id], up: true } } : f));
+      else flashIds([[next.id, true]]);
+    }
     c.slot = k + 1;
     bump();
     later(() => stepCrash(id), CRASH_STEP_MS);
@@ -1064,7 +1079,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
           <span style={CAP_TRIM}>{r.info.number ?? ""}</span>
         </span>
         {fl && (
-          <span key={fl.at} className="absolute inset-0 flex items-center" aria-hidden
+          <span key={fl.at} data-flash={fl.up ? "up" : "down"} data-flash-at={fl.at} className="absolute inset-0 flex items-center" aria-hidden
             style={{ background: fl.up ? "#7DDB3F" : "#F4DE2E", color: "#0B0B0D", animation: `towerSweep ${OVERTAKE_MS}ms linear both` }}>
             <span className="flex-shrink-0 flex items-center justify-end" style={{ width: z.posW, paddingRight: Math.round(z.posF * 0.5) }}>
               {fl.up ? <ChevronUp size={Math.round(z.nameF * 1.15)} strokeWidth={3} /> : <ChevronDown size={Math.round(z.nameF * 1.15)} strokeWidth={3} />}
