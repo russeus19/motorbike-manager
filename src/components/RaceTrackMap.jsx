@@ -16,26 +16,38 @@ const CAMERA_ZOOM_DESKTOP = 3.2;
 const CAMERA_ZOOM_MOBILE = 2.6;
 const CAMERA_TRANSITION_MS = 650;
 
-export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = [], accent, isWet, header, focusId = null }) {
+export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = [], accent, isWet, header, focusId = null, fill = false, insets = null }) {
   const wrapRef = useRef(null);
-  const [pxWidth, setPxWidth] = useState(720);
+  const [px, setPx] = useState({ w: 720, h: 480 });
+  const pxWidth = px.w;
 
   useEffect(() => {
     const el = wrapRef.current;
     if (!el || typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver((entries) => setPxWidth(entries[0].contentRect.width || 720));
+    const ro = new ResizeObserver((entries) => {
+      const r = entries[0].contentRect;
+      setPx({ w: r.width || 720, h: r.height || 480 });
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
   const [, , vbW, vbH] = track.viewBox;
-  const u0 = vbW / Math.max(240, pxWidth); // unidades del dibujo por píxel, en plano general
+  // Modo inmersivo (fill): el mapa cubre todo su contenedor y el trazado
+  // se encaja en el hueco que dejan libre los rótulos (insets, en px)
+  const ins = { left: 0, top: 0, right: 0, bottom: 0, ...(insets || {}) };
+  const freeW = Math.max(120, px.w - ins.left - ins.right);
+  const freeH = Math.max(120, px.h - ins.top - ins.bottom);
+  const u0 = fill
+    ? Math.max(vbW / Math.max(60, freeW - 36), vbH / Math.max(60, freeH - 36))
+    : vbW / Math.max(240, pxWidth); // unidades del dibujo por píxel, en plano general
   const pad = 18 * u0;
   const full = { x: -pad, y: -pad, w: vbW + 2 * pad, h: vbH + 2 * pad };
+  const bigScreen = fill ? Math.min(freeW, freeH) >= 420 : pxWidth >= 520;
 
   // Cámara: plano general o zoom siguiendo a un piloto, con transición suave
   const focusRow = focusId ? rows.find((r) => r.id === focusId) : null;
-  const targetZoom = focusRow ? (pxWidth >= 520 ? CAMERA_ZOOM_DESKTOP : CAMERA_ZOOM_MOBILE) : 1;
+  const targetZoom = focusRow ? (bigScreen ? CAMERA_ZOOM_DESKTOP : CAMERA_ZOOM_MOBILE) : 1;
   const target = focusRow ? { x: focusRow.x, y: focusRow.y } : { x: full.x + full.w / 2, y: full.y + full.h / 2 };
   // Al cambiar de plano se hace una transición corta desde donde estaba
   // la cámara; después sigue al piloto sin retraso.
@@ -60,10 +72,21 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
     camRef.current = { ...target, zoom: targetZoom };
   }
   const cam = camRef.current;
-  const vw = full.w / cam.zoom;
-  const vh = full.h / cam.zoom;
-  const vx = Math.min(full.x + full.w - vw, Math.max(full.x, cam.x - vw / 2));
-  const vy = Math.min(full.y + full.h - vh, Math.max(full.y, cam.y - vh / 2));
+  let vw, vh, vx, vy;
+  if (fill) {
+    // Toda la superficie del contenedor; el punto de la cámara va al
+    // centro del hueco libre
+    const k = u0 / cam.zoom;
+    vw = px.w * k;
+    vh = px.h * k;
+    vx = cam.x - (ins.left + freeW / 2) * k;
+    vy = cam.y - (ins.top + freeH / 2) * k;
+  } else {
+    vw = full.w / cam.zoom;
+    vh = full.h / cam.zoom;
+    vx = Math.min(full.x + full.w - vw, Math.max(full.x, cam.x - vw / 2));
+    vy = Math.min(full.y + full.h - vh, Math.max(full.y, cam.y - vh / 2));
+  }
   useEffect(() => {
     if (!transitioning || camRafRef.current) return;
     camRafRef.current = requestAnimationFrame(() => { camRafRef.current = null; setCamTick((t) => t + 1); });
@@ -72,7 +95,7 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
 
   const u = u0 / cam.zoom; // tamaños en pantalla constantes (marcadores, textos)
   const ut = u0 / Math.sqrt(cam.zoom); // el trazado se ensancha algo al acercar
-  const markerR = (pxWidth >= 520 ? 8.5 : 7) * (1 + (cam.zoom - 1) * 0.14) * u; // algo más grandes en zoom
+  const markerR = (bigScreen ? (fill ? 9.5 : 8.5) : 7) * (1 + (cam.zoom - 1) * 0.14) * u; // algo más grandes en zoom
   const uid = track.id;
 
   const pathD = useMemo(() => {
@@ -179,10 +202,10 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
   }
 
   return (
-    <div ref={wrapRef} className="relative w-full overflow-hidden"
-      style={{ borderRadius: 10, background: "#0C0F13", border: `1px solid ${COLORS.rule}`, boxShadow: "0 10px 30px rgba(0,0,0,0.35)" }}>
+    <div ref={wrapRef} className={fill ? "absolute inset-0 overflow-hidden" : "relative w-full overflow-hidden"}
+      style={fill ? { background: "#0C0F13" } : { borderRadius: 10, background: "#0C0F13", border: `1px solid ${COLORS.rule}`, boxShadow: "0 10px 30px rgba(0,0,0,0.35)" }}>
       {header}
-      <svg viewBox={`${vx} ${vy} ${vw} ${vh}`} className="w-full h-auto block" style={{ maxHeight: "56vh" }}>
+      <svg viewBox={`${vx} ${vy} ${vw} ${vh}`} className={fill ? "absolute inset-0 w-full h-full block" : "w-full h-auto block"} style={fill ? undefined : { maxHeight: "56vh" }}>
         <defs>
           <pattern id={`dots-${uid}`} width={22 * u} height={22 * u} patternUnits="userSpaceOnUse">
             <circle cx={11 * u} cy={11 * u} r={0.9 * u} fill="#FFFFFF" opacity="0.05" />
@@ -205,8 +228,8 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
         </defs>
 
         {/* fondo */}
-        <rect x={full.x} y={full.y} width={full.w} height={full.h} fill={`url(#vignette-${uid})`} />
-        <rect x={full.x} y={full.y} width={full.w} height={full.h} fill={`url(#dots-${uid})`} />
+        <rect x={fill ? vx : full.x} y={fill ? vy : full.y} width={fill ? vw : full.w} height={fill ? vh : full.h} fill={`url(#vignette-${uid})`} />
+        <rect x={fill ? vx : full.x} y={fill ? vy : full.y} width={fill ? vw : full.w} height={fill ? vh : full.h} fill={`url(#dots-${uid})`} />
 
         {/* calle de boxes (debajo del trazado, con su mismo estilo) */}
         {pit && (

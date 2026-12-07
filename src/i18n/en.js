@@ -2324,4 +2324,9 @@ export const EN = {
   "Prototipo": "Prototype",
   "Lo que dicen los pilotos": "What the riders say",
   "Plazas cubiertas": "Seats filled",
+  "Torre de tiempos": "Timing tower",
+  "Salir de pantalla completa": "Exit full screen",
+  "Pantalla completa": "Full screen",
+  "Final": "Final",
+  "Dirección": "Race control",
 };

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, FastForward, Flag, Maximize2, Pause, Play } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, CloudDrizzle, CloudRain, Expand, FastForward, Flag, ListOrdered, Maximize2, Minimize, Pause, Play, Radio, Sun, Wrench, X } from "lucide-react";
+import { RAJ, SCANLINES, textOnColor, withAlpha } from "../components/Broadcast.jsx";
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { tx, txj } from "../i18n/index.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { buildRaceTimeline, buildTrackModel, raceStateAt } from "../utils/trackModel.js";
-import { RaceTrackMap, TrackMapHeader } from "../components/RaceTrackMap.jsx";
+import { RaceTrackMap } from "../components/RaceTrackMap.jsx";
 import { applyLiveAdjustments } from "../utils/liveRace.js";
 import { LIMITS_PENALTY, LIMITS_WARNING, LONG_LAP_SECONDS, RIDE_MODES, TEAMMATE_BATTLE_CRASH, applyTeamOrders, longLapIssuedText, teammateBattleLaps, RIDE_MODE_BY_KEY, finishRide, kindLoss, kindOf, pickTyre, pitEventText, planAiRace, projectRide, rollLap, stockAfter, tyreKindPhrase, wetnessAt } from "../utils/tyreStrategy.js";
 import { TYRE_KIND_LABEL } from "../data/tyres.js";
@@ -117,6 +118,10 @@ function ClassicLiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
 // Segundos reales que dura una vuelta a velocidad x1
 const SECONDS_PER_LAP_X1 = 6;
 const BOARD_REFRESH_MS = 200;
+
+function kindShort(kind) {
+  return kind === "sprint" ? tx("Sprint") : kind === "worldsbk-race1" ? "Race 1" : kind === "worldsbk-superpole" ? "Superpole" : tx("Carrera");
+}
 
 function kindTitle(kind) {
   return kind === "sprint" ? tx("Sprint en directo") : kind === "worldsbk-race1" ? tx("Race 1 en directo") : kind === "worldsbk-superpole" ? tx("Superpole Race en directo") : tx("Carrera en directo");
@@ -457,64 +462,319 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
   const leader = state.order[0];
   const raceProgress = finished ? 1 : Math.min(1, Math.max(0, (leader?.progress ?? 0) / laps));
 
+  const pitRiders = managed ? managedIds.map((id) => ({ id, info: timeline.riders.find((r) => r.id === id)?.info, data: managed.riders[id] })).filter((r) => r.info) : [];
   return (
-    <div className="max-w-3xl mx-auto px-6 py-10">
-      <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>{kindTitle(kind)}</div>
-      <h2 className="text-2xl font-bold mb-4 flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-        <Flag size={22} style={{ color: accent }} /> {gpName}</h2>
+    <ImmersiveRace
+      kind={kind} gpName={gpName} trackName={String(circuitName || "").split("—")[1]?.trim() || gpName}
+      track={track} model={model} state={state} board={board} laps={laps} leaderId={leaderId}
+      playerRiderIds={playerRiderIds} accent={accent} wetNow={wetNow} damp={waterNow > 0.05 && !wetNow}
+      finished={finished} raceProgress={raceProgress} focusId={focusId} onFocus={setFocusId}
+      cameraRiders={timeline.riders.filter((r) => playerRiderIds.includes(r.id))}
+      speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused}
+      onCta={finished ? finish : skipToEnd} ticker={ticker}
+      pitWall={managed && pitRiders.length ? (
+        <PitWall riders={pitRiders}
+          board={board} plans={plans} projections={projections} laps={laps} onMode={setMode} onPit={setPit} onLongLap={setLongLap}
+          orders={orders} onOrder={setTeamOrder} team={team} names={riderNames}
+          ctx={managed.ctx} weather={managed.weather} accent={accent} />
+      ) : null}
+      pitSummary={pitRiders.map((r) => {
+        const row = board.rows.find((x) => x.id === r.id);
+        const pos = board.order.filter((x) => x.status !== "crashed").findIndex((x) => x.id === r.id) + 1;
+        return { id: r.id, info: r.info, pos, out: row?.status === "crashed" };
+      })}
+    />
+  );
+}
 
-      <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-3">
-        <div className="flex items-center gap-2 sm:flex-1 sm:min-w-[200px]">
-          <SpeedControls speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused} finished={finished} accent={accent} />
-        </div>
-        <button onClick={finished ? finish : skipToEnd}
-          className="w-full sm:w-auto py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 flex-shrink-0 sm:ml-auto"
-          style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
-          {finished ? tx("Ver resultado") : tx("Saltar al resultado")} {finished ? <ChevronRight size={18} /> : <FastForward size={18} />}
-        </button>
+/* ------------------------------------------------------------------ */
+/* Carrera inmersiva: el circuito a toda pantalla y los rótulos encima */
+/* ------------------------------------------------------------------ */
+
+const HUD_BG = "rgba(11,13,17,0.82)";
+const surnameOf = (name) => String(name || "").trim().split(/\s+/).slice(1).join(" ") || name || "";
+
+/** Pantalla completa del navegador (no disponible en Safari de iPhone) */
+function useFullscreen() {
+  const doc = typeof document !== "undefined" ? document : null;
+  const supported = !!(doc && (doc.fullscreenEnabled || doc.webkitFullscreenEnabled));
+  const current = () => !!(doc && (doc.fullscreenElement || doc.webkitFullscreenElement));
+  const [on, setOn] = useState(current);
+  useEffect(() => {
+    if (!doc) return undefined;
+    const h = () => setOn(current());
+    doc.addEventListener("fullscreenchange", h);
+    doc.addEventListener("webkitfullscreenchange", h);
+    return () => {
+      doc.removeEventListener("fullscreenchange", h);
+      doc.removeEventListener("webkitfullscreenchange", h);
+      // Al acabar la carrera se vuelve a la vista normal
+      try { screen.orientation?.unlock?.(); } catch (e) { /* sin bloqueo */ }
+      if (current()) (doc.exitFullscreen || doc.webkitExitFullscreen)?.call(doc)?.catch?.(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const toggle = async () => {
+    if (!doc) return;
+    try {
+      if (current()) { await (doc.exitFullscreen || doc.webkitExitFullscreen).call(doc); return; }
+      const el = doc.documentElement;
+      await (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
+      // En móvil, en horizontal mientras dure (si el sistema lo permite)
+      try { await screen.orientation?.lock?.("landscape"); } catch (e) { /* no todos lo permiten */ }
+    } catch (e) { /* el navegador lo ha rechazado */ }
+  };
+  return { supported, on, toggle };
+}
+
+function useViewport() {
+  const get = () => (typeof window === "undefined" ? { w: 1280, h: 800 } : { w: window.innerWidth, h: window.innerHeight });
+  const [vp, setVp] = useState(get);
+  useEffect(() => {
+    const on = () => setVp(get());
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return vp;
+}
+
+function ImmersiveRace({ kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary }) {
+  const vp = useViewport();
+  const narrow = vp.w < 640;
+  const wide = vp.w >= 1024;
+  const short = vp.h < 520; // móvil en horizontal
+  const fs = useFullscreen();
+  const [towerOpen, setTowerOpen] = useState(true);
+  const [pitOpen, setPitOpen] = useState(() => !!pitWall && typeof window !== "undefined" && window.innerWidth >= 1024);
+  const [logOpen, setLogOpen] = useState(false);
+  const color = accent || COLORS.gold;
+
+  const towerW = narrow ? 124 : wide ? 272 : 220;
+  const topH = narrow ? 128 : 64;
+  const pitSide = wide && pitWall && pitOpen;
+  const pitBottomBar = !!pitWall && !wide;
+  const insets = {
+    left: towerOpen ? towerW + 20 : 16,
+    top: topH,
+    right: pitSide ? 420 : 16,
+    bottom: pitBottomBar ? 64 : 16,
+  };
+
+  return (
+    <div className="fixed inset-0 overflow-hidden select-none" style={{ zIndex: 60, background: "#0C0F13", height: "100dvh" }}>
+      <RaceTrackMap fill insets={insets} track={track} model={model} rows={state.rows} leaderId={leaderId}
+        playerRiderIds={playerRiderIds} accent={color} isWet={wetNow} focusId={focusId} />
+
+      {/* Arriba a la izquierda: vueltas; debajo, la torre de tiempos */}
+      <div className="absolute flex flex-col gap-2" style={{ left: 12, top: 12, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
+        <LapBlock kind={kind} gpName={gpName} trackName={trackName} lap={state.leaderLap} laps={laps} wet={wetNow} damp={damp}
+          finished={finished} progress={raceProgress} accent={color} compact={narrow || short} />
+        {towerOpen && <TimingTower board={board} playerRiderIds={playerRiderIds} accent={color} compact={narrow} finished={finished} />}
       </div>
 
-      <div>
-        <div>
-          <RaceTrackMap track={track} model={model} rows={state.rows} leaderId={leaderId}
-            playerRiderIds={playerRiderIds} accent={accent} isWet={wetNow} focusId={focusId}
-            header={(
-              <>
-                <TrackMapHeader gpName={String(circuitName || "").split("—")[1]?.trim() || gpName} lap={state.leaderLap} laps={laps} isWet={wetNow} damp={waterNow > 0.05 && !wetNow} finished={finished} accent={accent} progress={raceProgress} />
-                <CameraSelector riders={timeline.riders.filter((r) => playerRiderIds.includes(r.id))} focusId={focusId} onChange={setFocusId} accent={accent} />
-              </>
-            )} />
+      {/* Arriba a la derecha: velocidad, cámara, paneles y botón de avanzar */}
+      <div className="absolute flex flex-col items-end gap-2" style={{ right: 12, top: 12, left: narrow ? towerW + 20 : undefined }}>
+        <div className="flex items-center gap-1.5 justify-end">
+          <HudButton onClick={() => setTowerOpen((v) => !v)} active={towerOpen} title={tx("Torre de tiempos")} compact={narrow}><ListOrdered size={15} /></HudButton>
+          <HudButton onClick={() => setLogOpen((v) => !v)} active={logOpen} title={tx("Dirección de carrera")} compact={narrow}><Radio size={15} /></HudButton>
+          {pitWall && wide && <HudButton onClick={() => setPitOpen((v) => !v)} active={pitOpen} title={tx("Muro de boxes")}><Wrench size={15} /></HudButton>}
+          {fs.supported && <HudButton onClick={fs.toggle} active={fs.on} title={fs.on ? tx("Salir de pantalla completa") : tx("Pantalla completa")} compact={narrow}>{fs.on ? <Minimize size={15} /> : <Expand size={15} />}</HudButton>}
+          <CtaButton finished={finished} onClick={onCta} compact={narrow} />
+        </div>
+        <div className="flex items-center gap-1 sm:gap-1.5 justify-end">
+          <SpeedControls speed={speed} onSpeed={onSpeed} paused={paused} onPause={onPause} finished={finished} accent={color} compact={narrow} />
+          {!narrow && <CameraSelector riders={cameraRiders} focusId={focusId} onChange={onFocus} accent={color} />}
+        </div>
+        {narrow && <CameraSelector riders={cameraRiders} focusId={focusId} onChange={onFocus} accent={color} />}
+      </div>
 
-          {managed && (
-            <PitWall riders={managedIds.map((id) => ({ id, info: timeline.riders.find((r) => r.id === id)?.info, data: managed.riders[id] })).filter((r) => r.info)}
-              board={board} plans={plans} projections={projections} laps={laps} onMode={setMode} onPit={setPit} onLongLap={setLongLap}
-              orders={orders} onOrder={setTeamOrder} team={team} names={riderNames}
-              ctx={managed.ctx} weather={managed.weather} accent={accent} />
-          )}
+      <RaceControlToasts ticker={ticker} insets={narrow ? { ...insets, left: 12, right: 12 } : insets} accent={color} />
+      {logOpen && <RaceControlLog ticker={ticker} onClose={() => setLogOpen(false)} insets={insets} />}
 
-          <div className="mt-4 mb-4 rounded-lg overflow-hidden" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-            <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: COLORS.muted, borderBottom: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
-              {tx("Dirección de carrera")}
-            </div>
-            <div ref={tickerRef} className="px-3 py-2 text-xs space-y-1.5" style={{ maxHeight: 132, overflowY: "auto" }}>
-              {ticker.length === 0 && <p style={{ color: COLORS.muted }}>{tx("La carrera está a punto de arrancar...")}</p>}
-              {ticker.map((line, i) => {
-                const m = /^([^:]*?\d+):\s*(.*)$/.exec(line);
-                return (
-                  <p key={i} className="flex items-start gap-2" style={{ color: COLORS.text }}>
-                    {m && (
-                      <span className="flex-shrink-0 px-1.5 rounded text-[10px] font-bold uppercase" style={{ background: COLORS.panel2, color: COLORS.muted, fontFamily: "Rajdhani, sans-serif", border: `1px solid ${COLORS.rule}` }}>{m[1]}</span>
-                    )}
-                    <span>{m ? m[2] : line}</span>
-                  </p>
-                );
-              })}
-            </div>
+      {/* Muro de boxes: panel lateral en pantallas grandes, hoja inferior en el resto */}
+      {pitSide && (
+        <div className="absolute overflow-y-auto rounded-2xl" style={{ right: 12, top: 96, bottom: 12, width: 400, background: HUD_BG, border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)" }}>
+          {pitWall}
+        </div>
+      )}
+      {pitBottomBar && (
+        <PitSheet open={pitOpen} onToggle={() => setPitOpen((v) => !v)} summary={pitSummary} accent={color}>{pitWall}</PitSheet>
+      )}
+    </div>
+  );
+}
+
+function HudButton({ children, onClick, active, title, compact }) {
+  return (
+    <button onClick={onClick} title={title} aria-label={title} aria-pressed={!!active}
+      className={`flex items-center justify-center h-9 ${compact ? "w-8" : "w-9"} transition hover:brightness-125`}
+      style={{ background: active ? "rgba(255,255,255,0.14)" : HUD_BG, color: active ? COLORS.text : COLORS.muted, boxShadow: `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)", backdropFilter: "blur(6px)" }}>
+      {children}
+    </button>
+  );
+}
+
+function CtaButton({ finished, onClick, compact }) {
+  return (
+    <button onClick={onClick} title={finished ? tx("Ver resultado") : tx("Saltar al resultado")}
+      className={`h-9 ${compact ? "px-2.5" : "px-4"} flex items-center justify-center gap-1.5 text-sm font-bold uppercase italic tracking-wide whitespace-nowrap transition hover:brightness-110 active:scale-[0.98]`}
+      style={{ fontFamily: RAJ, background: finished ? COLORS.gold : HUD_BG, color: finished ? "#12151A" : COLORS.text, boxShadow: finished ? "none" : `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)" }}>
+      {compact ? (finished ? tx("Resultado") : null) : finished ? tx("Ver resultado") : tx("Saltar al resultado")} {finished ? <ChevronRight size={16} /> : <FastForward size={15} />}
+    </button>
+  );
+}
+
+/** Rótulo de vueltas: sesión, Gran Premio, vuelta actual y estado de pista */
+function LapBlock({ kind, gpName, trackName, lap, laps, wet, damp, finished, progress, accent, compact }) {
+  return (
+    <div className="relative overflow-hidden rounded-xl flex-shrink-0" style={{ background: HUD_BG, border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)", pointerEvents: "auto" }}>
+      <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+      <div className="relative flex items-stretch">
+        <div className="flex-shrink-0 flex flex-col items-center justify-center px-2.5" style={{ background: finished ? "#F2F2F2" : accent, color: finished ? "#0B0D11" : textOnColor(accent), minWidth: compact ? 52 : 64 }}>
+          <span className="text-[9px] font-bold uppercase tracking-wider leading-none" style={{ fontFamily: RAJ }}>{finished ? tx("Final") : tx("Vuelta")}</span>
+          <span className="font-bold italic leading-none mt-0.5 pr-0.5" style={{ fontFamily: RAJ, fontSize: compact ? 22 : 28 }}>{finished ? laps : lap}</span>
+          <span className="text-[10px] font-bold leading-none opacity-70" style={{ fontFamily: RAJ }}>/{laps}</span>
+        </div>
+        <div className="min-w-0 flex-1 px-2.5 py-1.5">
+          <div className={`${compact ? "text-[11px]" : "text-[9px] sm:text-[10px]"} font-bold uppercase tracking-[0.14em] truncate`} style={{ color: compact ? COLORS.text : COLORS.muted, fontFamily: RAJ }}>{compact ? kindShort(kind) : kindTitle(kind)}</div>
+          {!compact && <div className="text-sm sm:text-base font-bold uppercase italic leading-tight truncate pr-1" style={{ fontFamily: RAJ }}>{trackName}</div>}
+          <div className="flex items-center gap-1 mt-0.5 text-[10px] font-bold uppercase" style={{ fontFamily: RAJ, color: wet || damp ? COLORS.ice : COLORS.muted }}>
+            {wet ? <CloudRain size={11} /> : damp ? <CloudDrizzle size={11} /> : <Sun size={11} />}
+            <span className="truncate">{wet ? tx("Mojado") : damp ? tx("Húmedo") : tx("Seco")}</span>
           </div>
         </div>
-
-        <LiveStandings board={board} accent={accent} />
       </div>
+      <div className="relative h-1" style={{ background: "rgba(255,255,255,0.08)" }}>
+        <div className="absolute inset-y-0 left-0" style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%`, background: finished ? "#F2F2F2" : accent, transition: "width 0.2s linear" }} />
+      </div>
+    </div>
+  );
+}
+
+/** Torre de tiempos de retransmisión */
+function TimingTower({ board, playerRiderIds, accent, compact, finished }) {
+  const running = board.order.filter((r) => r.status !== "crashed");
+  const out = board.order.filter((r) => r.status === "crashed");
+  const rowH = compact ? 24 : 27;
+  return (
+    <div className="relative min-h-0 flex-1 overflow-y-auto rounded-xl" style={{ background: HUD_BG, border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)", pointerEvents: "auto", scrollbarWidth: "thin" }}>
+      {running.map((r, i) => {
+        const prev = running[i - 1];
+        const interval = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
+        const mine = playerRiderIds.includes(r.id);
+        const inPit = r.pitBlend > 0.05;
+        const tc = r.info.teamColor || COLORS.muted;
+        return (
+          <div key={r.id} className="relative flex items-center gap-1.5 pr-2" style={{ height: rowH, background: mine ? `linear-gradient(90deg, ${withAlpha(accent, 0.45)}, ${withAlpha(accent, 0.08)})` : i % 2 ? "rgba(255,255,255,0.025)" : "transparent", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+            <span className="flex-shrink-0 h-full flex items-center justify-center font-bold italic" style={{ width: compact ? 22 : 26, fontFamily: RAJ, fontSize: compact ? 13 : 15, background: i < 3 ? ["#E3A427", "#C9CED6", "#C98A4B"][i] : "rgba(255,255,255,0.06)", color: i < 3 ? "#12151A" : COLORS.text }}>{i + 1}</span>
+            <span className="flex-shrink-0 self-stretch w-[3px]" style={{ background: tc }} />
+            {!compact && <TeamNumberBadge color={tc} number={r.info.number} riderId={r.info.photoId ?? r.id} size={26} />}
+            <span className="min-w-0 flex-1 truncate font-bold uppercase italic pr-0.5" style={{ fontFamily: RAJ, fontSize: compact ? 12 : 14, color: COLORS.text }}>{compact ? surnameOf(r.info.name).slice(0, 3) : surnameOf(r.info.name)}</span>
+            {inPit && !finished ? (
+              <span className="flex-shrink-0 text-[10px] font-bold px-1 rounded-sm" style={{ fontFamily: RAJ, background: COLORS.gold, color: "#12151A" }}>BOX</span>
+            ) : (
+              <span className="flex-shrink-0 text-right font-bold italic tabular-nums" style={{ fontFamily: RAJ, fontSize: compact ? 11 : 13, color: i === 0 ? accent : COLORS.muted, minWidth: compact ? 34 : 44 }}>
+                {i === 0 ? (finished ? "🏁" : tx("Líder")) : interval == null ? "—" : `+${interval.toFixed(compact ? 1 : 3)}`}
+              </span>
+            )}
+          </div>
+        );
+      })}
+      {out.map((r) => (
+        <div key={r.id} className="flex items-center gap-1.5 pr-2 opacity-60" style={{ height: rowH, borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+          <span className="flex-shrink-0 h-full flex items-center justify-center text-[10px] font-bold" style={{ width: compact ? 22 : 26, fontFamily: RAJ, background: withAlpha(COLORS.danger, 0.3), color: "#FF8A8A" }}>OUT</span>
+          <span className="flex-shrink-0 self-stretch w-[3px]" style={{ background: r.info.teamColor || COLORS.muted }} />
+          <span className="min-w-0 flex-1 truncate font-bold uppercase italic" style={{ fontFamily: RAJ, fontSize: compact ? 12 : 14, color: COLORS.muted }}>{compact ? surnameOf(r.info.name).slice(0, 3) : surnameOf(r.info.name)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Mensajes de dirección de carrera: rótulos que aparecen y se van */
+const TOAST_MS = 6000;
+function parseLine(line) {
+  const m = /^([^:]*?\d+):\s*(.*)$/.exec(line);
+  return m ? { tag: m[1], text: m[2] } : { tag: null, text: line };
+}
+function RaceControlToasts({ ticker, insets, accent }) {
+  const [shown, setShown] = useState([]);
+  const seenRef = useRef(0);
+  useEffect(() => {
+    if (ticker.length <= seenRef.current) return;
+    const now = Date.now();
+    const fresh = ticker.slice(seenRef.current).map((line, k) => ({ id: seenRef.current + k, line, at: now }));
+    seenRef.current = ticker.length;
+    // Con mucha velocidad se juntan muchos: solo los últimos
+    setShown((prev) => [...prev, ...fresh].slice(-3));
+  }, [ticker]);
+  useEffect(() => {
+    if (!shown.length) return undefined;
+    const id = setInterval(() => setShown((prev) => prev.filter((m) => Date.now() - m.at < TOAST_MS)), 500);
+    return () => clearInterval(id);
+  }, [shown.length]);
+  if (!shown.length) return null;
+  return (
+    <div className="absolute flex flex-col items-center gap-1.5 pointer-events-none" style={{ left: insets.left, right: insets.right, bottom: insets.bottom + 8 }}>
+      {shown.map((m) => {
+        const { tag, text } = parseLine(m.line);
+        return (
+          <div key={m.id} className="relative overflow-hidden flex items-stretch max-w-[560px] w-full" style={{ background: HUD_BG, border: `1px solid ${COLORS.rule}`, borderRadius: 10, animation: "rcIn 0.35s ease-out both", backdropFilter: "blur(6px)" }}>
+            <span className="flex-shrink-0 flex items-center px-2 text-[10px] font-bold uppercase tracking-wider" style={{ background: accent, color: textOnColor(accent), fontFamily: RAJ }}>{tag || tx("Dirección")}</span>
+            <span className="min-w-0 px-2.5 py-1.5 text-xs sm:text-sm leading-snug" style={{ color: COLORS.text }}>{text}</span>
+          </div>
+        );
+      })}
+      <style>{`@keyframes rcIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }`}</style>
+    </div>
+  );
+}
+
+/** Historial completo de dirección de carrera */
+function RaceControlLog({ ticker, onClose, insets }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [ticker.length]);
+  return (
+    <div className="absolute rounded-2xl overflow-hidden flex flex-col" style={{ left: insets.left, right: insets.right, top: insets.top + 8, maxHeight: "45%", background: HUD_BG, border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(8px)" }}>
+      <div className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
+        <span className="h-3.5 w-1.5" style={{ background: COLORS.gold, transform: "skewX(-18deg)" }} />
+        <span className="flex-1 text-xs font-bold uppercase italic tracking-wider" style={{ fontFamily: RAJ }}>{tx("Dirección de carrera")}</span>
+        <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1 rounded-full hover:brightness-150" style={{ color: COLORS.muted }}><X size={15} /></button>
+      </div>
+      <div ref={ref} className="overflow-y-auto px-3 py-2 space-y-1.5 text-xs">
+        {ticker.length === 0 && <p style={{ color: COLORS.muted }}>{tx("La carrera está a punto de arrancar...")}</p>}
+        {ticker.map((line, i) => {
+          const { tag, text } = parseLine(line);
+          return (
+            <p key={i} className="flex items-start gap-2" style={{ color: COLORS.text }}>
+              {tag && <span className="flex-shrink-0 px-1.5 text-[10px] font-bold uppercase" style={{ background: "rgba(255,255,255,0.08)", color: COLORS.muted, fontFamily: RAJ }}>{tag}</span>}
+              <span>{text}</span>
+            </p>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Muro de boxes en móvil: barra abajo con tus pilotos; al tocarla, se despliega */
+function PitSheet({ open, onToggle, summary, accent, children }) {
+  return (
+    <div className="absolute inset-x-0 bottom-0 flex flex-col" style={{ maxHeight: open ? "68%" : 64, background: "rgba(11,13,17,0.94)", borderTop: `1px solid ${COLORS.rule}`, backdropFilter: "blur(8px)", transition: "max-height 0.25s ease" }}>
+      <button onClick={onToggle} className="flex-shrink-0 flex items-center gap-2 px-3 h-16 text-left">
+        <Wrench size={16} style={{ color: accent }} className="flex-shrink-0" />
+        <span className="text-xs font-bold uppercase italic tracking-wider flex-shrink-0" style={{ fontFamily: RAJ }}>{tx("Muro de boxes")}</span>
+        <span className="flex-1 min-w-0 flex items-center justify-end gap-2 overflow-hidden">
+          {summary.map((r) => (
+            <span key={r.id} className="flex items-center gap-1 flex-shrink-0">
+              <TeamNumberBadge color={r.info.teamColor} number={r.info.number} riderId={r.info.photoId ?? r.id} size={24} />
+              <span className="text-sm font-bold italic" style={{ fontFamily: RAJ, color: r.out ? COLORS.danger : COLORS.text }}>{r.out ? "OUT" : r.pos ? `P${r.pos}` : ""}</span>
+            </span>
+          ))}
+        </span>
+        {open ? <ChevronDown size={18} style={{ color: COLORS.muted }} /> : <ChevronUp size={18} style={{ color: COLORS.muted }} />}
+      </button>
+      {open && <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>}
     </div>
   );
 }
@@ -522,50 +782,25 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
 /** Cámara del mapa: plano general o zoom siguiendo a uno de tus pilotos. */
 function CameraSelector({ riders, focusId, onChange, accent }) {
   if (!riders.length) return null;
-  const btn = (active) => ({
-    background: active ? `${accent}26` : "transparent",
-    border: `1px solid ${active ? accent : COLORS.rule}`,
+  const style = (active) => ({
+    background: active ? withAlpha(accent, 0.3) : HUD_BG,
+    boxShadow: `inset 0 0 0 1px ${active ? accent : COLORS.rule}`,
     color: active ? COLORS.text : COLORS.muted,
-    fontFamily: "Rajdhani, sans-serif",
+    fontFamily: RAJ,
+    clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)",
+    backdropFilter: "blur(6px)",
   });
   return (
-    <div className="flex items-center gap-2 px-3 py-2 overflow-x-auto" style={{ borderBottom: `1px solid ${COLORS.rule}`, background: "#101318" }}>
-      <button onClick={() => onChange(null)} className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide px-2.5 py-1 rounded flex-shrink-0" style={btn(focusId == null)} title={tx("Plano general")} aria-label={tx("Plano general")}>
-        <Maximize2 size={13} /> <span className="hidden sm:inline">{tx("Plano general")}</span>
+    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+      <button onClick={() => onChange(null)} className="h-8 flex items-center gap-1.5 text-xs font-bold uppercase italic px-2.5" style={style(focusId == null)} title={tx("Plano general")} aria-label={tx("Plano general")}>
+        <Maximize2 size={13} /> <span className="hidden sm:inline pr-0.5">{tx("Plano general")}</span>
       </button>
-      {riders.map((r) => {
-        const surname = String(r.info.name || "").trim().split(/\s+/).slice(1).join(" ") || r.info.name;
-        return (
-          <button key={r.id} onClick={() => onChange(r.id)} className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide pl-1 pr-2.5 py-1 rounded flex-shrink-0" style={btn(focusId === r.id)}>
-            <TeamNumberBadge color={r.info.teamColor} number={r.info.number} riderId={r.info.photoId ?? r.id} size={24} />
-            {surname}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Clasificación en directo, con el mismo diseño de siempre. */
-function LiveStandings({ board, accent }) {
-  const running = board.order.filter((r) => r.status !== "crashed");
-  return (
-    <div className="rounded-lg border overflow-hidden" style={{ borderColor: COLORS.rule }}>
-      {running.map((r, i) => {
-        const prev = running[i - 1];
-        const gapAhead = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
-        return (
-          <div key={r.id} className="flex items-center gap-3 px-3 py-2 text-sm"
-            style={{ background: i % 2 === 0 ? COLORS.panel : COLORS.panel2, borderBottom: `1px solid ${COLORS.rule}` }}>
-            <span className="w-5 text-right font-mono flex-shrink-0" style={{ color: i < 3 ? accent : COLORS.muted }}>{i + 1}</span>
-            <TeamNumberBadge color={r.info.teamColor} number={r.info.number} riderId={r.info.photoId ?? r.id} size={30} />
-            <span className="truncate flex-1">{r.info.name}</span>
-            <span className="font-mono text-xs flex-shrink-0" style={{ color: COLORS.muted }}>
-              {i === 0 ? tx("Líder") : gapAhead == null ? "—" : `+${gapAhead.toFixed(3)}`}
-            </span>
-          </div>
-        );
-      })}
+      {riders.map((r) => (
+        <button key={r.id} onClick={() => onChange(r.id)} className="h-8 flex items-center gap-1.5 text-xs font-bold uppercase italic pl-1.5 pr-2.5" style={style(focusId === r.id)}>
+          <TeamNumberBadge color={r.info.teamColor} number={r.info.number} riderId={r.info.photoId ?? r.id} size={24} />
+          <span className="hidden sm:inline pr-0.5">{surnameOf(r.info.name)}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -598,12 +833,13 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, onLon
   if (!riders.length) return null;
   const running = board.order.filter((r) => r.status !== "crashed");
   return (
-    <div className="mt-4 rounded-lg overflow-hidden" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-      <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em]" style={{ color: COLORS.muted, borderBottom: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>
-        {tx("Muro de boxes")}
+    <div>
+      <div className="flex items-center gap-2 px-3 py-2.5" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
+        <span className="h-3.5 w-1.5" style={{ background: accent, transform: "skewX(-18deg)" }} />
+        <span className="text-xs font-bold uppercase italic tracking-wider" style={{ fontFamily: RAJ, color: COLORS.text }}>{tx("Muro de boxes")}</span>
       </div>
       <TeamOrdersBar riders={riders} board={board} plans={plans} laps={laps} orders={orders} onOrder={onOrder} team={team} names={names} accent={accent} />
-      <div className="grid gap-px sm:grid-cols-2" style={{ background: COLORS.rule }}>
+      <div className="grid gap-px" style={{ background: COLORS.rule }}>
         {riders.map((r) => {
           const row = board.rows.find((x) => x.id === r.id);
           const plan = plans[r.id];
@@ -632,11 +868,11 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, onLon
           const m = RIDE_MODE_BY_KEY[requested.mode];
           const surname = String(r.info.name || "").trim().split(/\s+/).slice(1).join(" ") || r.info.name;
           return (
-            <div key={r.id} className="p-3" style={{ background: COLORS.panel }}>
+            <div key={r.id} className="p-3" style={{ background: "rgba(18,21,27,0.92)" }}>
               <div className="flex items-center gap-2.5 mb-3">
                 <TeamNumberBadge color={r.info.teamColor} number={r.info.number} riderId={r.info.photoId ?? r.id} size={30} />
-                <span className="font-semibold truncate flex-1" style={{ color: COLORS.text }}>{surname}</span>
-                <span className="text-sm font-bold flex-shrink-0" style={{ fontFamily: "Rajdhani, sans-serif", color: out ? COLORS.danger : COLORS.text }}>
+                <span className="font-bold uppercase italic truncate flex-1 pr-1" style={{ color: COLORS.text, fontFamily: RAJ, fontSize: 17 }}>{surname}</span>
+                <span className="text-lg font-bold italic flex-shrink-0 pr-0.5" style={{ fontFamily: RAJ, color: out ? COLORS.danger : COLORS.gold }}>
                   {out ? (plan.failure.cause === "crash" ? tx("Caída") : tx("Avería")) : pos ? `P${pos}` : ""}
                 </span>
               </div>
@@ -693,12 +929,13 @@ function PitWall({ riders, board, plans, projections, laps, onMode, onPit, onLon
                   const active = requested.mode === mode.key;
                   return (
                     <button key={mode.key} onClick={() => onMode(r.id, mode.key)} disabled={done}
-                      className="text-[10px] sm:text-[11px] leading-tight font-bold px-0.5 py-1.5 rounded min-w-0"
+                      className="text-[10px] sm:text-[11px] leading-tight font-bold italic px-1 py-1.5 min-w-0"
                       style={{
-                        background: active ? `${accent}26` : COLORS.panel2,
-                        border: `1px solid ${active ? accent : COLORS.rule}`,
-                        color: active ? COLORS.text : COLORS.muted,
-                        fontFamily: "Rajdhani, sans-serif",
+                        background: active ? accent : "rgba(255,255,255,0.05)",
+                        boxShadow: active ? "none" : `inset 0 0 0 1px ${COLORS.rule}`,
+                        color: active ? textOnColor(accent) : COLORS.muted,
+                        fontFamily: RAJ,
+                        clipPath: "polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)",
                         opacity: done ? 0.5 : 1,
                         cursor: done ? "default" : "pointer",
                       }}>
@@ -744,25 +981,27 @@ function WearBar({ compound, label, pct }) {
 }
 
 /** Velocidad del directo: pausa y x0,5 / x1 / x4 / x10. */
-function SpeedControls({ speed, onSpeed, paused, onPause, finished, accent }) {
-  const btn = (active) => ({
-    background: active ? accent : COLORS.panel2,
-    color: active ? "#12151A" : COLORS.muted,
-    border: `1px solid ${active ? accent : COLORS.rule}`,
-    fontFamily: "Rajdhani, sans-serif",
+function SpeedControls({ speed, onSpeed, paused, onPause, finished, accent, compact = false }) {
+  const style = (active) => ({
+    background: active ? accent : HUD_BG,
+    color: active ? textOnColor(accent) : COLORS.muted,
+    boxShadow: active ? "none" : `inset 0 0 0 1px ${COLORS.rule}`,
+    fontFamily: RAJ,
+    clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)",
+    backdropFilter: "blur(6px)",
   });
   return (
     <>
       <button onClick={() => onPause(!paused)} disabled={finished}
-        className="text-xs px-2.5 py-1.5 rounded font-semibold flex items-center gap-1"
-        style={{ ...btn(paused), opacity: finished ? 0.5 : 1 }}
+        className={`h-8 ${compact ? "px-1.5" : "px-2.5"} flex items-center justify-center`}
+        style={{ ...style(paused), opacity: finished ? 0.5 : 1 }}
         title={paused ? tx("Reanudar") : tx("Pausa")} aria-label={paused ? tx("Reanudar") : tx("Pausa")}>
         {paused ? <Play size={14} /> : <Pause size={14} />}
       </button>
-      {[0.5, 1, 4, 10].map((s) => (
-        <button key={s} onClick={() => { onSpeed(s); onPause(false); }}
-          className="text-xs px-3 py-1.5 rounded font-semibold" style={btn(!paused && speed === s)}>
-          x{s === 0.5 ? tx("0,5") : s}
+      {[0.5, 1, 4, 10].map((sp) => (
+        <button key={sp} onClick={() => { onSpeed(sp); onPause(false); }}
+          className={`h-8 ${compact ? "px-1.5 text-xs" : "px-2.5 text-sm"} font-bold italic pr-2`} style={style(!paused && speed === sp)}>
+          x{sp === 0.5 ? tx("0,5") : sp}
         </button>
       ))}
     </>
@@ -828,14 +1067,14 @@ function TeamOrdersBar({ riders, board, plans, laps, orders, onOrder, team, name
   else if (team?.battle?.size) status = tx("Con libertad, si van pegados aumenta algo el riesgo de caída entre ellos");
   return (
     <div className="px-3 py-2" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-      <div className="text-[11px] uppercase tracking-wide mb-1.5" style={{ color: COLORS.muted }}>{tx("Órdenes de equipo")}</div>
+      <div className="text-[11px] font-bold uppercase italic tracking-wider mb-1.5" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Órdenes de equipo")}</div>
       <div className="grid grid-cols-3 gap-1">
         {["free", "hold", "swap"].map((k) => {
           const active = (pending ? upcoming.mode : current) === k;
           return (
             <button key={k} onClick={() => onOrder(k)}
-              className="text-[10px] sm:text-[11px] leading-tight font-bold px-1 py-1.5 rounded min-w-0"
-              style={{ background: active ? `${accent}26` : COLORS.panel2, border: `1px solid ${active ? accent : COLORS.rule}`, color: active ? COLORS.text : COLORS.muted, fontFamily: "Rajdhani, sans-serif" }}>
+              className="text-[10px] sm:text-[11px] leading-tight font-bold italic px-1 py-1.5 min-w-0"
+              style={{ background: active ? accent : "rgba(255,255,255,0.05)", boxShadow: active ? "none" : `inset 0 0 0 1px ${COLORS.rule}`, color: active ? textOnColor(accent) : COLORS.muted, fontFamily: RAJ, clipPath: "polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)" }}>
               {ORDER_LABEL[k]()}
             </button>
           );
