@@ -62,6 +62,7 @@ export const REGEN_FACE_COUNTS = {
   sudeste_asiatico: 2,
   latinoamerica: 1,
   sudafrica: 1,
+  turquia: 10,
 };
 export const REGEN_FEMALE_FACE_COUNTS = {
   europa_occidental: 12,
