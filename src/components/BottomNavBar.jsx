@@ -9,7 +9,7 @@ import { SCANLINES, withAlpha } from "./Broadcast.jsx";
  * bar instead of a flat panel color, and a quick scale/color transition
  * on every interaction instead of an instant, static swap.
  */
-export function BottomNavBar({ active, onChange, accent, badgeTabs }) {
+export function BottomNavBar({ active, onChange, accent, badgeTabs, badgeCounts = {}, badgeUrgent = false }) {
   // Franja de retransmisión: fondo oscuro con rayado y la pestaña activa
   // sobre un bloque inclinado del color del equipo, con filete arriba.
   return (
@@ -43,7 +43,9 @@ export function BottomNavBar({ active, onChange, accent, badgeTabs }) {
             )}
             <span className="relative flex items-center justify-center" style={{ width: 26, height: 22 }}>
               <Icon size={19} style={{ color: isActive ? COLORS.text : COLORS.muted }} />
-              {hasBadge && (
+              {badgeCounts[t.key] > 0 ? (
+                <span className="absolute flex items-center justify-center rounded-full text-[10px] font-bold" style={{ top: -6, right: -9, minWidth: 17, height: 17, padding: "0 4px", background: badgeUrgent ? COLORS.danger : COLORS.gold, color: badgeUrgent ? "#fff" : "#12151A", border: "2px solid #0B0D11", fontFamily: "Rajdhani, sans-serif" }}>{badgeCounts[t.key]}</span>
+              ) : hasBadge && (
                 <span className="absolute rounded-full" style={{ top: -3, right: -3, width: 9, height: 9, background: COLORS.gold, border: `2px solid #0B0D11` }} />
               )}
             </span>

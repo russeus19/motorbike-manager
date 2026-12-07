@@ -33,6 +33,7 @@ import { CircuitHero } from "../components/CircuitHero.jsx";
 import { Panel, PriorityAlertBanner } from "../components/UIPrimitives.jsx";
 import { compactMoneyHub } from "../components/EscTile.jsx";
 import { EscuderiaBox } from "../components/EscuderiaBox.jsx";
+import { CareerEventModal, DespachoPanel, DespachoStrip, ManagerHero, buildDespachoItems } from "../components/Despacho.jsx";
 import { EconomyDrawer, FactoryDrawer, MotoDrawer, SponsorsDrawer, WarehouseDrawer } from "../components/EscuderiaDrawers.jsx";
 import { bikeModelFor } from "../data/bikeModels.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
@@ -137,7 +138,17 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   // encima de Mis pilotos — es la pantalla a la que ya te llevaba al
   // tocarlo, así que directamente se muestra ahí en vez de en Inicio.
   const rosterAlerts = priorityAlerts.filter((a) => a.target === "roster");
-  const inicioAlerts = priorityAlerts.filter((a) => a.target !== "roster");
+  // Despacho: todo lo que pide una decisión, con plazo y urgencia
+  const [eventForce, setEventForce] = useState(false);
+  const career = careerBoard?.career || null;
+  const goManager = (anchor) => {
+    setSeasonTab("ajustes");
+    setTimeout(() => { if (anchor) document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }); else window.scrollTo(0, 0); }, 60);
+  };
+  const despachoItems = buildDespachoItems({
+    priorityAlerts, career, missingParts, partLabel: (p) => WAREHOUSE_LABELS[p].toLowerCase(), seasonNumber,
+    onAlert: (a) => handleAlertClick(a), onEvent: () => setEventForce(true), onBoard: () => goManager("career-board"),
+  });
 
   function handleAlertClick(alert) {
     if (alert.target === "package") {
@@ -260,7 +271,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
             </div>
           )}
         </>
-      ) : seasonTab === "escuderia" ? null : (
+      ) : seasonTab === "escuderia" || seasonTab === "ajustes" ? null : (
         <div className="flex flex-wrap justify-between items-end gap-3 py-4">
           <div className="flex items-center gap-3">
             <div>
@@ -272,19 +283,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
 
       {seasonTab === "inicio" && (
         <>
-          {inicioAlerts.length > 0 && (
-            <div className="space-y-2 mb-4">
-              {inicioAlerts.map((a) => (
-                <PriorityAlertBanner key={a.id} iconKey={a.iconKey} text={a.text} onClick={() => handleAlertClick(a)} />
-              ))}
-            </div>
-          )}
-
-          {careerBoard && (
-            <div className="mb-4">
-              <CareerBoardPanel board={careerBoard} accent={accent} seasonNumber={seasonNumber} round={round} />
-            </div>
-          )}
+          <DespachoStrip items={despachoItems} onOpen={() => goManager("despacho")} />
 
           <div className="mb-4">
             <MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />
@@ -470,20 +469,39 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       )}
 
       {seasonTab === "ajustes" && (
-        <div className="space-y-3">
-          <ManagerProfilePanel manager={manager} accent={accent} />
+        <div className="space-y-4">
+          <ManagerHero manager={manager} team={playerTeam} category={category} career={career} />
+          <DespachoPanel items={despachoItems} />
+          {careerBoard && (
+            <div id="career-board" style={{ scrollMarginTop: 12 }}>
+              <CareerBoardPanel board={careerBoard} accent={accent} seasonNumber={seasonNumber} round={round} />
+            </div>
+          )}
+          <ManagerProfilePanel manager={manager} accent={accent} hideHeader />
           {careerBoard && <CareerHistoryPanel career={careerBoard.career} accent={accent} />}
-          <button onClick={onOpenSaveModal}
-            className="w-full flex items-center gap-2 px-4 py-3 rounded-md font-semibold"
-            style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-            <Save size={18} /> {tx("Guardar partida")}</button>
-          <button onClick={onExitGame}
-            className="w-full flex items-center gap-2 px-4 py-3 rounded-md font-semibold"
-            style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-            <LogOut size={18} /> {tx("Salir de la partida")}</button>
-          <LanguageSelector onChange={onChangeLanguage} accent={accent} />
           <PlayerCareerPanel seasonArchive={seasonArchive} accent={accent} onOpenRiderProfileById={onOpenRiderProfileById} />
+          <Panel title={tx("Partida")} icon={Save} accent={accent}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+              <button onClick={onOpenSaveModal} className="relative overflow-hidden flex items-center gap-2.5 pl-4 pr-3 h-12 rounded-xl text-left hover:brightness-125 transition"
+                style={{ background: `linear-gradient(115deg, ${withAlpha(accent, 0.25)}, rgba(11,13,17,0.55) 70%)`, border: `1px solid ${withAlpha(accent, 0.55)}` }}>
+                <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: accent }} />
+                <Save size={17} /><span className="text-base font-bold uppercase italic tracking-wide pr-1" style={{ fontFamily: RAJ }}>{tx("Guardar partida")}</span>
+              </button>
+              <button onClick={onExitGame} className="relative overflow-hidden flex items-center gap-2.5 pl-4 pr-3 h-12 rounded-xl text-left hover:brightness-125 transition"
+                style={{ background: "rgba(11,13,17,0.55)", border: `1px solid ${COLORS.rule}` }}>
+                <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: COLORS.muted }} />
+                <LogOut size={17} /><span className="text-base font-bold uppercase italic tracking-wide pr-1" style={{ fontFamily: RAJ }}>{tx("Salir de la partida")}</span>
+              </button>
+            </div>
+            <LanguageSelector onChange={onChangeLanguage} accent={accent} />
+          </Panel>
         </div>
+      )}
+
+      {career?.pendingEvent && (
+        <CareerEventModal eventKey={`${seasonNumber}-${career.lastEventRound}-${career.pendingEvent.id}`} event={career.pendingEvent}
+          team={playerTeam} category={category} attrs={careerBoard.managerAttrs} forceOpen={eventForce}
+          onResolve={careerBoard.onResolveEvent} onClose={() => setEventForce(false)} />
       )}
 
       <BottomNavBar
@@ -511,6 +529,8 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
         }}
         accent={accent}
         badgeTabs={navBadgeTabs}
+        badgeCounts={{ ajustes: despachoItems.length }}
+        badgeUrgent={despachoItems.some((it) => it.urgency === "alta")}
       />
     </div>
   );

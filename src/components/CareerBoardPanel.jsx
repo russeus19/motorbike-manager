@@ -122,7 +122,6 @@ export function CareerBoardPanel({ board, accent, seasonNumber, round }) {
   const challenges = (career.challenges || []).filter((c) => c.season === seasonNumber);
   return (
     <Panel title={tx("Directiva")} icon={Landmark} accent={accent}>
-      {career.pendingEvent && <PendingEventCard event={career.pendingEvent} attrs={board.managerAttrs} onResolve={board.onResolveEvent} />}
       {u && (
         <div className="rounded-xl p-3 mb-3 flex gap-2.5" style={{ background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}88` }}>
           <AlertTriangle size={18} style={{ color: COLORS.danger, flexShrink: 0 }} />

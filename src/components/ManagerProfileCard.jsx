@@ -79,7 +79,7 @@ export function palmaresSummary(p) {
 }
 
 /** "Mi Perfil": ficha del mánager de esta partida. */
-export function ManagerProfilePanel({ manager, accent }) {
+export function ManagerProfilePanel({ manager, accent, hideHeader = false }) {
   if (!manager) return null;
   const p = manager.palmares || {};
   const titles = (p.riderTitles || 0) + (p.teamTitles || 0);
@@ -90,8 +90,8 @@ export function ManagerProfilePanel({ manager, accent }) {
     [tx("Podios"), p.podiums || 0],
   ];
   return (
-    <Panel title={tx("Mánager")} icon={Briefcase} accent={accent}>
-      <div className="flex items-center gap-3 mb-4">
+    <Panel title={hideHeader ? tx("Atributos y palmarés") : tx("Mánager")} icon={Briefcase} accent={accent}>
+      {!hideHeader && <div className="flex items-center gap-3 mb-4">
         <ManagerPhoto photo={manager.photo} size={72} radius={12} border={accent} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
@@ -103,7 +103,7 @@ export function ManagerProfilePanel({ manager, accent }) {
             <p className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("Mejor resultado: {0} en {1}", ordinal(p.bestPosition.position), CATEGORY_DATA[p.bestPosition.category]?.label || "")}</p>
           )}
         </div>
-      </div>
+      </div>}
 
       <div className="space-y-2.5 mb-4">
         {MANAGER_ATTRS.map((k) => {
@@ -127,14 +127,14 @@ export function ManagerProfilePanel({ manager, accent }) {
         })}
       </div>
 
-      <div className="grid grid-cols-4 gap-2 mb-3">
+      {!hideHeader && <div className="grid grid-cols-4 gap-2 mb-3">
         {stats.map(([label, v]) => (
           <div key={label} className="rounded-lg px-2 py-2 text-center" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
             <div className="text-xl font-bold leading-none" style={{ ...DISPLAY, color: label === tx("Títulos") && v ? COLORS.gold : COLORS.text }}>{v}</div>
             <div className="text-[10px] mt-1" style={{ color: COLORS.muted }}>{label}</div>
           </div>
         ))}
-      </div>
+      </div>}
       {(p.teams || []).length > 0 && (
         <div className="space-y-1">
           {[...p.teams].sort((a, b) => b.seasons - a.seasons).map((t) => (
