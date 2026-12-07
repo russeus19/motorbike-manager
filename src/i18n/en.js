@@ -2333,4 +2333,5 @@ export const EN = {
   "Gran Premio": "Grand Prix",
   "Ver diferencias": "Show gaps",
   "Ver solo posiciones": "Show positions only",
+  "Velocidad": "Speed",
 };

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, ChevronUp, CloudDrizzle, CloudRain, Expand, FastForward, Flag, ListOrdered, Maximize2, Minimize, Pause, Play, Radio, Sun, Wrench, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, ChevronUp, CloudDrizzle, CloudRain, Expand, FastForward, Flag, Maximize2, Minimize, Pause, Play, Radio, Sun, Wrench, X } from "lucide-react";
 import { RAJ, SCANLINES, textOnColor, withAlpha } from "../components/Broadcast.jsx";
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
@@ -545,19 +545,21 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const narrow = vp.w < 640;
   const wide = vp.w >= 1024;
   const fs = useFullscreen();
-  const [towerOpen, setTowerOpen] = useState(true);
   const [pitOpen, setPitOpen] = useState(() => !!pitWall && typeof window !== "undefined" && window.innerWidth >= 1024);
   const [logOpen, setLogOpen] = useState(false);
   const color = accent || COLORS.gold;
 
   const [showGaps, setShowGaps] = useState(false);
   const towerW = towerSizes(narrow).width(showGaps);
-  const topH = narrow ? 128 : 64;
+  // Una sola barra de mandos arriba; en vertical ocupa todo el ancho y la torre va debajo
+  const BAR_H = 36;
+  const towerTop = narrow ? 12 + BAR_H + 8 : 12;
+  const topH = 12 + BAR_H + 8;
   const towerLeft = narrow ? 24 : 30; // hueco a la izquierda para BOX / LLP
   const pitSide = wide && pitWall && pitOpen;
   const pitBottomBar = !!pitWall && !wide;
   const insets = {
-    left: towerOpen ? towerLeft + towerW + 12 : towerLeft + towerW + 12,
+    left: towerLeft + towerW + 12,
     top: topH,
     right: pitSide ? 420 : 16,
     bottom: pitBottomBar ? 64 : 16,
@@ -569,34 +571,37 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
         playerRiderIds={playerRiderIds} accent={color} isWet={wetNow} focusId={focusId} />
 
       {/* Arriba a la izquierda: vueltas; debajo, la torre de tiempos */}
-      <div className="absolute flex flex-col gap-2" style={{ left: towerLeft, top: 12, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
+      <div className="absolute flex flex-col gap-2" style={{ left: towerLeft, top: towerTop, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
         <BroadcastTower category={category} kind={kind} gpName={gpName} lap={state.leaderLap} laps={laps} finished={finished}
           wet={wetNow} damp={damp} board={board} playerRiderIds={playerRiderIds} plansById={plansById} projectionsById={projectionsById}
-          open={towerOpen} compact={narrow} showGaps={showGaps} onToggleGaps={() => setShowGaps((v) => !v)} />
+          open compact={narrow} showGaps={showGaps} onToggleGaps={() => setShowGaps((v) => !v)} />
       </div>
 
-      {/* Arriba a la derecha: velocidad, cámara, paneles y botón de avanzar */}
-      <div className="absolute flex flex-col items-end gap-2" style={{ right: 12, top: 12, left: narrow ? towerLeft + towerW + 8 : undefined }}>
-        <div className="flex items-center gap-1.5 justify-end">
-          <HudButton onClick={() => setTowerOpen((v) => !v)} active={towerOpen} title={tx("Torre de tiempos")} compact={narrow}><ListOrdered size={15} /></HudButton>
-          <HudButton onClick={() => setLogOpen((v) => !v)} active={logOpen} title={tx("Dirección de carrera")} compact={narrow}><Radio size={15} /></HudButton>
-          {pitWall && wide && <HudButton onClick={() => setPitOpen((v) => !v)} active={pitOpen} title={tx("Muro de boxes")}><Wrench size={15} /></HudButton>}
-          {fs.supported && <HudButton onClick={fs.toggle} active={fs.on} title={fs.on ? tx("Salir de pantalla completa") : tx("Pantalla completa")} compact={narrow}>{fs.on ? <Minimize size={15} /> : <Expand size={15} />}</HudButton>}
-          <CtaButton finished={finished} onClick={onCta} compact={narrow} />
-        </div>
-        <div className="flex items-center gap-1 sm:gap-1.5 justify-end">
-          <SpeedControls speed={speed} onSpeed={onSpeed} paused={paused} onPause={onPause} finished={finished} accent={color} compact={narrow} />
-          {!narrow && <CameraSelector riders={cameraRiders} focusId={focusId} onChange={onFocus} accent={color} />}
-        </div>
-        {narrow && <CameraSelector riders={cameraRiders} focusId={focusId} onChange={onFocus} accent={color} />}
-      </div>
+      {/* Arriba: una sola fila con velocidad, cámara, paneles y botón de avanzar */}
+      <HudBar left={narrow ? 12 : towerLeft + towerW + 12} fitKey={`${vp.w}x${vp.h}x${finished ? 1 : 0}x${cameraRiders.length}`}>
+        {(lvl) => (
+          <>
+            <button onClick={() => onPause(!paused)} disabled={finished} className="flex-shrink-0 h-9 w-9 flex items-center justify-center"
+              style={{ ...hudChip(paused, color), opacity: finished ? 0.5 : 1 }} title={paused ? tx("Reanudar") : tx("Pausa")} aria-label={paused ? tx("Reanudar") : tx("Pausa")}>
+              {paused ? <Play size={14} /> : <Pause size={14} />}
+            </button>
+            <SpeedMenu speed={speed} paused={paused} finished={finished} accent={color} onSpeed={(sp) => { onSpeed(sp); onPause(false); }} />
+            <CameraSelector riders={cameraRiders} focusId={focusId} onChange={onFocus} accent={color} showNames={lvl < 1} showGeneral={lvl < 3} />
+            <span data-spacer="1" className="flex-1" style={{ minWidth: 4 }} />
+            <HudButton onClick={() => setLogOpen((v) => !v)} active={logOpen} title={tx("Dirección de carrera")}><Radio size={15} /></HudButton>
+            {pitWall && wide && <HudButton onClick={() => setPitOpen((v) => !v)} active={pitOpen} title={tx("Muro de boxes")}><Wrench size={15} /></HudButton>}
+            {fs.supported && <HudButton onClick={fs.toggle} active={fs.on} title={fs.on ? tx("Salir de pantalla completa") : tx("Pantalla completa")}>{fs.on ? <Minimize size={15} /> : <Expand size={15} />}</HudButton>}
+            <CtaButton finished={finished} onClick={onCta} compact={lvl >= 2} />
+          </>
+        )}
+      </HudBar>
 
       <RaceControlToasts ticker={ticker} insets={narrow ? { ...insets, left: 12, right: 12 } : insets} accent={color} />
       {logOpen && <RaceControlLog ticker={ticker} onClose={() => setLogOpen(false)} insets={insets} />}
 
       {/* Muro de boxes: panel lateral en pantallas grandes, hoja inferior en el resto */}
       {pitSide && (
-        <div className="absolute overflow-y-auto rounded-2xl" style={{ right: 12, top: 96, bottom: 12, width: 400, background: HUD_BG, border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)" }}>
+        <div className="absolute overflow-y-auto rounded-2xl" style={{ right: 12, top: topH, bottom: 12, width: 400, background: HUD_BG, border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)" }}>
           {pitWall}
         </div>
       )}
@@ -610,17 +615,81 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
 function HudButton({ children, onClick, active, title, compact }) {
   return (
     <button onClick={onClick} title={title} aria-label={title} aria-pressed={!!active}
-      className={`flex items-center justify-center h-9 ${compact ? "w-8" : "w-9"} transition hover:brightness-125`}
+      className={`flex-shrink-0 flex items-center justify-center h-9 ${compact ? "w-8" : "w-9"} transition hover:brightness-125`}
       style={{ background: active ? "rgba(255,255,255,0.14)" : HUD_BG, color: active ? COLORS.text : COLORS.muted, boxShadow: `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)", backdropFilter: "blur(6px)" }}>
       {children}
     </button>
   );
 }
 
+/** Fila única de mandos: si no cabe, va recortando etiquetas (apellidos, botón de avanzar, "General") */
+function HudBar({ left, fitKey, children }) {
+  const ref = useRef(null);
+  const [fit, setFit] = useState({ key: fitKey, lvl: 0 });
+  const lvl = fit.key === fitKey ? fit.lvl : 0;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const kids = Array.from(el.children);
+    const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+    const need = kids.reduce((w, k) => w + (k.dataset.spacer ? 4 : k.offsetWidth), 0) + gap * Math.max(0, kids.length - 1);
+    if (need > el.clientWidth + 0.5 && lvl < 3) setFit({ key: fitKey, lvl: lvl + 1 });
+    else if (fit.key !== fitKey) setFit({ key: fitKey, lvl });
+  });
+  return (
+    <div ref={ref} className="absolute flex items-center gap-1.5 flex-nowrap" style={{ left, right: 12, top: 12, height: 36 }}>
+      {children(lvl)}
+    </div>
+  );
+}
+
+function hudChip(active, accent) {
+  return {
+    background: active ? accent : HUD_BG,
+    color: active ? textOnColor(accent) : COLORS.muted,
+    boxShadow: active ? "none" : `inset 0 0 0 1px ${COLORS.rule}`,
+    fontFamily: RAJ,
+    clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)",
+    backdropFilter: "blur(6px)",
+  };
+}
+
+/** Velocidad: un botón con la actual; al tocarlo se despliegan las demás hacia abajo */
+function SpeedMenu({ speed, paused, finished, accent, onSpeed }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [open]);
+  const label = (sp) => `x${sp === 0.5 ? tx("0,5") : sp}`;
+  return (
+    <div ref={ref} className="relative flex-shrink-0">
+      <button onClick={() => setOpen((v) => !v)} disabled={finished} title={tx("Velocidad")} aria-label={tx("Velocidad")} aria-expanded={open}
+        className="h-9 pl-2.5 pr-2 flex items-center gap-1 text-sm font-bold italic"
+        style={{ ...hudChip(!paused && !finished, accent), opacity: finished ? 0.5 : 1 }}>
+        {label(speed)} <ChevronDown size={13} style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 150ms" }} />
+      </button>
+      {open && (
+        <div className="absolute left-0 flex flex-col gap-1" style={{ top: "calc(100% + 4px)", zIndex: 5 }}>
+          {[0.5, 1, 4, 10].map((sp) => (
+            <button key={sp} onClick={() => { onSpeed(sp); setOpen(false); }}
+              className="h-9 px-2.5 text-sm font-bold italic text-left" style={{ ...hudChip(!paused && speed === sp, accent), minWidth: "100%" }}>
+              {label(sp)}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CtaButton({ finished, onClick, compact }) {
   return (
     <button onClick={onClick} title={finished ? tx("Ver resultado") : tx("Saltar al resultado")}
-      className={`h-9 ${compact ? "px-2.5" : "px-4"} flex items-center justify-center gap-1.5 text-sm font-bold uppercase italic tracking-wide whitespace-nowrap transition hover:brightness-110 active:scale-[0.98]`}
+      className={`flex-shrink-0 h-9 ${compact ? "px-2.5" : "px-4"} flex items-center justify-center gap-1.5 text-sm font-bold uppercase italic tracking-wide whitespace-nowrap transition hover:brightness-110 active:scale-[0.98]`}
       style={{ fontFamily: RAJ, background: finished ? COLORS.gold : HUD_BG, color: finished ? "#12151A" : COLORS.text, boxShadow: finished ? "none" : `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)" }}>
       {compact ? (finished ? tx("Resultado") : null) : finished ? tx("Ver resultado") : tx("Saltar al resultado")} {finished ? <ChevronRight size={16} /> : <FastForward size={15} />}
     </button>
@@ -836,7 +905,7 @@ function PitSheet({ open, onToggle, summary, accent, children }) {
 }
 
 /** Cámara del mapa: plano general o zoom siguiendo a uno de tus pilotos. */
-function CameraSelector({ riders, focusId, onChange, accent }) {
+function CameraSelector({ riders, focusId, onChange, accent, showNames = true, showGeneral = true }) {
   if (!riders.length) return null;
   const style = (active) => ({
     background: active ? withAlpha(accent, 0.3) : HUD_BG,
@@ -847,17 +916,17 @@ function CameraSelector({ riders, focusId, onChange, accent }) {
     backdropFilter: "blur(6px)",
   });
   return (
-    <div className="flex items-center gap-1.5 flex-wrap justify-end">
-      <button onClick={() => onChange(null)} className="h-8 flex items-center gap-1.5 text-xs font-bold uppercase italic px-2.5" style={style(focusId == null)} title={tx("Plano general")} aria-label={tx("Plano general")}>
-        <Maximize2 size={13} /> <span className="hidden sm:inline pr-0.5">{tx("Plano general")}</span>
+    <>
+      <button onClick={() => onChange(null)} className={`flex-shrink-0 h-9 flex items-center gap-1.5 text-xs font-bold uppercase italic ${showGeneral ? "px-2.5" : "px-2.5"}`} style={style(focusId == null)} title={tx("General")} aria-label={tx("General")}>
+        <Maximize2 size={13} /> {showGeneral && <span className="pr-0.5">{tx("General")}</span>}
       </button>
       {riders.map((r) => (
-        <button key={r.id} onClick={() => onChange(r.id)} className="h-8 flex items-center gap-1.5 text-xs font-bold uppercase italic pl-1.5 pr-2.5" style={style(focusId === r.id)}>
+        <button key={r.id} onClick={() => onChange(r.id)} className={`flex-shrink-0 h-9 flex items-center gap-1.5 text-xs font-bold uppercase italic pl-1.5 ${showNames ? "pr-2.5" : "pr-1.5"}`} style={style(focusId === r.id)} title={surnameOf(r.info.name)}>
           <TeamNumberBadge color={r.info.teamColor} number={r.info.number} riderId={r.info.photoId ?? r.id} size={24} />
-          <span className="hidden sm:inline pr-0.5">{surnameOf(r.info.name)}</span>
+          {showNames && <span className="pr-0.5">{surnameOf(r.info.name)}</span>}
         </button>
       ))}
-    </div>
+    </>
   );
 }
 
