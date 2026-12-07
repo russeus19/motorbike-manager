@@ -781,6 +781,38 @@ function CrashCard({ r, leaving, compact, width, maxWidth }) {
   );
 }
 
+/** Mantener pulsado y arrastrar sobre la torre la desplaza arriba/abajo (con ratón o dedo).
+ * Si hubo arrastre, el toque no cuenta como "tocar la torre". */
+function useDragScroll() {
+  const ref = useRef(null);
+  const st = useRef(null);
+  const moved = useRef(false);
+  const end = () => { st.current = null; };
+  const handlers = {
+    onPointerDown: (e) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if (!ref.current) return;
+      st.current = { y: e.clientY, top: ref.current.scrollTop, id: e.pointerId };
+      moved.current = false;
+    },
+    onPointerMove: (e) => {
+      const s0 = st.current;
+      if (!s0 || !ref.current) return;
+      const dy = e.clientY - s0.y;
+      if (!moved.current && Math.abs(dy) > 5) {
+        moved.current = true;
+        try { ref.current.setPointerCapture(s0.id); } catch (err) { /* nada */ }
+      }
+      if (moved.current) ref.current.scrollTop = s0.top - dy;
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+  };
+  // Tras un arrastre, el click que lo cierra no abre/cierra los GAP
+  const consumeDrag = () => { const m = moved.current; moved.current = false; return m; };
+  return { ref, handlers, consumeDrag };
+}
+
 /* ------------------------------------------------------------------ */
 /* Grafismo de WorldSBK (Superbike, Supersport, Sportbike y WorldWCR)  */
 /* ------------------------------------------------------------------ */
@@ -890,6 +922,9 @@ function sbkAbbrevs(order) {
 
 function WsbkTower({ category, kind, lap, laps, finished, board, compact, yellowFlag, onCrash }) {
   const z = wsbkSizes(compact);
+  const drag = useDragScroll();
+  const [showGaps, setShowGaps] = useState(false);
+  const toggle = () => setShowGaps((v) => !v);
   // Como en la retransmisión, el que se cae se queda en su puesto (parado donde cayó) y va
   // bajando a medida que los demás le pasan; quien le pasa gana el puesto y se marca en rojo.
   const running = [...board.order].sort((a, b) => {
@@ -940,9 +975,26 @@ function WsbkTower({ category, kind, lap, laps, finished, board, compact, yellow
   const race = kind === "worldsbk-race1" ? "Race 1" : kind === "worldsbk-superpole" ? "Superpole Race" : "Race 2";
   const rows = [...running.map((r, i) => ({ r, pos: i + 1 })), ...out.map((r) => ({ r, pos: null }))];
   const slot = new Map(rows.map((x, k) => [x.r.id, k]));
+  // Alturas: con los GAP abiertos, una fila GAP antes de cada piloto en carrera (menos el primero)
+  const yOf = new Map();
+  const gapRows = [];
+  let totalH = 0;
+  rows.forEach(({ r }, k) => {
+    const prev = rows[k - 1]?.r;
+    const live = (x) => x && x.status !== "crashed" && x.gap != null;
+    if (showGaps && live(r) && live(prev)) {
+      gapRows.push({ id: r.id, gap: Math.abs(r.gap - prev.gap), y: totalH });
+      totalH += z.rowH;
+    }
+    yOf.set(r.id, totalH);
+    totalH += z.rowH;
+  });
 
   return (
-    <div className="flex flex-col min-h-0" style={{ fontFamily: SBK_FONT, color: "#FFFFFF", maxHeight: "100%" }}>
+    <div className="flex flex-col min-h-0 cursor-pointer" role="button" tabIndex={0} aria-pressed={showGaps}
+      title={showGaps ? tx("Ver solo posiciones") : tx("Ver diferencias")}
+      onClick={() => { if (!drag.consumeDrag()) toggle(); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}
+      style={{ fontFamily: SBK_FONT, color: "#FFFFFF", maxHeight: "100%", pointerEvents: "auto" }}>
       {/* Cabecera: cuadrado rojo, campeonato y carrera, separador rojo y vueltas que faltan */}
       <div className="flex-shrink-0 flex items-stretch" style={{ height: z.headerH, width: z.headerW }}>
         <span style={{ width: z.redW, background: SBK_RED }} />
@@ -969,8 +1021,16 @@ function WsbkTower({ category, kind, lap, laps, finished, board, compact, yellow
         </div>
       </div>
       {/* Lista: fondo translúcido con la línea roja a la izquierda */}
-      <div className="min-h-0 overflow-y-auto" style={{ marginLeft: z.redW, width: z.listW + 24, scrollbarWidth: "none" }}>
-        <div className="relative" style={{ width: z.listW, height: rows.length * z.rowH + 4, background: "rgba(12,12,15,0.6)", borderLeft: `3px solid ${SBK_RED}` }}>
+      <div ref={drag.ref} {...drag.handlers} className="min-h-0 overflow-y-auto" style={{ marginLeft: z.redW, width: z.listW + 24, scrollbarWidth: "none", touchAction: "pan-y" }}>
+        <div className="relative" style={{ width: z.listW, height: totalH + 4, background: "rgba(12,12,15,0.6)", borderLeft: `3px solid ${SBK_RED}`, transition: "height 320ms cubic-bezier(.3,.7,.2,1)" }}>
+          {/* Filas GAP entre cada dos pilotos en carrera, con la tipografía del marcador */}
+          {gapRows.map(({ id, gap, y }) => (
+            <div key={`gap-${id}`} className="absolute left-0 flex items-center tabular-nums" style={{ top: 2, height: z.rowH, width: z.listW - 3, padding: `0 ${compact ? 6 : 8}px`, background: "rgba(78,78,86,0.78)", transform: `translateY(${y}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)", animation: "gfxFadeIn 220ms ease-out both" }}>
+              <span style={{ fontWeight: 400, fontSize: z.nameF - 1, lineHeight: 1 }}>Gap</span>
+              <span className="flex-1" />
+              <span style={{ fontWeight: 600, fontSize: z.nameF, lineHeight: 1 }}>{gap == null ? "" : gap.toFixed(3)}</span>
+            </div>
+          ))}
           {/* Orden fijo en el DOM; el puesto lo da el transform */}
           {[...rows].sort((a, b) => (a.r.id < b.r.id ? -1 : 1)).map(({ r, pos }) => {
             const k = slot.get(r.id);
@@ -979,7 +1039,7 @@ function WsbkTower({ category, kind, lap, laps, finished, board, compact, yellow
             const inPit = !isOut && r.pitBlend > 0.05 && !finished;
             const color = isOut ? "#5A5D64" : r.info.teamColor || "#666";
             return (
-              <div key={r.id} className="absolute left-0 flex items-center" style={{ top: 2, height: z.rowH, width: z.listW + 20, opacity: isOut ? 0.5 : 1, transform: `translateY(${k * z.rowH}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
+              <div key={r.id} className="absolute left-0 flex items-center" style={{ top: 2, height: z.rowH, width: z.listW + 20, opacity: isOut ? 0.5 : 1, transform: `translateY(${yOf.get(r.id)}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
                 <span className="flex-shrink-0 flex items-center justify-end tabular-nums" style={{ width: z.posW, height: z.rowH - 2, paddingRight: compact ? 4 : 5, background: hot ? SBK_RED : "transparent", fontWeight: 400, fontSize: z.posF, transition: "background 150ms" }}>
                   {isOut ? "–" : pos}
                 </span>
@@ -1139,6 +1199,7 @@ function towerSizes(compact) {
 
 function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp, board, playerRiderIds, plansById, projectionsById, open, compact, showGaps, onToggleGaps, yellowFlag, onCrash }) {
   const z = towerSizes(compact);
+  const drag = useDragScroll();
   const running = board.order.filter((r) => r.status !== "crashed");
   const out = board.order.filter((r) => r.status === "crashed");
   const shownLap = finished ? laps : lap;
@@ -1352,7 +1413,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
   };
   return (
     <div className="flex flex-col min-h-0 cursor-pointer" role="button" tabIndex={0} aria-pressed={showGaps}
-      onClick={onToggleGaps} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggleGaps(); } }}
+      onClick={() => { if (!drag.consumeDrag()) onToggleGaps(); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggleGaps(); } }}
       title={showGaps ? tx("Ver solo posiciones") : tx("Ver diferencias")} style={{ pointerEvents: "auto", maxHeight: "100%" }}>
       <div className="flex-shrink-0 text-left" style={{ background: TOWER_BG, padding: `${z.padX}px ${z.padX}px ${z.padX - 2}px`, borderRadius: "4px 4px 0 0" }}>
         <ChampionshipLogo categoryKey={category} area={z.logoW * z.logoH * 0.7} maxHeight={z.logoH} maxWidth={z.logoW} style={{ filter: "brightness(0) invert(1)" }} />
@@ -1366,7 +1427,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
         </div>
       </div>
       {open && (
-        <div className="min-h-0 overflow-y-auto" style={{ marginLeft: -(z.mark + 8), paddingLeft: z.mark + 8, scrollbarWidth: "none" }}>
+        <div ref={drag.ref} {...drag.handlers} className="min-h-0 overflow-y-auto" style={{ marginLeft: -(z.mark + 8), paddingLeft: z.mark + 8, scrollbarWidth: "none", touchAction: "pan-y" }}>
           <div style={{ background: TOWER_BG, padding: "3px 0 2px" }}>
           {(() => {
             // Con las diferencias abiertas, entre cada dos pilotos en carrera va una fila GAP
