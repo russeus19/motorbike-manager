@@ -634,6 +634,8 @@ function CtaButton({ finished, onClick, compact }) {
 const MGP_DISPLAY = '"MGP Display", Rajdhani, sans-serif';
 const MGP_TEXT = '"MGP Text", Inter, sans-serif';
 const MGP_EXPANDED = '"MGP Display Expanded", "MGP Display", Rajdhani, sans-serif';
+// Recorta la caja de línea a la altura de mayúsculas: así posición, nombre y dorsal quedan centrados ópticamente en la fila.
+const CAP_TRIM = { textBox: "trim-both cap alphabetic", lineHeight: 1 };
 const TOWER_BG = "#0B0B0D";
 
 function towerName(name) {
@@ -688,8 +690,8 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
           <span className="absolute flex items-center justify-center rounded-full font-bold" style={{ left: -(compact ? 22 : 27), width: compact ? 18 : 22, height: compact ? 18 : 22, fontSize: compact ? 6.5 : 7.5, fontFamily: MGP_TEXT, background: marker === "LLP" ? "#E8C21A" : "#FFFFFF", color: "#0B0B0D", boxShadow: "0 0 0 2px rgba(11,11,13,0.85)" }}>{marker}</span>
         )}
         {mine && <span className="absolute inset-y-[3px] w-[3px] rounded-sm" style={{ left: -5, background: "#FFFFFF" }} />}
-        <span className="flex-shrink-0 text-right tabular-nums" style={{ width: compact ? 26 : 34, paddingRight: compact ? 5 : 7, fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 11 : 13, color: "#FFFFFF" }}>{isOut ? "–" : i + 1}</span>
-        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_DISPLAY, fontSize: compact ? 12.5 : 15, letterSpacing: "0.01em", color: "#FFFFFF" }}>
+        <span className="flex-shrink-0 text-right tabular-nums" style={{ width: compact ? 26 : 34, paddingRight: compact ? 5 : 7, fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 11 : 13, color: "#FFFFFF", ...CAP_TRIM }}>{isOut ? "–" : i + 1}</span>
+        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_DISPLAY, fontSize: compact ? 12.5 : 15, letterSpacing: "0.01em", color: "#FFFFFF", ...CAP_TRIM, paddingBlock: compact ? 3 : 4 }}>
           {!compact && <span style={{ fontWeight: 300, marginRight: 5 }}>{initial}</span>}
           <span style={{ fontWeight: 500 }}>{sn}</span>
         </span>
@@ -699,7 +701,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
           </span>
         )}
         <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: numW, height: rowH - (compact ? 6 : 8), borderRadius: 2, background: isOut ? "#3A3D44" : r.info.teamColor || "#555", color: textOnColor(isOut ? "#3A3D44" : r.info.teamColor || "#555"), fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: compact ? 12 : 15, lineHeight: 1 }}>
-          {r.info.number ?? ""}
+          <span style={CAP_TRIM}>{r.info.number ?? ""}</span>
         </span>
       </div>
     );
