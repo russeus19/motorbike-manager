@@ -885,8 +885,8 @@ function sessionTitle(kind) {
 /** Medidas de la torre: la misma maqueta en vertical y en horizontal, solo cambia la escala */
 function towerSizes(compact) {
   const z = compact
-    ? { rowH: 21, posW: 25, posF: 10, nameF: 11.5, numF: 11.5, numW: 28, boxH: 16, padX: 8, mark: 17, markF: 6, logoH: 15, logoW: 80, titleF: 13, labelF: 10, lapF: 22, deF: 10, footF: 10 }
-    : { rowH: 24, posW: 30, posF: 11.5, nameF: 13, numF: 13, numW: 32, boxH: 18, padX: 10, mark: 20, markF: 7, logoH: 18, logoW: 96, titleF: 15, labelF: 11, lapF: 26, deF: 11, footF: 11 };
+    ? { rowH: 21, posW: 31, posF: 10, nameF: 11.5, numF: 11.5, numW: 28, boxH: 16, padX: 8, mark: 17, markF: 6, logoH: 15, logoW: 80, titleF: 13, labelF: 10, lapF: 22, deF: 10, footF: 10 }
+    : { rowH: 24, posW: 36, posF: 11.5, nameF: 13, numF: 13, numW: 32, boxH: 18, padX: 10, mark: 20, markF: 7, logoH: 18, logoW: 96, titleF: 15, labelF: 11, lapF: 26, deF: 11, footF: 11 };
   // Inicial + tres letras del apellido: ~4,6 em en MGP Display (M y W son las más anchas)
   z.nameW = Math.ceil(z.nameF * 4.6);
   z.width = () => z.posW + z.nameW + 6 + z.numW + z.padX - 2;
@@ -1039,7 +1039,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     const { initial, short: sn } = towerName(r.info.name);
     const big = c.phase === "big";
     return (
-      <div key={r.id} data-crash-row={c.phase} className="absolute top-0 flex items-center overflow-hidden" style={{ left: -4, right: 0, height: z.rowH, zIndex: 2, transform: `translateY(${slot}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
+      <div key={r.id} data-crash-row={c.phase} className="absolute top-0 flex items-center overflow-hidden" style={{ left: -4, right: 0, height: z.rowH, zIndex: 4, transform: `translateY(${slot}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
         <span className="absolute inset-0" style={{ background: CRASH_RED, animation: "crashWipe 300ms ease-out both" }} />
         {big ? (
           <span className="relative w-full text-center" style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: Math.round(z.rowH * 0.8), color: "#FFFFFF", letterSpacing: "0.02em", ...CAP_TRIM, paddingBlock: 4 }}>
@@ -1142,7 +1142,9 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
             });
             return (
               <div className="relative" style={{ height: y, transition: "height 320ms cubic-bezier(.3,.7,.2,1)" }}>
-                {yellowFlag && <span className="absolute left-0 top-0 bottom-0" style={{ width: 3, background: FLAG_YELLOW, zIndex: 3, animation: "crashWipeDown 400ms ease-out both" }} />}
+                {/* Bandera amarilla: línea pegada al borde izquierdo, de la primera a la última fila;
+                    por encima de las filas y las barras, por debajo de la fila roja de CRASH */}
+                {yellowFlag && <span className="absolute left-0 top-0 bottom-0" style={{ width: compact ? 2.5 : 3, background: FLAG_YELLOW, zIndex: 3, animation: "crashWipeDown 400ms ease-out both" }} />}
                 {/* Orden fijo en el DOM (la posición la da el transform): si React moviera el nodo
                     al cambiar de puesto, el navegador reiniciaría la animación de su barra. */}
                 {nodes.sort((p, q) => (String(p.key) < String(q.key) ? -1 : 1))}
