@@ -7,7 +7,7 @@ import { tx, txj } from "../i18n/index.js";
 
 const SEASON_ROUNDS = 22;
 
-function money(v) {
+export function money(v) {
   const n = Math.round(v || 0);
   return `${n < 0 ? "-" : ""}€${Math.abs(n).toLocaleString()}`;
 }
@@ -22,7 +22,7 @@ function money(v) {
  * economyLog entries are free-text, not pre-categorized — every label
  * that ever gets logged (see logMoneyMovement's call sites in App.jsx)
  * is accounted for here. */
-function categorize(label) {
+export function categorize(label) {
   if (/Fichaje|Despido|Compensaci[oó]n acordada|Cl[aá]usula|Rescisi[oó]n de contrato|Anulaci[oó]n de rescisi[oó]n|Ventas de mercado|Sustituto:/.test(label)) return "fichajes";
   if (/I\+D/.test(label)) return "investigacion";
   if (/Fabricaci[oó]n|Ampliaci[oó]n de F[aá]brica|Ampliaci[oó]n de Staff|Reducci[oó]n de F[aá]brica|Reducci[oó]n de Staff/.test(label)) return "desarrollo";

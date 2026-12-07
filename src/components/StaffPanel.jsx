@@ -1,6 +1,9 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, UserPlus, Users, X } from "lucide-react";
-import { Panel, OverallBadge } from "./UIPrimitives.jsx";
+import { Panel, OverallBadge, PanelBareContext } from "./UIPrimitives.jsx";
+import { RAJ, SCANLINES, withAlpha } from "./Broadcast.jsx";
+import { attrColor } from "./RiderProfileStats.jsx";
+import { InfoNote, KpiStrip } from "./EscuderiaDrawers.jsx";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { StaffPhoto } from "./StaffPhoto.jsx";
@@ -19,8 +22,8 @@ const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
 export function MiniField({ value, label, color }) {
   return (
     <div className="min-w-0">
-      <div className="text-xs font-bold truncate" style={{ color: color || COLORS.text }}>{value}</div>
-      <div className="text-[9px] uppercase tracking-wider" style={{ color: COLORS.muted }}>{label}</div>
+      <div className="text-sm font-bold italic leading-none truncate pr-0.5" style={{ fontFamily: RAJ, color: color || COLORS.text }}>{value}</div>
+      <div className="text-[9px] uppercase tracking-wider mt-1 font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{label}</div>
     </div>
   );
 }
@@ -30,29 +33,33 @@ export function MiniField({ value, label, color }) {
  * ojeando (ojeador), en una pastilla del color del equipo. */
 export function StaffRow({ member, label, rider, accent, offer, onClick }) {
   const expiring = (member.contractYears || 0) <= 1;
+  const ov = staffOverall(member);
+  const edge = offer ? COLORS.gold : accent;
   return (
-    <button onClick={onClick} className="w-full min-w-0 text-left rounded-lg overflow-hidden block transition hover:brightness-110"
-      style={{ background: COLORS.panel2, border: `1px solid ${offer ? COLORS.gold : COLORS.rule}`, borderLeft: `3px solid ${offer ? COLORS.gold : accent}` }}>
-      <div className="flex items-center gap-3 p-3">
-        <div className="relative flex-shrink-0">
-          <StaffPhoto member={member} size={56} className="rounded-lg" />
+    <button onClick={onClick} className="relative w-full min-w-0 text-left rounded-xl overflow-hidden block transition hover:brightness-110"
+      style={{ background: `linear-gradient(115deg, ${withAlpha(edge, 0.2)} 0%, ${COLORS.panel2} 45%, ${COLORS.panel} 100%)`, border: `1px solid ${offer ? withAlpha(COLORS.gold, 0.7) : COLORS.rule}` }}>
+      <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
+      <span className="absolute left-0 inset-y-0 w-1" style={{ background: edge }} />
+      <div className="relative flex items-stretch gap-2.5 pl-2">
+        <div className="relative self-end flex-shrink-0 -mb-px" style={{ filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.5))" }}>
+          <StaffPhoto member={member} size={68} />
           {rider && (
-            // Pastilla del color del equipo con la foto de su piloto
-            <span className="absolute -bottom-1 -right-1 rounded-md overflow-hidden flex" style={{ background: accent, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
-              <RiderPhoto rider={rider} size={26} />
+            <span className="absolute bottom-1 -right-1 rounded-md overflow-hidden flex" style={{ background: accent, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.5))" }}>
+              <RiderPhoto rider={rider} size={24} />
             </span>
           )}
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <CountryFlag nat={member.nat} width={18} />
-            <span className="text-base sm:text-lg font-bold leading-tight truncate min-w-0" style={{ ...DISPLAY, color: COLORS.text }}>{member.name}</span>
-            <OverallBadge value={staffOverall(member)} accent={accent} />
+        <div className="flex-1 min-w-0 py-2.5 pr-3">
+          <div className="flex items-start gap-2 min-w-0">
+            <span className="flex-shrink-0 flex items-center justify-center font-bold italic rounded"
+              style={{ height: 20, minWidth: 26, padding: "0 3px 0 2px", fontSize: 15, lineHeight: 1, fontFamily: RAJ, background: "rgba(11,13,17,0.85)", color: ov >= 80 ? attrColor(ov) : COLORS.text }}>{ov}</span>
+            <span className="min-w-0 text-[15px] sm:text-base font-bold uppercase italic leading-[20px] truncate pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{member.name}</span>
           </div>
-          <div className="text-xs truncate mb-1.5" style={{ color: offer ? COLORS.gold : COLORS.muted }}>
-            {offer ? txj("Le quiere {0}", offer.teamName) : label}
+          <div className="flex items-center gap-1.5 mt-1 min-w-0 text-xs" style={{ color: offer ? COLORS.gold : COLORS.muted }}>
+            {member.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={member.nat} width={15} /></span>}
+            <span className="truncate">{offer ? txj("Le quiere {0}", offer.teamName) : label}</span>
           </div>
-          <div className="grid grid-cols-3 gap-x-3 max-w-sm">
+          <div className="grid grid-cols-3 gap-x-3 mt-2 max-w-xs">
             <MiniField value={txj("{0} años", member.age)} label={tx("Edad")} />
             <MiniField value={member.contractYears === 1 ? tx("Último año") : txj("{0} años", member.contractYears)} label={tx("Contrato")} color={expiring ? "#E08E45" : undefined} />
             <MiniField value={compactMoney(member.salary)} label={tx("Salario")} />
@@ -68,24 +75,31 @@ export function StaffRow({ member, label, rider, accent, offer, onClick }) {
 export function VacantRow({ label, rider, onClick, optional = false, title = null }) {
   const tone = optional ? COLORS.muted : COLORS.danger;
   return (
-    <button onClick={onClick} className="w-full min-w-0 text-left rounded-lg overflow-hidden block transition hover:brightness-110"
-      style={{ background: COLORS.panel2, border: `1px dashed ${tone}99`, borderLeft: `3px solid ${tone}` }}>
-      <div className="flex items-center gap-3 p-3">
-        {rider ? <RiderPhoto rider={rider} size={56} className="rounded-lg" /> : (
-          <div className="rounded-lg flex items-center justify-center flex-shrink-0" style={{ width: 56, height: 56, background: COLORS.panel, color: COLORS.muted }}><UserPlus size={22} /></div>
+    <button onClick={onClick} className="relative w-full min-w-0 text-left rounded-xl overflow-hidden block transition hover:brightness-110"
+      style={{ background: `linear-gradient(115deg, ${withAlpha(tone, 0.12)} 0%, rgba(11,13,17,0.55) 55%)`, border: `1px dashed ${withAlpha(tone, 0.6)}` }}>
+      <span className="absolute left-0 inset-y-0 w-1" style={{ background: tone }} />
+      <div className="flex items-center gap-3 p-3 pl-4">
+        {rider ? <RiderPhoto rider={rider} size={48} className="rounded-lg" /> : (
+          <div className="rounded-lg flex items-center justify-center flex-shrink-0" style={{ width: 48, height: 48, background: "rgba(11,13,17,0.6)", color: COLORS.muted }}><UserPlus size={20} /></div>
         )}
         <div className="flex-1 min-w-0">
-          <div className="text-base sm:text-lg font-bold leading-tight" style={{ ...DISPLAY, color: optional ? COLORS.text : COLORS.danger }}>{title || tx("Puesto vacío")}</div>
+          <div className="text-base font-bold uppercase italic leading-tight truncate pr-1" style={{ fontFamily: RAJ, color: optional ? COLORS.text : COLORS.danger }}>{title || tx("Puesto vacío")}</div>
           <div className="text-xs truncate" style={{ color: COLORS.muted }}>{optional ? label : <>{label} · {txj("lo cubre un interino ({0})", INTERIM_RATING)}</>}</div>
         </div>
-        <span className="text-sm font-bold px-3 py-2 rounded-lg flex-shrink-0 text-white" style={{ ...DISPLAY, background: "#3F9142" }}>{tx("Fichar")}</span>
+        <span className="text-sm font-bold uppercase italic px-3 py-2 rounded-lg flex-shrink-0 text-white pr-3.5" style={{ fontFamily: RAJ, background: "linear-gradient(115deg, #3F9142, #2F7A33)" }}>{tx("Fichar")}</span>
       </div>
     </button>
   );
 }
 
 export function SectionLabel({ children }) {
-  return <h4 className="text-sm font-bold mb-2" style={{ ...DISPLAY, color: COLORS.text, letterSpacing: "0.02em" }}>{children}</h4>;
+  return (
+    <div className="flex items-center gap-2 mb-2.5">
+      <span className="h-4 w-1.5 flex-shrink-0" style={{ background: COLORS.gold, transform: "skewX(-18deg)" }} />
+      <h4 className="text-sm font-bold uppercase italic tracking-wider pr-0.5 flex-shrink-0" style={{ fontFamily: RAJ, color: COLORS.text }}>{children}</h4>
+      <div className="flex-1 h-px" style={{ background: `linear-gradient(90deg, ${COLORS.rule}, transparent)` }} />
+    </div>
+  );
 }
 
 
@@ -96,11 +110,12 @@ export function StaffOffersBlock({ offers, members, onRespond, onResult }) {
     const m = members.find((x) => x.id === o.memberId);
     const respond = (choice) => { const r = onRespond(o.id, choice); if (r) onResult(r); };
     return (
-      <div key={o.id} className="rounded-xl p-3.5" style={{ background: `${COLORS.gold}12`, border: `1px solid ${COLORS.gold}66` }}>
+      <div key={o.id} className="relative overflow-hidden rounded-xl p-3.5 pl-4" style={{ background: `linear-gradient(115deg, ${COLORS.gold}2E, rgba(11,13,17,0.55) 65%)`, border: `1px solid ${COLORS.gold}99` }}>
+        <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: COLORS.gold }} />
         <div className="flex items-center gap-3 mb-2.5">
           <StaffPhoto member={m} size={44} className="rounded-lg" />
           <div className="flex-1 min-w-0">
-            <div className="text-base font-bold leading-tight" style={{ ...DISPLAY, color: COLORS.text }}>{txj("{0} quiere a {1}", o.teamName, m?.name)}</div>
+            <div className="text-base font-bold uppercase italic leading-tight pr-1" style={{ ...DISPLAY, color: COLORS.text }}>{txj("{0} quiere a {1}", o.teamName, m?.name)}</div>
             <div className="text-xs" style={{ color: COLORS.muted }}>{txj("{0} · le ofrece {1}/año por {2} años ({3}).", roleLabel(m?.role), compactMoney(o.salary), o.years, CATEGORY_DATA[o.categoryKey]?.label)}</div>
           </div>
         </div>
@@ -128,14 +143,15 @@ export function RenewExpiringCard({ team, roles, scale, seasonNumber, round, onR
   if (!expiring.length || !onRenewAll) return null;
   const total = expiring.reduce((s, m) => s + staffRenewAsk(m, scale), 0);
   return (
-    <div className="rounded-xl p-3.5" style={{ background: "#E08E4512", border: "1px solid #E08E4566" }}>
-      <div className="text-base font-bold leading-tight mb-0.5" style={{ ...DISPLAY, color: COLORS.text }}>
+    <div className="relative overflow-hidden rounded-xl p-3.5 pl-4" style={{ background: "linear-gradient(115deg, #E08E452E, rgba(11,13,17,0.55) 65%)", border: "1px solid #E08E4599" }}>
+      <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: "#E08E45" }} />
+      <div className="text-base font-bold uppercase italic leading-tight mb-0.5 pr-1" style={{ ...DISPLAY, color: COLORS.text }}>
         {expiring.length === 1 ? txj("{0} termina contrato esta temporada", expiring[0].name) : txj("{0} personas terminan contrato esta temporada", expiring.length)}
       </div>
       <div className="text-xs mb-2.5" style={{ color: COLORS.muted }}>
         {txj("Renovarlos con lo que pide cada uno: {0}/año en total, hasta el final de la temporada {1}.", compactMoney(total), staffContractEndSeason(staffContractYears(2, round), seasonNumber))}
       </div>
-      <button onClick={() => onRenewAll(roles)} className="w-full rounded-xl py-2.5 text-base font-bold text-white transition hover:brightness-110 active:scale-[0.99]" style={{ ...DISPLAY, background: "#3F9142" }}>
+      <button onClick={() => onRenewAll(roles)} className="w-full rounded-xl py-2.5 text-base font-bold uppercase italic tracking-wide text-white transition hover:brightness-110 active:scale-[0.99]" style={{ ...DISPLAY, background: "linear-gradient(115deg, #3F9142, #2F7A33)" }}>
         {expiring.length === 1 ? tx("Renovarle") : txj("Renovar a los {0}", expiring.length)}
       </button>
     </div>
@@ -156,6 +172,9 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
   // Las ofertas por la dirección deportiva se ven en su panel
   const offersHere = staffOffers.filter((o) => members.some((m) => m.id === o.memberId && TECH_STAFF_ROLES.includes(m.role)));
   const riders = playerTeam.riders || [];
+  const bare = useContext(PanelBareContext);
+  const techMembers = members.filter((m) => TECH_STAFF_ROLES.includes(m.role));
+  const vacancies = ["td", ...AREA_CHIEF_ROLES].filter((r) => !memberInRole(playerTeam, r)).length + crewSlotsOf(playerTeam).filter((slot) => !memberInRole(playerTeam, "crew", slot)).length;
 
   const slotRow = (role, slot = null) => {
     const m = memberInRole(playerTeam, role, slot);
@@ -184,7 +203,19 @@ export function StaffPanel({ playerTeam, budget, accent, scale, staffOffers = []
     >
       {expanded && (
         <div className="space-y-4">
-          <p className="text-xs" style={{ color: COLORS.muted }}>{tx("Tu personal técnico. El nivel de Staff sale de ellos: el director técnico y los jefes de área deciden cuánto, qué tan rápido y qué tan fiable sale cada proyecto de I+D; los jefes de mecánicos, el ritmo y la moral de su piloto.")}</p>
+          {bare ? (
+            <div>
+              <KpiStrip items={[
+                { label: tx("Sueldos/año"), value: compactMoney(techMembers.reduce((s, m) => s + (m.salary || 0), 0)) },
+                { label: tx("Acaban contrato"), value: expiringStaff(playerTeam, TECH_STAFF_ROLES).length, color: expiringStaff(playerTeam, TECH_STAFF_ROLES).length ? "#E08E45" : COLORS.text },
+                { label: tx("Ofertas recibidas"), value: offersHere.length, color: offersHere.length ? COLORS.gold : COLORS.text },
+                { label: tx("Puestos vacíos"), value: vacancies, color: vacancies ? COLORS.danger : COLORS.text },
+              ]} />
+              <InfoNote>{tx("El nivel de Staff sale de tu personal técnico: el director técnico y los jefes de área deciden cuánto, qué tan rápido y qué tan fiable sale cada proyecto de I+D; los jefes de mecánicos, el ritmo y la moral de su piloto.")}</InfoNote>
+            </div>
+          ) : (
+            <p className="text-xs" style={{ color: COLORS.muted }}>{tx("Tu personal técnico. El nivel de Staff sale de ellos: el director técnico y los jefes de área deciden cuánto, qué tan rápido y qué tan fiable sale cada proyecto de I+D; los jefes de mecánicos, el ritmo y la moral de su piloto.")}</p>
+          )}
 
           {offerResult && (
             <div className="rounded-xl px-3.5 py-2.5 text-sm font-semibold" style={{ background: offerResult.stays ? "#3F91421F" : `${COLORS.danger}1F`, color: offerResult.stays ? "#6FCF7C" : COLORS.danger }}>

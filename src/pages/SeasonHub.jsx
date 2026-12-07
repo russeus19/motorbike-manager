@@ -34,6 +34,7 @@ import { CircuitHero } from "../components/CircuitHero.jsx";
 import { Panel, PriorityAlertBanner } from "../components/UIPrimitives.jsx";
 import { compactMoneyHub } from "../components/EscTile.jsx";
 import { EscuderiaBox } from "../components/EscuderiaBox.jsx";
+import { EconomyDrawer, FactoryDrawer, MotoDrawer, SponsorsDrawer, WarehouseDrawer } from "../components/EscuderiaDrawers.jsx";
 import { bikeModelFor } from "../data/bikeModels.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
 import { ensureSponsors } from "../utils/sponsors.js";
@@ -195,13 +196,13 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   );
 
   const renderEscSection = (key) => {
-    if (key === "moto") return <BikeHero playerTeam={playerTeam} budget={budget} startProject={startProject} scale={scale} onOpenPackageReview={onOpenPackageReview} accent={accent} seasonNumber={seasonNumber} round={round} circuit={circuit} category={category} onOpenSponsors={() => openEscSection("patrocinadores")} onOpenManufacturerProfile={onOpenManufacturerProfile} manufacturerPreviousBikes={manufacturerPreviousBikes} motogpSeatTiers={motogpSeatTiers} />;
-    if (key === "economia") return <EconomyPanel category={category} lastEconomySummary={lastEconomySummary} seasonEconomyTotals={seasonEconomyTotals} economyLog={economyLog} budget={budget} accent={accent} playerTeam={playerTeam} round={round} seasonNumber={seasonNumber} expanded onToggleExpanded={() => {}} />;
-    if (key === "patrocinadores") return <SponsorsPanel playerTeam={playerTeam} onChooseSponsorOffer={onChooseSponsorOffer} onSearchSponsor={onSearchSponsor} onCancelSearchSponsor={onCancelSearchSponsor} onCancelSponsorContract={onCancelSponsorContract} accent={accent} expanded onToggleExpanded={() => {}} />;
-    if (key === "fabrica") return <FactoryPanel playerTeam={playerTeam} budget={budget} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} accent={accent} scale={scale} expanded onToggleExpanded={() => {}} />;
+    if (key === "moto") return <MotoDrawer team={playerTeam} budget={budget} scale={scale} accent={accent} category={category} motogpSeatTiers={motogpSeatTiers} startProject={startProject} onOpenPackageReview={onOpenPackageReview} />;
+    if (key === "economia") return <EconomyDrawer team={playerTeam} budget={budget} seasonTotals={seasonEconomyTotals} economyLog={economyLog} category={category} round={round} seasonNumber={seasonNumber} />;
+    if (key === "patrocinadores") return <SponsorsDrawer team={playerTeam} accent={accent} onChoose={onChooseSponsorOffer} onSearch={onSearchSponsor} onCancelSearch={onCancelSearchSponsor} onCancelContract={onCancelSponsorContract} />;
+    if (key === "fabrica") return <FactoryDrawer team={playerTeam} budget={budget} scale={scale} accent={accent} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} />;
+    if (key === "almacen") return <WarehouseDrawer team={playerTeam} budget={budget} scale={scale} accent={accent} ridersNeeded={ridersNeeded} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} />;
     if (key === "personal") return <StaffPanel seasonNumber={seasonNumber} round={round} expanded onToggleExpanded={() => {}} playerTeam={playerTeam} budget={budget} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} />;
     if (key === "direccion") return <SportingDirectorPanel playerTeam={playerTeam} categoryKey={category} seasonNumber={seasonNumber} round={round} freeAgents={freeAgents} budget={budget} onCancelScout={onCancelScout} onOpenRiderProfileById={onOpenRiderProfileById} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} expanded onToggleExpanded={() => {}} />;
-    if (key === "almacen") return <WarehousePanel playerTeam={playerTeam} budget={budget} scale={scale} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} expanded onToggleExpanded={() => {}} />;
     return null;
   };
 
