@@ -29,7 +29,7 @@ body {
 /* Torre de tiempos: barra de adelantamiento que entra en barrido de izquierda a derecha y sale igual */
 @keyframes towerSweep {
   0% { clip-path: inset(0 100% 0 0); }
-  7% { clip-path: inset(0 0 0 0); }
+  10% { clip-path: inset(0 0 0 0); }
   93% { clip-path: inset(0 0 0 0); }
   100% { clip-path: inset(0 0 0 100%); }
 }

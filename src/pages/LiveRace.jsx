@@ -706,6 +706,7 @@ const MGP_EXPANDED = '"MGP Display Expanded", "MGP Display", Rajdhani, sans-seri
 const CAP_TRIM = { textBox: "trim-both cap alphabetic", lineHeight: 1 };
 const TOWER_BG = "#0B0B0D";
 const OVERTAKE_MS = 2600; // lo que dura la barra de adelantamiento en la torre
+const OVERTAKE_SWEEP_MS = 260; // barrido de entrada; al acabar, el que adelanta sube
 
 function towerName(name) {
   const parts = String(name || "").trim().split(/\s+/);
@@ -749,36 +750,56 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
   const shownLap = finished ? laps : lap;
   // Adelantamientos: comparando el orden con el anterior (sin contar a los caídos),
   // quien sube se marca en verde con flecha arriba y quien baja en amarillo con flecha abajo.
-  const prevOrderRef = useRef(null);
+  // Orden que se pinta: va un paso por detrás del real para que, al haber un adelantamiento,
+  // primero entren las barras y después el que adelanta suba por encima del adelantado.
+  const shownRef = useRef(null);
+  const [shownIds, setShownIds] = useState(null);
+  const latestRef = useRef([]);
+  const frozenRef = useRef(false);
+  const finishedRef = useRef(finished);
+  finishedRef.current = finished;
   const [flash, setFlash] = useState({});
   const timersRef = useRef(new Set());
-  const runningKey = running.map((r) => r.id).join(",");
-  useEffect(() => {
-    const ids = runningKey ? runningKey.split(",") : [];
-    const prev = prevOrderRef.current;
-    prevOrderRef.current = ids;
-    if (!prev || finished) return;
+  const later = (fn, ms) => {
+    const t = setTimeout(() => { timersRef.current.delete(t); fn(); }, ms);
+    timersRef.current.add(t);
+  };
+  const commit = (list) => { shownRef.current = list; setShownIds(list); };
+  const apply = (ids) => {
+    const prev = shownRef.current;
+    if (!prev || finishedRef.current) return commit(ids);
     const now = new Set(ids);
-    const before = prev.filter((id) => now.has(id));
+    const before = prev.filter((id) => now.has(id)); // los caídos salen sin contar como adelantamiento
     const prevIdx = new Map(before.map((id, k) => [id, k]));
     const moved = ids.map((id, k) => [id, prevIdx.has(id) ? Math.sign(prevIdx.get(id) - k) : 0]).filter(([, d]) => d !== 0);
-    // Un salto masivo (salida, saltar al resultado) no es un adelantamiento
-    if (!moved.length || moved.length > 8) return;
+    // Sin cambios, o un salto masivo (salida, saltar al resultado): se aplica tal cual
+    if (!moved.length || moved.length > 8 || before.length !== ids.length) return commit(ids);
     const at = performance.now();
     setFlash((f) => {
       const next = { ...f };
       moved.forEach(([id, d]) => { next[id] = { up: d > 0, at }; });
       return next;
     });
-    const t = setTimeout(() => {
-      timersRef.current.delete(t);
-      setFlash((f) => {
-        const next = { ...f };
-        moved.forEach(([id]) => { if (next[id]?.at === at) delete next[id]; });
-        return next;
-      });
-    }, OVERTAKE_MS);
-    timersRef.current.add(t);
+    later(() => setFlash((f) => {
+      const next = { ...f };
+      moved.forEach(([id]) => { if (next[id]?.at === at) delete next[id]; });
+      return next;
+    }), OVERTAKE_MS);
+    commit(before);
+    frozenRef.current = true;
+    later(() => {
+      frozenRef.current = false;
+      commit(ids);
+      if (latestRef.current.join(",") !== ids.join(",")) apply(latestRef.current);
+    }, OVERTAKE_SWEEP_MS);
+  };
+  const runningKey = running.map((r) => r.id).join(",");
+  useEffect(() => {
+    const ids = runningKey ? runningKey.split(",") : [];
+    latestRef.current = ids;
+    if (finished) { frozenRef.current = false; commit(ids); return; }
+    if (!frozenRef.current) apply(ids);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runningKey, finished]);
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
   // Vuelta larga pendiente de tus pilotos (LLP, como en la tele)
@@ -789,17 +810,21 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     const cur = !row || row.status === "grid" ? 1 : Math.floor(Math.max(0, row.progress)) + 1;
     return pr.longLap.issued < cur && !(pr.longLap.servedLap != null && pr.longLap.servedLap < cur);
   };
-  const renderRow = (r, i, isOut) => {
+  const byId = new Map(running.map((r) => [r.id, r]));
+  const shownRunning = shownIds
+    ? [...shownIds.filter((id) => byId.has(id)).map((id) => byId.get(id)), ...running.filter((r) => !shownIds.includes(r.id))]
+    : running;
+  const renderRow = (r, i, isOut, slot) => {
     const { initial, short: sn } = towerName(r.info.name);
     const mine = playerRiderIds.includes(r.id);
     const inPit = !isOut && r.pitBlend > 0.05 && !finished;
-    const prev = running[i - 1];
+    const prev = shownRunning[i - 1];
     const interval = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
     const marker = isOut ? null : inPit ? "BOX" : llp(r.id) ? "LLP" : null;
     const fl = !isOut && flash[r.id];
     const boxBg = isOut ? "#3A3D44" : r.info.teamColor || "#555";
     return (
-      <div key={r.id} className="relative flex items-center" style={{ height: z.rowH, paddingRight: z.padX - 2, opacity: isOut ? 0.45 : 1 }}>
+      <div key={r.id} className="absolute left-0 right-0 top-0 flex items-center" style={{ height: z.rowH, paddingRight: z.padX - 2, opacity: isOut ? 0.45 : 1, transform: `translateY(${slot * z.rowH}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
         {marker && (
           <span className="absolute flex items-center justify-center rounded-full font-bold" style={{ left: -(z.mark + 5), width: z.mark, height: z.mark, fontSize: z.markF, fontFamily: MGP_TEXT, background: marker === "LLP" ? "#E8C21A" : "#FFFFFF", color: "#0B0B0D", boxShadow: "0 0 0 2px rgba(11,11,13,0.85)" }}>{marker}</span>
         )}
@@ -849,8 +874,10 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
       </button>
       {open && (
         <div className="min-h-0 overflow-y-auto" style={{ background: TOWER_BG, padding: "3px 0 2px", scrollbarWidth: "none" }}>
-          {running.map((r, i) => renderRow(r, i, false))}
-          {out.map((r) => renderRow(r, -1, true))}
+          <div className="relative" style={{ height: (shownRunning.length + out.length) * z.rowH }}>
+            {shownRunning.map((r, i) => renderRow(r, i, false, i))}
+            {out.map((r, k) => renderRow(r, -1, true, shownRunning.length + k))}
+          </div>
         </div>
       )}
       <div className="flex-shrink-0 flex items-center gap-1.5" style={{ background: TOWER_BG, padding: `5px ${z.padX}px 7px`, borderRadius: "0 0 4px 4px", borderTop: open ? "1px solid rgba(255,255,255,0.08)" : "none" }}>
