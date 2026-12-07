@@ -29,12 +29,12 @@ body {
 @font-face { font-family: "MGP Inline"; src: url("/assets/fonts/MGP/Inline/MGPInline-MediumExpanded.otf") format("opentype"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "MGP Inline"; src: url("/assets/fonts/MGP/Inline/MGPInline-BoldExpanded.otf") format("opentype"); font-weight: 700; font-display: swap; }
 
-/* Torre de tiempos: barra de adelantamiento que entra en barrido de izquierda a derecha y sale igual */
+/* Torre de tiempos: barra de adelantamiento que entra en barrido de izquierda a derecha y se recoge de derecha a izquierda */
 @keyframes towerSweep {
   0% { clip-path: inset(0 100% 0 0); }
   9% { clip-path: inset(0 0 0 0); }
   92% { clip-path: inset(0 0 0 0); }
-  100% { clip-path: inset(0 0 0 100%); }
+  100% { clip-path: inset(0 100% 0 0); }
 }
 @media (prefers-reduced-motion: reduce) {
   @keyframes towerSweep { 0%, 100% { clip-path: none; } }
