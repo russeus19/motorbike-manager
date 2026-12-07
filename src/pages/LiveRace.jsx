@@ -571,12 +571,17 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const color = accent || COLORS.gold;
 
   const [showGaps, setShowGaps] = useState(false);
-  const towerW = towerSizes(narrow).width();
+  // Paddock de WorldSBK: su propio grafismo; el resto, el de MotoGP
+  const wsbk = WSBK_CATEGORIES.has(category);
+  const wz = wsbkSizes(narrow);
+  const towerW = wsbk ? wz.width : towerSizes(narrow).width();
   // Una sola barra de mandos arriba; en vertical ocupa todo el ancho y la torre va debajo
   const BAR_H = 36;
   const towerTop = narrow ? 12 + BAR_H + 8 : 12;
   const topH = 12 + BAR_H + 8;
-  const towerLeft = narrow ? 24 : 30; // hueco a la izquierda para BOX / LLP
+  const towerLeft = wsbk ? 12 : narrow ? 24 : 30; // hueco a la izquierda para BOX / LLP
+  // La cabecera de WorldSBK es más ancha que la lista: la barra de mandos empieza detrás
+  const hudLeft = narrow ? 12 : towerLeft + Math.max(towerW, wsbk ? wz.headerW : 0) + 12;
   const pitSide = wide && pitWall && pitOpen;
   const pitBottomBar = !!pitWall && !wide;
   const insets = {
@@ -593,14 +598,23 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
 
       {/* Arriba a la izquierda: vueltas; debajo, la torre de tiempos */}
       <div className="absolute flex flex-col gap-2" style={{ left: towerLeft, top: towerTop, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
+        {wsbk ? (
+          <WsbkTower category={category} kind={kind} lap={state.leaderLap} laps={laps} finished={finished} board={board} compact={narrow} />
+        ) : (
         <BroadcastTower category={category} kind={kind} gpName={gpName} lap={state.leaderLap} laps={laps} finished={finished}
           wet={wetNow} damp={damp} board={board} playerRiderIds={playerRiderIds} plansById={plansById} projectionsById={projectionsById}
           open compact={narrow} showGaps={showGaps} onToggleGaps={() => setShowGaps((v) => !v)}
           yellowFlag={!!flag && !flag.leaving} onCrash={onCrash} />
+        )}
       </div>
+      {wsbk && gpName && (
+        <div className="absolute" style={{ right: insets.right + 4, bottom: insets.bottom + 2, pointerEvents: "none", fontFamily: SBK_FONT, fontWeight: 700, fontStyle: "italic", fontSize: narrow ? 12 : 15, color: "#FFFFFF", textShadow: "0 1px 3px rgba(0,0,0,0.7)" }}>
+          {sbkHashtag(gpName)}
+        </div>
+      )}
 
       {/* Arriba: una sola fila con velocidad, cámara, paneles y botón de avanzar */}
-      <HudBar left={narrow ? 12 : towerLeft + towerW + 12} fitKey={`${vp.w}x${vp.h}x${finished ? 1 : 0}x${cameraRiders.length}`}>
+      <HudBar left={hudLeft} fitKey={`${vp.w}x${vp.h}x${finished ? 1 : 0}x${cameraRiders.length}`}>
         {(lvl) => (
           <>
             <button onClick={() => onPause(!paused)} disabled={finished} className="flex-shrink-0 h-9 w-9 flex items-center justify-center"
@@ -749,6 +763,136 @@ function CrashCard({ r, leaving, compact, width, maxWidth }) {
           {first && <span style={{ fontWeight: 400, marginRight: 4 }}>{first.toUpperCase()}</span>}
           <span style={{ fontWeight: 700 }}>{last.toUpperCase()}</span>
         </span>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Grafismo de WorldSBK (Superbike, Supersport, Sportbike y WorldWCR)  */
+/* ------------------------------------------------------------------ */
+const WSBK_CATEGORIES = new Set(["superbikes", "supersport", "sportbike", "worldwcr"]);
+const SBK_FONT = '"TT Supermolot Neue", "Rajdhani", sans-serif';
+const SBK_RED = "#E3001B";
+const SBK_GAIN_MS = 3000; // cuadrado rojo en la posición del que acaba de ganar un puesto
+const SBK_CLASS = { superbikes: "SUPERBIKE", supersport: "SUPERSPORT", sportbike: "SPORTBIKE", worldwcr: "WORLDWCR" };
+
+function wsbkSizes(compact) {
+  const z = compact
+    ? { rowH: 20, posW: 24, posF: 13, nameF: 13, numW: 22, boxH: 16, numF: 12, bar: 2.5, headerH: 40, redW: 40, titleF: 16, subF: 13, lapsF: 30, lapsSmF: 10 }
+    : { rowH: 23, posW: 28, posF: 15, nameF: 15, numW: 26, boxH: 19, numF: 14, bar: 3, headerH: 48, redW: 50, titleF: 20, subF: 16, lapsF: 38, lapsSmF: 12 };
+  z.nameW = Math.ceil(z.nameF * 2.15); // tres letras ("Mon", "SLo")
+  z.listW = 3 + z.posW + 5 + z.bar + 5 + z.nameW + 4 + z.numW + 4;
+  z.width = z.redW + z.listW;
+  z.headerW = z.redW + (compact ? 116 : 146) + 3 + (compact ? 78 : 96);
+  return z;
+}
+
+/** "#ThaiWorldSBK", como en la retransmisión */
+function sbkHashtag(gpName) {
+  const g = gpHashtag(String(txEn(gpName || "")).replace(/\s+Round$/i, ""));
+  return g ? g.replace(/GP$/, "WorldSBK") : "";
+}
+
+/** Tres letras del apellido ("Lec"); si dos coinciden, inicial + dos letras ("SLo", "ALo") */
+function sbkAbbrevs(order) {
+  const parts = order.map((r) => {
+    const { initial, short } = towerName(r.info.name);
+    const sur = String(r.info.name || "").trim().split(/\s+/).slice(1).join("").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z]/g, "") || short;
+    return { id: r.id, initial, sur };
+  });
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
+  const base = parts.map((p) => cap(p.sur.slice(0, 3)));
+  const count = {};
+  base.forEach((b) => { count[b] = (count[b] || 0) + 1; });
+  const out = {};
+  parts.forEach((p, i) => { out[p.id] = count[base[i]] > 1 && p.initial ? p.initial + cap(p.sur.slice(0, 2)) : base[i]; });
+  return out;
+}
+
+function WsbkTower({ category, kind, lap, laps, finished, board, compact }) {
+  const z = wsbkSizes(compact);
+  const running = board.order.filter((r) => r.status !== "crashed");
+  const out = board.order.filter((r) => r.status === "crashed");
+  const abbr = useMemo(() => sbkAbbrevs(board.order), [board.order.map((r) => r.id).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Quien gana un puesto (sin contar a los caídos) lleva su posición en rojo un momento
+  const prevRef = useRef(null);
+  const [gain, setGain] = useState({});
+  const timers = useRef(new Set());
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const runningKey = running.map((r) => r.id).join(",");
+  useEffect(() => {
+    const ids = runningKey ? runningKey.split(",") : [];
+    const prev = prevRef.current;
+    prevRef.current = ids;
+    if (!prev || finished) return;
+    const now = new Set(ids);
+    const before = prev.filter((id) => now.has(id));
+    const prevIdx = new Map(before.map((id, k) => [id, k]));
+    const up = ids.filter((id, k) => prevIdx.has(id) && prevIdx.get(id) > k);
+    if (!up.length || up.length > 8) return;
+    const at = performance.now();
+    setGain((g) => { const n = { ...g }; up.forEach((id) => { n[id] = at; }); return n; });
+    const t = setTimeout(() => {
+      timers.current.delete(t);
+      setGain((g) => { const n = { ...g }; up.forEach((id) => { if (n[id] === at) delete n[id]; }); return n; });
+    }, SBK_GAIN_MS);
+    timers.current.add(t);
+  }, [runningKey, finished]);
+
+  const toGo = Math.max(0, laps - lap + 1);
+  const title = SBK_CLASS[category] || "SUPERBIKE";
+  const race = kind === "worldsbk-race1" ? "Race 1" : kind === "worldsbk-superpole" ? "Superpole Race" : "Race 2";
+  const rows = [...running.map((r, i) => ({ r, pos: i + 1 })), ...out.map((r) => ({ r, pos: null }))];
+  const slot = new Map(rows.map((x, k) => [x.r.id, k]));
+
+  return (
+    <div className="flex flex-col min-h-0" style={{ fontFamily: SBK_FONT, color: "#FFFFFF", maxHeight: "100%" }}>
+      {/* Cabecera: cuadrado rojo, campeonato y carrera, separador rojo y vueltas que faltan */}
+      <div className="flex-shrink-0 flex items-stretch" style={{ height: z.headerH, width: z.headerW }}>
+        <span style={{ width: z.redW, background: SBK_RED }} />
+        <div className="flex flex-col justify-center" style={{ flex: 1, padding: `0 ${compact ? 8 : 10}px`, background: "rgba(12,12,15,0.82)", lineHeight: 1 }}>
+          <span style={{ fontWeight: 500, fontSize: z.titleF, letterSpacing: "0.04em", whiteSpace: "nowrap" }}>{title}</span>
+          <span style={{ fontWeight: 400, fontSize: z.subF, textAlign: "right", marginTop: compact ? 2 : 3, whiteSpace: "nowrap" }}>{race}</span>
+        </div>
+        <span style={{ width: 3, background: SBK_RED }} />
+        <div className="flex items-center" style={{ width: compact ? 78 : 96, padding: `0 ${compact ? 7 : 9}px`, background: "rgba(12,12,15,0.82)", gap: compact ? 4 : 6 }}>
+          {finished || toGo <= 1 ? (
+            <span style={{ fontWeight: 600, fontSize: compact ? 15 : 19, lineHeight: 1, whiteSpace: "nowrap" }}>{finished ? "Finish" : "Last Lap"}</span>
+          ) : (
+            <>
+              <span className="tabular-nums" style={{ fontWeight: 500, fontSize: z.lapsF, lineHeight: 0.8 }}>{toGo}</span>
+              <span style={{ fontWeight: 400, fontSize: z.lapsSmF, lineHeight: 1.05 }}>Laps<br />to Go</span>
+            </>
+          )}
+        </div>
+      </div>
+      {/* Lista: fondo translúcido con la línea roja a la izquierda */}
+      <div className="min-h-0 overflow-y-auto" style={{ marginLeft: z.redW, width: z.listW + 24, scrollbarWidth: "none" }}>
+        <div className="relative" style={{ width: z.listW, height: rows.length * z.rowH + 4, background: "rgba(12,12,15,0.6)", borderLeft: `3px solid ${SBK_RED}` }}>
+          {/* Orden fijo en el DOM; el puesto lo da el transform */}
+          {[...rows].sort((a, b) => (a.r.id < b.r.id ? -1 : 1)).map(({ r, pos }) => {
+            const k = slot.get(r.id);
+            const isOut = pos == null;
+            const hot = !isOut && gain[r.id];
+            const inPit = !isOut && r.pitBlend > 0.05 && !finished;
+            const color = isOut ? "#5A5D64" : r.info.teamColor || "#666";
+            return (
+              <div key={r.id} className="absolute left-0 flex items-center" style={{ top: 2, height: z.rowH, width: z.listW + 20, opacity: isOut ? 0.5 : 1, transform: `translateY(${k * z.rowH}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
+                <span className="flex-shrink-0 flex items-center justify-end tabular-nums" style={{ width: z.posW, height: z.rowH - 2, paddingRight: compact ? 4 : 5, background: hot ? SBK_RED : "transparent", fontWeight: 400, fontSize: z.posF, transition: "background 150ms" }}>
+                  {isOut ? "–" : pos}
+                </span>
+                <span className="flex-shrink-0" style={{ marginLeft: 5, width: z.bar, height: Math.round(z.rowH * 0.72), background: color }} />
+                <span className="flex-shrink-0" style={{ marginLeft: 5, width: z.nameW, fontWeight: 400, fontSize: z.nameF, whiteSpace: "nowrap", lineHeight: 1 }}>{abbr[r.id]}</span>
+                <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ marginLeft: 4, width: z.numW, height: z.boxH, background: color, color: textOnColor(color), fontWeight: 700, fontStyle: "italic", fontSize: z.numF, lineHeight: 1 }}>
+                  {r.info.number ?? ""}
+                </span>
+                {inPit && <span className="flex-shrink-0" style={{ marginLeft: compact ? 5 : 7, fontWeight: 500, fontSize: z.nameF, lineHeight: 1 }}>P</span>}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
