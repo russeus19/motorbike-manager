@@ -838,8 +838,10 @@ const MGP_EXPANDED = '"MGP Display Expanded", "MGP Display", Rajdhani, sans-seri
 // Recorta la caja de línea a la altura de mayúsculas: así posición, nombre y dorsal quedan centrados ópticamente en la fila.
 const CAP_TRIM = { textBox: "trim-both cap alphabetic", lineHeight: 1 };
 const TOWER_BG = "#0B0B0D";
-const OVERTAKE_MS = 2600; // lo que dura la barra de adelantamiento en la torre
-const OVERTAKE_SWEEP_MS = 260; // barrido de entrada; al acabar, el que adelanta sube
+const OVERTAKE_MS = 3000; // lo que dura la barra de adelantamiento en la torre
+// Las dos barras entran a la vez (0,26 s), se quedan iluminadas en su sitio y, al cabo de este
+// tiempo, el verde sube a la posición del amarillo y el amarillo baja a la del verde.
+const OVERTAKE_SWAP_MS = 1100;
 // Caída en la torre (tiempos sacados de la retransmisión)
 const CRASH_BIG_MS = 1300;   // "CAÍDA" grande ocupando la fila
 const CRASH_HOLD_MS = 3400;  // quieta en su puesto antes de bajar
@@ -866,6 +868,14 @@ function gpHashtag(gpName) {
     .replace(/[^A-Za-z0-9 ]/g, "")
     .split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("");
   return clean ? `#${clean}GP` : "";
+}
+
+// Ancho de cada título en MGP Display Regular (em), para que entre en una sola línea
+const TITLE_EM = { "GRAND PRIX": 7.81, SPRINT: 4.86, "RACE 1": 4.37, "SUPERPOLE RACE": 10.76 };
+function titleSize(title, z) {
+  const avail = z.width() - 2 * z.padX - 2;
+  const em = (TITLE_EM[title] ?? title.length * 0.8) + 0.01 * title.length;
+  return Math.min(z.titleF, Math.floor((avail / em) * 10) / 10);
 }
 
 function sessionTitle(kind) {
@@ -945,7 +955,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
       frozenRef.current = false;
       commit(ids);
       if (latestRef.current.join(",") !== ids.join(",")) apply(latestRef.current);
-    }, OVERTAKE_SWEEP_MS);
+    }, OVERTAKE_SWAP_MS);
   };
   const runningKey = running.map((r) => r.id).join(",");
   useEffect(() => {
@@ -1102,7 +1112,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
       title={showGaps ? tx("Ver solo posiciones") : tx("Ver diferencias")} style={{ pointerEvents: "auto", maxHeight: "100%" }}>
       <div className="flex-shrink-0 text-left" style={{ background: TOWER_BG, padding: `${z.padX}px ${z.padX}px ${z.padX - 2}px`, borderRadius: "4px 4px 0 0" }}>
         <ChampionshipLogo categoryKey={category} area={z.logoW * z.logoH * 0.7} maxHeight={z.logoH} maxWidth={z.logoW} style={{ filter: "brightness(0) invert(1)" }} />
-        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: z.titleF, lineHeight: 1.05, color: "#FFFFFF", letterSpacing: "0.01em", marginTop: 1 }}>{sessionTitle(kind).toUpperCase()}</div>
+        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: titleSize(sessionTitle(kind).toUpperCase(), z), lineHeight: 1.05, color: "#FFFFFF", letterSpacing: "0.01em", marginTop: 1, whiteSpace: "nowrap" }}>{sessionTitle(kind).toUpperCase()}</div>
         <div style={{ height: 3, background: "rgba(255,255,255,0.35)", margin: "6px 0 5px", borderRadius: 2 }} />
         <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: z.labelF, lineHeight: 1, color: "#FFFFFF" }}>{finished ? "FINAL" : "LAP"}</div>
         <div className="flex items-baseline gap-1" style={{ fontFamily: MGP_DISPLAY, color: "#FFFFFF", lineHeight: 1, marginTop: 2 }}>
