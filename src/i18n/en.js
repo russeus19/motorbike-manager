@@ -2334,6 +2334,4 @@ export const EN = {
   "Ver diferencias": "Show gaps",
   "Ver solo posiciones": "Show positions only",
   "Velocidad": "Speed",
-  "Bandera amarilla": "Yellow flag",
-  "Sector {0}": "Sector {0}",
 };

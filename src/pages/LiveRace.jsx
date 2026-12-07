@@ -4,7 +4,7 @@ import { RAJ, SCANLINES, textOnColor, withAlpha } from "../components/Broadcast.
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { RiderPhoto } from "../components/RiderPhoto.jsx";
-import { tx, txj } from "../i18n/index.js";
+import { tx, txEn, txj } from "../i18n/index.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { buildRaceTimeline, buildTrackModel, raceStateAt } from "../utils/trackModel.js";
 import { RaceTrackMap } from "../components/RaceTrackMap.jsx";
@@ -680,11 +680,11 @@ function YellowFlagBanner({ sector, leaving, compact }) {
     <div className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`} style={{ height: compact ? 26 : 32, padding: compact ? "0 9px" : "0 14px", background: FLAG_YELLOW, color: "#0B0B0D",
       clipPath: "polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%)",
       animation: leaving ? "crashWipeOut 300ms ease-in both" : "crashWipe 320ms ease-out both" }}>
-      <span style={{ fontFamily: compact ? MGP_DISPLAY : MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 11.5 : 15, whiteSpace: "nowrap", ...CAP_TRIM }}>{tx("Bandera amarilla").toUpperCase()}</span>
+      <span style={{ fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 11 : 15, whiteSpace: "nowrap", ...CAP_TRIM }}>YELLOW FLAG</span>
       {sector && (
         <span className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`} style={{ animation: "gfxFadeIn 300ms ease-out 450ms both" }}>
           <span style={{ width: 1.5, height: compact ? 12 : 16, background: "#0B0B0D" }} />
-          <span style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: compact ? 10 : 13, whiteSpace: "nowrap", ...CAP_TRIM }}>{txj("Sector {0}", sector).toUpperCase()}</span>
+          <span style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: compact ? 10 : 13, whiteSpace: "nowrap", ...CAP_TRIM }}>{`SECTOR ${sector}`}</span>
         </span>
       )}
     </div>
@@ -706,11 +706,11 @@ function CrashCard({ r, leaving, compact, width, maxWidth }) {
       <div className="relative overflow-hidden" style={{ height: topH, background: `repeating-linear-gradient(118deg, rgba(0,0,0,0) 0 22px, rgba(0,0,0,0.16) 22px 34px), linear-gradient(90deg, ${CRASH_RED}, #A8000E)`, borderBottom: `2px solid ${CRASH_RED}` }}>
         {/* Fase 1: CAÍDA grande */}
         <div className="absolute inset-0 flex items-center justify-center" style={{ transform: full ? "translateX(-60%)" : "none", opacity: full ? 0 : 1, transition: ease }}>
-          <span style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: compact ? 23 : 30, color: "#FFFFFF", ...CAP_TRIM }}>{tx("Caída").toUpperCase()}</span>
+          <span style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: compact ? 23 : 30, color: "#FFFFFF", ...CAP_TRIM }}>CRASH</span>
         </div>
         {/* Fase 2: CAÍDA pequeño, dorsal y cara */}
         <div className="absolute inset-0 flex items-center" style={{ transform: full ? "none" : "translateX(35%)", opacity: full ? 1 : 0, transition: ease }}>
-          <span className="flex-shrink-0" style={{ paddingLeft: compact ? 9 : 12, fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 12 : 15, color: "#FFFFFF", ...CAP_TRIM }}>{tx("Caída").toUpperCase()}</span>
+          <span className="flex-shrink-0" style={{ paddingLeft: compact ? 9 : 12, fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 12 : 15, color: "#FFFFFF", ...CAP_TRIM }}>CRASH</span>
           <span className="flex-1" />
           <span className="flex-shrink-0 flex items-center justify-center" style={{ minWidth: compact ? 34 : 44, height: compact ? 22 : 28, padding: "0 4px", border: "2px solid #FFFFFF", borderRadius: 3, background: "rgba(0,0,0,0.12)" }}>
             <span style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: compact ? 15 : 19, color: "#FFFFFF", ...CAP_TRIM }}>{r.info.number ?? ""}</span>
@@ -834,9 +834,9 @@ function towerName(name) {
   return { initial: initial.toUpperCase(), short: surname.slice(0, 3).toUpperCase() };
 }
 
-/** Etiqueta del Gran Premio para el pie: "#TailandiaGP", "#AmericasGP" */
+/** Etiqueta del Gran Premio para el pie, en inglés como en la tele: "#ThaiGP", "#AmericasGP" */
 function gpHashtag(gpName) {
-  const clean = String(gpName || "")
+  const clean = String(txEn(gpName || ""))
     .replace(/^Gran Premio (de |del )?(la |las |los |el )?/i, "")
     .replace(/^(Grand Prix of (the )?)/i, "")
     .replace(/ Grand Prix$/i, "")
@@ -847,7 +847,7 @@ function gpHashtag(gpName) {
 }
 
 function sessionTitle(kind) {
-  return kind === "sprint" ? tx("Sprint") : kind === "worldsbk-race1" ? "Race 1" : kind === "worldsbk-superpole" ? "Superpole Race" : tx("Gran Premio");
+  return kind === "sprint" ? "Sprint" : kind === "worldsbk-race1" ? "Race 1" : kind === "worldsbk-superpole" ? "Superpole Race" : "Grand Prix";
 }
 
 /** Medidas de la torre: la misma maqueta en vertical y en horizontal, solo cambia la escala */
@@ -996,7 +996,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
         <span className="absolute inset-0" style={{ background: CRASH_RED, animation: "crashWipe 300ms ease-out both" }} />
         {big ? (
           <span className="relative w-full text-center" style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: Math.round(z.rowH * 0.8), color: "#FFFFFF", letterSpacing: "0.02em", ...CAP_TRIM, paddingBlock: 4 }}>
-            {tx("Caída").toUpperCase()}
+            CRASH
           </span>
         ) : (
           <>
@@ -1006,7 +1006,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
             </span>
             <span className="flex-1" />
             <span className="relative flex-shrink-0" style={{ paddingLeft: 6, paddingRight: z.padX - 2, fontFamily: MGP_DISPLAY, fontWeight: 700, fontSize: z.nameF, letterSpacing: "0.02em", color: "#FFFFFF", ...CAP_TRIM, paddingBlock: 4 }}>
-              {tx("Caída").toUpperCase()}
+              CRASH
             </span>
           </>
         )}
@@ -1035,7 +1035,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
         <span className="flex-1" style={{ minWidth: 6 }} />
         {showGaps && (
           <span className="flex-shrink-0 text-right tabular-nums" style={{ width: z.gapW, paddingRight: 6, fontFamily: MGP_TEXT, fontWeight: 500, fontSize: z.footF, color: "rgba(255,255,255,0.75)" }}>
-            {isOut ? "" : i === 0 ? (finished ? "" : tx("Líder")) : interval == null ? "" : `+${interval.toFixed(compact ? 1 : 3)}`}
+            {isOut ? "" : i === 0 ? (finished ? "" : "Leader") : interval == null ? "" : `+${interval.toFixed(compact ? 1 : 3)}`}
           </span>
         )}
         <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: z.numW, height: z.boxH, borderRadius: 2, background: boxBg, color: textOnColor(boxBg), fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: z.numF, lineHeight: 1 }}>
@@ -1063,10 +1063,10 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
         <ChampionshipLogo categoryKey={category} area={z.logoW * z.logoH * 0.7} maxHeight={z.logoH} maxWidth={z.logoW} style={{ filter: "brightness(0) invert(1)" }} />
         <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: z.titleF, lineHeight: 1.05, color: "#FFFFFF", letterSpacing: "0.01em", marginTop: 1 }}>{sessionTitle(kind).toUpperCase()}</div>
         <div style={{ height: 3, background: "rgba(255,255,255,0.35)", margin: "6px 0 5px", borderRadius: 2 }} />
-        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: z.labelF, lineHeight: 1, color: "#FFFFFF" }}>{finished ? tx("Final").toUpperCase() : tx("Vuelta").toUpperCase()}</div>
+        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: z.labelF, lineHeight: 1, color: "#FFFFFF" }}>{finished ? "FINAL" : "LAP"}</div>
         <div className="flex items-baseline gap-1" style={{ fontFamily: MGP_DISPLAY, color: "#FFFFFF", lineHeight: 1, marginTop: 2 }}>
           <span style={{ fontWeight: 500, fontSize: z.lapF }}>{shownLap}</span>
-          <span style={{ fontWeight: 500, fontSize: z.deF }}>{tx("de").toUpperCase()}</span>
+          <span style={{ fontWeight: 500, fontSize: z.deF }}>OF</span>
           <span style={{ fontWeight: 500, fontSize: z.lapF }}>{laps}</span>
         </div>
       </button>

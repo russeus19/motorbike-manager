@@ -56,6 +56,16 @@ export function tx(key, ...args) {
   return s.replace(/\{(\d+)\}/g, (m, i) => (Number(i) < args.length ? String(args[Number(i)]) : m));
 }
 
+/** Siempre en inglés, sea cual sea el idioma: para el grafismo de
+ * retransmisión (torre de tiempos, rótulos), que en la tele va en inglés. */
+export function txEn(key, ...args) {
+  if (key == null) return key;
+  const hit = EN[key];
+  const s = hit != null ? hit : key;
+  if (!args.length) return s;
+  return s.replace(/\{(\d+)\}/g, (m, i) => (Number(i) < args.length ? String(args[Number(i)]) : m));
+}
+
 /** Igual que tx, pero para texto dentro de JSX: si algún hueco es un
  * elemento de React, devuelve una lista de fragmentos en vez de
  * convertirlo en "[object Object]". */
