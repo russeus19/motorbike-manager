@@ -12,11 +12,11 @@ import { WORLDWCR_FREE_AGENTS } from "../data/teamsWorldWCR.js";
 const CATEGORY_DATA_SCALE_MOTO3JUNIOR = 0.18;
 import { pickRookieNat, pickRookieName } from "../data/rookieNames.js";
 import { pickFemaleRookieNat, pickFemaleRookieName } from "../data/rookieNamesFemale.js";
-import { getRegenFaceRegion, REGEN_FACES_PER_REGION, REGEN_FEMALE_FACES_PER_REGION } from "../data/regenFaceRegions.js";
+import { pickRegenFacePhotoId } from "../data/regenFaceRegions.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { nextId, nextRegenId } from "./idGenerator.js";
 import { clamp, randInt } from "./random.js";
-import { finalizeRiderEconomics, initRiderPotentialFields, assignUniqueNumber, dedupeRiderNumbers } from "./riders.js";
+import { finalizeRiderEconomics, initRiderPotentialFields, assignUniqueNumber, dedupeRiderNumbers, rosterSize, agesOutNextSeason, isUnprovenRegen, isFreeAgentEligibleForCategory } from "./riders.js";
 import { initialRiderPrestige, initialTeamPrestige } from "./prestige.js";
 import { initWarehouse } from "./warehouseEngine.js";
 import { generateTeamStaff } from "./staff.js";
@@ -90,11 +90,15 @@ export function instantiateTeams(categoryKey) {
 }
 
 
-export function rollRookiePotential() {
+// Potencial por niveles. El tope del sorteo normal es 82: un fenómeno
+// (83-94) no sale de aquí, sino como mucho uno por clase y no todas las
+// temporadas (ver generateRookieClass).
+//   base 60% · proyecto 28% · talento 12%
+function rollRookiePotential() {
   const roll = Math.random();
-  if (roll < 0.55) return randInt(38, 58); // most: perfectly average, may never make it far
-  if (roll < 0.85) return randInt(58, 75); // some: promising, could climb a category or two
-  return randInt(75, 94); // rare: genuine star potential
+  if (roll < 0.60) return randInt(38, 59); // base: la mayoría se queda por el camino
+  if (roll < 0.88) return randInt(60, 71); // proyecto: puede subir una o dos categorías
+  return randInt(72, 82); // talento: candidato a llegar arriba
 }
 
 
@@ -138,23 +142,40 @@ function rookieAttrRoll(attr, scale, categoryKey = null) {
   return randInt(lo + shift, hi + shift);
 }
 
-export function makeRookie(scale, categoryKey, gender = "M") {
+// Nombres de los pilotos reales del juego: ningún regen se llama igual
+let reservedRiderNames = null;
+function isReservedRiderName(name) {
+  if (!reservedRiderNames) {
+    reservedRiderNames = new Set();
+    Object.values(CATEGORY_DATA).forEach((c) => (c.teams || []).forEach((t) => (t.riders || []).forEach((r) => r?.name && reservedRiderNames.add(r.name))));
+    [FREE_AGENT_LEGENDS_DATA, MOTO3JUNIOR_FREE_AGENTS, MOTO2ECH_FREE_AGENTS, MOTO4EC_FREE_AGENTS, R3CUP_FREE_AGENTS, STOCKECH_FREE_AGENTS, SUPERBIKES_FREE_AGENTS, WORLDWCR_FREE_AGENTS]
+      .forEach((list) => (list || []).forEach((r) => r?.name && reservedRiderNames.add(r.name)));
+  }
+  return reservedRiderNames.has(name);
+}
+
+export function makeRookie(scale, categoryKey, gender = "M", opts = {}) {
   const resolvedScale = scale ?? 0.32;
   const resolvedCategoryKey = categoryKey || categoryKeyFromScale(resolvedScale);
   const isFemale = gender === "F";
   const nat = isFemale ? pickFemaleRookieNat() : pickRookieNat();
+  let name = isFemale ? pickFemaleRookieName(nat) : pickRookieName(nat);
+  for (let i = 0; i < 10 && isReservedRiderName(name); i++) name = isFemale ? pickFemaleRookieName(nat) : pickRookieName(nat);
+  const photoId = pickRegenFacePhotoId(nat, gender);
+  // Un fenómeno ya destaca de crío: algo más de nivel de partida
+  const phenomBoost = () => (opts.phenom ? randInt(2, 5) : 0);
   const base = {
-    name: isFemale ? pickFemaleRookieName(nat) : pickRookieName(nat),
+    name,
     nat,
     gender,
-    age: resolvedCategoryKey === "moto4ec" ? randInt(13, 14) : resolvedCategoryKey === "r3cup" ? randInt(14, 16) : resolvedCategoryKey === "moto3junior" ? randInt(14, 15) : randInt(16, 18),
-    potential: rollRookiePotential(),
-    tecnica: rookieAttrRoll("tecnica", resolvedScale, resolvedCategoryKey),
-    ritmo: rookieAttrRoll("ritmo", resolvedScale, resolvedCategoryKey),
-    adelantamientos: rookieAttrRoll("adelantamientos", resolvedScale, resolvedCategoryKey),
-    mental: rookieAttrRoll("mental", resolvedScale, resolvedCategoryKey),
-    adaptabilidad: rookieAttrRoll("adaptabilidad", resolvedScale, resolvedCategoryKey),
-    fisico: rookieAttrRoll("fisico", resolvedScale, resolvedCategoryKey),
+    age: resolvedCategoryKey === "moto4ec" ? randInt(13, 14) : resolvedCategoryKey === "r3cup" ? randInt(15, 17) : resolvedCategoryKey === "moto3junior" ? randInt(14, 15) : randInt(16, 18),
+    potential: opts.phenom ? randInt(83, 94) : rollRookiePotential(),
+    tecnica: rookieAttrRoll("tecnica", resolvedScale, resolvedCategoryKey) + phenomBoost(),
+    ritmo: rookieAttrRoll("ritmo", resolvedScale, resolvedCategoryKey) + phenomBoost(),
+    adelantamientos: rookieAttrRoll("adelantamientos", resolvedScale, resolvedCategoryKey) + phenomBoost(),
+    mental: rookieAttrRoll("mental", resolvedScale, resolvedCategoryKey) + phenomBoost(),
+    adaptabilidad: rookieAttrRoll("adaptabilidad", resolvedScale, resolvedCategoryKey) + phenomBoost(),
+    fisico: rookieAttrRoll("fisico", resolvedScale, resolvedCategoryKey) + phenomBoost(),
     seasonPoints: 0,
     number: assignUniqueNumber([]),
     // Rolled once, right here, and never touched again — from this
@@ -168,78 +189,71 @@ export function makeRookie(scale, categoryKey, gender = "M") {
     // (public/assets/riders/regen/female/<region>/) rather than the
     // male one — different photo set entirely, not just a different
     // pick within the same one.
-    photoId: isFemale
-      ? `regen/female/${getRegenFaceRegion(nat)}/${randInt(1, REGEN_FEMALE_FACES_PER_REGION)}`
-      : `regen/${getRegenFaceRegion(nat)}/${randInt(1, REGEN_FACES_PER_REGION)}`,
+    // Solo caras que existen (ver data/regenFaceRegions.js); sin cara
+    // adecuada, foto por defecto
+    ...(photoId ? { photoId } : {}),
+    // Una chica que empieza en la escalera mixta (Moto4, Junior, R3) sube
+    // con las mismas reglas que los chicos (ver passesCrossoverGate)
+    ...(isFemale && resolvedCategoryKey !== "worldwcr" ? { mixedLadder: true } : {}),
   };
   const withPotential = { id: nextRegenId(), ...base, ...initRiderPotentialFields(base), isNewTeamThisSeason: true };
   const finalized = finalizeRiderEconomics(withPotential, resolvedScale);
   return { ...finalized, prestige: initialRiderPrestige(finalized, resolvedCategoryKey) };
 }
 
-/** The season's fresh rookie class — genuinely new prospects, free to
- * sign for any team in the four entry categories (Moto3/WorldWCR/
- * WorldSSP/WorldSPB), not tied to any one team's vacancy. Generated
- * once per season transition and dropped straight into the free-agent
- * pool alongside everyone else — the Sporting Director panel is just
- * a curated, partially-revealed VIEW onto this same group (see
- * rookieClassVisibleSlice in utils/scouting.js), not a separate pool.
- * A member nobody signs before the season starts simply keeps
- * existing as an ordinary free agent from then on — _rookieClassSeason
- * just stops matching the CURRENT season, so the panel naturally stops
- * treating them as "this year's class" without anything needing to
- * actively clear the tag.
+/** La clase de debutantes de la temporada. Solo se debuta en las
+ * categorías de entrada: Moto4 EC, Moto3 Junior, R3 World Cup y
+ * WorldWCR. El resto de categorías se nutre de las de abajo (escalera
+ * Moto4 → Junior → Moto3 → Moto2 → MotoGP y R3 → WorldSPB → WorldSSP →
+ * WorldSBK; ver PROMOTION_PAIRS en transferMarket.js).
  *
- * 8 male prospects form a single SHARED pool across Moto3, Supersport
- * and Sportbike — the exact same 15, not 5 separately assigned to
- * each. Each one is free to sign wherever actually interests them
- * most, exactly like a genuine free agent already would (their
- * eligibility, market value and salary are always computed against
- * whichever category is actually asking — see isFreeAgentEligibleForCategory/
- * computeMarketValue elsewhere — never fixed to one in advance). Their
- * raw attributes are rolled once, at a neutral scale averaged across
- * the three (so nobody's baseline talent is quietly tuned toward one
- * specific category over the others), used consistently regardless of
- * which category eventually signs them. 3 more, separately, are
- * female prospects for WorldWCR — the one category where being female
- * isn't just allowed but required, so unlike the other three, they
- * don't share a pool with anyone. This is deliberately separate from
- * (and on top of) the older single-vacancy rookie fallback further
- * down this file's caller in transferMarket.js, which stays exactly
- * as it was — a genuine last resort for whatever the market (now
- * including this fresh class) still doesn't manage to place. */
-export function generateRookieClass(seasonNumber) {
-  // (Moto3 ya no: a Moto3 se llega desde Moto3 Junior)
-  const SHARED_MALE_CATEGORIES = ["supersport", "sportbike"];
-  const neutralScale = SHARED_MALE_CATEGORIES.reduce((sum, ck) => sum + CATEGORY_DATA[ck].scale, 0) / SHARED_MALE_CATEGORIES.length;
+ * El tamaño de cada clase depende de las plazas que se van a liberar
+ * en su categoría (quien sale por edad + la rotación normal de
+ * ascensos y bajas), descontando a los debutantes de años anteriores
+ * que siguen esperando sitio. En la escalera mixta, ~8% son chicas.
+ * Como mucho un fenómeno (potencial 83-94) por clase, y no todos los
+ * años.
+ *
+ * Los debutantes van a la bolsa de libres: el director deportivo los
+ * ve (en parte) en su panel y el mercado los ficha como a cualquiera. */
+const ENTRY_CLASSES = {
+  moto4ec: { turnover: 0.3, min: 6, max: 18, fallback: 12 },
+  moto3junior: { turnover: 0.1, min: 2, max: 8, fallback: 4 },
+  r3cup: { turnover: 0.15, min: 3, max: 9, fallback: 5 },
+  worldwcr: { turnover: 0.08, min: 2, max: 5, fallback: 3 },
+};
+const MIXED_LADDER_FEMALE_SHARE = 0.08;
+const PHENOM_CHANCE_PER_CLASS = 0.5;
+
+function rookieClassSize(categoryKey, cfg, ctx) {
+  const teams = ctx?.teamsByCategory?.[categoryKey];
+  if (!teams?.length) return clamp(cfg.fallback + randInt(-1, 1), cfg.min, cfg.max);
+  const seats = teams.reduce((sum, t) => sum + rosterSize(t), 0);
+  const riders = teams.flatMap((t) => t.riders || []);
+  const emptySeats = Math.max(0, seats - riders.length);
+  const agingOut = riders.filter((r) => agesOutNextSeason(r, categoryKey)).length;
+  // Debutantes de años anteriores de esta misma cantera que siguen
+  // esperando sitio (y que el año que viene aún podrán correr en ella)
+  const waiting = (ctx.freeAgents || []).filter((r) => isUnprovenRegen(r)
+    && (r._rookieClassSharedCategories || []).includes(categoryKey)
+    && isFreeAgentEligibleForCategory({ ...r, age: (r.age ?? 0) + 1 }, categoryKey)).length;
+  const expected = (emptySeats + agingOut + seats * cfg.turnover) * (0.85 + Math.random() * 0.3);
+  return clamp(Math.round(expected - waiting * 0.5), cfg.min, cfg.max);
+}
+
+export function generateRookieClass(seasonNumber, ctx = null) {
+  const sizes = {};
+  Object.entries(ENTRY_CLASSES).forEach(([ck, cfg]) => { sizes[ck] = rookieClassSize(ck, cfg, ctx); });
+  const total = Object.values(sizes).reduce((a, n) => a + n, 0);
+  const phenomAt = Math.random() < PHENOM_CHANCE_PER_CLASS ? randInt(0, total - 1) : -1;
   const rookies = [];
-  // Bug fixed (feature): 15+5 turned out to be far too many fresh
-  // faces flooding the market every single season — trimmed down to a
-  // size that actually feels like a notable, scoutable "class" rather
-  // than a flood. 8 shared across the three male entry categories, 3
-  // for WorldWCR.
-  // Moto3 Junior es ahora la cantera principal: la mayoría de los chavales
-  // nuevos (14-15 años) empiezan allí; el resto, algo mayores, siguen
-  // pudiendo debutar en Moto3, WorldSSP o WorldSPB
-  for (let i = 0; i < 6; i++) {
-    const rookie = makeRookie(neutralScale, null, "M");
-    // (también pueden empezar en la R3 World Cup, la cantera de WorldSBK)
-    rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: [...SHARED_MALE_CATEGORIES, "r3cup"] });
-  }
-  // Desde que existe Moto4 EC, la mayoría empieza allí (13-14 años) y
-  // llega a Moto3 Junior subiendo; unos pocos debutan directamente en Junior
-  for (let i = 0; i < 4; i++) {
-    const rookie = makeRookie(CATEGORY_DATA.moto3junior.scale, "moto3junior", "M");
-    rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: ["moto3junior"] });
-  }
-  for (let i = 0; i < 8; i++) {
-    const rookie = makeRookie(CATEGORY_DATA.moto4ec.scale, "moto4ec", "M");
-    rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: ["moto4ec"] });
-  }
-  for (let i = 0; i < 3; i++) {
-    const rookie = makeRookie(CATEGORY_DATA.worldwcr.scale, "worldwcr", "F");
-    rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: ["worldwcr"] });
-  }
+  Object.entries(sizes).forEach(([ck, n]) => {
+    for (let i = 0; i < n; i++) {
+      const gender = ck === "worldwcr" || Math.random() < MIXED_LADDER_FEMALE_SHARE ? "F" : "M";
+      const rookie = makeRookie(CATEGORY_DATA[ck].scale, ck, gender, { phenom: rookies.length === phenomAt });
+      rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: [ck] });
+    }
+  });
   return rookies;
 }
 

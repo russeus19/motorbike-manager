@@ -107,7 +107,7 @@ import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2E
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
-import { agesOutNextSeason, rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
+import { agesOutNextSeason, isRegenRider, isUnprovenRegen, rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
@@ -1040,7 +1040,7 @@ export default function MotorbikeManager() {
       // populated from season 2 onward. Seeding one right here at
       // game creation, tagged for season 1 specifically, closes that
       // gap — every season, including the first, now has its own class.
-      freeAgents: [...seededLegends, ...generateRookieClass(1)],
+      freeAgents: [...seededLegends, ...generateRookieClass(1, { teamsByCategory: { ...Object.fromEntries(Object.entries(initOther).map(([k, v]) => [k, v.teams])), [CAREER_START_CATEGORY]: [chosenTeam, ...rivals] }, freeAgents: seededLegends })],
       round: 0,
       seasonNumber: 1,
       // Empezar desde abajo: el equipo arranca con el presupuesto justo
@@ -1404,7 +1404,7 @@ export default function MotorbikeManager() {
       // populated from season 2 onward. Seeding one right here at
       // game creation, tagged for season 1 specifically, closes that
       // gap — every season, including the first, now has its own class.
-      freeAgents: [...seededLegends, ...generateRookieClass(1)],
+      freeAgents: [...seededLegends, ...generateRookieClass(1, { teamsByCategory: { ...Object.fromEntries(Object.entries(initOther).map(([k, v]) => [k, v.teams])), [draftCategory]: [finalChosen, ...finalRivals] }, freeAgents: seededLegends })],
       round: 0,
       seasonNumber: 1,
       budget: chosen.budget,
@@ -4697,7 +4697,13 @@ export default function MotorbikeManager() {
         isOfficial: false,
         recentSevereInjury: !!(r.injury && (r.injury.severity === "grave" || r.injury.severity === "muyGrave")),
       };
-      if (shouldRetire(bumped, retireCtx)) {
+      // Un chaval que debutó en la bolsa y lleva dos temporadas sin
+      // encontrar equipo lo deja (sin anuncio: nunca llegó a correr)
+      if (isUnprovenRegen(bumped) && bumped.seasonsUnsigned >= 2) return;
+      // Y un regen joven que ya ha corrido, tras tres temporadas en blanco,
+      // cuelga el casco (si no, la bolsa se llena de chavales sin futuro)
+      const regenGivesUp = isRegenRider(bumped) && (bumped.age ?? 30) < 30 && bumped.seasonsUnsigned >= 3;
+      if (regenGivesUp || shouldRetire(bumped, retireCtx)) {
         retiredIds.add(bumped.id);
         const lastCat = (bumped.history || [])[(bumped.history || []).length - 1]?.category || ctxCategory;
         freeAgentNotifs.push({ type: "market", category: lastCat, riderId: photoIdFor(bumped), text: tx("{0} anuncia su retirada tras no encontrar equipo.", bumped.name) });
@@ -4742,7 +4748,7 @@ export default function MotorbikeManager() {
     // agent, but only through the ordinary mid-season market from here
     // on (maybeGenerateAIInitiatedNegotiations), not an instant sweep
     // or a phantom season of aging in the same breath they're born.
-    nextFreeAgents.push(...generateRookieClass(seasonNumber + 1));
+    nextFreeAgents.push(...generateRookieClass(seasonNumber + 1, { teamsByCategory: catTeams, freeAgents: nextFreeAgents }));
 
     // This used to be five separate hardcoded `if (ctxCategory === "x")
     // evolvedRivals = catTeams.x;` lines — one per category that

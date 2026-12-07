@@ -51,6 +51,12 @@ export function makeAffinity() {
    MotoGP, Superbikes, Supersport and Sportbike have no limit at all.
    Moto3 keeps the 25-or-under restriction. Moto2 is more permissive:
    up to and including 30. */
+/** Piloto generado por el juego (regen): id r5000 en adelante. */
+export function isRegenRider(rider) {
+  const m = /^r(\d+)$/.exec(rider?.id || "");
+  return !!m && parseInt(m[1], 10) >= 5000;
+}
+
 /** Piloto generado por el juego (regen) que todavía no ha corrido nunca
  * en ninguna categoría. */
 export function isUnprovenRegen(rider) {
@@ -63,8 +69,9 @@ export function isUnprovenRegen(rider) {
 export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // Nadie generado por el juego debuta directamente en el Mundial: a
   // Moto3 se llega desde Moto3 Junior (y de ahí hacia arriba)
-  // Lo mismo en el Superbike: sin carreras no se debuta en WorldSSP ni en WorldSBK
-  if (["moto3", "moto2", "motogp", "supersport", "superbikes"].includes(categoryKey) && isUnprovenRegen(rider)) return false;
+  // Lo mismo en el Superbike: sin carreras solo se debuta en las
+  // categorías de entrada (Moto4 EC, Moto3 Junior, R3 Cup y WorldWCR)
+  if (!["moto4ec", "moto3junior", "r3cup", "worldwcr"].includes(categoryKey) && isUnprovenRegen(rider)) return false;
   // De Moto4 EC se sube a Moto3 Junior (o, los mejores, a Moto3) o a
   // Moto2 ECh (con su edad y nivel de entrada); quien no encuentra sitio se
   // va a WorldSPB, y ellas también a WorldWCR. Nada de WorldSSP o más arriba
@@ -435,7 +442,10 @@ function naturalFeederPotentialFloor(targetCategoryKey, seasonNumber = 1) {
 }
 
 export function passesCrossoverGate(rider, targetCategoryKey, seasonNumber = 1) {
-  if (rider.gender === "F" && targetCategoryKey !== "worldwcr" && (rider.potential ?? 0) < crossoverPotentialFloor(targetCategoryKey, seasonNumber)) return false;
+  // El listón de potencial es para quien da el salto desde WorldWCR; una
+  // chica que ya corre en la escalera mixta sube como cualquiera
+  const womenOnlyOrigin = !rider.mixedLadder && (rider._fromCategoryKey || "worldwcr") === "worldwcr";
+  if (rider.gender === "F" && womenOnlyOrigin && targetCategoryKey !== "worldwcr" && (rider.potential ?? 0) < crossoverPotentialFloor(targetCategoryKey, seasonNumber)) return false;
   // Bug fixed: this only ever gated the WorldWCR gender-crossover case
   // — a male rider from any category, however mismatched, always
   // passed. That's how a mid-50s-average Supersport rider (and a

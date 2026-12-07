@@ -62,4 +62,5 @@ export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supers
 // already racing somewhere below them.
 // Moto3 ya no: desde que existe FIM MotoJunior, los chavales nuevos
 // llegan a Moto3 ascendiendo desde Moto3 Junior
-export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto4ec", "moto3junior", "r3cup", "sportbike", "supersport", "worldwcr"];
+// Solo se debuta en las categorías de entrada; el resto se nutre de las de abajo
+export const ROOKIE_ELIGIBLE_CATEGORIES = ["moto4ec", "moto3junior", "r3cup", "worldwcr"];

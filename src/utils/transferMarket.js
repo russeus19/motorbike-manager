@@ -266,6 +266,8 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     { higher: "supersport", lower: "r3cup" }, { higher: "sportbike", lower: "r3cup" },
     // Stock ECh: sobre todo a Moto2 ECh; si no, WorldSSP
     { higher: "moto2ech", lower: "stockech" }, { higher: "supersport", lower: "stockech" },
+    // Y la Stock ECh se nutre de las canteras (no se debuta en ella)
+    { higher: "stockech", lower: "moto3junior" }, { higher: "stockech", lower: "r3cup" }, { higher: "stockech", lower: "moto4ec" },
   ];
   // Reverse lookup: for a given lower category, which higher one(s) it
   // can feed into, in the SAME priority order as PROMOTION_PAIRS itself
@@ -725,55 +727,30 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       // category itself has nobody eligible left to give up.
       let forced = null;
       let forcedFromTeamId = null;
-      const feeder = CATEGORY_DATA[categoryKey]?.lower;
-      const feederTeams = feeder ? teamsByCategory[feeder] : null;
-      if (feederTeams) {
-        // Bug fixed: this never excluded the player's own team when
-        // searching the feeder category — meaning a player managing a
-        // Moto2/Supersport/Sportbike team could have their own rider
-        // pulled away to fill an AI team's urgent MotoGP/Moto2/
-        // Superbikes vacancy with no offer to accept or decline, the
-        // exact same class of bug already found and fixed once for
-        // Fase 2.5's own promotion pass — this "urgent call-up"
-        // fallback had the identical gap and was never covered by that
-        // earlier fix.
-        // Bug fixed: this never excluded riders who'd already been
-        // placed somewhere else THIS SAME transition (isNewTeamThisSeason)
-        // — meaning a rider freshly promoted one category up (Fase 2.5,
-        // just above) could immediately get swept up AGAIN by this urgent
-        // call-up fallback into a completely different team, silently
-        // undoing the promotion she'd just been given moments earlier in
-        // the exact same market resolution pass. Fase 2.5's own candidate
-        // gathering already excludes isNewTeamThisSeason for this exact
-        // reason; this fallback had the identical gap.
-        const feederCandidates = feederTeams
-          .filter((t) => t.id !== categoriesData[feeder]?.excludeTeamId)
-          .flatMap((t) => t.riders.filter((r) => !r.isNewTeamThisSeason && !lockedRiderIds.has(r.id)).map((r) => ({ r, teamId: t.id })));
-        // Bug fixed: this picked the single best-scoring rider out of
-        // the ENTIRE feeder category with no quality floor at all —
-        // "best of whoever's left" isn't the same as "actually good
-        // enough for MotoGP/Moto2/Superbikes". passesCrossoverGate
-        // already knows the right bar for a natural-feeder crossing;
-        // it just needs _fromCategoryKey to check against, which a
-        // rider still racing on their own team's roster (rather than
-        // sitting in the free-agent pool) never carries — so it's set
-        // here explicitly for the check alone.
-        const bestFeeder = feederCandidates
-          .filter(({ r }) => passesCrossoverGate(perceivedRiderForAI({ ...r, _fromCategoryKey: feeder }, team), categoryKey, seasonNumber))
-          .map(({ r, teamId: ftId }) => ({ r, teamId: ftId, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
+      // Categorías de las que puede tirar: la suya de abajo y, si no
+      // tiene (Moto2 ECh, Stock ECh), las que la alimentan según
+      // PROMOTION_PAIRS, en ese orden de prioridad
+      const feeders = [...new Set([CATEGORY_DATA[categoryKey]?.lower, ...PROMOTION_PAIRS.filter((pp) => pp.higher === categoryKey).map((pp) => pp.lower)])]
+        .filter((fk) => fk && teamsByCategory[fk]);
+      let forcedFromCat = null;
+      const feederRiders = (fk, strict) => teamsByCategory[fk]
+        .filter((t) => t.id !== categoriesData[fk]?.excludeTeamId)
+        .flatMap((t) => t.riders
+          .filter((r) => !lockedRiderIds.has(r.id) && (strict ? !r.isNewTeamThisSeason : originTeamById[r.id] === t.id) && isFreeAgentEligibleForCategory(r, categoryKey))
+          .map((r) => ({ r, teamId: t.id })));
+      const scoreFor = ({ r, teamId: ftId }) => ({ r, teamId: ftId, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) });
+      for (const fk of feeders) {
+        const bestFeeder = feederRiders(fk, true)
+          .filter(({ r }) => passesCrossoverGate(perceivedRiderForAI({ ...r, _fromCategoryKey: fk }, team), categoryKey, seasonNumber))
+          .map(scoreFor)
           .sort((a, b) => b.score - a.score)[0];
-        if (bestFeeder) { forced = bestFeeder.r; forcedFromTeamId = bestFeeder.teamId; }
-        // Nadie del mercado ni de abajo llega al listón: antes que correr
-        // con un solo piloto, el mejor de la categoría de abajo que siga en
-        // su equipo de siempre (aunque fichara por él el año pasado)
-        if (!bestFeeder && !ranked.length) {
-          const desperate = feederTeams
-            .filter((t) => t.id !== categoriesData[feeder]?.excludeTeamId)
-            .flatMap((t) => t.riders.filter((r) => !lockedRiderIds.has(r.id) && originTeamById[r.id] === t.id).map((r) => ({ r, teamId: t.id })));
-          const best = desperate
-            .map(({ r, teamId: ftId }) => ({ r, teamId: ftId, score: scoreCandidateForTeam(perceivedRiderForAI(r, team), team, { categoryKey, teamBudget: team.budget }) }))
-            .sort((a, b) => b.score - a.score)[0];
-          if (best) { forced = best.r; forcedFromTeamId = best.teamId; }
+        if (bestFeeder) { forced = bestFeeder.r; forcedFromTeamId = bestFeeder.teamId; forcedFromCat = fk; break; }
+      }
+      // Nadie a la altura y nadie en la bolsa: el mejor disponible de abajo
+      if (!forced && !ranked.length) {
+        for (const fk of feeders) {
+          const best = feederRiders(fk, false).map(scoreFor).sort((a, b) => b.score - a.score)[0];
+          if (best) { forced = best.r; forcedFromTeamId = best.teamId; forcedFromCat = fk; break; }
         }
       }
       if (!forced) forced = ranked[0]?.r ?? null;
@@ -790,14 +767,14 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         const { _fromCategoryKey, _fromBikeAvg, ...cleanRider } = forced;
         const newRider = { ...cleanRider, contractYears: years, salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
         if (forcedFromTeamId) {
-          teamsByCategory[CATEGORY_DATA[categoryKey].lower] = teamsByCategory[CATEGORY_DATA[categoryKey].lower].map((t) => (
+          teamsByCategory[forcedFromCat] = teamsByCategory[forcedFromCat].map((t) => (
             t.id === forcedFromTeamId ? { ...t, riders: t.riders.filter((r) => r.id !== forced.id) } : t
           ));
         } else {
           stripRiderFromAllRosters(teamsByCategory, newRider.id, categoryKey, teamId);
         }
         applyRiderToTeam(teamsByCategory, categoryKey, teamId, newRider);
-        const fromCat = _fromCategoryKey || (forcedFromTeamId ? CATEGORY_DATA[categoryKey].lower : null);
+        const fromCat = _fromCategoryKey || (forcedFromTeamId ? forcedFromCat : null);
         // Bug fixed: this told the player outright that the signing only
         // happened because "nadie más disponible en el mercado" — an
         // internal detail about HOW the AI resolved an otherwise-empty
@@ -1042,6 +1019,8 @@ function findTeam(teamsByCategory, categoryKey, teamId) {
 }
 
 function applyRiderToTeam(teamsByCategory, categoryKey, teamId, rider) {
+  // Una chica que corre fuera de WorldWCR pasa a la escalera mixta
+  if (rider.gender === "F" && categoryKey !== "worldwcr" && !rider.mixedLadder) rider = { ...rider, mixedLadder: true };
   const existingNumbers = teamsByCategory[categoryKey].flatMap((t) => t.riders.map((r) => r.number)).filter(Number.isFinite);
   const finalRider = (Number.isFinite(rider.number) && !existingNumbers.includes(rider.number))
     ? rider
