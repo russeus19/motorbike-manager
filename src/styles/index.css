@@ -25,6 +25,8 @@ body {
 @font-face { font-family: "MGP Text"; src: url("/assets/fonts/MGP/Text/MGPText-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "MGP Display Expanded"; src: url("/assets/fonts/MGP/Display/MGPDisplay-MediumExpanded.otf") format("opentype"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "MGP Display Expanded"; src: url("/assets/fonts/MGP/Display/MGPDisplay-BoldExpanded.otf") format("opentype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "MGP Inline"; src: url("/assets/fonts/MGP/Inline/MGPInline-MediumExpanded.otf") format("opentype"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "MGP Inline"; src: url("/assets/fonts/MGP/Inline/MGPInline-BoldExpanded.otf") format("opentype"); font-weight: 700; font-display: swap; }
 
 /* Torre de tiempos: barra de adelantamiento que entra en barrido de izquierda a derecha y sale igual */
 @keyframes towerSweep {
@@ -35,4 +37,14 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   @keyframes towerSweep { 0%, 100% { clip-path: none; } }
+}
+
+/* Grafismo de caída y bandera amarilla (vista inmersiva) */
+@keyframes crashWipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes crashWipeOut { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 0 100%); } }
+@keyframes crashWipeDown { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes gfxFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  @keyframes crashWipe { from, to { clip-path: none; } }
+  @keyframes crashWipeDown { from, to { clip-path: none; } }
 }

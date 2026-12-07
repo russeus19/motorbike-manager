@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, ChevronUp, CloudDrizzle, CloudRain, Expand, 
 import { RAJ, SCANLINES, textOnColor, withAlpha } from "../components/Broadcast.jsx";
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
+import { RiderPhoto } from "../components/RiderPhoto.jsx";
 import { tx, txj } from "../i18n/index.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { buildRaceTimeline, buildTrackModel, raceStateAt } from "../utils/trackModel.js";
@@ -547,6 +548,25 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const fs = useFullscreen();
   const [pitOpen, setPitOpen] = useState(() => !!pitWall && typeof window !== "undefined" && window.innerWidth >= 1024);
   const [logOpen, setLogOpen] = useState(false);
+  // Grafismo de caída: rótulo del piloto y bandera amarilla con el sector
+  const [crashCard, setCrashCard] = useState(null);
+  const [flag, setFlag] = useState(null);
+  const gfxTimers = useRef(new Set());
+  useEffect(() => () => gfxTimers.current.forEach(clearTimeout), []);
+  const gfxLater = (fn, ms) => {
+    const t = setTimeout(() => { gfxTimers.current.delete(t); fn(); }, ms);
+    gfxTimers.current.add(t);
+  };
+  const onCrash = (r) => {
+    const sector = r.crash ? sectorOf(model, r.crash.frac) : null;
+    const at = performance.now();
+    setCrashCard({ r, at });
+    gfxLater(() => setCrashCard((c) => (c?.at === at ? { ...c, leaving: true } : c)), CRASH_CARD_MS);
+    gfxLater(() => setCrashCard((c) => (c?.at === at ? null : c)), CRASH_CARD_MS + 320);
+    setFlag((f) => ({ key: f && !f.leaving ? f.key : at, sector, last: at }));
+    gfxLater(() => setFlag((f) => (f?.last === at ? { ...f, leaving: true } : f)), YELLOW_FLAG_MS);
+    gfxLater(() => setFlag((f) => (f?.last === at ? null : f)), YELLOW_FLAG_MS + 320);
+  };
   const color = accent || COLORS.gold;
 
   const [showGaps, setShowGaps] = useState(false);
@@ -574,7 +594,8 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
       <div className="absolute flex flex-col gap-2" style={{ left: towerLeft, top: towerTop, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
         <BroadcastTower category={category} kind={kind} gpName={gpName} lap={state.leaderLap} laps={laps} finished={finished}
           wet={wetNow} damp={damp} board={board} playerRiderIds={playerRiderIds} plansById={plansById} projectionsById={projectionsById}
-          open compact={narrow} showGaps={showGaps} onToggleGaps={() => setShowGaps((v) => !v)} />
+          open compact={narrow} showGaps={showGaps} onToggleGaps={() => setShowGaps((v) => !v)}
+          yellowFlag={!!flag && !flag.leaving} onCrash={onCrash} />
       </div>
 
       {/* Arriba: una sola fila con velocidad, cámara, paneles y botón de avanzar */}
@@ -598,6 +619,28 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
 
       {logOpen && <RaceControlLog ticker={ticker} onClose={() => setLogOpen(false)} insets={insets} />}
 
+      {/* Caída: bandera amarilla centrada sobre el mapa y rótulo del piloto a la derecha */}
+      {(() => {
+        const areaW = vp.w - insets.left - insets.right;
+        const bannerW = narrow ? 200 : 290;
+        const cardW = narrow ? 176 : 232;
+        const stack = areaW / 2 < bannerW / 2 + cardW + 12;
+        return (
+          <>
+            {flag && (
+              <div className={`absolute flex ${narrow ? "justify-end" : "justify-center"}`} style={{ left: insets.left, right: narrow ? 12 : insets.right, top: topH, pointerEvents: "none" }}>
+                <YellowFlagBanner key={flag.key} sector={flag.sector} leaving={flag.leaving} compact={narrow} />
+              </div>
+            )}
+            {crashCard && (
+              <div className="absolute" style={{ right: narrow ? 12 : insets.right, top: topH + (flag && stack ? (narrow ? 34 : 40) : 0), pointerEvents: "none" }}>
+                <CrashCard key={crashCard.at} r={crashCard.r} leaving={crashCard.leaving} compact={narrow} width={cardW} maxWidth={Math.max(cardW, Math.min(Math.round(cardW * 1.4), areaW - 8))} />
+              </div>
+            )}
+          </>
+        );
+      })()}
+
       {/* Muro de boxes: panel lateral en pantallas grandes, hoja inferior en el resto */}
       {pitSide && (
         <div className="absolute overflow-y-auto rounded-2xl" style={{ right: 12, top: topH, bottom: 12, width: 400, background: HUD_BG, border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)" }}>
@@ -618,6 +661,74 @@ function HudButton({ children, onClick, active, title, compact }) {
       style={{ background: active ? "rgba(255,255,255,0.14)" : HUD_BG, color: active ? COLORS.text : COLORS.muted, boxShadow: `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)", backdropFilter: "blur(6px)" }}>
       {children}
     </button>
+  );
+}
+
+/** Sector (1-3, de igual tiempo de vuelta, como en el mapa) en el que cae un punto de la pista */
+function sectorOf(model, frac) {
+  const i = Math.round((((frac % 1) + 1) % 1) * model.n) % model.n;
+  const f = model.F[i];
+  return f < 1 / 3 ? 1 : f < 2 / 3 ? 2 : 3;
+}
+
+const CRASH_CARD_MS = 7000;
+const YELLOW_FLAG_MS = 9000;
+
+/** Rótulo de bandera amarilla: entra en barrido y el sector aparece después */
+function YellowFlagBanner({ sector, leaving, compact }) {
+  return (
+    <div className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`} style={{ height: compact ? 26 : 32, padding: compact ? "0 9px" : "0 14px", background: FLAG_YELLOW, color: "#0B0B0D",
+      clipPath: "polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%)",
+      animation: leaving ? "crashWipeOut 300ms ease-in both" : "crashWipe 320ms ease-out both" }}>
+      <span style={{ fontFamily: compact ? MGP_DISPLAY : MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 11.5 : 15, whiteSpace: "nowrap", ...CAP_TRIM }}>{tx("Bandera amarilla").toUpperCase()}</span>
+      {sector && (
+        <span className={`flex items-center ${compact ? "gap-1.5" : "gap-2"}`} style={{ animation: "gfxFadeIn 300ms ease-out 450ms both" }}>
+          <span style={{ width: 1.5, height: compact ? 12 : 16, background: "#0B0B0D" }} />
+          <span style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: compact ? 10 : 13, whiteSpace: "nowrap", ...CAP_TRIM }}>{txj("Sector {0}", sector).toUpperCase()}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Rótulo del piloto caído: primero "CAÍDA" grande y luego compacto con dorsal y cara */
+function CrashCard({ r, leaving, compact, width, maxWidth }) {
+  const [full, setFull] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setFull(true), 1200); return () => clearTimeout(t); }, []);
+  const name = String(r.info.name || "").trim().split(/\s+/);
+  const first = name.length > 1 ? name[0] : "";
+  const last = name.length > 1 ? name.slice(1).join(" ") : name[0] || "";
+  const topH = compact ? 38 : 48;
+  const stripH = compact ? 20 : 25;
+  const ease = "transform 380ms cubic-bezier(.3,.7,.2,1), opacity 300ms ease";
+  return (
+    <div style={{ width: "max-content", minWidth: width, maxWidth, animation: leaving ? "crashWipeOut 300ms ease-in both" : "crashWipe 320ms ease-out both" }}>
+      <div className="relative overflow-hidden" style={{ height: topH, background: `repeating-linear-gradient(118deg, rgba(0,0,0,0) 0 22px, rgba(0,0,0,0.16) 22px 34px), linear-gradient(90deg, ${CRASH_RED}, #A8000E)`, borderBottom: `2px solid ${CRASH_RED}` }}>
+        {/* Fase 1: CAÍDA grande */}
+        <div className="absolute inset-0 flex items-center justify-center" style={{ transform: full ? "translateX(-60%)" : "none", opacity: full ? 0 : 1, transition: ease }}>
+          <span style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: compact ? 23 : 30, color: "#FFFFFF", ...CAP_TRIM }}>{tx("Caída").toUpperCase()}</span>
+        </div>
+        {/* Fase 2: CAÍDA pequeño, dorsal y cara */}
+        <div className="absolute inset-0 flex items-center" style={{ transform: full ? "none" : "translateX(35%)", opacity: full ? 1 : 0, transition: ease }}>
+          <span className="flex-shrink-0" style={{ paddingLeft: compact ? 9 : 12, fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 12 : 15, color: "#FFFFFF", ...CAP_TRIM }}>{tx("Caída").toUpperCase()}</span>
+          <span className="flex-1" />
+          <span className="flex-shrink-0 flex items-center justify-center" style={{ minWidth: compact ? 34 : 44, height: compact ? 22 : 28, padding: "0 4px", border: "2px solid #FFFFFF", borderRadius: 3, background: "rgba(0,0,0,0.12)" }}>
+            <span style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: compact ? 15 : 19, color: "#FFFFFF", ...CAP_TRIM }}>{r.info.number ?? ""}</span>
+          </span>
+          <span className="flex-shrink-0 self-end" style={{ marginLeft: compact ? 4 : 6, width: topH, height: topH }}>
+            <RiderPhoto riderId={r.info.photoId ?? r.id} gender={r.info.gender} size={topH} />
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center" style={{ height: stripH, padding: `0 ${compact ? 9 : 12}px`, background: "#121216", color: "#FFFFFF",
+        clipPath: "polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%)",
+        animation: "crashWipe 300ms ease-out 220ms both" }}>
+        <span className="truncate" style={{ fontFamily: MGP_DISPLAY, fontSize: compact ? 11 : 13, ...CAP_TRIM, paddingBlock: 4 }}>
+          {first && <span style={{ fontWeight: 400, marginRight: 4 }}>{first.toUpperCase()}</span>}
+          <span style={{ fontWeight: 700 }}>{last.toUpperCase()}</span>
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -707,6 +818,13 @@ const CAP_TRIM = { textBox: "trim-both cap alphabetic", lineHeight: 1 };
 const TOWER_BG = "#0B0B0D";
 const OVERTAKE_MS = 2600; // lo que dura la barra de adelantamiento en la torre
 const OVERTAKE_SWEEP_MS = 260; // barrido de entrada; al acabar, el que adelanta sube
+// Caída en la torre (tiempos sacados de la retransmisión)
+const CRASH_BIG_MS = 1300;   // "CAÍDA" grande ocupando la fila
+const CRASH_HOLD_MS = 3400;  // quieta en su puesto antes de bajar
+const CRASH_STEP_MS = 330;   // cada puesto que baja
+const CRASH_RED = "#D90012";
+const FLAG_YELLOW = "#FFD500";
+const MGP_INLINE = '"MGP Inline", "MGP Display Expanded", Rajdhani, sans-serif';
 
 function towerName(name) {
   const parts = String(name || "").trim().split(/\s+/);
@@ -743,7 +861,7 @@ function towerSizes(compact) {
   return z;
 }
 
-function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp, board, playerRiderIds, plansById, projectionsById, open, compact, showGaps, onToggleGaps }) {
+function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp, board, playerRiderIds, plansById, projectionsById, open, compact, showGaps, onToggleGaps, yellowFlag, onCrash }) {
   const z = towerSizes(compact);
   const running = board.order.filter((r) => r.status !== "crashed");
   const out = board.order.filter((r) => r.status === "crashed");
@@ -765,6 +883,19 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     timersRef.current.add(t);
   };
   const commit = (list) => { shownRef.current = list; setShownIds(list); };
+  const flashIds = (pairs) => {
+    const at = performance.now();
+    setFlash((f) => {
+      const next = { ...f };
+      pairs.forEach(([id, up]) => { next[id] = { up, at }; });
+      return next;
+    });
+    later(() => setFlash((f) => {
+      const next = { ...f };
+      pairs.forEach(([id]) => { if (next[id]?.at === at) delete next[id]; });
+      return next;
+    }), OVERTAKE_MS);
+  };
   const apply = (ids) => {
     const prev = shownRef.current;
     if (!prev || finishedRef.current) return commit(ids);
@@ -774,17 +905,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     const moved = ids.map((id, k) => [id, prevIdx.has(id) ? Math.sign(prevIdx.get(id) - k) : 0]).filter(([, d]) => d !== 0);
     // Sin cambios, o un salto masivo (salida, saltar al resultado): se aplica tal cual
     if (!moved.length || moved.length > 8 || before.length !== ids.length) return commit(ids);
-    const at = performance.now();
-    setFlash((f) => {
-      const next = { ...f };
-      moved.forEach(([id, d]) => { next[id] = { up: d > 0, at }; });
-      return next;
-    });
-    later(() => setFlash((f) => {
-      const next = { ...f };
-      moved.forEach(([id]) => { if (next[id]?.at === at) delete next[id]; });
-      return next;
-    }), OVERTAKE_MS);
+    flashIds(moved.map(([id, d]) => [id, d > 0]));
     commit(before);
     frozenRef.current = true;
     later(() => {
@@ -814,11 +935,88 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
   const shownRunning = shownIds
     ? [...shownIds.filter((id) => byId.has(id)).map((id) => byId.get(id)), ...running.filter((r) => !shownIds.includes(r.id))]
     : running;
-  const renderRow = (r, i, isOut, slot) => {
+
+  // Caídas: la fila se queda en su puesto convertida en CAÍDA y luego baja puesto a puesto
+  // hasta el final; cada piloto al que deja atrás se lleva su barra verde.
+  const crashRef = useRef(new Map()); // id -> { slot, phase, fresh }
+  const seenOutRef = useRef(null);
+  const displayRef = useRef([]);
+  const [, setTick] = useState(0);
+  const bump = () => setTick((t) => t + 1);
+  const outById = new Map(out.map((r) => [r.id, r]));
+  if (finished && crashRef.current.size) crashRef.current.clear();
+  if (seenOutRef.current == null) seenOutRef.current = new Set(out.map((r) => r.id));
+  else {
+    const fresh = out.filter((r) => !seenOutRef.current.has(r.id));
+    fresh.forEach((r) => seenOutRef.current.add(r.id));
+    // Un montón de golpe (saltar al resultado) no se anima
+    if (fresh.length && fresh.length <= 3 && !finished) {
+      fresh.forEach((r) => {
+        if (crashRef.current.has(r.id)) return;
+        const prev = displayRef.current;
+        let slot = prev.findIndex((d) => d.id === r.id);
+        if (slot < 0) slot = prev.filter((d) => d.kind !== "out").length;
+        crashRef.current.set(r.id, { slot, phase: "big", fresh: true });
+      });
+    }
+  }
+  const stepCrash = (id) => {
+    const c = crashRef.current.get(id);
+    if (!c) return;
+    const disp = displayRef.current;
+    const k = disp.findIndex((d) => d.id === id);
+    const next = disp[k + 1];
+    if (k < 0 || !next || next.kind === "out") { crashRef.current.delete(id); bump(); return; }
+    if (next.kind === "run") flashIds([[next.id, true]]);
+    c.slot = k + 1;
+    bump();
+    later(() => stepCrash(id), CRASH_STEP_MS);
+  };
+  useEffect(() => {
+    crashRef.current.forEach((c, id) => {
+      if (!c.fresh) return;
+      c.fresh = false;
+      const r = outById.get(id);
+      if (r) onCrash?.(r);
+      later(() => { c.phase = "row"; bump(); }, CRASH_BIG_MS);
+      later(() => stepCrash(id), CRASH_HOLD_MS);
+    });
+  });
+  const display = shownRunning.map((r) => ({ id: r.id, r, kind: "run" }));
+  [...crashRef.current.entries()].filter(([id]) => outById.has(id)).sort((a, b) => a[1].slot - b[1].slot)
+    .forEach(([id, c]) => display.splice(Math.min(c.slot, display.length), 0, { id, r: outById.get(id), kind: "crash", c }));
+  out.filter((r) => !crashRef.current.has(r.id)).forEach((r) => display.push({ id: r.id, r, kind: "out" }));
+  useEffect(() => { displayRef.current = display.map(({ id, kind }) => ({ id, kind })); });
+
+  const renderCrashRow = (r, c, slot) => {
+    const { initial, short: sn } = towerName(r.info.name);
+    const big = c.phase === "big";
+    return (
+      <div key={r.id} data-crash-row={c.phase} className="absolute top-0 flex items-center overflow-hidden" style={{ left: -4, right: 0, height: z.rowH, zIndex: 2, transform: `translateY(${slot * z.rowH}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
+        <span className="absolute inset-0" style={{ background: CRASH_RED, animation: "crashWipe 300ms ease-out both" }} />
+        {big ? (
+          <span className="relative w-full text-center" style={{ fontFamily: MGP_INLINE, fontWeight: 700, fontSize: Math.round(z.rowH * 0.8), color: "#FFFFFF", letterSpacing: "0.02em", ...CAP_TRIM, paddingBlock: 4 }}>
+            {tx("Caída").toUpperCase()}
+          </span>
+        ) : (
+          <>
+            <span className="relative flex-shrink-0 truncate" style={{ paddingLeft: 4 + Math.round(z.posW * 0.25), fontFamily: MGP_DISPLAY, fontSize: z.nameF, color: "#FFFFFF", ...CAP_TRIM, paddingBlock: 4 }}>
+              {initial && <span style={{ fontWeight: 300, marginRight: Math.round(z.nameF * 0.3) }}>{initial}</span>}
+              <span style={{ fontWeight: 500 }}>{sn}</span>
+            </span>
+            <span className="flex-1" />
+            <span className="relative flex-shrink-0" style={{ paddingLeft: 6, paddingRight: z.padX - 2, fontFamily: MGP_DISPLAY, fontWeight: 700, fontSize: z.nameF, letterSpacing: "0.02em", color: "#FFFFFF", ...CAP_TRIM, paddingBlock: 4 }}>
+              {tx("Caída").toUpperCase()}
+            </span>
+          </>
+        )}
+      </div>
+    );
+  };
+  const renderRow = (r, i, isOut, slot, prev) => {
     const { initial, short: sn } = towerName(r.info.name);
     const mine = playerRiderIds.includes(r.id);
     const inPit = !isOut && r.pitBlend > 0.05 && !finished;
-    const prev = shownRunning[i - 1];
     const interval = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
     const marker = isOut ? null : inPit ? "BOX" : llp(r.id) ? "LLP" : null;
     const fl = !isOut && flash[r.id];
@@ -873,10 +1071,18 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
         </div>
       </button>
       {open && (
-        <div className="min-h-0 overflow-y-auto" style={{ background: TOWER_BG, padding: "3px 0 2px", scrollbarWidth: "none" }}>
-          <div className="relative" style={{ height: (shownRunning.length + out.length) * z.rowH }}>
-            {shownRunning.map((r, i) => renderRow(r, i, false, i))}
-            {out.map((r, k) => renderRow(r, -1, true, shownRunning.length + k))}
+        <div className="min-h-0 overflow-y-auto" style={{ marginLeft: -(z.mark + 8), paddingLeft: z.mark + 8, scrollbarWidth: "none" }}>
+          <div style={{ background: TOWER_BG, padding: "3px 0 2px" }}>
+          <div className="relative" style={{ height: display.length * z.rowH }}>
+            {yellowFlag && <span className="absolute left-0 top-0 bottom-0" style={{ width: 3, background: FLAG_YELLOW, animation: "crashWipeDown 400ms ease-out both" }} />}
+            {display.map((d, k) => {
+              if (d.kind === "crash") return renderCrashRow(d.r, d.c, k);
+              if (d.kind === "out") return renderRow(d.r, -1, true, k, null);
+              let p = k - 1;
+              while (p >= 0 && display[p].kind !== "run") p--;
+              return renderRow(d.r, k, false, k, p >= 0 ? display[p].r : null);
+            })}
+          </div>
           </div>
         </div>
       )}
