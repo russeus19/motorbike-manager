@@ -7,6 +7,7 @@ import { tx, txj } from "../i18n/index.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { buildRaceTimeline, buildTrackModel, raceStateAt } from "../utils/trackModel.js";
 import { RaceTrackMap } from "../components/RaceTrackMap.jsx";
+import { ChampionshipLogo } from "../components/ChampionshipLogo.jsx";
 import { applyLiveAdjustments } from "../utils/liveRace.js";
 import { LIMITS_PENALTY, LIMITS_WARNING, LONG_LAP_SECONDS, RIDE_MODES, TEAMMATE_BATTLE_CRASH, applyTeamOrders, longLapIssuedText, teammateBattleLaps, RIDE_MODE_BY_KEY, finishRide, kindLoss, kindOf, pickTyre, pitEventText, planAiRace, projectRide, rollLap, stockAfter, tyreKindPhrase, wetnessAt } from "../utils/tyreStrategy.js";
 import { TYRE_KIND_LABEL } from "../data/tyres.js";
@@ -127,7 +128,7 @@ function kindTitle(kind) {
   return kind === "sprint" ? tx("Sprint en directo") : kind === "worldsbk-race1" ? tx("Race 1 en directo") : kind === "worldsbk-superpole" ? tx("Superpole Race en directo") : tx("Carrera en directo");
 }
 
-function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track }) {
+function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgress, track }) {
   const { kind, laps, frames: baseFrames, isWet, playerRiderIds = [], circuitName } = pendingLiveRace;
   const model = useMemo(() => buildTrackModel(track), [track]);
   const lapSeconds = pendingLiveRace.lapSeconds || model.lapTimeNatural;
@@ -465,6 +466,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, onFinish, onProgress, track
   const pitRiders = managed ? managedIds.map((id) => ({ id, info: timeline.riders.find((r) => r.id === id)?.info, data: managed.riders[id] })).filter((r) => r.info) : [];
   return (
     <ImmersiveRace
+      category={category} plansById={plans} projectionsById={projections}
       kind={kind} gpName={gpName} trackName={String(circuitName || "").split("—")[1]?.trim() || gpName}
       track={track} model={model} state={state} board={board} laps={laps} leaderId={leaderId}
       playerRiderIds={playerRiderIds} accent={accent} wetNow={wetNow} damp={waterNow > 0.05 && !wetNow}
@@ -538,7 +540,7 @@ function useViewport() {
   return vp;
 }
 
-function ImmersiveRace({ kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary }) {
+function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary }) {
   const vp = useViewport();
   const narrow = vp.w < 640;
   const wide = vp.w >= 1024;
@@ -549,12 +551,13 @@ function ImmersiveRace({ kind, gpName, trackName, track, model, state, board, la
   const [logOpen, setLogOpen] = useState(false);
   const color = accent || COLORS.gold;
 
-  const towerW = narrow ? 124 : wide ? 272 : 220;
+  const towerW = narrow ? 132 : wide ? 236 : 212;
   const topH = narrow ? 128 : 64;
+  const towerLeft = narrow ? 26 : 34; // hueco a la izquierda para BOX / LLP
   const pitSide = wide && pitWall && pitOpen;
   const pitBottomBar = !!pitWall && !wide;
   const insets = {
-    left: towerOpen ? towerW + 20 : 16,
+    left: towerOpen ? towerLeft + towerW + 12 : towerLeft + towerW + 12,
     top: topH,
     right: pitSide ? 420 : 16,
     bottom: pitBottomBar ? 64 : 16,
@@ -566,14 +569,14 @@ function ImmersiveRace({ kind, gpName, trackName, track, model, state, board, la
         playerRiderIds={playerRiderIds} accent={color} isWet={wetNow} focusId={focusId} />
 
       {/* Arriba a la izquierda: vueltas; debajo, la torre de tiempos */}
-      <div className="absolute flex flex-col gap-2" style={{ left: 12, top: 12, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
-        <LapBlock kind={kind} gpName={gpName} trackName={trackName} lap={state.leaderLap} laps={laps} wet={wetNow} damp={damp}
-          finished={finished} progress={raceProgress} accent={color} compact={narrow || short} />
-        {towerOpen && <TimingTower board={board} playerRiderIds={playerRiderIds} accent={color} compact={narrow} finished={finished} />}
+      <div className="absolute flex flex-col gap-2" style={{ left: towerLeft, top: 12, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
+        <BroadcastTower category={category} kind={kind} gpName={gpName} lap={state.leaderLap} laps={laps} finished={finished}
+          wet={wetNow} damp={damp} board={board} playerRiderIds={playerRiderIds} plansById={plansById} projectionsById={projectionsById}
+          open={towerOpen} compact={narrow} short={short} />
       </div>
 
       {/* Arriba a la derecha: velocidad, cámara, paneles y botón de avanzar */}
-      <div className="absolute flex flex-col items-end gap-2" style={{ right: 12, top: 12, left: narrow ? towerW + 20 : undefined }}>
+      <div className="absolute flex flex-col items-end gap-2" style={{ right: 12, top: 12, left: narrow ? towerLeft + towerW + 8 : undefined }}>
         <div className="flex items-center gap-1.5 justify-end">
           <HudButton onClick={() => setTowerOpen((v) => !v)} active={towerOpen} title={tx("Torre de tiempos")} compact={narrow}><ListOrdered size={15} /></HudButton>
           <HudButton onClick={() => setLogOpen((v) => !v)} active={logOpen} title={tx("Dirección de carrera")} compact={narrow}><Radio size={15} /></HudButton>
@@ -624,69 +627,108 @@ function CtaButton({ finished, onClick, compact }) {
   );
 }
 
-/** Rótulo de vueltas: sesión, Gran Premio, vuelta actual y estado de pista */
-function LapBlock({ kind, gpName, trackName, lap, laps, wet, damp, finished, progress, accent, compact }) {
-  return (
-    <div className="relative overflow-hidden rounded-xl flex-shrink-0" style={{ background: HUD_BG, border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)", pointerEvents: "auto" }}>
-      <div className="absolute inset-0 pointer-events-none" style={{ background: SCANLINES }} />
-      <div className="relative flex items-stretch">
-        <div className="flex-shrink-0 flex flex-col items-center justify-center px-2.5" style={{ background: finished ? "#F2F2F2" : accent, color: finished ? "#0B0D11" : textOnColor(accent), minWidth: compact ? 52 : 64 }}>
-          <span className="text-[9px] font-bold uppercase tracking-wider leading-none" style={{ fontFamily: RAJ }}>{finished ? tx("Final") : tx("Vuelta")}</span>
-          <span className="font-bold italic leading-none mt-0.5 pr-0.5" style={{ fontFamily: RAJ, fontSize: compact ? 22 : 28 }}>{finished ? laps : lap}</span>
-          <span className="text-[10px] font-bold leading-none opacity-70" style={{ fontFamily: RAJ }}>/{laps}</span>
-        </div>
-        <div className="min-w-0 flex-1 px-2.5 py-1.5">
-          <div className={`${compact ? "text-[11px]" : "text-[9px] sm:text-[10px]"} font-bold uppercase tracking-[0.14em] truncate`} style={{ color: compact ? COLORS.text : COLORS.muted, fontFamily: RAJ }}>{compact ? kindShort(kind) : kindTitle(kind)}</div>
-          {!compact && <div className="text-sm sm:text-base font-bold uppercase italic leading-tight truncate pr-1" style={{ fontFamily: RAJ }}>{trackName}</div>}
-          <div className="flex items-center gap-1 mt-0.5 text-[10px] font-bold uppercase" style={{ fontFamily: RAJ, color: wet || damp ? COLORS.ice : COLORS.muted }}>
-            {wet ? <CloudRain size={11} /> : damp ? <CloudDrizzle size={11} /> : <Sun size={11} />}
-            <span className="truncate">{wet ? tx("Mojado") : damp ? tx("Húmedo") : tx("Seco")}</span>
-          </div>
-        </div>
-      </div>
-      <div className="relative h-1" style={{ background: "rgba(255,255,255,0.08)" }}>
-        <div className="absolute inset-y-0 left-0" style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%`, background: finished ? "#F2F2F2" : accent, transition: "width 0.2s linear" }} />
-      </div>
-    </div>
-  );
+/* Torre de tiempos como la de la retransmisión oficial: bloque negro con
+   el logo del campeonato, la vuelta, y cada piloto con su posición,
+   inicial y tres letras del apellido y su dorsal con el color del equipo.
+   Tocándola alterna entre posiciones y diferencias con el de delante. */
+const MGP_DISPLAY = '"MGP Display", Rajdhani, sans-serif';
+const MGP_TEXT = '"MGP Text", Inter, sans-serif';
+const TOWER_BG = "#0B0B0D";
+
+function towerName(name) {
+  const parts = String(name || "").trim().split(/\s+/);
+  const initial = parts.length > 1 ? parts[0][0] : "";
+  const surname = (parts.length > 1 ? parts.slice(1).join(" ") : parts[0] || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z]/g, "");
+  return { initial: initial.toUpperCase(), short: surname.slice(0, 3).toUpperCase() };
 }
 
-/** Torre de tiempos de retransmisión */
-function TimingTower({ board, playerRiderIds, accent, compact, finished }) {
+/** Etiqueta del Gran Premio para el pie: "#TailandiaGP", "#AmericasGP" */
+function gpHashtag(gpName) {
+  const clean = String(gpName || "")
+    .replace(/^Gran Premio (de |del )?(la |las |los |el )?/i, "")
+    .replace(/^(Grand Prix of (the )?)/i, "")
+    .replace(/ Grand Prix$/i, "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9 ]/g, "")
+    .split(/\s+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join("");
+  return clean ? `#${clean}GP` : "";
+}
+
+function sessionTitle(kind) {
+  return kind === "sprint" ? tx("Sprint") : kind === "worldsbk-race1" ? "Race 1" : kind === "worldsbk-superpole" ? "Superpole Race" : tx("Gran Premio");
+}
+
+function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp, board, playerRiderIds, plansById, projectionsById, open, compact, short }) {
+  const [showGaps, setShowGaps] = useState(false);
   const running = board.order.filter((r) => r.status !== "crashed");
   const out = board.order.filter((r) => r.status === "crashed");
-  const rowH = compact ? 24 : 27;
+  const rowH = compact ? 24 : 28;
+  const numW = compact ? 28 : 34;
+  const shownLap = finished ? laps : lap;
+  // Vuelta larga pendiente de tus pilotos (LLP, como en la tele)
+  const llp = (id) => {
+    const pr = projectionsById?.[id]?.proj;
+    if (!pr?.longLap || pr.longLap.timePenalty) return false;
+    const row = board.rows.find((x) => x.id === id);
+    const cur = !row || row.status === "grid" ? 1 : Math.floor(Math.max(0, row.progress)) + 1;
+    return pr.longLap.issued < cur && !(pr.longLap.servedLap != null && pr.longLap.servedLap < cur);
+  };
+  const Row = ({ r, i, isOut }) => {
+    const { initial, short: sn } = towerName(r.info.name);
+    const mine = playerRiderIds.includes(r.id);
+    const inPit = !isOut && r.pitBlend > 0.05 && !finished;
+    const prev = running[i - 1];
+    const interval = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
+    const marker = isOut ? null : inPit ? "BOX" : llp(r.id) ? "LLP" : null;
+    return (
+      <div className="relative flex items-center" style={{ height: rowH, opacity: isOut ? 0.45 : 1 }}>
+        {marker && (
+          <span className="absolute flex items-center justify-center rounded-full font-bold" style={{ left: -(compact ? 22 : 27), width: compact ? 18 : 22, height: compact ? 18 : 22, fontSize: compact ? 6.5 : 7.5, fontFamily: MGP_TEXT, background: marker === "LLP" ? "#E8C21A" : "#FFFFFF", color: "#0B0B0D", boxShadow: "0 0 0 2px rgba(11,11,13,0.85)" }}>{marker}</span>
+        )}
+        {mine && <span className="absolute inset-y-[3px] w-[3px] rounded-sm" style={{ left: -5, background: "#FFFFFF" }} />}
+        <span className="flex-shrink-0 text-right tabular-nums" style={{ width: compact ? 22 : 28, paddingRight: compact ? 5 : 7, fontFamily: MGP_DISPLAY, fontWeight: 700, fontSize: compact ? 12 : 14, color: "#FFFFFF" }}>{isOut ? "–" : i + 1}</span>
+        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_TEXT, fontSize: compact ? 12.5 : 15, letterSpacing: "0.01em", color: "#FFFFFF" }}>
+          {!compact && <span style={{ fontWeight: 300, marginRight: 5 }}>{initial}</span>}
+          <span style={{ fontWeight: 500 }}>{sn}</span>
+        </span>
+        {showGaps && !isOut && (
+          <span className="flex-shrink-0 text-right tabular-nums pr-1.5" style={{ fontFamily: MGP_TEXT, fontWeight: 500, fontSize: compact ? 10 : 12, color: "rgba(255,255,255,0.75)" }}>
+            {i === 0 ? (finished ? "" : tx("Líder")) : interval == null ? "" : `+${interval.toFixed(compact ? 1 : 3)}`}
+          </span>
+        )}
+        <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: numW, height: rowH - (compact ? 6 : 8), borderRadius: 2, background: isOut ? "#3A3D44" : r.info.teamColor || "#555", color: textOnColor(isOut ? "#3A3D44" : r.info.teamColor || "#555"), fontFamily: MGP_DISPLAY, fontWeight: 700, fontSize: compact ? 13 : 16, lineHeight: 1 }}>
+          {r.info.number ?? ""}
+        </span>
+      </div>
+    );
+  };
   return (
-    <div className="relative min-h-0 flex-1 overflow-y-auto rounded-xl" style={{ background: HUD_BG, border: `1px solid ${COLORS.rule}`, backdropFilter: "blur(6px)", pointerEvents: "auto", scrollbarWidth: "thin" }}>
-      {running.map((r, i) => {
-        const prev = running[i - 1];
-        const interval = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
-        const mine = playerRiderIds.includes(r.id);
-        const inPit = r.pitBlend > 0.05;
-        const tc = r.info.teamColor || COLORS.muted;
-        return (
-          <div key={r.id} className="relative flex items-center gap-1.5 pr-2" style={{ height: rowH, background: mine ? `linear-gradient(90deg, ${withAlpha(accent, 0.45)}, ${withAlpha(accent, 0.08)})` : i % 2 ? "rgba(255,255,255,0.025)" : "transparent", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-            <span className="flex-shrink-0 h-full flex items-center justify-center font-bold italic" style={{ width: compact ? 22 : 26, fontFamily: RAJ, fontSize: compact ? 13 : 15, background: i < 3 ? ["#E3A427", "#C9CED6", "#C98A4B"][i] : "rgba(255,255,255,0.06)", color: i < 3 ? "#12151A" : COLORS.text }}>{i + 1}</span>
-            <span className="flex-shrink-0 self-stretch w-[3px]" style={{ background: tc }} />
-            {!compact && <TeamNumberBadge color={tc} number={r.info.number} riderId={r.info.photoId ?? r.id} size={26} />}
-            <span className="min-w-0 flex-1 truncate font-bold uppercase italic pr-0.5" style={{ fontFamily: RAJ, fontSize: compact ? 12 : 14, color: COLORS.text }}>{compact ? surnameOf(r.info.name).slice(0, 3) : surnameOf(r.info.name)}</span>
-            {inPit && !finished ? (
-              <span className="flex-shrink-0 text-[10px] font-bold px-1 rounded-sm" style={{ fontFamily: RAJ, background: COLORS.gold, color: "#12151A" }}>BOX</span>
-            ) : (
-              <span className="flex-shrink-0 text-right font-bold italic tabular-nums" style={{ fontFamily: RAJ, fontSize: compact ? 11 : 13, color: i === 0 ? accent : COLORS.muted, minWidth: compact ? 34 : 44 }}>
-                {i === 0 ? (finished ? "🏁" : tx("Líder")) : interval == null ? "—" : `+${interval.toFixed(compact ? 1 : 3)}`}
-              </span>
-            )}
-          </div>
-        );
-      })}
-      {out.map((r) => (
-        <div key={r.id} className="flex items-center gap-1.5 pr-2 opacity-60" style={{ height: rowH, borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
-          <span className="flex-shrink-0 h-full flex items-center justify-center text-[10px] font-bold" style={{ width: compact ? 22 : 26, fontFamily: RAJ, background: withAlpha(COLORS.danger, 0.3), color: "#FF8A8A" }}>OUT</span>
-          <span className="flex-shrink-0 self-stretch w-[3px]" style={{ background: r.info.teamColor || COLORS.muted }} />
-          <span className="min-w-0 flex-1 truncate font-bold uppercase italic" style={{ fontFamily: RAJ, fontSize: compact ? 12 : 14, color: COLORS.muted }}>{compact ? surnameOf(r.info.name).slice(0, 3) : surnameOf(r.info.name)}</span>
+    <div className="flex flex-col min-h-0" style={{ pointerEvents: "auto", maxHeight: "100%" }}>
+      <button onClick={() => setShowGaps((v) => !v)} title={showGaps ? tx("Ver solo posiciones") : tx("Ver diferencias")}
+        className="flex-shrink-0 text-left" style={{ background: TOWER_BG, padding: compact ? "8px 10px 6px" : "10px 12px 8px", borderRadius: "4px 4px 0 0" }}>
+        <ChampionshipLogo categoryKey={category} area={compact ? 900 : 1600} maxHeight={compact ? 16 : 22} maxWidth={compact ? 80 : 120} style={{ filter: "brightness(0) invert(1)" }} />
+        {!compact && <div className="truncate" style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: 19, lineHeight: 1.05, color: "#FFFFFF", letterSpacing: "0.01em" }}>{sessionTitle(kind).toUpperCase()}</div>}
+        <div style={{ height: 3, background: "rgba(255,255,255,0.35)", margin: compact ? "6px 0 5px" : "7px 0 6px", borderRadius: 2 }} />
+        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: compact ? 11 : 13, lineHeight: 1, color: "#FFFFFF" }}>{finished ? tx("Final").toUpperCase() : tx("Vuelta").toUpperCase()}</div>
+        <div className="flex items-baseline gap-1.5" style={{ fontFamily: MGP_DISPLAY, color: "#FFFFFF", lineHeight: 1 }}>
+          <span style={{ fontWeight: 500, fontSize: compact ? 24 : 32 }}>{shownLap}</span>
+          <span style={{ fontWeight: 500, fontSize: compact ? 11 : 14 }}>{tx("de").toUpperCase()}</span>
+          <span style={{ fontWeight: 500, fontSize: compact ? 24 : 32 }}>{laps}</span>
         </div>
-      ))}
+      </button>
+      {open && (
+        <div className="min-h-0 overflow-y-auto" style={{ background: TOWER_BG, padding: compact ? "2px 0 2px" : "4px 0 2px", scrollbarWidth: "none" }}>
+          {running.map((r, i) => <Row key={r.id} r={r} i={i} />)}
+          {out.map((r) => <Row key={r.id} r={r} i={-1} isOut />)}
+        </div>
+      )}
+      <div className="flex-shrink-0 flex items-center gap-1.5" style={{ background: TOWER_BG, padding: compact ? "5px 10px 7px" : "6px 12px 8px", borderRadius: "0 0 4px 4px", borderTop: open ? "1px solid rgba(255,255,255,0.08)" : "none" }}>
+        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_TEXT, fontWeight: 500, fontSize: compact ? 10 : 13, color: "#FFFFFF" }}>{gpHashtag(gpName)}</span>
+        <span className="flex-shrink-0" style={{ color: wet || damp ? COLORS.ice : "rgba(255,255,255,0.6)" }} title={wet ? tx("Mojado") : damp ? tx("Húmedo") : tx("Seco")}>
+          {wet ? <CloudRain size={13} /> : damp ? <CloudDrizzle size={13} /> : <Sun size={13} />}
+        </span>
+      </div>
     </div>
   );
 }

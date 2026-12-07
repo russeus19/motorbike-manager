@@ -5235,7 +5235,7 @@ export default function MotorbikeManager() {
           circuitName={pendingQualifying?.circuitName} accent={playerTeam.color} onConfirm={confirmTyreStrategy} weekendTyres={game?.weekendTyres} hasRace1={hasRace1Session(category, round)} />
       )}
       {phase === "live-race" && pendingLiveRace && playerTeam && (
-        <LiveRaceScreen pendingLiveRace={pendingLiveRace} accent={playerTeam.color} onFinish={finishLiveRace} onProgress={saveManagedLive} />
+        <LiveRaceScreen pendingLiveRace={pendingLiveRace} accent={playerTeam.color} category={category} onFinish={finishLiveRace} onProgress={saveManagedLive} />
       )}
       {phase === "sprint" && pendingSprintResult && playerTeam && (
         <ResultScreen lastResult={pendingSprintResult} accent={playerTeam.color} continueAfterResult={() => goToSession("race")} isLastRound={false} category={category} sprintMode />

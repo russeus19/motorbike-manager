@@ -2329,4 +2329,8 @@ export const EN = {
   "Pantalla completa": "Full screen",
   "Final": "Final",
   "Dirección": "Race control",
+  "de": "of",
+  "Gran Premio": "Grand Prix",
+  "Ver diferencias": "Show gaps",
+  "Ver solo posiciones": "Show positions only",
 };
