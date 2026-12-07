@@ -25,3 +25,14 @@ body {
 @font-face { font-family: "MGP Text"; src: url("/assets/fonts/MGP/Text/MGPText-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "MGP Display Expanded"; src: url("/assets/fonts/MGP/Display/MGPDisplay-MediumExpanded.otf") format("opentype"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "MGP Display Expanded"; src: url("/assets/fonts/MGP/Display/MGPDisplay-BoldExpanded.otf") format("opentype"); font-weight: 700; font-display: swap; }
+
+/* Torre de tiempos: barra de adelantamiento que entra en barrido de izquierda a derecha y sale igual */
+@keyframes towerSweep {
+  0% { clip-path: inset(0 100% 0 0); }
+  7% { clip-path: inset(0 0 0 0); }
+  93% { clip-path: inset(0 0 0 0); }
+  100% { clip-path: inset(0 0 0 100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes towerSweep { 0%, 100% { clip-path: none; } }
+}

@@ -596,7 +596,6 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
         )}
       </HudBar>
 
-      <RaceControlToasts ticker={ticker} insets={narrow ? { ...insets, left: 12, right: 12 } : insets} accent={color} />
       {logOpen && <RaceControlLog ticker={ticker} onClose={() => setLogOpen(false)} insets={insets} />}
 
       {/* Muro de boxes: panel lateral en pantallas grandes, hoja inferior en el resto */}
@@ -706,6 +705,7 @@ const MGP_EXPANDED = '"MGP Display Expanded", "MGP Display", Rajdhani, sans-seri
 // Recorta la caja de línea a la altura de mayúsculas: así posición, nombre y dorsal quedan centrados ópticamente en la fila.
 const CAP_TRIM = { textBox: "trim-both cap alphabetic", lineHeight: 1 };
 const TOWER_BG = "#0B0B0D";
+const OVERTAKE_MS = 2600; // lo que dura la barra de adelantamiento en la torre
 
 function towerName(name) {
   const parts = String(name || "").trim().split(/\s+/);
@@ -747,6 +747,40 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
   const running = board.order.filter((r) => r.status !== "crashed");
   const out = board.order.filter((r) => r.status === "crashed");
   const shownLap = finished ? laps : lap;
+  // Adelantamientos: comparando el orden con el anterior (sin contar a los caídos),
+  // quien sube se marca en verde con flecha arriba y quien baja en amarillo con flecha abajo.
+  const prevOrderRef = useRef(null);
+  const [flash, setFlash] = useState({});
+  const timersRef = useRef(new Set());
+  const runningKey = running.map((r) => r.id).join(",");
+  useEffect(() => {
+    const ids = runningKey ? runningKey.split(",") : [];
+    const prev = prevOrderRef.current;
+    prevOrderRef.current = ids;
+    if (!prev || finished) return;
+    const now = new Set(ids);
+    const before = prev.filter((id) => now.has(id));
+    const prevIdx = new Map(before.map((id, k) => [id, k]));
+    const moved = ids.map((id, k) => [id, prevIdx.has(id) ? Math.sign(prevIdx.get(id) - k) : 0]).filter(([, d]) => d !== 0);
+    // Un salto masivo (salida, saltar al resultado) no es un adelantamiento
+    if (!moved.length || moved.length > 8) return;
+    const at = performance.now();
+    setFlash((f) => {
+      const next = { ...f };
+      moved.forEach(([id, d]) => { next[id] = { up: d > 0, at }; });
+      return next;
+    });
+    const t = setTimeout(() => {
+      timersRef.current.delete(t);
+      setFlash((f) => {
+        const next = { ...f };
+        moved.forEach(([id]) => { if (next[id]?.at === at) delete next[id]; });
+        return next;
+      });
+    }, OVERTAKE_MS);
+    timersRef.current.add(t);
+  }, [runningKey, finished]);
+  useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
   // Vuelta larga pendiente de tus pilotos (LLP, como en la tele)
   const llp = (id) => {
     const pr = projectionsById?.[id]?.proj;
@@ -755,16 +789,17 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     const cur = !row || row.status === "grid" ? 1 : Math.floor(Math.max(0, row.progress)) + 1;
     return pr.longLap.issued < cur && !(pr.longLap.servedLap != null && pr.longLap.servedLap < cur);
   };
-  const Row = ({ r, i, isOut }) => {
+  const renderRow = (r, i, isOut) => {
     const { initial, short: sn } = towerName(r.info.name);
     const mine = playerRiderIds.includes(r.id);
     const inPit = !isOut && r.pitBlend > 0.05 && !finished;
     const prev = running[i - 1];
     const interval = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
     const marker = isOut ? null : inPit ? "BOX" : llp(r.id) ? "LLP" : null;
+    const fl = !isOut && flash[r.id];
     const boxBg = isOut ? "#3A3D44" : r.info.teamColor || "#555";
     return (
-      <div className="relative flex items-center" style={{ height: z.rowH, paddingRight: z.padX - 2, opacity: isOut ? 0.45 : 1 }}>
+      <div key={r.id} className="relative flex items-center" style={{ height: z.rowH, paddingRight: z.padX - 2, opacity: isOut ? 0.45 : 1 }}>
         {marker && (
           <span className="absolute flex items-center justify-center rounded-full font-bold" style={{ left: -(z.mark + 5), width: z.mark, height: z.mark, fontSize: z.markF, fontFamily: MGP_TEXT, background: marker === "LLP" ? "#E8C21A" : "#FFFFFF", color: "#0B0B0D", boxShadow: "0 0 0 2px rgba(11,11,13,0.85)" }}>{marker}</span>
         )}
@@ -783,6 +818,18 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
         <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: z.numW, height: z.boxH, borderRadius: 2, background: boxBg, color: textOnColor(boxBg), fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: z.numF, lineHeight: 1 }}>
           <span style={CAP_TRIM}>{r.info.number ?? ""}</span>
         </span>
+        {fl && (
+          <span key={fl.at} className="absolute inset-0 flex items-center" aria-hidden
+            style={{ background: fl.up ? "#7DDB3F" : "#F4DE2E", color: "#0B0B0D", animation: `towerSweep ${OVERTAKE_MS}ms linear both` }}>
+            <span className="flex-shrink-0 flex items-center justify-end" style={{ width: z.posW, paddingRight: Math.round(z.posF * 0.5) }}>
+              {fl.up ? <ChevronUp size={Math.round(z.nameF * 1.15)} strokeWidth={3} /> : <ChevronDown size={Math.round(z.nameF * 1.15)} strokeWidth={3} />}
+            </span>
+            <span className="flex-shrink-0 truncate" style={{ fontFamily: MGP_DISPLAY, fontSize: z.nameF, letterSpacing: "0.01em", ...CAP_TRIM, paddingBlock: 4 }}>
+              {initial && <span style={{ fontWeight: 300, marginRight: Math.round(z.nameF * 0.3) }}>{initial}</span>}
+              <span style={{ fontWeight: 500 }}>{sn}</span>
+            </span>
+          </span>
+        )}
       </div>
     );
   };
@@ -802,8 +849,8 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
       </button>
       {open && (
         <div className="min-h-0 overflow-y-auto" style={{ background: TOWER_BG, padding: "3px 0 2px", scrollbarWidth: "none" }}>
-          {running.map((r, i) => <Row key={r.id} r={r} i={i} />)}
-          {out.map((r) => <Row key={r.id} r={r} i={-1} isOut />)}
+          {running.map((r, i) => renderRow(r, i, false))}
+          {out.map((r) => renderRow(r, -1, true))}
         </div>
       )}
       <div className="flex-shrink-0 flex items-center gap-1.5" style={{ background: TOWER_BG, padding: `5px ${z.padX}px 7px`, borderRadius: "0 0 4px 4px", borderTop: open ? "1px solid rgba(255,255,255,0.08)" : "none" }}>
@@ -817,45 +864,10 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
 }
 
 /** Mensajes de dirección de carrera: rótulos que aparecen y se van */
-const TOAST_MS = 6000;
 function parseLine(line) {
   const m = /^([^:]*?\d+):\s*(.*)$/.exec(line);
   return m ? { tag: m[1], text: m[2] } : { tag: null, text: line };
 }
-function RaceControlToasts({ ticker, insets, accent }) {
-  const [shown, setShown] = useState([]);
-  const seenRef = useRef(0);
-  useEffect(() => {
-    if (ticker.length <= seenRef.current) return;
-    const now = Date.now();
-    const fresh = ticker.slice(seenRef.current).map((line, k) => ({ id: seenRef.current + k, line, at: now }));
-    seenRef.current = ticker.length;
-    // Con mucha velocidad se juntan muchos: solo los últimos
-    setShown((prev) => [...prev, ...fresh].slice(-3));
-  }, [ticker]);
-  useEffect(() => {
-    if (!shown.length) return undefined;
-    const id = setInterval(() => setShown((prev) => prev.filter((m) => Date.now() - m.at < TOAST_MS)), 500);
-    return () => clearInterval(id);
-  }, [shown.length]);
-  if (!shown.length) return null;
-  return (
-    <div className="absolute flex flex-col items-center gap-1.5 pointer-events-none" style={{ left: insets.left, right: insets.right, bottom: insets.bottom + 8 }}>
-      {shown.map((m) => {
-        const { tag, text } = parseLine(m.line);
-        return (
-          <div key={m.id} className="relative overflow-hidden flex items-stretch max-w-[560px] w-full" style={{ background: HUD_BG, border: `1px solid ${COLORS.rule}`, borderRadius: 10, animation: "rcIn 0.35s ease-out both", backdropFilter: "blur(6px)" }}>
-            <span className="flex-shrink-0 flex items-center px-2 text-[10px] font-bold uppercase tracking-wider" style={{ background: accent, color: textOnColor(accent), fontFamily: RAJ }}>{tag || tx("Dirección")}</span>
-            <span className="min-w-0 px-2.5 py-1.5 text-xs sm:text-sm leading-snug" style={{ color: COLORS.text }}>{text}</span>
-          </div>
-        );
-      })}
-      <style>{`@keyframes rcIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }`}</style>
-    </div>
-  );
-}
-
-/** Historial completo de dirección de carrera */
 function RaceControlLog({ ticker, onClose, insets }) {
   const ref = useRef(null);
   useEffect(() => { ref.current?.scrollTo({ top: ref.current.scrollHeight }); }, [ticker.length]);
