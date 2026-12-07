@@ -31,7 +31,7 @@ function buildGapTrajectory(laps, startGap, finalGap, amplitude) {
 }
 
 function pickRiderFields(r) {
-  return { id: r.id, name: r.name, teamName: r.teamName, teamColor: r.teamColor, number: r.number, photoId: r.photoId };
+  return { id: r.id, name: r.name, teamName: r.teamName, teamColor: r.teamColor, number: r.number, photoId: r.photoId, nat: r.nat, gender: r.gender };
 }
 
 /**

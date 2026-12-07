@@ -4,6 +4,7 @@ import { RAJ, SCANLINES, textOnColor, withAlpha } from "../components/Broadcast.
 import { COLORS } from "../data/colors.js";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { RiderPhoto } from "../components/RiderPhoto.jsx";
+import { CountryFlag } from "../components/CountryFlag.jsx";
 import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { tx, txEn, txj } from "../i18n/index.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
@@ -561,9 +562,15 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const onCrash = (r) => {
     const sector = r.crash ? sectorOf(model, r.crash.frac) : null;
     const at = performance.now();
-    setCrashCard({ r, at });
+    if (WSBK_CATEGORIES.has(category)) {
+      // WorldSBK: el rótulo entra un poco después, dura lo suyo y se va solo
+      gfxLater(() => setCrashCard({ r, at, sbk: true }), SBK_CARD_DELAY_MS);
+      gfxLater(() => setCrashCard((c) => (c?.at === at ? null : c)), SBK_CARD_DELAY_MS + SBK_CARD_MS);
+    } else {
+      setCrashCard({ r, at });
     gfxLater(() => setCrashCard((c) => (c?.at === at ? { ...c, leaving: true } : c)), CRASH_CARD_MS);
     gfxLater(() => setCrashCard((c) => (c?.at === at ? null : c)), CRASH_CARD_MS + 320);
+    }
     setFlag((f) => ({ key: f && !f.leaving ? f.key : at, sector, last: at }));
     gfxLater(() => setFlag((f) => (f?.last === at ? { ...f, leaving: true } : f)), YELLOW_FLAG_MS);
     gfxLater(() => setFlag((f) => (f?.last === at ? null : f)), YELLOW_FLAG_MS + 320);
@@ -599,7 +606,8 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
       {/* Arriba a la izquierda: vueltas; debajo, la torre de tiempos */}
       <div className="absolute flex flex-col gap-2" style={{ left: towerLeft, top: towerTop, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
         {wsbk ? (
-          <WsbkTower category={category} kind={kind} lap={state.leaderLap} laps={laps} finished={finished} board={board} compact={narrow} />
+          <WsbkTower category={category} kind={kind} lap={state.leaderLap} laps={laps} finished={finished} board={board} compact={narrow}
+            yellowFlag={!!flag && !flag.leaving} onCrash={onCrash} />
         ) : (
         <BroadcastTower category={category} kind={kind} gpName={gpName} lap={state.leaderLap} laps={laps} finished={finished}
           wet={wetNow} damp={damp} board={board} playerRiderIds={playerRiderIds} plansById={plansById} projectionsById={projectionsById}
@@ -642,12 +650,17 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
         const stack = areaW / 2 < bannerW / 2 + cardW + 12;
         return (
           <>
-            {flag && (
+            {flag && !wsbk && (
               <div className={`absolute flex ${narrow ? "justify-end" : "justify-center"}`} style={{ left: insets.left, right: narrow ? 12 : insets.right, top: topH, pointerEvents: "none" }}>
                 <YellowFlagBanner key={flag.key} sector={flag.sector} leaving={flag.leaving} compact={narrow} />
               </div>
             )}
-            {crashCard && (
+            {crashCard?.sbk && (
+              <div className="absolute" style={{ right: (narrow ? 12 : insets.right) + 4, top: narrow ? towerTop + wz.headerH + 24 : topH + 12, pointerEvents: "none" }}>
+                <SbkCrashCard key={crashCard.at} r={crashCard.r} compact={narrow} />
+              </div>
+            )}
+            {crashCard && !crashCard.sbk && (
               <div className="absolute" style={{ right: narrow ? 12 : insets.right, top: topH + (flag && stack ? (narrow ? 34 : 40) : 0), pointerEvents: "none" }}>
                 <CrashCard key={crashCard.at} r={crashCard.r} leaving={crashCard.leaving} compact={narrow} width={cardW} maxWidth={Math.max(cardW, Math.min(Math.round(cardW * 1.4), areaW - 8))} />
               </div>
@@ -775,6 +788,71 @@ const WSBK_CATEGORIES = new Set(["superbikes", "supersport", "sportbike", "world
 const SBK_FONT = '"TT Supermolot Neue", "Rajdhani", sans-serif';
 const SBK_RED = "#E3001B";
 const SBK_GAIN_MS = 3000; // cuadrado rojo en la posición del que acaba de ganar un puesto
+const SBK_YELLOW = "#FFE100";
+const SBK_CARD_DELAY_MS = 1200; // el rótulo de caída entra poco después de la caída
+const SBK_CARD_MS = 4600;       // y dura lo mismo que en la tele
+// Código de país de tres letras, como en el rótulo (a partir de la bandera emoji del piloto)
+const SBK_NAT3 = { AU: "AUS", ES: "ESP", IT: "ITA", GB: "GBR", FR: "FRA", DE: "GER", NL: "NED", ZA: "RSA", CH: "SUI", PT: "POR", JP: "JPN", TH: "THA", US: "USA", AR: "ARG", BR: "BRA", TR: "TUR", IN: "IND", ID: "INA", MY: "MAL", CZ: "CZE", AT: "AUT", BE: "BEL", SE: "SWE", FI: "FIN", NO: "NOR", DK: "DEN", PL: "POL", HU: "HUN", CO: "COL", CL: "CHI", MX: "MEX", CA: "CAN", CN: "CHN", PH: "PHI", KR: "KOR", IE: "IRL", NZ: "NZL", SI: "SLO", HR: "CRO", RS: "SRB", RO: "ROU", BG: "BUL", UA: "UKR", RU: "RUS", GR: "GRE", VE: "VEN", PE: "PER", EC: "ECU", UY: "URU", QA: "QAT", AE: "UAE", VN: "VIE", SK: "SVK", EE: "EST", LV: "LAT", LT: "LTU", LU: "LUX", SM: "SMR", MC: "MON", AD: "AND", IL: "ISR", SG: "SGP", TW: "TPE", HK: "HKG" };
+function natCode(nat) {
+  const cps = Array.from(String(nat || "")).map((c) => c.codePointAt(0)).filter((c) => c >= 0x1f1e6 && c <= 0x1f1ff);
+  if (cps.length < 2) return "";
+  const a2 = String.fromCharCode(cps[0] - 0x1f1e6 + 65, cps[1] - 0x1f1e6 + 65);
+  return SBK_NAT3[a2] || a2;
+}
+
+/** Rótulo de caída de WorldSBK: "CRASHED" en vertical, cara del piloto y su placa con nombre, dorsal y país */
+function SbkCrashCard({ r, compact }) {
+  const k = compact ? 0.8 : 1;
+  const stripW = Math.round(34 * k);
+  // La placa se ensancha con nombres largos ("Tarran Mackenzie") para no cortarlos
+  const photoW = Math.max(Math.round(132 * k), Math.round((String(r.info.name || "").length * 6.7 + 44) * k));
+  const h = Math.round(142 * k);
+  const plateH = Math.round(34 * k);
+  const color = r.info.teamColor || "#3A4AA8";
+  return (
+    <div data-sbk-card className="flex items-stretch" style={{ fontFamily: SBK_FONT, color: "#FFFFFF", height: h, animation: `sbkCardOut ${SBK_CARD_MS}ms linear both` }}>
+      {/* Franja con CRASHED en vertical y el remate rojo arriba */}
+      <div className="relative flex-shrink-0 overflow-hidden" style={{ width: stripW, marginRight: Math.round(4 * k), background: "rgba(10,10,12,0.92)", animation: "sbkStripIn 220ms ease-out 650ms both" }}>
+        <span className="absolute left-0 right-0 top-0" style={{ height: Math.round(10 * k), background: SBK_RED }} />
+        <span className="absolute left-0 right-0 bottom-0 flex items-center justify-center" style={{ top: Math.round(10 * k) }}>
+          <span style={{ writingMode: "vertical-rl", transform: "rotate(180deg)", fontWeight: 600, fontSize: Math.round(23 * k), letterSpacing: "0.03em", whiteSpace: "nowrap", lineHeight: 1, animation: `sbkCrashedBlink ${SBK_CARD_MS}ms steps(1, end) both` }}>
+            CRASHED
+          </span>
+        </span>
+      </div>
+      {/* Cara y placa */}
+      <div className="relative flex-shrink-0 overflow-hidden" style={{ width: photoW, background: "rgba(14,14,18,0.55)" }}>
+        <div className="absolute inset-0 flex justify-center items-end" style={{ bottom: plateH - Math.round(6 * k), animation: "sbkPhotoIn 400ms ease-out 650ms both" }}>
+          <RiderPhoto riderId={r.info.photoId ?? r.id} gender={r.info.gender} size={Math.round(photoW * 0.86)} />
+        </div>
+        <div className="absolute left-0 right-0 bottom-0 flex flex-col justify-center" style={{ height: plateH, padding: `0 ${Math.round(7 * k)}px`, background: "rgba(12,12,15,0.88)", animation: "crashWipe 260ms ease-out 150ms both" }}>
+          <div className="flex items-center overflow-hidden" style={{ gap: Math.round(5 * k) }}>
+            <span style={{ width: 1.5, height: Math.round(13 * k), background: "rgba(255,255,255,0.85)" }} />
+            <span className="flex-1 truncate" style={{ fontWeight: 400, fontSize: Math.round(13 * k), lineHeight: 1.1, animation: "sbkTextIn 320ms ease-out 300ms both" }}>{r.info.name}</span>
+            <span style={{ fontWeight: 700, fontStyle: "italic", fontSize: Math.round(14 * k), color: lighten(color), lineHeight: 1 }}>{r.info.number ?? ""}</span>
+          </div>
+          <div className="flex items-center" style={{ gap: Math.round(4 * k), marginTop: 2, paddingLeft: Math.round(6 * k), fontSize: Math.round(10 * k), lineHeight: 1, animation: "gfxFadeIn 250ms ease-out 650ms both" }}>
+            <span>{natCode(r.info.nat)}</span>
+            {r.info.nat && <CountryFlag nat={r.info.nat} width={Math.round(14 * k)} />}
+          </div>
+        </div>
+        <span className="absolute left-0 right-0 bottom-0" style={{ height: 2, background: color, transformOrigin: "left", animation: "sbkLineIn 250ms ease-out both" }} />
+      </div>
+    </div>
+  );
+}
+
+/** Aclara un color oscuro de equipo para que el dorsal se lea sobre la placa negra */
+function lighten(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ""));
+  if (!m) return "#8FA0FF";
+  const n = parseInt(m[1], 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const lum = 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+  if (lum > 110) return `#${m[1]}`;
+  return `rgb(${ch.map((c) => Math.round(c + (255 - c) * 0.35)).join(",")})`;
+}
+
 const SBK_CLASS = { superbikes: "SUPERBIKE", supersport: "SUPERSPORT", sportbike: "SPORTBIKE", worldwcr: "WORLDWCR" };
 
 function wsbkSizes(compact) {
@@ -810,10 +888,26 @@ function sbkAbbrevs(order) {
   return out;
 }
 
-function WsbkTower({ category, kind, lap, laps, finished, board, compact }) {
+function WsbkTower({ category, kind, lap, laps, finished, board, compact, yellowFlag, onCrash }) {
   const z = wsbkSizes(compact);
-  const running = board.order.filter((r) => r.status !== "crashed");
-  const out = board.order.filter((r) => r.status === "crashed");
+  // Como en la retransmisión, el que se cae se queda en su puesto (parado donde cayó) y va
+  // bajando a medida que los demás le pasan; quien le pasa gana el puesto y se marca en rojo.
+  const running = [...board.order].sort((a, b) => {
+    const fa = a.status === "finished", fb = b.status === "finished";
+    if (fa !== fb) return fa ? -1 : 1;
+    if (fa) return a.finishTime - b.finishTime;
+    return b.progress - a.progress;
+  });
+  const out = [];
+  // Caídas nuevas: rótulo y bandera amarilla
+  const seenOut = useRef(null);
+  useEffect(() => {
+    const crashed = board.order.filter((r) => r.status === "crashed");
+    if (seenOut.current == null) { seenOut.current = new Set(crashed.map((r) => r.id)); return; }
+    const fresh = crashed.filter((r) => !seenOut.current.has(r.id));
+    fresh.forEach((r) => seenOut.current.add(r.id));
+    if (fresh.length && fresh.length <= 3 && !finished) fresh.forEach((r) => onCrash?.(r));
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const abbr = useMemo(() => sbkAbbrevs(board.order), [board.order.map((r) => r.id).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Quien gana un puesto (sin contar a los caídos) lleva su posición en rojo un momento
@@ -857,7 +951,13 @@ function WsbkTower({ category, kind, lap, laps, finished, board, compact }) {
           <span style={{ fontWeight: 400, fontSize: z.subF, textAlign: "right", marginTop: compact ? 2 : 3, whiteSpace: "nowrap" }}>{race}</span>
         </div>
         <span style={{ width: 3, background: SBK_RED }} />
-        <div className="flex items-center" style={{ width: compact ? 78 : 96, padding: `0 ${compact ? 7 : 9}px`, background: "rgba(12,12,15,0.82)", gap: compact ? 4 : 6 }}>
+        <div className="relative flex items-center" style={{ width: compact ? 78 : 96, padding: `0 ${compact ? 7 : 9}px`, background: "rgba(12,12,15,0.82)", gap: compact ? 4 : 6,
+          boxShadow: yellowFlag ? `inset 0 0 0 ${compact ? 2 : 3}px ${SBK_YELLOW}` : "none" }}>
+          {yellowFlag && (
+            <span className="absolute left-0 right-0 flex items-center justify-center" style={{ top: "100%", height: compact ? 15 : 19, background: SBK_YELLOW, color: "#0B0B0D", fontWeight: 600, fontSize: compact ? 10 : 12.5, letterSpacing: "0.03em", whiteSpace: "nowrap", animation: "crashWipe 260ms ease-out both" }}>
+              YELLOW FLAG
+            </span>
+          )}
           {finished || toGo <= 1 ? (
             <span style={{ fontWeight: 600, fontSize: compact ? 15 : 19, lineHeight: 1, whiteSpace: "nowrap" }}>{finished ? "Finish" : "Last Lap"}</span>
           ) : (

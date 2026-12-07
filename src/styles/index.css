@@ -55,3 +55,14 @@ body {
   @keyframes crashWipe { from, to { clip-path: none; } }
   @keyframes crashWipeDown { from, to { clip-path: none; } }
 }
+
+/* Rótulo de caída de WorldSBK */
+@keyframes sbkLineIn { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes sbkTextIn { from { transform: translateX(-70%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sbkStripIn { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes sbkPhotoIn { from { opacity: 0; filter: brightness(0.4) saturate(0.3); } to { opacity: 1; filter: none; } }
+/* CRASHED: aparece con la franja, parpadea dos veces y se va con el rótulo */
+@keyframes sbkCrashedBlink {
+  0% { opacity: 0; } 15% { opacity: 1; } 55% { opacity: 0; } 65% { opacity: 1; } 81% { opacity: 0; } 87% { opacity: 1; } 100% { opacity: 1; }
+}
+@keyframes sbkCardOut { 0%, 88% { opacity: 1; } 97%, 100% { opacity: 0; } }
