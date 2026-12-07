@@ -544,16 +544,16 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const vp = useViewport();
   const narrow = vp.w < 640;
   const wide = vp.w >= 1024;
-  const short = vp.h < 520; // móvil en horizontal
   const fs = useFullscreen();
   const [towerOpen, setTowerOpen] = useState(true);
   const [pitOpen, setPitOpen] = useState(() => !!pitWall && typeof window !== "undefined" && window.innerWidth >= 1024);
   const [logOpen, setLogOpen] = useState(false);
   const color = accent || COLORS.gold;
 
-  const towerW = narrow ? 132 : wide ? 236 : 212;
+  const [showGaps, setShowGaps] = useState(false);
+  const towerW = towerSizes(narrow).width(showGaps);
   const topH = narrow ? 128 : 64;
-  const towerLeft = narrow ? 26 : 34; // hueco a la izquierda para BOX / LLP
+  const towerLeft = narrow ? 24 : 30; // hueco a la izquierda para BOX / LLP
   const pitSide = wide && pitWall && pitOpen;
   const pitBottomBar = !!pitWall && !wide;
   const insets = {
@@ -572,7 +572,7 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
       <div className="absolute flex flex-col gap-2" style={{ left: towerLeft, top: 12, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
         <BroadcastTower category={category} kind={kind} gpName={gpName} lap={state.leaderLap} laps={laps} finished={finished}
           wet={wetNow} damp={damp} board={board} playerRiderIds={playerRiderIds} plansById={plansById} projectionsById={projectionsById}
-          open={towerOpen} compact={narrow} short={short} />
+          open={towerOpen} compact={narrow} showGaps={showGaps} onToggleGaps={() => setShowGaps((v) => !v)} />
       </div>
 
       {/* Arriba a la derecha: velocidad, cámara, paneles y botón de avanzar */}
@@ -662,12 +662,21 @@ function sessionTitle(kind) {
   return kind === "sprint" ? tx("Sprint") : kind === "worldsbk-race1" ? "Race 1" : kind === "worldsbk-superpole" ? "Superpole Race" : tx("Gran Premio");
 }
 
-function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp, board, playerRiderIds, plansById, projectionsById, open, compact, short }) {
-  const [showGaps, setShowGaps] = useState(false);
+/** Medidas de la torre: la misma maqueta en vertical y en horizontal, solo cambia la escala */
+function towerSizes(compact) {
+  const z = compact
+    ? { rowH: 21, posW: 25, posF: 10, nameF: 11.5, numF: 11.5, numW: 28, boxH: 16, padX: 8, gapW: 36, mark: 17, markF: 6, logoH: 15, logoW: 80, titleF: 13, labelF: 10, lapF: 22, deF: 10, footF: 10 }
+    : { rowH: 24, posW: 30, posF: 11.5, nameF: 13, numF: 13, numW: 32, boxH: 18, padX: 10, gapW: 56, mark: 20, markF: 7, logoH: 18, logoW: 96, titleF: 15, labelF: 11, lapF: 26, deF: 11, footF: 11 };
+  // Inicial + tres letras del apellido: ~4,6 em en MGP Display (M y W son las más anchas)
+  z.nameW = Math.ceil(z.nameF * 4.6);
+  z.width = (gaps) => z.posW + z.nameW + 6 + (gaps ? z.gapW : 0) + z.numW + z.padX - 2;
+  return z;
+}
+
+function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp, board, playerRiderIds, plansById, projectionsById, open, compact, showGaps, onToggleGaps }) {
+  const z = towerSizes(compact);
   const running = board.order.filter((r) => r.status !== "crashed");
   const out = board.order.filter((r) => r.status === "crashed");
-  const rowH = compact ? 24 : 28;
-  const numW = compact ? 30 : 38;
   const shownLap = finished ? laps : lap;
   // Vuelta larga pendiente de tus pilotos (LLP, como en la tele)
   const llp = (id) => {
@@ -684,23 +693,25 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     const prev = running[i - 1];
     const interval = i === 0 || r.gap == null || prev?.gap == null ? null : Math.max(0, r.gap - prev.gap);
     const marker = isOut ? null : inPit ? "BOX" : llp(r.id) ? "LLP" : null;
+    const boxBg = isOut ? "#3A3D44" : r.info.teamColor || "#555";
     return (
-      <div className="relative flex items-center" style={{ height: rowH, opacity: isOut ? 0.45 : 1 }}>
+      <div className="relative flex items-center" style={{ height: z.rowH, paddingRight: z.padX - 2, opacity: isOut ? 0.45 : 1 }}>
         {marker && (
-          <span className="absolute flex items-center justify-center rounded-full font-bold" style={{ left: -(compact ? 22 : 27), width: compact ? 18 : 22, height: compact ? 18 : 22, fontSize: compact ? 6.5 : 7.5, fontFamily: MGP_TEXT, background: marker === "LLP" ? "#E8C21A" : "#FFFFFF", color: "#0B0B0D", boxShadow: "0 0 0 2px rgba(11,11,13,0.85)" }}>{marker}</span>
+          <span className="absolute flex items-center justify-center rounded-full font-bold" style={{ left: -(z.mark + 5), width: z.mark, height: z.mark, fontSize: z.markF, fontFamily: MGP_TEXT, background: marker === "LLP" ? "#E8C21A" : "#FFFFFF", color: "#0B0B0D", boxShadow: "0 0 0 2px rgba(11,11,13,0.85)" }}>{marker}</span>
         )}
         {mine && <span className="absolute inset-y-[3px] w-[3px] rounded-sm" style={{ left: -5, background: "#FFFFFF" }} />}
-        <span className="flex-shrink-0 text-right tabular-nums" style={{ width: compact ? 26 : 34, paddingRight: compact ? 5 : 7, fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: compact ? 11 : 13, color: "#FFFFFF", ...CAP_TRIM }}>{isOut ? "–" : i + 1}</span>
-        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_DISPLAY, fontSize: compact ? 12.5 : 15, letterSpacing: "0.01em", color: "#FFFFFF", ...CAP_TRIM, paddingBlock: compact ? 3 : 4 }}>
-          {!compact && <span style={{ fontWeight: 300, marginRight: 5 }}>{initial}</span>}
+        <span className="flex-shrink-0 text-right tabular-nums" style={{ width: z.posW, paddingRight: Math.round(z.posF * 0.5), fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: z.posF, color: "#FFFFFF", ...CAP_TRIM }}>{isOut ? "–" : i + 1}</span>
+        <span className="flex-shrink-0 truncate" style={{ width: z.nameW, fontFamily: MGP_DISPLAY, fontSize: z.nameF, letterSpacing: "0.01em", color: "#FFFFFF", ...CAP_TRIM, paddingBlock: 4 }}>
+          {initial && <span style={{ fontWeight: 300, marginRight: Math.round(z.nameF * 0.3) }}>{initial}</span>}
           <span style={{ fontWeight: 500 }}>{sn}</span>
         </span>
-        {showGaps && !isOut && (
-          <span className="flex-shrink-0 text-right tabular-nums pr-1.5" style={{ fontFamily: MGP_TEXT, fontWeight: 500, fontSize: compact ? 10 : 12, color: "rgba(255,255,255,0.75)" }}>
-            {i === 0 ? (finished ? "" : tx("Líder")) : interval == null ? "" : `+${interval.toFixed(compact ? 1 : 3)}`}
+        <span className="flex-1" style={{ minWidth: 6 }} />
+        {showGaps && (
+          <span className="flex-shrink-0 text-right tabular-nums" style={{ width: z.gapW, paddingRight: 6, fontFamily: MGP_TEXT, fontWeight: 500, fontSize: z.footF, color: "rgba(255,255,255,0.75)" }}>
+            {isOut ? "" : i === 0 ? (finished ? "" : tx("Líder")) : interval == null ? "" : `+${interval.toFixed(compact ? 1 : 3)}`}
           </span>
         )}
-        <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: numW, height: rowH - (compact ? 6 : 8), borderRadius: 2, background: isOut ? "#3A3D44" : r.info.teamColor || "#555", color: textOnColor(isOut ? "#3A3D44" : r.info.teamColor || "#555"), fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: compact ? 12 : 15, lineHeight: 1 }}>
+        <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: z.numW, height: z.boxH, borderRadius: 2, background: boxBg, color: textOnColor(boxBg), fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: z.numF, lineHeight: 1 }}>
           <span style={CAP_TRIM}>{r.info.number ?? ""}</span>
         </span>
       </div>
@@ -708,28 +719,28 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
   };
   return (
     <div className="flex flex-col min-h-0" style={{ pointerEvents: "auto", maxHeight: "100%" }}>
-      <button onClick={() => setShowGaps((v) => !v)} title={showGaps ? tx("Ver solo posiciones") : tx("Ver diferencias")}
-        className="flex-shrink-0 text-left" style={{ background: TOWER_BG, padding: compact ? "8px 10px 6px" : "10px 12px 8px", borderRadius: "4px 4px 0 0" }}>
-        <ChampionshipLogo categoryKey={category} area={compact ? 900 : 1600} maxHeight={compact ? 16 : 22} maxWidth={compact ? 80 : 120} style={{ filter: "brightness(0) invert(1)" }} />
-        {!compact && <div className="truncate" style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: 19, lineHeight: 1.05, color: "#FFFFFF", letterSpacing: "0.01em" }}>{sessionTitle(kind).toUpperCase()}</div>}
-        <div style={{ height: 3, background: "rgba(255,255,255,0.35)", margin: compact ? "6px 0 5px" : "7px 0 6px", borderRadius: 2 }} />
-        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: compact ? 11 : 13, lineHeight: 1, color: "#FFFFFF" }}>{finished ? tx("Final").toUpperCase() : tx("Vuelta").toUpperCase()}</div>
-        <div className="flex items-baseline gap-1.5" style={{ fontFamily: MGP_DISPLAY, color: "#FFFFFF", lineHeight: 1 }}>
-          <span style={{ fontWeight: 500, fontSize: compact ? 24 : 32 }}>{shownLap}</span>
-          <span style={{ fontWeight: 500, fontSize: compact ? 11 : 14 }}>{tx("de").toUpperCase()}</span>
-          <span style={{ fontWeight: 500, fontSize: compact ? 24 : 32 }}>{laps}</span>
+      <button onClick={onToggleGaps} title={showGaps ? tx("Ver solo posiciones") : tx("Ver diferencias")}
+        className="flex-shrink-0 text-left" style={{ background: TOWER_BG, padding: `${z.padX}px ${z.padX}px ${z.padX - 2}px`, borderRadius: "4px 4px 0 0" }}>
+        <ChampionshipLogo categoryKey={category} area={z.logoW * z.logoH * 0.7} maxHeight={z.logoH} maxWidth={z.logoW} style={{ filter: "brightness(0) invert(1)" }} />
+        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: z.titleF, lineHeight: 1.05, color: "#FFFFFF", letterSpacing: "0.01em", marginTop: 1 }}>{sessionTitle(kind).toUpperCase()}</div>
+        <div style={{ height: 3, background: "rgba(255,255,255,0.35)", margin: "6px 0 5px", borderRadius: 2 }} />
+        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: z.labelF, lineHeight: 1, color: "#FFFFFF" }}>{finished ? tx("Final").toUpperCase() : tx("Vuelta").toUpperCase()}</div>
+        <div className="flex items-baseline gap-1" style={{ fontFamily: MGP_DISPLAY, color: "#FFFFFF", lineHeight: 1, marginTop: 2 }}>
+          <span style={{ fontWeight: 500, fontSize: z.lapF }}>{shownLap}</span>
+          <span style={{ fontWeight: 500, fontSize: z.deF }}>{tx("de").toUpperCase()}</span>
+          <span style={{ fontWeight: 500, fontSize: z.lapF }}>{laps}</span>
         </div>
       </button>
       {open && (
-        <div className="min-h-0 overflow-y-auto" style={{ background: TOWER_BG, padding: compact ? "2px 0 2px" : "4px 0 2px", scrollbarWidth: "none" }}>
+        <div className="min-h-0 overflow-y-auto" style={{ background: TOWER_BG, padding: "3px 0 2px", scrollbarWidth: "none" }}>
           {running.map((r, i) => <Row key={r.id} r={r} i={i} />)}
           {out.map((r) => <Row key={r.id} r={r} i={-1} isOut />)}
         </div>
       )}
-      <div className="flex-shrink-0 flex items-center gap-1.5" style={{ background: TOWER_BG, padding: compact ? "5px 10px 7px" : "6px 12px 8px", borderRadius: "0 0 4px 4px", borderTop: open ? "1px solid rgba(255,255,255,0.08)" : "none" }}>
-        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_TEXT, fontWeight: 500, fontSize: compact ? 10 : 13, color: "#FFFFFF" }}>{gpHashtag(gpName)}</span>
+      <div className="flex-shrink-0 flex items-center gap-1.5" style={{ background: TOWER_BG, padding: `5px ${z.padX}px 7px`, borderRadius: "0 0 4px 4px", borderTop: open ? "1px solid rgba(255,255,255,0.08)" : "none" }}>
+        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_TEXT, fontWeight: 500, fontSize: z.footF, color: "#FFFFFF" }}>{gpHashtag(gpName)}</span>
         <span className="flex-shrink-0" style={{ color: wet || damp ? COLORS.ice : "rgba(255,255,255,0.6)" }} title={wet ? tx("Mojado") : damp ? tx("Húmedo") : tx("Seco")}>
-          {wet ? <CloudRain size={13} /> : damp ? <CloudDrizzle size={13} /> : <Sun size={13} />}
+          {wet ? <CloudRain size={12} /> : damp ? <CloudDrizzle size={12} /> : <Sun size={12} />}
         </span>
       </div>
     </div>
