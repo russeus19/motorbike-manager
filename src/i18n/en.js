@@ -2335,4 +2335,6 @@ export const EN = {
   "Ver solo posiciones": "Show positions only",
   "Velocidad": "Speed",
   "Vuelta rápida": "Fastest lap",
+  "Superpole Race": "Superpole Race",
+  "Race 2": "Race 2",
 };
