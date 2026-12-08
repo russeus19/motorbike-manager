@@ -2357,4 +2357,8 @@ export const EN = {
   "Mediterráneo PreGP 125": "Mediterranean PreGP 125",
   "Estructura común de la copa": "Cup-run entry",
   "Todavía no ha corrido ninguna carrera en la partida.": "Hasn't raced in this game yet.",
+  "Año": "Year",
+  "Pos.": "Pos.",
+  "{0} · {1} carrera{2}": "{0} · {1} race{2}",
+  "Camp.": "Champ.",
 };

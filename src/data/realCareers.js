@@ -687,6 +687,44 @@ export const REAL_CAREERS = {
   ],
 };
 
+/** Nombre corto de cada campeonato sin categoría en el juego, para la columna estrecha de la trayectoria. */
+export const REAL_CHAMP_SHORT = {
+  "Mundial de 125 cc": "125cc",
+  "Mundial de 250 cc": "250cc",
+  "Europeo de 125 cc": "125cc EC",
+  "Red Bull MotoGP Rookies Cup": "Rookies Cup",
+  "Asia Talent Cup": "Asia TC",
+  "European Talent Cup": "ETC",
+  "FIM CEV Moto3 Internacional": "CEV Moto3",
+  "FIM European Junior Cup": "Junior Cup",
+  "British Superbike Championship": "BSB",
+  "British Supersport Championship": "BSS",
+  "British National Superstock 600": "BNSTK 600",
+  "FIM Superstock 1000 Cup": "STK 1000",
+  "European Superstock 1000 Championship": "STK 1000 EC",
+  "Europeo de Superstock 600": "STK 600 EC",
+  "CIV Superstock 1000": "CIV STK 1000",
+  "CIV Superstock 600": "CIV STK 600",
+  "Australian Superbike Championship": "ASBK",
+  "IDM Superbike Championship": "IDM SBK",
+  "Campeonato de Cataluña de 125 cc": "Cat. 125cc",
+  "Campeonato de España de Superstock 600": "ESP STK 600",
+  "Campeonato de España de Moto4": "ESP Moto4",
+  "Campeonato de España de PreMoto3": "ESP PreMoto3",
+  "Copa Promovelocidad 50 cc": "Promove. 50",
+  "Copa Promovelocidad 70 cc": "Promove. 70",
+  "Copa Promovelocidad 80 cc": "Promove. 80",
+  "Campeonato Mediterráneo de Velocidad": "CMV",
+  "Mediterráneo PreGP 125": "PreGP 125",
+  "Aprilia RS 125 Challenge": "RS 125 Chall.",
+  "Aprilia RRV450 Challenge": "RRV450 Chall.",
+  "Aprilia Superteens 125": "Superteens",
+  "Japón GP125": "JP GP125",
+  "Japón ST600": "JP ST600",
+  "Japón J-GP2": "JP J-GP2",
+  "Yamaha R6 Cup": "R6 Cup",
+};
+
 export function normalizeRiderName(name) {
   return String(name || "").replace(/ı/g, "i").replace(/İ/g, "I").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
