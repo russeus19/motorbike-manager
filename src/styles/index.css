@@ -36,14 +36,11 @@ body {
 @font-face { font-family: "TT Supermolot Neue"; src: url("/assets/fonts/TTSupermolot/TT%20Supermolot%20Neue%20Trial%20Bold%20Italic.ttf") format("truetype"); font-weight: 700; font-style: italic; font-display: swap; }
 
 /* Torre de tiempos: barra de adelantamiento que entra en barrido de izquierda a derecha y se recoge de derecha a izquierda */
-@keyframes towerSweep {
-  0% { clip-path: inset(0 100% 0 0); }
-  9% { clip-path: inset(0 0 0 0); }
-  92% { clip-path: inset(0 0 0 0); }
-  100% { clip-path: inset(0 100% 0 0); }
-}
+@keyframes towerSweepIn { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes towerSweepOut { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 100% 0 0); } }
 @media (prefers-reduced-motion: reduce) {
-  @keyframes towerSweep { 0%, 100% { clip-path: none; } }
+  @keyframes towerSweepIn { from, to { clip-path: none; } }
+  @keyframes towerSweepOut { from, to { clip-path: none; } }
 }
 
 /* Grafismo de caída y bandera amarilla (vista inmersiva) */
