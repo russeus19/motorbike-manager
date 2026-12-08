@@ -31,7 +31,8 @@ export function buildSeasonHistoryEntry(riderId, teamName, standingsForCategory,
   if (!pos) return null;
   const points = standingsForCategory[riderId]?.points ?? 0;
   const badge = pos === 1 ? "campeon" : pos === 2 ? "subcampeon" : pos === 3 ? "tercero" : null;
-  return { season: seasonNum, category: categoryKey, position: pos, teamName, points, badge };
+  const log = standingsForCategory[riderId]?.log;
+  return { season: seasonNum, category: categoryKey, position: pos, teamName, points, badge, ...(log ? { log } : {}) };
 }
 
 /* Builds this season's history entry for a single rider, if they actually
@@ -54,7 +55,9 @@ function buildHistoryEntryIfRaced(rider, teamName, standingsForCategory, posById
   if (!racedInStandings(standingsForCategory, cleanRider.id)) return cleanRider;
   const points = standingsForCategory[cleanRider.id]?.points ?? 0;
   const badge = pos === 1 ? "campeon" : pos === 2 ? "subcampeon" : pos === 3 ? "tercero" : null;
-  const entry = { season: seasonNum, category: categoryKey, position: pos, teamName: _racedForTeamName || teamName, points, badge };
+  // Resultado de cada carrera del año (utils/raceLog.js)
+  const log = standingsForCategory[cleanRider.id]?.log;
+  const entry = { season: seasonNum, category: categoryKey, position: pos, teamName: _racedForTeamName || teamName, points, badge, ...(log ? { log } : {}) };
   return { ...cleanRider, history: [...(cleanRider.history || []), entry] };
 }
 
@@ -122,6 +125,7 @@ export function recordSeasonHistory(teams, standingsForCategory, categoryKey, se
         points: raced ? (standingsForCategory[testRider.id]?.points ?? 0) : 0,
         races: raced ? (testRider.seasonRaceStarts || 0) : 0,
         badge: null,
+        ...(raced && standingsForCategory[testRider.id]?.log ? { log: standingsForCategory[testRider.id].log } : {}),
       };
       testRider = { ...testRider, history: [...(testRider.history || []), entry], seasonRaceStarts: 0 };
     }
@@ -151,7 +155,8 @@ export function applyPoolHistory(pool, standingsByCategory, seasonNum) {
       const points = standingsForCategory[rider.id].points ?? 0;
       const teamName = standingsForCategory[rider.id].teamName || "Agente libre";
       const badge = pos === 1 ? "campeon" : pos === 2 ? "subcampeon" : pos === 3 ? "tercero" : null;
-      const entry = { season: seasonNum, category: categoryKey, position: pos, teamName, points, badge };
+      const log = standingsForCategory[rider.id].log;
+      const entry = { season: seasonNum, category: categoryKey, position: pos, teamName, points, badge, ...(log ? { log } : {}) };
       // Never double-record the same season+category if this rider was
       // somehow already captured elsewhere (e.g. finalizePlayerDepartureHistory
       // already ran for them this exact transition).

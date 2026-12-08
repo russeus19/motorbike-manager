@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ChevronRight, Info } from "lucide-react";
+import { AlertTriangle, ChevronDown, ChevronRight, Info } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
 import { RiderNumber } from "./RiderNumber.jsx";
 import { ChampionshipLogo, hasChampionshipLogo } from "./ChampionshipLogo.jsx";
+import { SeasonResultsPanel } from "./SeasonResults.jsx";
+import { logFromGpHistory } from "../utils/raceLog.js";
 import { GhostNumber, RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { ProfileShell, useNarrow } from "./ProfileShell.jsx";
 import { attrColor } from "./RiderProfileStats.jsx";
@@ -79,7 +81,7 @@ function tagDescription(tag) {
   return tag.description || tx("Aporta una ventaja concreta en una situación determinada.");
 }
 
-export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTalkToRider, seasonNumber, round, onTop = true, marketForNextSeason = true, liveSeason = null }) {
+export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider, budget, onFireRider, playerTeam, category, onSignFreeAgent, marketNegotiations, canStartNewOffer, onMarkReleaseAtSeasonEnd, onAcceptCounterOffer, onModifyOffer, onWithdrawOffer, onSendScout, onOpenNegotiation, scale, onOpenTeamProfile, onTalkToRider, seasonNumber, round, onTop = true, marketForNextSeason = true, liveSeason = null, gpHistory = null }) {
   const [confirmFire, setConfirmFire] = useState(false);
   const narrow = useNarrow();
   const [teamOfferAmount, setTeamOfferAmount] = useState(0);
@@ -89,6 +91,8 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   const [offerTitleBonus, setOfferTitleBonus] = useState(0);
   const [profileTab, setProfileTab] = useState("datos");
   const [expandedTag, setExpandedTag] = useState(null);
+  // Trayectoria: temporada jugada desplegada (sus resultados GP a GP)
+  const [openSeason, setOpenSeason] = useState(null);
 
   // Resets the offer form to sensible suggested values every time a
   // different rider's profile is opened — unless there's already an
@@ -114,6 +118,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
     setConfirmFire(false);
     setProfileTab("datos");
     setExpandedTag(null);
+    setOpenSeason(null);
   }, [target?.rider?.id, scale]);
 
   if (!target) return null;
@@ -132,7 +137,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
       if ((rider.history || []).some((h) => h.season === liveSeason.seasonNumber && h.category === ck)) return;
       const pos = Object.entries(st).sort((a, b) => (b[1].points || 0) - (a[1].points || 0)).findIndex(([id]) => id === rider.id) + 1;
       const badge = liveSeason.finished ? (pos === 1 ? "campeon" : pos === 2 ? "subcampeon" : pos === 3 ? "tercero" : null) : null;
-      out.push({ season: liveSeason.seasonNumber, category: ck, position: pos, teamName: row.teamName || teamName, points: row.points || 0, badge, live: !liveSeason.finished });
+      out.push({ season: liveSeason.seasonNumber, category: ck, position: pos, teamName: row.teamName || teamName, points: row.points || 0, badge, live: !liveSeason.finished, ...(row.log ? { log: row.log } : {}) });
     });
     return out.sort((a, b) => b.points - a.points);
   })();
@@ -142,7 +147,10 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
     .map(([year, category, position, team]) => ({ real: true, year, category, position, teamName: team,
       badge: typeof position === "number" && position <= 3 ? ["campeon", "subcampeon", "tercero"][position - 1] : null }))
     .sort((a, b) => b.year - a.year || catRank(a.category) - catRank(b.category));
-  const history = [...liveEntries, ...[...(rider.history || [])].reverse(), ...realEntries];
+  // Temporadas sin registro carrera a carrera (partidas anteriores): se
+  // rehace desde el historial de GP si aún lo guarda (esta y la anterior)
+  const withLog = (h) => (h.log || h.real || !gpHistory ? h : { ...h, log: logFromGpHistory(gpHistory, h.season, h.category, rider.id) || undefined });
+  const history = [...liveEntries, ...[...(rider.history || [])].reverse()].map(withLog).concat(realEntries);
   const fireCost = fireRiderCost(rider);
   const releaseCost = computeReleaseAtSeasonEndCost(rider, scale || 1);
   const isFreeAgent = teamName === "Agente libre";
@@ -636,6 +644,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                       <span className="flex-1 min-w-0">{tx("Equipo")}</span>
                       {ptsW > 0 && <span className="flex-shrink-0 text-right" style={{ width: ptsW }}>{tx("Pts")}</span>}
                       <span className="flex-shrink-0 text-right" style={{ width: 40 }}>{tx("Pos.")}</span>
+                      <span className="flex-shrink-0" style={{ width: 12 }} />
                     </div>
                     {history.map((h, i) => {
                       const emoji = badgeEmoji(h.badge);
@@ -647,8 +656,16 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                         : tester ? "" : ordinal(h.position);
                       const pts = h.real ? "" : h.points ?? 0;
                       const note = [tester && txj("{0} · {1} carrera{2}", gx(rider, "Piloto probador", "Piloto probadora"), h.races ?? 0, (h.races ?? 0) === 1 ? "" : "s"), h.live && tx("En curso")].filter(Boolean).join(" · ");
+                      // Solo las temporadas jugadas (con resultados guardados) se despliegan
+                      const canOpen = !h.real && !!h.log;
+                      const isOpen = canOpen && openSeason === i;
                       return (
-                        <div key={i} className="flex items-center gap-2 px-2.5" style={{ minHeight: 30, borderTop: `1px solid ${newYear ? COLORS.rule : "rgba(255,255,255,0.03)"}`, background: h.badge ? withAlpha(COLORS.gold, 0.08) : undefined }}>
+                        <div key={i} style={{ borderTop: `1px solid ${newYear ? COLORS.rule : "rgba(255,255,255,0.03)"}` }}>
+                        <div className={`flex items-center gap-2 px-2.5 ${canOpen ? "cursor-pointer hover:brightness-125" : ""}`}
+                          role={canOpen ? "button" : undefined} tabIndex={canOpen ? 0 : undefined} aria-expanded={canOpen ? isOpen : undefined}
+                          onClick={canOpen ? () => setOpenSeason(isOpen ? null : i) : undefined}
+                          onKeyDown={canOpen ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenSeason(isOpen ? null : i); } } : undefined}
+                          style={{ minHeight: 30, background: isOpen ? withAlpha(COLORS.gold, 0.12) : h.badge ? withAlpha(COLORS.gold, 0.08) : undefined }}>
                           <span className="flex-shrink-0 font-bold italic tabular-nums" style={{ width: yearW, fontFamily: RAJ, fontSize: 13, color: COLORS.muted }}>{newYear ? y : ""}</span>
                           <span className="flex-shrink-0 flex items-center overflow-hidden" style={{ width: catW }}>
                             {CATEGORY_DATA[h.category] ? (
@@ -665,6 +682,11 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                           <span className="flex-shrink-0 flex items-center justify-end gap-1 font-bold tabular-nums" style={{ width: 40, fontFamily: RAJ, fontSize: 13.5, color: h.badge ? COLORS.gold : h.real && h.position == null ? COLORS.muted : COLORS.text }}>
                             {emoji && <span className="leading-none" style={{ fontSize: 11 }}>{emoji}</span>}{pos}
                           </span>
+                          <span className="flex-shrink-0 flex items-center justify-center" style={{ width: 12 }}>
+                            {canOpen && <ChevronDown size={12} className="transition-transform" style={{ color: isOpen ? COLORS.gold : COLORS.muted, transform: isOpen ? "rotate(180deg)" : "none" }} />}
+                          </span>
+                        </div>
+                        {isOpen && <SeasonResultsPanel entry={h} />}
                         </div>
                       );
                     })}

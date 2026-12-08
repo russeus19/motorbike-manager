@@ -122,6 +122,7 @@ import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
 import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
+import { standingRow } from "./utils/raceLog.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { applyBrandEventsAtSeasonEnd, motogpTeamsOfGame, respondBrandOffer, rollBrandEntry } from "./utils/manufacturerEntries.js";
 import { brandHasSatelliteRoom, resolveAiSatelliteMarket, satelliteOffersForPlayer } from "./utils/manufacturerNegotiation.js";
@@ -3024,13 +3025,13 @@ export default function MotorbikeManager() {
       if (hasRace1Session(key, round)) {
         const race1Outcome = simulateSprintForTeams(teams, catCircuitProfile, isWet, q.gridPositionById, key, notifQueue, POINTS, 1, false, catRoundsLeft, null, tx("la Race 1"));
         raceTeams = race1Outcome.teams;
-        race1Outcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+        race1Outcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "A", round); });
         race1Outcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       }
       if (key === "superbikes") {
         const superpoleOutcome = simulateSprintForTeams(raceTeams, catCircuitProfile, isWet, q.gridPositionById, key, notifQueue, SPRINT_POINTS, 0.6, true, catRoundsLeft, null, tx("la Superpole Race"));
         raceTeams = superpoleOutcome.teams;
-        superpoleOutcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+        superpoleOutcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "S", round); });
         superpoleOutcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
         superpoleOutcome.results.forEach((r) => { if (r.position === 1 && !r.crashed) sW[r.id] = (sW[r.id] || 0) + 1; });
         superpoleOutcome.results.forEach((r) => { if (r.position <= 3 && !r.crashed) sP[r.id] = (sP[r.id] || 0) + 1; });
@@ -3039,7 +3040,7 @@ export default function MotorbikeManager() {
       if (key === "motogp") {
         const sprintOutcome = simulateSprintForTeams(teams, circuitProfile, isWet, q.gridPositionById, key, notifQueue);
         raceTeams = sprintOutcome.teams;
-        sprintOutcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+        sprintOutcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "S", round); });
         sprintOutcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
         sprintOutcome.results.forEach((r) => { if (r.position === 1 && !r.crashed) sW[r.id] = (sW[r.id] || 0) + 1; });
         sprintOutcome.results.forEach((r) => { if (r.position <= 3 && !r.crashed) sP[r.id] = (sP[r.id] || 0) + 1; });
@@ -3047,7 +3048,7 @@ export default function MotorbikeManager() {
 
       const preRaceSnapshot = { ...tS };
       const { results: catResults } = simulateFullGridRound(raceTeams, catCircuitProfile, isWet, catRoundsLeft, q.gridPositionById);
-      catResults.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+      catResults.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "R", round); });
       catResults.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       const rW = { ...catState.riderWins };
       catResults.forEach((r) => { if (r.position === 1 && !r.crashed) rW[r.id] = (rW[r.id] || 0) + 1; });
@@ -3542,7 +3543,7 @@ export default function MotorbikeManager() {
     const [newPlayerTeam, ...newRivalTeams] = sprintTeams;
 
     const riderStandingsNext = { ...riderStandings };
-    sprintResults.forEach((r) => { riderStandingsNext[r.id] = { name: r.name, teamName: r.teamName, points: (riderStandingsNext[r.id]?.points || 0) + r.points, starts: (riderStandingsNext[r.id]?.starts || 0) + 1 }; });
+    sprintResults.forEach((r) => { riderStandingsNext[r.id] = standingRow(riderStandingsNext[r.id], r, "S", round); });
     const teamStandingsNext = { ...teamStandings };
     sprintResults.forEach((r) => { teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
     const sprintWinsNext = { ...sprintWins };
@@ -3637,7 +3638,7 @@ export default function MotorbikeManager() {
     const [newPlayerTeam, ...newRivalTeams] = raceTeams;
 
     const riderStandingsNext = { ...riderStandings };
-    raceResults.forEach((r) => { riderStandingsNext[r.id] = { name: r.name, teamName: r.teamName, points: (riderStandingsNext[r.id]?.points || 0) + r.points, starts: (riderStandingsNext[r.id]?.starts || 0) + 1 }; });
+    raceResults.forEach((r) => { riderStandingsNext[r.id] = standingRow(riderStandingsNext[r.id], r, "A", round); });
     const teamStandingsNext = { ...teamStandings };
     raceResults.forEach((r) => { teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
     const riderWinsNext = { ...riderWins };
@@ -3697,7 +3698,7 @@ export default function MotorbikeManager() {
     const [newPlayerTeam, ...newRivalTeams] = sprintTeams;
 
     const riderStandingsNext = { ...riderStandings };
-    sprintResults.forEach((r) => { riderStandingsNext[r.id] = { name: r.name, teamName: r.teamName, points: (riderStandingsNext[r.id]?.points || 0) + r.points, starts: (riderStandingsNext[r.id]?.starts || 0) + 1 }; });
+    sprintResults.forEach((r) => { riderStandingsNext[r.id] = standingRow(riderStandingsNext[r.id], r, "S", round); });
     const teamStandingsNext = { ...teamStandings };
     sprintResults.forEach((r) => { teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
     const sprintWinsNext = { ...sprintWins };
@@ -3785,7 +3786,7 @@ export default function MotorbikeManager() {
     });
 
     const riderStandingsNext = { ...riderStandings };
-    results.forEach((r) => { riderStandingsNext[r.id] = { name: r.name, teamName: r.teamName, points: (riderStandingsNext[r.id]?.points || 0) + r.points, starts: (riderStandingsNext[r.id]?.starts || 0) + 1 }; });
+    results.forEach((r) => { riderStandingsNext[r.id] = standingRow(riderStandingsNext[r.id], r, "R", round); });
     const riderWinsNext = { ...riderWins };
     results.forEach((r) => { if (r.position === 1 && !r.crashed) riderWinsNext[r.id] = (riderWinsNext[r.id] || 0) + 1; });
     const riderPodiumsNext = { ...riderPodiums };
@@ -3852,7 +3853,7 @@ export default function MotorbikeManager() {
         const sprintOutcome = simulateSprintForTeams(catState.teams, mainCircuitProfile, isWet, gridByCategory[key], key, notifQueue);
         raceTeams = sprintOutcome.teams;
         motogpSprintResultsForHistory = sprintOutcome.results;
-        sprintOutcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+        sprintOutcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "S", round); });
         sprintOutcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
         sprintOutcome.results.forEach((r) => { if (r.position === 1 && !r.crashed) sW[r.id] = (sW[r.id] || 0) + 1; });
         sprintOutcome.results.forEach((r) => { if (r.position <= 3 && !r.crashed) sP[r.id] = (sP[r.id] || 0) + 1; });
@@ -3871,7 +3872,7 @@ export default function MotorbikeManager() {
         const race1Outcome = simulateSprintForTeams(catState.teams, catCircuit, isWet, gridByCategory[key], key, notifQueue, POINTS, 1, false, catRoundsLeft, null, tx("la Race 1"));
         raceTeams = race1Outcome.teams;
         otherRace1ByCat[key] = race1Outcome.results;
-        race1Outcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+        race1Outcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "A", round); });
         race1Outcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       }
 
@@ -3879,7 +3880,7 @@ export default function MotorbikeManager() {
         const superpoleOutcome = simulateSprintForTeams(raceTeams, catCircuit, isWet, gridByCategory[key], key, notifQueue, SPRINT_POINTS, 0.6, true, catRoundsLeft, null, tx("la Superpole Race"));
         raceTeams = superpoleOutcome.teams;
         otherSuperpoleByCat[key] = superpoleOutcome.results;
-        superpoleOutcome.results.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+        superpoleOutcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "S", round); });
         superpoleOutcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
         superpoleOutcome.results.forEach((r) => { if (r.position === 1 && !r.crashed) sW[r.id] = (sW[r.id] || 0) + 1; });
         superpoleOutcome.results.forEach((r) => { if (r.position <= 3 && !r.crashed) sP[r.id] = (sP[r.id] || 0) + 1; });
@@ -3890,7 +3891,7 @@ export default function MotorbikeManager() {
       const { results: catResults, fastestLapRiderId: catFastestLapRiderId } = simulateFullGridRound(raceTeams, catCircuit, isWet, catRoundsLeft, gridByCategory[key]);
       otherResultsByCat[key] = catResults;
       otherFastestLapByCat[key] = catFastestLapRiderId;
-      catResults.forEach((r) => { rS[r.id] = { name: r.name, teamName: r.teamName, points: (rS[r.id]?.points || 0) + r.points, starts: (rS[r.id]?.starts || 0) + 1 }; });
+      catResults.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "R", round); });
       catResults.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       const rW = { ...catState.riderWins };
       catResults.forEach((r) => { if (r.position === 1 && !r.crashed) rW[r.id] = (rW[r.id] || 0) + 1; });
@@ -5359,6 +5360,7 @@ export default function MotorbikeManager() {
           seasonNumber, finished: phase === "seasonend",
           standingsByCat: { [category]: riderStandings, ...Object.fromEntries(Object.entries(otherCategories || {}).map(([k, c]) => [k, c.riderStandings])) },
         } : null}
+        gpHistory={inGame ? gpHistory : null}
         standings={profileTarget ? ((profileTarget.categoryKey ?? category) === category ? riderStandings : otherCategories?.[profileTarget.categoryKey]?.riderStandings) || {} : {}}
         target={resolveLiveProfileTarget()}
         onClose={() => setProfileTarget(null)}
