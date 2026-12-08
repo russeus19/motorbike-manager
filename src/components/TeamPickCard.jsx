@@ -30,10 +30,14 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
   const color = team.color || COLORS.gold;
   const tags = (Array.isArray(badge) ? badge : badge ? [badge] : []).filter(Boolean);
   const riders = team.riders || [];
-  const small = riders.length >= 3;
+  // Con 4 o más pilotos, en dos filas (2+2, 3+2, 3+3) para que no queden apretados
+  const rows = riders.length <= 3 ? [riders] : [riders.slice(0, Math.ceil(riders.length / 2)), riders.slice(Math.ceil(riders.length / 2))];
+  const cols = Math.max(1, ...rows.map((r) => r.length));
+  const small = cols >= 3;
   const photo = small ? 74 : 92;
   // Lado del recuadro de la media
   const box = small ? 32 : 40;
+  const cell = { width: `${100 / cols}%` };
   return (
     <button
       onClick={onClick}
@@ -64,34 +68,38 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
         </div>
       </div>
 
-      {/* Pilotos recortados */}
-      <div className="relative flex items-end gap-1 px-2 mt-1">
-        {riders.map((r) => (
-          <div key={r.id || r.name} className="flex-1 min-w-0 flex flex-col items-center">
-            {/* La media, en un recuadro a la derecha de la cara */}
-            <div className={`relative ${small ? "mr-9" : "mr-12"}`}>
-              <span className={`absolute flex items-center justify-center rounded-md font-bold italic leading-none ${small ? "text-lg" : "text-[22px]"}`}
-                style={{ left: "100%", marginLeft: 2, bottom: 6, width: box, height: box, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overallRating(r) >= 80 ? attrColor(overallRating(r)) : COLORS.text, boxShadow: `inset 0 -3px 0 ${color}, 0 4px 10px rgba(0,0,0,0.45)` }}>
-                {overallRating(r)}
-              </span>
-              <div className="relative z-10" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
-                <RiderPhoto rider={r} size={photo} />
+      {/* Pilotos recortados, por filas */}
+      {rows.map((row, ri) => (
+        <div key={ri}>
+          <div className="relative flex justify-center items-end gap-1 px-2 mt-1">
+            {row.map((r) => (
+              <div key={r.id || r.name} className="min-w-0 flex flex-col items-center" style={cell}>
+                {/* La media, en un recuadro a la derecha de la cara */}
+                <div className={`relative ${small ? "mr-9" : "mr-12"}`}>
+                  <span className={`absolute flex items-center justify-center rounded-md font-bold italic leading-none ${small ? "text-lg" : "text-[22px]"}`}
+                    style={{ left: "100%", marginLeft: 2, bottom: 6, width: box, height: box, fontFamily: RAJ, background: "rgba(11,13,17,0.9)", color: overallRating(r) >= 80 ? attrColor(overallRating(r)) : COLORS.text, boxShadow: `inset 0 -3px 0 ${color}, 0 4px 10px rgba(0,0,0,0.45)` }}>
+                    {overallRating(r)}
+                  </span>
+                  <div className="relative z-10" style={{ filter: "drop-shadow(0 6px 12px rgba(0,0,0,0.55))" }}>
+                    <RiderPhoto rider={r} size={photo} />
+                  </div>
+                </div>
               </div>
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <div className="relative flex gap-1 px-2 pb-2.5 pt-1.5" style={{ background: "rgba(11,13,17,0.55)", borderTop: `1px solid ${COLORS.rule}` }}>
-        {riders.map((r) => (
-          <div key={r.id || r.name} className="flex-1 min-w-0 text-center">
-            <div className="text-[13px] font-bold uppercase italic leading-tight truncate pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{r.name}</div>
-            <div className="flex items-center justify-center gap-1.5 mt-0.5">
-              {r.nat && <CountryFlag nat={r.nat} width={16} />}
-              {r.age != null && <span className="text-[10px]" style={{ color: COLORS.muted }}>{txj("{0} años", r.age)}</span>}
-            </div>
+          <div className={`relative flex justify-center gap-1 px-2 pt-1.5 ${ri === rows.length - 1 ? "pb-2.5" : "pb-2"}`} style={{ background: "rgba(11,13,17,0.55)", borderTop: `1px solid ${COLORS.rule}` }}>
+            {row.map((r) => (
+              <div key={r.id || r.name} className="min-w-0 text-center" style={cell}>
+                <div className="text-[13px] font-bold uppercase italic leading-tight truncate pr-1" style={{ fontFamily: RAJ, color: COLORS.text }}>{r.name}</div>
+                <div className="flex items-center justify-center gap-1.5 mt-0.5">
+                  {r.nat && <CountryFlag nat={r.nat} width={16} />}
+                  {r.age != null && <span className="text-[10px]" style={{ color: COLORS.muted }}>{txj("{0} años", r.age)}</span>}
+                </div>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
 
       {!disabled && (
         <ChevronRight size={20} className="absolute right-2.5 top-4 transition-transform duration-150 group-hover:translate-x-0.5" style={{ color }} />
