@@ -19,7 +19,8 @@ export function slotSummary(data) {
   if (data.savedAt) {
     try {
       const d = new Date(data.savedAt);
-      savedLabel = d.toLocaleString();
+      // Fecha y hora sin segundos: cabe entera en la ranura (también en el móvil)
+      savedLabel = `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
     } catch (e) { savedLabel = "—"; }
   }
   return {

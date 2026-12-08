@@ -45,17 +45,17 @@ export function SlotCard({ n, summary, disabled, onClick, onDelete, confirming, 
       <div className="relative min-w-0 flex-1 flex items-center gap-3 pl-3 pr-2 py-2">
         {summary ? (
           <>
-            <TeamLogo logoId={summary.logoId} size={compact ? 30 : 40} className="flex-shrink-0" />
+            <span className="hidden min-[400px]:flex sm:flex flex-shrink-0"><TeamLogo logoId={summary.logoId} size={compact ? 30 : 40} /></span>
             <div className="min-w-0 flex-1">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] truncate" style={{ fontFamily: RAJ, color: COLORS.muted }}>{txj("Slot {0}", n)}<span className={compact ? "" : "sm:hidden"}> · {summary.mode}</span></div>
-              <div className={`${compact ? "text-sm" : "text-base sm:text-lg"} font-bold uppercase italic leading-tight truncate`} style={{ fontFamily: RAJ }}>{summary.team}</div>
+              <div className={`${compact ? "text-sm" : "text-base sm:text-lg"} font-bold uppercase italic leading-tight line-clamp-2 break-words`} style={{ fontFamily: RAJ }}>{summary.team}</div>
               <div className="flex items-center gap-2 mt-0.5 min-w-0">
                 {summary.categoryKey && hasChampionshipLogo(summary.categoryKey) && (
                   <ChampionshipLogo categoryKey={summary.categoryKey} area={compact ? 280 : 420} maxHeight={compact ? 12 : 15} maxWidth={compact ? 56 : 72} className="flex-shrink-0" />
                 )}
                 <span className="text-xs truncate" style={{ color: "rgba(255,255,255,0.8)" }}>{seasonYear(summary.season)} · {summary.gp}</span>
               </div>
-              <div className="text-[11px] mt-0.5 truncate" style={{ color: COLORS.muted }}>{summary.manager} · {txj("Guardado: {0}", summary.savedLabel)}</div>
+              <div className="text-[11px] mt-0.5 truncate" style={{ color: COLORS.muted }}>{txj("Guardado: {0}", summary.savedLabel)}<span className="hidden sm:inline"> · {summary.manager}</span></div>
             </div>
             {!compact && <span className="hidden sm:inline-flex flex-shrink-0"><SlantTag color="rgba(11,13,17,0.7)" textColor={COLORS.gold}>{summary.mode}</SlantTag></span>}
             {onDelete && (
