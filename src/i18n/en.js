@@ -2412,4 +2412,7 @@ export const EN = {
   "Trofeo Nacional Cuna de Campeones": "Cuna de Campeones National Trophy",
   "Sudáfrica Honda NSF100 Cup": "South Africa Honda NSF100 Cup",
   "Europeo MiniGP O-160": "European MiniGP O-160",
+  "Modo Carrera · Canteras": "Career mode · Feeder series",
+  "Te llegan ofertas de equipos humildes de las canteras: Moto3 Junior, Moto4 EC, R3 Cup y WorldWCR. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.": "Humble teams from the feeder series want you: Moto3 Junior, Moto4 EC, R3 Cup and WorldWCR. Run your team well, develop the bike, sign the best riders and the offers will pour in.",
+  "Empieza en una cantera y construye una leyenda.": "Start in a feeder series and build a legend.",
 };

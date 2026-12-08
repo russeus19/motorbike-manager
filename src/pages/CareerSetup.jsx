@@ -19,7 +19,7 @@ export function CareerNameScreen({ managerName, setManagerName, onSubmit, goHome
         <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Modo Carrera")}</span>
       </div>
       <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("Empieza desde abajo, acaba en lo más alto")}</h2>
-      <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("Vas a empezar con uno de los equipos más humildes de la categoría más baja. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.")}</p>
+      <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{tx("Te llegan ofertas de equipos humildes de las canteras: Moto3 Junior, Moto4 EC, R3 Cup y WorldWCR. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.")}</p>
 
       <div className="space-y-4">
         <div>
@@ -41,12 +41,12 @@ export function CareerPickerScreen({ choices, onChoose }) {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
-      <BroadcastHeader Icon={Rocket} kicker={tx("Modo Carrera · Moto3 Junior")} title={tx("Empieza desde abajo, acaba en lo más alto")} logo="moto3junior"
-        sub={tx("Vas a empezar con uno de los equipos más humildes de la categoría más baja. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.")} />
+      <BroadcastHeader Icon={Rocket} kicker={tx("Modo Carrera · Canteras")} title={tx("Empieza desde abajo, acaba en lo más alto")}
+        sub={tx("Te llegan ofertas de equipos humildes de las canteras: Moto3 Junior, Moto4 EC, R3 Cup y WorldWCR. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.")} />
       <SectionBar count={choices.length}>{tx("Elige tu escudería")}</SectionBar>
-      <div className="grid sm:grid-cols-3 gap-4">
+      <div className="grid sm:grid-cols-2 gap-4">
         {choices.map((t, idx) => (
-          <TeamPickCard key={t.id} team={t} onClick={() => onChoose(t)} delay={idx * 60} badge={[t.tier && tx(t.tier), t.manufacturer].filter(Boolean)} />
+          <TeamPickCard key={t.id} team={t} onClick={() => onChoose(t)} delay={idx * 60} badge={[CATEGORY_DATA[t.careerCategory]?.label, t.tier && tx(t.tier), t.manufacturer].filter(Boolean)} />
         ))}
       </div>
     </div>

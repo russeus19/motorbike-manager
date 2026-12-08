@@ -108,7 +108,7 @@ import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2E
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
-import { agesOutNextSeason, isRegenRider, isUnprovenRegen, rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
+import { agesOutNextSeason, isUnprovenRegen, rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
@@ -151,7 +151,8 @@ function finalizePlayerDepartureHistory(rider, teamName, standingsForCategory, c
 
 /** Estado inicial de una categoría de fondo: sus equipos reales con
  * expectativas y patrocinadores, y clasificaciones a cero. */
-const CAREER_START_CATEGORY = "moto3junior";
+// El Modo Carrera empieza en una cantera: una oferta de un equipo modesto de cada una
+const CAREER_START_CATEGORIES = ["moto3junior", "moto4ec", "r3cup", "worldwcr"];
 
 function freshCategoryState(k, seasonNumber = 1) {
   const t = assignSeasonExpectations(validateAndRepairTeams(instantiateTeams(k), CATEGORY_DATA[k].scale, k).teams, false)
@@ -985,17 +986,25 @@ export default function MotorbikeManager() {
 
   function submitCareerName(nameOverride = null) {
     if (!(nameOverride ?? draftManagerName).trim()) return;
-    // El modo carrera empieza desde abajo del todo: Moto3 Junior
-    const moto3Teams = validateAndRepairTeams(instantiateTeams(CAREER_START_CATEGORY), CATEGORY_DATA[CAREER_START_CATEGORY].scale, CAREER_START_CATEGORY).teams.map((t) => seedInitialSponsors(t, CAREER_START_CATEGORY, CATEGORY_DATA[CAREER_START_CATEGORY].scale));
-    const ranked = [...moto3Teams].sort((a, b) => bikeAvg(a.bike) - bikeAvg(b.bike));
-    const worst = ranked.slice(0, 6);
-    const shuffled = [...worst].sort(() => Math.random() - 0.5).slice(0, 3);
-    setCareerStarterOptions({ allTeams: moto3Teams, choices: shuffled });
+    // El modo carrera empieza desde abajo del todo: una oferta de uno de
+    // los equipos más modestos de cada cantera (Moto3 Junior, Moto4 EC,
+    // R3 Cup y WorldWCR)
+    const teamsByCat = {};
+    const choices = [];
+    CAREER_START_CATEGORIES.forEach((ck) => {
+      const teams = validateAndRepairTeams(instantiateTeams(ck), CATEGORY_DATA[ck].scale, ck).teams.map((t) => seedInitialSponsors(t, ck, CATEGORY_DATA[ck].scale));
+      teamsByCat[ck] = teams;
+      const worst = [...teams].sort((a, b) => bikeAvg(a.bike) - bikeAvg(b.bike)).slice(0, Math.max(1, Math.ceil(teams.length / 3)));
+      const pick = worst[Math.floor(Math.random() * worst.length)];
+      if (pick) choices.push({ ...pick, careerCategory: ck });
+    });
+    setCareerStarterOptions({ teamsByCat, choices });
     setPhase("career-picker");
   }
 
-  function chooseCareerTeam(chosenTeamRaw) {
-    const allTeams = careerStarterOptions.allTeams;
+  function chooseCareerTeam(chosenPick) {
+    const { careerCategory: CAREER_START_CATEGORY, ...chosenTeamRaw } = chosenPick;
+    const allTeams = careerStarterOptions.teamsByCat[CAREER_START_CATEGORY];
     const rivalsRaw = allTeams.filter((t) => t.id !== chosenTeamRaw.id);
     // Season 1 has no research history yet, so it's excluded from the
     // strength calculation here (see computeTeamStrengthScore).
@@ -2279,6 +2288,8 @@ export default function MotorbikeManager() {
         // "transfer window" to wait for, so it lands immediately,
         // exactly like acceptCounterOfferAction already does.
         setPlayerTeam((t) => applyRenewalsToTeam(t, [{ teamId: t.id, riderId: rider.id, riderName: rider.name, years: riderTerms.years, salary: riderTerms.salary }]));
+        // Se cierra al momento sin dejar negociación guardada: la experiencia se anota aquí
+        setGame((g) => bumpManagerActivity(g, "renewals"));
       } else if (phase === "complete-roster") {
         // Bug fixed: a favorable signing from the "Completar plantilla"
         // screen fell into the exact same branch as every other
@@ -2300,14 +2311,14 @@ export default function MotorbikeManager() {
             pushNotifications([{ type: "market", category, text: tx("No tenéis presupuesto para pagar la cláusula de {0} (€{1}).", rider.name, clause.toLocaleString()) }]);
             return "frio";
           }
-          setGame((g) => (g ? applyPlayerClauseSigning(g, { riderId: rider.id, fromCk: categoryKey, riderTerms }) || g : g));
+          setGame((g) => (g ? bumpManagerActivity(applyPlayerClauseSigning(g, { riderId: rider.id, fromCk: categoryKey, riderTerms }) || g, "hires") : g));
           return "favorable";
         }
         setGame((g) => {
           if (!g || !g.playerTeam || g.playerTeam.riders.length >= rosterSize(g.playerTeam)) return g;
           const nextFreeAgents = (g.freeAgents || []).filter((r) => r.id !== rider.id);
           const signedRider = { ...rider, contractYears: riderTerms.years, salary: riderTerms.salary, isNewTeamThisSeason: true };
-          return { ...g, playerTeam: { ...g.playerTeam, riders: [...g.playerTeam.riders, signedRider] }, freeAgents: nextFreeAgents };
+          return bumpManagerActivity({ ...g, playerTeam: { ...g.playerTeam, riders: [...g.playerTeam.riders, signedRider] }, freeAgents: nextFreeAgents }, "hires");
         });
       } else if (riderTerms.role === "probador") {
         // Bug fixed (feature): a "piloto probador" signing shouldn't
@@ -2327,19 +2338,19 @@ export default function MotorbikeManager() {
           const signedRider = { ...rider, role: "probador", contractYears: riderTerms.years, salary: riderTerms.salary, isNewTeamThisSeason: true };
           const nextFreeAgents = (g.freeAgents || []).filter((r) => r.id !== rider.id);
           if (!fromTeam) {
-            return { ...g, playerTeam: { ...g.playerTeam, testRider: signedRider }, freeAgents: nextFreeAgents };
+            return bumpManagerActivity({ ...g, playerTeam: { ...g.playerTeam, testRider: signedRider }, freeAgents: nextFreeAgents }, "hires");
           }
           if (fromTeam.id === "player") return g; // shouldn't happen (isRenewal already handled above), but never double-apply
           const stripFromTeam = (t) => (t.id === fromTeam.id
             ? { ...t, riders: t.riders.filter((r) => r.id !== rider.id), testRider: t.testRider?.id === rider.id ? null : t.testRider }
             : t);
-          return {
+          return bumpManagerActivity({
             ...g,
             playerTeam: { ...g.playerTeam, testRider: signedRider },
             rivalTeams: (g.rivalTeams || []).map(stripFromTeam),
             otherCategories: Object.fromEntries(Object.entries(g.otherCategories || {}).map(([k, v]) => [k, { ...v, teams: (v.teams || []).map(stripFromTeam) }])),
             freeAgents: nextFreeAgents,
-          };
+          }, "hires");
         });
       } else if (!precontract && (marketNegotiations || []).some((n) => n.riderId === rider.id && n.toTeamId !== "player"
         && !["confirmed", "applied", "failed", "withdrawn"].includes(n.status))) {
@@ -4305,7 +4316,16 @@ export default function MotorbikeManager() {
       podiums: sumFor(riderPodiums),
       budgetUp: (seasonEconomyTotals?.net || 0) > 0,
     };
-    const { manager: grown, gains } = growManagerAtSeasonEnd(mgr, season);
+    // Las negociaciones con pilotos cerradas esta temporada también dan
+    // experiencia de negociación (antes solo contaba el staff): cada
+    // renovación cuenta como renovación y cada fichaje como fichaje
+    const riderDeals = (marketNegotiations || []).filter((n) => n.toTeamId === "player" && n.createdSeason === seasonNumber && ["confirmed", "applied"].includes(n.status));
+    const dealRenewals = riderDeals.filter((n) => n.kind === "renewal").length;
+    const dealHires = riderDeals.length - dealRenewals;
+    const activity = { ...(mgr.activity || {}) };
+    if (dealRenewals) activity.renewals = (activity.renewals || 0) + dealRenewals;
+    if (dealHires) activity.hires = (activity.hires || 0) + dealHires;
+    const { manager: grown, gains } = growManagerAtSeasonEnd({ ...mgr, activity }, season);
     const next = { ...grown, closedSeason: seasonNumber };
     const notes = gains.length
       ? [{ type: "market", category, text: tx("Tu mánager gana experiencia: {0}.", [...new Set(gains)].map((k) => `${managerAttrLabelFor(k)} ${next.attrs[k]}`).join(", ")) }]
@@ -4708,10 +4728,12 @@ export default function MotorbikeManager() {
       // Un chaval que debutó en la bolsa y lleva dos temporadas sin
       // encontrar equipo lo deja (sin anuncio: nunca llegó a correr)
       if (isUnprovenRegen(bumped) && bumped.seasonsUnsigned >= 2) return;
-      // Y un regen joven que ya ha corrido, tras tres temporadas en blanco,
-      // cuelga el casco (si no, la bolsa se llena de chavales sin futuro)
-      const regenGivesUp = isRegenRider(bumped) && (bumped.age ?? 30) < 30 && bumped.seasonsUnsigned >= 3;
-      if (regenGivesUp || shouldRetire(bumped, retireCtx)) {
+      // Y un piloto joven (regen o real) que ya ha corrido, tras tres
+      // temporadas en blanco, cuelga el casco (si no, la bolsa se llena de
+      // pilotos sin futuro que nunca se retiran: shouldRetire solo mira
+      // a partir de los 35)
+      const youngGivesUp = (bumped.age ?? 30) < 35 && bumped.seasonsUnsigned >= 3;
+      if (youngGivesUp || shouldRetire(bumped, retireCtx)) {
         retiredIds.add(bumped.id);
         const lastCat = (bumped.history || [])[(bumped.history || []).length - 1]?.category || ctxCategory;
         freeAgentNotifs.push({ type: "market", category: lastCat, riderId: photoIdFor(bumped), text: tx("{0} anuncia su retirada tras no encontrar equipo.", bumped.name) });

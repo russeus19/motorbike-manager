@@ -52,6 +52,12 @@ export function makeAffinity() {
    Moto3 keeps the 25-or-under restriction. Moto2 is more permissive:
    up to and including 30. */
 /** Piloto generado por el juego (regen): id r5000 en adelante. */
+/** Potencial actual del piloto: el dinámico (pa, cambia cada temporada) o,
+ * si aún no lo tiene, el de partida. */
+export function potentialOf(rider, fallback = 0) {
+  return rider?.pa ?? rider?.potential ?? fallback;
+}
+
 export function isRegenRider(rider) {
   const m = /^r(\d+)$/.exec(rider?.id || "");
   return !!m && parseInt(m[1], 10) >= 5000;
@@ -80,16 +86,23 @@ export function isFreeAgentEligibleForCategory(rider, categoryKey) {
   // WorldSBK directamente solo un fuera de serie
   if (subReferenceCategory(rider) === "stockech") {
     if (["moto4ec", "r3cup", "moto3junior"].includes(categoryKey)) return false;
-    if ((categoryKey === "moto2" || categoryKey === "superbikes") && ((rider.potential ?? 0) < 82 || overallRating(rider) < 56)) return false;
+    if ((categoryKey === "moto2" || categoryKey === "superbikes") && (potentialOf(rider) < 82 || overallRating(rider) < 56)) return false;
   }
   // De la R3 World Cup se sube a WorldSPB (o, cambiando de escalera, a
   // Moto3 Junior); a WorldSSP directamente solo un fuera de serie
   if (subReferenceCategory(rider) === "r3cup") {
     if (!["r3cup", "sportbike", "supersport", "worldwcr", "moto3junior", "stockech"].includes(categoryKey)) return false;
-    if (categoryKey === "supersport" && ((rider.potential ?? 0) < 82 || overallRating(rider) < 46)) return false;
+    if (categoryKey === "supersport" && (potentialOf(rider) < 82 || overallRating(rider) < 46)) return false;
+  }
+  // De WorldWCR (quien solo ha corrido ahí) se sigue en el Mundial femenino
+  // o se pasa a WorldSPB o a la Stock ECh; a WorldSSP solo una fuera de
+  // serie, y nunca directamente a MotoGP, Moto2, WorldSBK ni las canteras
+  if (subReferenceCategory(rider) === "worldwcr") {
+    if (!["worldwcr", "sportbike", "stockech", "supersport"].includes(categoryKey)) return false;
+    if (categoryKey === "supersport" && (potentialOf(rider) < 82 || overallRating(rider) < 46)) return false;
   }
   // Y a Moto3 directamente, solo un fuera de serie (nivel y potencial de élite)
-  if (categoryKey === "moto3" && subReferenceCategory(rider) === "moto4ec" && ((rider.potential ?? 0) < 82 || overallRating(rider) < 46)) return false;
+  if (categoryKey === "moto3" && subReferenceCategory(rider) === "moto4ec" && (potentialOf(rider) < 82 || overallRating(rider) < 46)) return false;
   // Con 13 años solo hay sitio en Moto4 EC; con 14, en Moto4 EC o en
   // Moto3 Junior
   if ((rider.age ?? 99) < 14 && categoryKey !== "moto4ec" && categoryKey !== "r3cup") return false;
@@ -390,7 +403,7 @@ export function isPlausibleCrossoverSuitor(rider, fromCategoryKey, toCategoryKey
     if (NATURAL_FEEDER[toCategoryKey]) return passesCrossoverGate({ ...rider, _fromCategoryKey: fromCategoryKey }, toCategoryKey, seasonNumber);
     const gap = toRank - fromRank;
     const floor = 45 + gap * 14;
-    return overallRating(rider) >= floor || (rider.potential ?? 0) >= floor + 8;
+    return overallRating(rider) >= floor || potentialOf(rider) >= floor + 8;
   }
   // Bug fixed: moving DOWN only ever checked prestige — a reputation
   // metric, not current ability. Prestige can drift out of step with
@@ -456,7 +469,7 @@ export function passesCrossoverGate(rider, targetCategoryKey, seasonNumber = 1) 
   // El listón de potencial es para quien da el salto desde WorldWCR; una
   // chica que ya corre en la escalera mixta sube como cualquiera
   const womenOnlyOrigin = !rider.mixedLadder && (rider._fromCategoryKey || "worldwcr") === "worldwcr";
-  if (rider.gender === "F" && womenOnlyOrigin && targetCategoryKey !== "worldwcr" && (rider.potential ?? 0) < crossoverPotentialFloor(targetCategoryKey, seasonNumber)) return false;
+  if (rider.gender === "F" && womenOnlyOrigin && targetCategoryKey !== "worldwcr" && potentialOf(rider) < crossoverPotentialFloor(targetCategoryKey, seasonNumber)) return false;
   // Bug fixed: this only ever gated the WorldWCR gender-crossover case
   // — a male rider from any category, however mismatched, always
   // passed. That's how a mid-50s-average Supersport rider (and a
@@ -497,11 +510,11 @@ export function passesCrossoverGate(rider, targetCategoryKey, seasonNumber = 1) 
     // the best — it now fails exactly like a genuine off-ladder jump
     // would, never like a free pass.
     if (!fromCat) {
-      return (rider.potential ?? 0) >= offLadderPotentialFloor(targetCategoryKey, seasonNumber)
+      return potentialOf(rider) >= offLadderPotentialFloor(targetCategoryKey, seasonNumber)
         && overallRating(rider) >= offLadderCAFloor(targetCategoryKey, seasonNumber);
     }
     if (!isCloseEnough) {
-      return (rider.potential ?? 0) >= offLadderPotentialFloor(targetCategoryKey, seasonNumber)
+      return potentialOf(rider) >= offLadderPotentialFloor(targetCategoryKey, seasonNumber)
         && overallRating(rider) >= offLadderCAFloor(targetCategoryKey, seasonNumber);
     }
     // Bug fixed: even THROUGH the natural feeder, there was no quality
@@ -518,7 +531,7 @@ export function passesCrossoverGate(rider, targetCategoryKey, seasonNumber = 1) 
       // Un piloto hecho (poco margen de mejora, pero ya muy bueno hoy)
       // también vale: lo que cuenta es su nivel, no lo que le queda por crecer
       const ca = overallRating(rider);
-      if (ca < floor || ((rider.potential ?? 0) < floor && ca < floor + 8)) return false;
+      if (ca < floor || (potentialOf(rider) < floor && ca < floor + 8)) return false;
     }
   }
 

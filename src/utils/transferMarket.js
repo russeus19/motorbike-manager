@@ -562,10 +562,10 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           // is the one place that check had never been added.
           if (t.id === categoriesData[lower]?.excludeTeamId) break;
           const r = t.riders[idx];
-          if (isWcrSource && (r.potential ?? 0) < wcrPotentialFloor) break;
+          if (isWcrSource && (r.pa ?? r.potential ?? 0) < wcrPotentialFloor) break;
           // De Moto4 EC a Moto3 de golpe: solo uno de los tres primeros
           // y con un potencial fuera de lo normal
-          if (lower === "moto4ec" && higher === "moto3" && (rankedLowerIds.indexOf(riderId) > 2 || (r.potential ?? 0) < 82)) break;
+          if (lower === "moto4ec" && higher === "moto3" && (rankedLowerIds.indexOf(riderId) > 2 || (r.pa ?? r.potential ?? 0) < 82)) break;
           // Solo los punteros que acaban contrato y siguen sin decidir
           if (r._awaitingPromotion && !lockedRiderIds.has(r.id) && !r.isNewTeamThisSeason && isFreeAgentEligibleForCategory(r, higher)) candidatePool.push({ rider: r, fromTeamId: t.id });
           break;

@@ -86,7 +86,7 @@ export function initialRiderPrestige(rider, categoryKey) {
   const ca = overallRating(rider);
   const caBonus = (ca - 60) * 1.3;
   // Potential is deliberately a small nudge here, not a driver.
-  const potentialBonus = Math.max(0, (rider.potential ?? 50) - 78) * 0.12;
+  const potentialBonus = Math.max(0, (rider.pa ?? rider.potential ?? 50) - 78) * 0.12;
   const ageAdj = rider.age >= 32 ? 6 : rider.age <= 19 ? -4 : 0;
   return clampPrestige(base + caBonus + potentialBonus + ageAdj, categoryKey);
 }

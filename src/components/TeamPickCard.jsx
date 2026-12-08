@@ -19,6 +19,13 @@ import { txj } from "../i18n/index.js";
  *
  * `badge`: un texto o una lista de textos (cada uno, una etiqueta).
  */
+/** Texto de la etiqueta del color del equipo: oscuro, salvo en equipos de color casi negro */
+function tagInk(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex || "")) return "#12151A";
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.12 ? "#FFFFFF" : "#12151A";
+}
+
 export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
   const color = team.color || COLORS.gold;
   const tags = (Array.isArray(badge) ? badge : badge ? [badge] : []).filter(Boolean);
@@ -50,7 +57,7 @@ export function TeamPickCard({ team, onClick, badge, disabled, delay = 0 }) {
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-1.5">
               {tags.map((t, i) => (
-                <SlantTag key={i} color={i === 0 ? color : "rgba(11,13,17,0.65)"} textColor={i === 0 ? "#12151A" : COLORS.text} className="!px-2.5 !text-[10px]">{t}</SlantTag>
+                <SlantTag key={i} color={i === 0 ? color : "rgba(11,13,17,0.65)"} textColor={i === 0 ? tagInk(color) : COLORS.text} className="!px-2.5 !text-[10px]">{t}</SlantTag>
               ))}
             </div>
           )}
