@@ -643,7 +643,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                       const y = yearOf(h);
                       const newYear = i === 0 || yearOf(history[i - 1]) !== y;
                       const pos = h.real
-                        ? (typeof h.position === "number" ? ordinal(h.position) : h.position === "NC" ? tx("NC") : "—")
+                        ? (typeof h.position === "number" ? ordinal(h.position) : h.position === "NC" ? tx("NC") : h.position === "Cancelado" ? tx("Canc.") : "—")
                         : tester ? "" : ordinal(h.position);
                       const pts = h.real ? "" : h.points ?? 0;
                       const note = [tester && txj("{0} · {1} carrera{2}", gx(rider, "Piloto probador", "Piloto probadora"), h.races ?? 0, (h.races ?? 0) === 1 ? "" : "s"), h.live && tx("En curso")].filter(Boolean).join(" · ");
