@@ -551,7 +551,9 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const [pitOpen, setPitOpen] = useState(() => !!pitWall && typeof window !== "undefined" && window.innerWidth >= 1024);
   const [logOpen, setLogOpen] = useState(false);
   // Grafismo de caída: rótulo del piloto y bandera amarilla con el sector
-  const [crashCard, setCrashCard] = useState(null);
+  // Rótulos de caída: uno por piloto; si caen varios a la vez se apilan
+  const [crashCards, setCrashCards] = useState([]);
+  const crashSeq = useRef(0);
   const [flag, setFlag] = useState(null);
   const gfxTimers = useRef(new Set());
   useEffect(() => () => gfxTimers.current.forEach(clearTimeout), []);
@@ -562,14 +564,16 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const onCrash = (r) => {
     const sector = r.crash ? sectorOf(model, r.crash.frac) : null;
     const at = performance.now();
+    const id = ++crashSeq.current; // dos caídas en el mismo instante tienen el mismo "at"
+    const drop = () => setCrashCards((cs) => cs.filter((c) => c.id !== id));
     if (WSBK_CATEGORIES.has(category)) {
       // WorldSBK: el rótulo entra un poco después, dura lo suyo y se va solo
-      gfxLater(() => setCrashCard({ r, at, sbk: true }), SBK_CARD_DELAY_MS);
-      gfxLater(() => setCrashCard((c) => (c?.at === at ? null : c)), SBK_CARD_DELAY_MS + SBK_CARD_MS);
+      gfxLater(() => setCrashCards((cs) => [...cs, { id, r, sbk: true }]), SBK_CARD_DELAY_MS);
+      gfxLater(drop, SBK_CARD_DELAY_MS + SBK_CARD_MS);
     } else {
-      setCrashCard({ r, at });
-    gfxLater(() => setCrashCard((c) => (c?.at === at ? { ...c, leaving: true } : c)), CRASH_CARD_MS);
-    gfxLater(() => setCrashCard((c) => (c?.at === at ? null : c)), CRASH_CARD_MS + 320);
+      setCrashCards((cs) => [...cs, { id, r }]);
+      gfxLater(() => setCrashCards((cs) => cs.map((c) => (c.id === id ? { ...c, leaving: true } : c))), CRASH_CARD_MS);
+      gfxLater(drop, CRASH_CARD_MS + 320);
     }
     setFlag((f) => ({ key: f && !f.leaving ? f.key : at, sector, last: at }));
     gfxLater(() => setFlag((f) => (f?.last === at ? { ...f, leaving: true } : f)), YELLOW_FLAG_MS);
@@ -648,6 +652,9 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
         const bannerW = narrow ? 200 : 290;
         const cardW = narrow ? 176 : 232;
         const stack = areaW / 2 < bannerW / 2 + cardW + 12;
+        // Como mucho tres rótulos a la vez (los más recientes)
+        const sbkCards = crashCards.filter((c) => c.sbk).slice(-3);
+        const mgpCards = crashCards.filter((c) => !c.sbk).slice(-3);
         return (
           <>
             {flag && !wsbk && (
@@ -655,14 +662,14 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
                 <YellowFlagBanner key={flag.key} sector={flag.sector} leaving={flag.leaving} compact={narrow} />
               </div>
             )}
-            {crashCard?.sbk && (
-              <div className="absolute" style={{ right: (narrow ? 12 : insets.right) + 4, top: narrow ? towerTop + wz.headerH + 24 : topH + 12, pointerEvents: "none" }}>
-                <SbkCrashCard key={crashCard.at} r={crashCard.r} compact={narrow} accent={sbkAccent(category)} />
+            {sbkCards.length > 0 && (
+              <div className="absolute flex flex-col items-end" style={{ right: (narrow ? 12 : insets.right) + 4, top: narrow ? towerTop + wz.headerH + 24 : topH + 12, gap: narrow ? 6 : 8, pointerEvents: "none" }}>
+                {sbkCards.map((c) => <SbkCrashCard key={c.id} r={c.r} compact={narrow} accent={sbkAccent(category)} />)}
               </div>
             )}
-            {crashCard && !crashCard.sbk && (
-              <div className="absolute" style={{ right: narrow ? 12 : insets.right, top: topH + (flag && stack ? (narrow ? 34 : 40) : 0), pointerEvents: "none" }}>
-                <CrashCard key={crashCard.at} r={crashCard.r} leaving={crashCard.leaving} compact={narrow} width={cardW} maxWidth={Math.max(cardW, Math.min(Math.round(cardW * 1.4), areaW - 8))} />
+            {mgpCards.length > 0 && (
+              <div className="absolute flex flex-col items-end" style={{ right: narrow ? 12 : insets.right, top: topH + (flag && stack ? (narrow ? 34 : 40) : 0), gap: narrow ? 5 : 6, pointerEvents: "none" }}>
+                {mgpCards.map((c) => <CrashCard key={c.id} r={c.r} leaving={c.leaving} compact={narrow} width={cardW} maxWidth={Math.max(cardW, Math.min(Math.round(cardW * 1.4), areaW - 8))} />)}
               </div>
             )}
           </>
