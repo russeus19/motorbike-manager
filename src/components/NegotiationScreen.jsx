@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Briefcase, MessageCircle, X } from "lucide-react";
+import { ArrowRight, Briefcase, PenLine, MessageCircle } from "lucide-react";
 import { MAX_PERSUASION_PER_SEASON, PERSUASION_KEYS, PROMISE_KEYS, persuasionLabel } from "../utils/riderTalks.js";
 import { RiderPhoto } from "./RiderPhoto.jsx";
+import { TeamLogo } from "./TeamLogo.jsx";
+import { BroadcastAlert, RAJ, SectionBar, SlantButton, SlantTag } from "./Broadcast.jsx";
+import { NegCard, NegChoice, NegField, NegFigure, NegLabel, NegQuote, NegotiationModal, ZONE_COLOR } from "./NegotiationKit.jsx";
+import { useNarrow } from "./ProfileShell.jsx";
 import { COLORS } from "../data/colors.js";
 import { agentBriefing, riderPersonality } from "../utils/marketAI.js";
 import { pickNegotiationLine } from "../utils/negotiationDialogue.js";
@@ -35,6 +39,7 @@ export function NegotiationScreen({
   preseasonClause = null,
 }) {
   const personality = riderPersonality(rider);
+  const narrow = useNarrow();
   const fairSalary = rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15);
   // Bug fixed (feature request): the screen gave no hint at all of what
   // the rider is CURRENTLY earning — the one number that actually tells
@@ -155,170 +160,154 @@ export function NegotiationScreen({
   const interestColor = { muy_interesado: COLORS.success, abierto: COLORS.gold, escucha: "#E08E45", no_interesado: COLORS.danger }[brief.interest];
   const offerVsAsk = askRange ? (salary >= askRange[1] ? "above" : salary >= askRange[0] ? "inside" : "below") : null;
 
+  const fmtAsk = askRange ? (askRange[0] === askRange[1] ? txj("€{0}/año", askRange[0].toLocaleString()) : txj("€{0}–{1}/año", askRange[0].toLocaleString(), askRange[1].toLocaleString())) : tx("no hay cifra que le convenza");
+  const offerColor = offerVsAsk === "below" ? COLORS.danger : offerVsAsk === "inside" ? COLORS.gold : COLORS.success;
+  const destColor = playerTeam?.color || COLORS.gold;
+
   return (
-    <div className="fixed inset-0 flex items-center justify-center p-4 z-50" style={{ background: "rgba(0,0,0,0.65)" }} onClick={handleClose}>
-      <div className="w-full max-w-lg rounded-2xl border flex flex-col" style={{ background: COLORS.bg, borderColor: COLORS.rule, maxHeight: "85vh", boxShadow: "0 20px 50px rgba(0,0,0,0.45)" }} onClick={(e) => e.stopPropagation()}>
-        {/* Cabecera — el piloto */}
-        <div className="relative flex items-center gap-4 p-5 pb-4 flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-          <button onClick={handleClose} className="absolute right-4 top-5" aria-label={tx("Cerrar conversación")}>
-            <X size={20} style={{ color: COLORS.muted }} />
-          </button>
-          <RiderPhoto rider={rider} size={68} shape="circle" />
-          <div className="min-w-0">
-            <div className="text-xl font-bold leading-tight" style={{ color: COLORS.text, fontFamily: "Rajdhani, sans-serif" }}>{rider.name}</div>
-            <div className="flex items-center gap-1.5 mt-1 text-sm" style={{ color: COLORS.muted }}>
-              {isUnemployed ? tx("Agente libre") : currentTeamName}
-              <ArrowRight size={13} />
-              <span style={{ color: COLORS.gold }}>{teamDisplayName(playerTeam)}</span>
-            </div>
-            <span className="inline-block mt-1.5 text-xs px-2 py-0.5 rounded-full font-semibold" style={{ background: `${COLORS.gold}22`, color: COLORS.gold, border: `1px solid ${COLORS.gold}` }}>
-              {tx(personality)}
-            </span>
-          </div>
+    <NegotiationModal
+      color={destColor}
+      onClose={handleClose}
+      kicker={isRenewal ? tx("Renovación") : tx("Negociación")}
+      title={rider.name}
+      visual={<RiderPhoto rider={rider} size={narrow ? 84 : 104} />}
+      sub={(
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+          <span style={{ color: COLORS.muted }}>{isUnemployed ? tx("Agente libre") : currentTeamName}</span>
+          <span className="flex items-center gap-1.5 min-w-0">
+            <ArrowRight size={13} className="flex-shrink-0" />
+            <TeamLogo team={playerTeam} size={18} />
+            <span style={{ color: COLORS.gold }}>{teamDisplayName(playerTeam)}</span>
+          </span>
+        </span>
+      )}
+      meta={<SlantTag color="rgba(11,13,17,0.75)" textColor={COLORS.gold}>{tx(personality)}</SlantTag>}
+      footer={result ? (
+        <div className="space-y-3">
+          <NegQuote color={ZONE_COLOR[result.kind] || COLORS.gold} who={tx("Su representante")}>
+            {result.kind === "sent" ? tx("Oferta enviada. Su representante os dará la respuesta tras el próximo Gran Premio.") : result.line}
+          </NegQuote>
+          <SlantButton onClick={handleClose}>{tx("Terminar conversación")}</SlantButton>
         </div>
-
-        <div className="overflow-y-auto px-5 py-4 space-y-4">
-          {breakDeal && (
-            <div className="rounded-xl p-3 text-xs" style={{ background: "rgba(212,167,44,0.1)", border: "1px solid #D4A72C", color: "#D4A72C" }}>
-              {txj("Tiene precontrato con {0}. Solo lo romperá por una oferta claramente mejor; si acepta, pagaréis €{1} a {0}.", breakDeal.teamName, breakDeal.fee.toLocaleString())}
+      ) : (
+        <>
+          {offerVsAsk && (
+            <div className="text-xs font-semibold mb-2" style={{ color: offerColor }}>
+              {offerVsAsk === "below" ? tx("Tu oferta está por debajo de lo que pide.") : offerVsAsk === "inside" ? tx("Tu oferta está dentro de la horquilla que pide.") : tx("Tu oferta supera lo que pide.")}
             </div>
           )}
+          <SlantButton onClick={handleSend}>{tx("Presentar oferta formal")}</SlantButton>
+        </>
+      )}>
+      {breakDeal && (
+        <BroadcastAlert color={COLORS.gold}>
+          <span className="text-xs" style={{ color: COLORS.text }}>{txj("Tiene precontrato con {0}. Solo lo romperá por una oferta claramente mejor; si acepta, pagaréis €{1} a {0}.", breakDeal.teamName, breakDeal.fee.toLocaleString())}</span>
+        </BroadcastAlert>
+      )}
 
-          {/* El representante */}
-          <div className="rounded-xl p-3" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-            <div className="flex items-center gap-2 mb-2">
-              <Briefcase size={15} style={{ color: COLORS.muted }} />
-              <span className="text-xs uppercase tracking-wider" style={{ color: COLORS.muted }}>{tx("Su representante")}</span>
-            </div>
-            <p className="text-sm leading-relaxed mb-2.5" style={{ color: COLORS.text }}>“{openingLine}”</p>
-            <div className="text-xs mb-2" style={{ color: COLORS.muted }}>{tx("Interés en vuestro proyecto:")} <span className="font-bold" style={{ color: interestColor }}>{INTEREST_LABEL[brief.interest]}</span></div>
-            {brief.reasons.length > 0 && (
-              <ul className="text-xs space-y-0.5 mb-2.5">
-                {brief.reasons.map((r) => (
-                  <li key={r.key} style={{ color: r.w > 0 ? COLORS.success : COLORS.danger }}>{r.w > 0 ? "+ " : "− "}{REASON_LABEL[r.key] ?? r.key}</li>
-                ))}
-              </ul>
-            )}
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs" style={{ color: COLORS.muted }}>
-              <span>{tx("Pide:")} <span className="font-mono" style={{ color: COLORS.text }}>
-                {askRange ? (askRange[0] === askRange[1] ? txj("€{0}/año", askRange[0].toLocaleString()) : txj("€{0}–{1}/año", askRange[0].toLocaleString(), askRange[1].toLocaleString())) : tx("no hay cifra que le convenza")}
-              </span></span>
-              <span>{tx("Prefiere:")} <span className="font-mono" style={{ color: COLORS.text }}>{txj("{0} año{1}", brief.years, brief.years === 1 ? "" : "s")}</span></span>
-            </div>
-            {askRange && askRange[0] !== askRange[1] && (
-              <div className="text-[11px] mt-1.5" style={{ color: COLORS.muted }}>{tx("Cifra aproximada de tu director deportivo: ojea al piloto para afinarla.")}</div>
-            )}
-          </div>
+      {/* El representante */}
+      <div>
+        <SectionBar Icon={Briefcase}>{tx("Su representante")}</SectionBar>
+        <NegQuote color={interestColor}>“{openingLine}”</NegQuote>
+        <div className="grid grid-cols-3 gap-2 mt-2">
+          <NegCard color={interestColor}>
+            <NegLabel>{tx("Interés")}</NegLabel>
+            <div className="text-sm font-bold uppercase italic leading-tight mt-0.5" style={{ fontFamily: RAJ, color: interestColor }}>{INTEREST_LABEL[brief.interest]}</div>
+          </NegCard>
+          <NegCard>
+            <NegLabel>{tx("Pide")}</NegLabel>
+            <div className="text-sm font-bold italic tabular-nums leading-tight mt-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{fmtAsk}</div>
+          </NegCard>
+          <NegCard>
+            <NegLabel>{tx("Prefiere")}</NegLabel>
+            <div className="text-sm font-bold italic leading-tight mt-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{txj("{0} año{1}", brief.years, brief.years === 1 ? "" : "s")}</div>
+          </NegCard>
+        </div>
+        {brief.reasons.length > 0 && (
+          <ul className="mt-2 space-y-1">
+            {brief.reasons.map((r) => (
+              <li key={r.key} className="flex items-start gap-2 text-xs leading-snug" style={{ color: COLORS.text }}>
+                <span className="flex-shrink-0 w-4 text-center font-bold" style={{ color: r.w > 0 ? COLORS.success : COLORS.danger }}>{r.w > 0 ? "+" : "−"}</span>
+                <span>{REASON_LABEL[r.key] ?? r.key}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {askRange && askRange[0] !== askRange[1] && (
+          <div className="text-[11px] mt-2" style={{ color: COLORS.muted }}>{tx("Cifra aproximada de tu director deportivo: ojea al piloto para afinarla.")}</div>
+        )}
+      </div>
 
-          {/* Convencerle: argumentos (se comprueban) y promesas (se vigilan) */}
-          {onPersuade && persuasion && (
-            <PersuasionPanel persuasion={persuasion} locks={persuasionLocks} onPersuade={onPersuade} disabled={ended} isRenewal={isRenewal} />
-          )}
+      {/* Convencerle: argumentos (se comprueban) y promesas (se vigilan) */}
+      {onPersuade && persuasion && (
+        <PersuasionPanel persuasion={persuasion} locks={persuasionLocks} onPersuade={onPersuade} disabled={ended} isRenewal={isRenewal} />
+      )}
 
+      {/* Tu oferta */}
+      <div>
+        <SectionBar Icon={PenLine}>{tx("Tu oferta")}</SectionBar>
+        <div className="space-y-2.5">
           {/* Contrato actual — la referencia para saber en qué horquilla negociar */}
           {hasCurrentContract && (
-            <div className="rounded-xl p-3 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-              <div className="uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{txj("Contrato actual con {0}", currentTeamName)}</div>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1" style={{ color: COLORS.text }}>
-                <span>{tx("Sueldo:")} <span className="font-mono">{txj("€{0}/año", Math.round(rider.salary || 0).toLocaleString())}</span></span>
-                <span>{tx("Le quedan:")} <span className="font-mono">{txj("{0} año{1}", contractYearsLeft, contractYearsLeft === 1 ? "" : "s")}</span></span>
-                {rider.winBonus > 0 && <span>{tx("Bonus victoria:")} <span className="font-mono">€{Math.round(rider.winBonus).toLocaleString()}</span></span>}
-                {rider.titleBonus > 0 && <span>{tx("Bonus título:")} <span className="font-mono">€{Math.round(rider.titleBonus).toLocaleString()}</span></span>}
+            <NegCard>
+              <NegLabel className="mb-1.5">{txj("Contrato actual con {0}", currentTeamName)}</NegLabel>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs" style={{ color: COLORS.muted }}>
+                <span>{tx("Sueldo:")} <b className="tabular-nums" style={{ color: COLORS.text }}>{txj("€{0}/año", Math.round(rider.salary || 0).toLocaleString())}</b></span>
+                <span>{tx("Le quedan:")} <b style={{ color: COLORS.text }}>{txj("{0} año{1}", contractYearsLeft, contractYearsLeft === 1 ? "" : "s")}</b></span>
+                {rider.winBonus > 0 && <span>{tx("Bonus victoria:")} <b className="tabular-nums" style={{ color: COLORS.text }}>€{Math.round(rider.winBonus).toLocaleString()}</b></span>}
+                {rider.titleBonus > 0 && <span>{tx("Bonus título:")} <b className="tabular-nums" style={{ color: COLORS.text }}>€{Math.round(rider.titleBonus).toLocaleString()}</b></span>}
               </div>
-            </div>
+            </NegCard>
           )}
           {isUnemployed && (
-            <div className="rounded-xl p-3 text-xs" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx("Sin equipo actual — como referencia, un sueldo justo para su nivel ronda los")} <span className="font-mono" style={{ color: COLORS.text }}>{txj("€{0}/año", Math.round(fairSalary).toLocaleString())}</span>.
-            </div>
+            <NegCard>
+              <span className="text-xs" style={{ color: COLORS.muted }}>{tx("Sin equipo actual — como referencia, un sueldo justo para su nivel ronda los")} <b className="tabular-nums" style={{ color: COLORS.text }}>{txj("€{0}/año", Math.round(fairSalary).toLocaleString())}</b>.</span>
+            </NegCard>
           )}
-
-          {/* Condiciones económicas */}
           {preseasonClause != null && (
-            <div className="rounded-lg px-3 py-2 text-xs" style={{ background: `${COLORS.gold}14`, border: `1px solid ${COLORS.gold}`, color: COLORS.muted }}>
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <span style={{ color: COLORS.text }}>{txj("Cláusula de rescisión con {0}", currentTeamName)}</span>
-                <span className="font-mono shrink-0" style={{ color: COLORS.gold }}>€{preseasonClause.toLocaleString()}</span>
+            <NegCard color={COLORS.gold} tint>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold" style={{ color: COLORS.text }}>{txj("Cláusula de rescisión con {0}", currentTeamName)}</span>
+                <NegFigure color={COLORS.gold} className="flex-shrink-0">€{preseasonClause.toLocaleString()}</NegFigure>
               </div>
-              <div className="mt-1">{tx("Con el mercado cerrado se paga el doble de su valor. Solo se cobra si firma.")}</div>
-            </div>
+              <div className="text-xs mt-1" style={{ color: COLORS.muted }}>{tx("Con el mercado cerrado se paga el doble de su valor. Solo se cobra si firma.")}</div>
+            </NegCard>
           )}
           {needsTeamDeal && (
-            <div className="flex items-center justify-between text-sm rounded-lg px-3 py-2" style={{ background: `${COLORS.danger}18`, border: `1px solid ${COLORS.danger}` }}>
-              <span style={{ color: COLORS.text }}>{txj("Rescisión de contrato con {0}", currentTeamName)}</span>
-              <input type="number" value={teamOfferAmount} onChange={(e) => setTeamOfferAmount(Number(e.target.value))} disabled={ended}
-                className="w-28 text-right font-mono px-2 py-1 rounded" style={{ background: COLORS.panel2, color: COLORS.danger, border: `1px solid ${COLORS.rule}` }} />
-            </div>
+            <NegField label={txj("Rescisión de contrato con {0}", currentTeamName)} value={teamOfferAmount} onChange={setTeamOfferAmount} disabled={ended} color={COLORS.danger} suffix="€" />
           )}
           {isSplitMotoGpTeam && (
             <div>
-              <div className="text-xs mb-1.5" style={{ color: COLORS.muted }}>{tx("Moto que le ofreces")}</div>
+              <NegLabel className="mb-1.5">{tx("Moto que le ofreces")}</NegLabel>
               <div className="grid grid-cols-2 gap-2">
                 {["customerTop", "previous"].map((tier) => (
-                  <button key={tier} disabled={ended} onClick={() => setOfferedBikeTier(tier)}
-                    className="rounded-lg px-3 py-2 text-left text-xs disabled:opacity-60"
-                    style={{ background: offeredBikeTier === tier ? `${COLORS.gold}18` : COLORS.panel2, border: `1px solid ${offeredBikeTier === tier ? COLORS.gold : COLORS.rule}` }}>
-                    <div className="font-bold" style={{ color: COLORS.text }}>{MOTOGP_BIKE_TIER_LABELS[tier]}</div>
-                    <div className="font-mono mt-0.5" style={{ color: offeredBikeTier === tier ? COLORS.gold : COLORS.muted }}>
-                      {Math.round(tier === "previous" ? previousTierBikeAvg : bikeAvg(playerTeam.bike))}/100
-                    </div>
-                  </button>
+                  <NegChoice key={tier} active={offeredBikeTier === tier} disabled={ended} onClick={() => setOfferedBikeTier(tier)}
+                    title={MOTOGP_BIKE_TIER_LABELS[tier]} sub={`${Math.round(tier === "previous" ? previousTierBikeAvg : bikeAvg(playerTeam.bike))}/100`} />
                 ))}
               </div>
             </div>
           )}
           {canOfferTestRiderRole && (
             <div>
-              <div className="text-xs mb-1.5" style={{ color: COLORS.muted }}>{tx("Rol que le ofreces")}</div>
+              <NegLabel className="mb-1.5">{tx("Rol que le ofreces")}</NegLabel>
               <div className="grid grid-cols-2 gap-2">
                 {["titular", "probador"].map((role) => (
-                  <button key={role} disabled={ended} onClick={() => setOfferedRole(role)}
-                    className="rounded-lg px-3 py-2 text-left text-xs disabled:opacity-60"
-                    style={{ background: offeredRole === role ? `${COLORS.gold}18` : COLORS.panel2, border: `1px solid ${offeredRole === role ? COLORS.gold : COLORS.rule}` }}>
-                    <div className="font-bold" style={{ color: COLORS.text }}>{role === "titular" ? tx("Piloto titular") : tx("Piloto probador")}</div>
-                    {role === "probador" && <div className="mt-0.5" style={{ color: COLORS.muted }}>{tx("Deja de competir — muchos pilotos lo rechazan")}</div>}
-                  </button>
+                  <NegChoice key={role} active={offeredRole === role} disabled={ended} onClick={() => setOfferedRole(role)}
+                    title={role === "titular" ? tx("Piloto titular") : tx("Piloto probador")}
+                    sub={role === "probador" ? tx("Deja de competir — muchos pilotos lo rechazan") : null} />
                 ))}
               </div>
             </div>
           )}
-          <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-xs" style={{ color: COLORS.muted }}>{tx("Sueldo anual (€)")}<input type="number" value={salary} disabled={ended} onChange={(e) => setSalary(Number(e.target.value))}
-                className="px-2 py-1.5 rounded-lg font-mono" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs" style={{ color: COLORS.muted }}>{tx("Años de contrato")}<input type="number" min={1} max={4} value={years} disabled={ended} onChange={(e) => setYears(clampInt(Number(e.target.value), 1, 4))}
-                className="px-2 py-1.5 rounded-lg font-mono" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs" style={{ color: COLORS.muted }}>{tx("Bonus por victoria (€)")}<input type="number" value={winBonus} disabled={ended} onChange={(e) => setWinBonus(Number(e.target.value))}
-                className="px-2 py-1.5 rounded-lg font-mono" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
-            <label className="flex flex-col gap-1 text-xs" style={{ color: COLORS.muted }}>{tx("Bonus por título (€)")}<input type="number" value={titleBonus} disabled={ended} onChange={(e) => setTitleBonus(Number(e.target.value))}
-                className="px-2 py-1.5 rounded-lg font-mono" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
-            </label>
+          <div className="grid grid-cols-2 gap-2.5">
+            <NegField label={tx("Sueldo anual (€)")} value={salary} onChange={setSalary} disabled={ended} color={offerVsAsk ? offerColor : COLORS.text} />
+            <NegField label={tx("Años de contrato")} value={years} min={1} max={4} onChange={(v) => setYears(clampInt(v, 1, 4))} disabled={ended} />
+            <NegField label={tx("Bonus por victoria (€)")} value={winBonus} onChange={setWinBonus} disabled={ended} />
+            <NegField label={tx("Bonus por título (€)")} value={titleBonus} onChange={setTitleBonus} disabled={ended} />
           </div>
         </div>
-
-        <div className="p-4 flex-shrink-0" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
-          {result ? (
-            <div className="space-y-3">
-              <div className="rounded-lg p-3 text-sm flex items-start gap-2" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
-                <MessageCircle size={16} style={{ color: COLORS.gold, flexShrink: 0, marginTop: 2 }} />
-                <span>{result.kind === "sent" ? tx("Oferta enviada. Su representante os dará la respuesta tras el próximo Gran Premio.") : result.line}</span>
-              </div>
-              <button onClick={handleClose} className="w-full py-3 rounded-lg font-bold" style={{ background: COLORS.gold, color: COLORS.bg }}>{tx("Terminar conversación")}</button>
-            </div>
-          ) : (
-            <>
-              {offerVsAsk && (
-                <div className="text-xs mb-2" style={{ color: offerVsAsk === "below" ? COLORS.danger : offerVsAsk === "inside" ? COLORS.gold : COLORS.success }}>
-                  {offerVsAsk === "below" ? tx("Tu oferta está por debajo de lo que pide.") : offerVsAsk === "inside" ? tx("Tu oferta está dentro de la horquilla que pide.") : tx("Tu oferta supera lo que pide.")}
-                </div>
-              )}
-              <button onClick={handleSend} className="w-full py-3 rounded-lg font-bold" style={{ background: COLORS.gold, color: COLORS.bg }}>{tx("Presentar oferta formal")}</button>
-            </>
-          )}
-        </div>
       </div>
-    </div>
+    </NegotiationModal>
   );
 }
 
@@ -356,30 +345,29 @@ function PersuasionPanel({ persuasion, locks, onPersuade, disabled, isRenewal })
   const keys = PERSUASION_KEYS.filter((k) => !(isRenewal && k === "project"));
   const credColor = { yes: COLORS.success, partly: COLORS.gold, no: COLORS.danger, promise: COLORS.ice };
   return (
-    <div className="rounded-xl p-3" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <span className="text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{tx("Convencerle")}</span>
-        <span className="text-xs" style={{ color: COLORS.muted }}>{left > 0 ? txj("{0} intento{1} esta temporada", left, left === 1 ? "" : "s") : tx("Ya no te escucha más esta temporada")}</span>
+    <div>
+      <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0"><SectionBar Icon={MessageCircle}>{tx("Convencerle")}</SectionBar></div>
       </div>
+      <div className="text-xs -mt-1 mb-2" style={{ color: left > 0 ? COLORS.muted : COLORS.danger }}>{left > 0 ? txj("{0} intento{1} esta temporada", left, left === 1 ? "" : "s") : tx("Ya no te escucha más esta temporada")}</div>
       {(persuasion.log || []).map((l) => (
-        <div key={l.key} className="text-xs rounded-lg px-2.5 py-2 mb-1.5 leading-snug" style={{ background: COLORS.panel2, borderLeft: `3px solid ${credColor[l.credible] || COLORS.muted}`, color: COLORS.text }}>
-          <div className="font-semibold mb-0.5">«{persuasionLabel(l.key)}»</div>
-          <div style={{ color: COLORS.muted }}>{l.text}</div>
-        </div>
+        <NegCard key={l.key} color={credColor[l.credible] || COLORS.muted} className="mb-1.5">
+          <div className="text-xs font-semibold mb-0.5" style={{ color: COLORS.text }}>«{persuasionLabel(l.key)}»</div>
+          <div className="text-xs leading-snug" style={{ color: COLORS.muted }}>{l.text}</div>
+        </NegCard>
       ))}
       {left > 0 && !disabled && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
           {keys.filter((k) => !persuasion.used.includes(k)).map((k) => {
             const locked = !!locks?.[k];
             const isPromise = PROMISE_KEYS.includes(k);
             return (
-              <button key={k} onClick={() => onPersuade(k)} disabled={locked}
-                title={locked ? tx("Ya se lo has prometido a otro piloto") : undefined}
-                className="text-left text-xs rounded-lg px-2.5 py-2 disabled:opacity-40"
-                style={{ background: COLORS.panel2, border: `1px solid ${isPromise ? `${COLORS.ice}80` : COLORS.rule}`, color: COLORS.text }}>
-                {isPromise && <span className="font-semibold" style={{ color: COLORS.ice }}>{tx("Promesa")} · </span>}
-                {persuasionLabel(k)}
-              </button>
+              <div key={k} title={locked ? tx("Ya se lo has prometido a otro piloto") : undefined}>
+                <NegChoice onClick={() => onPersuade(k)} disabled={locked} color={isPromise ? COLORS.ice : COLORS.gold}>
+                  {isPromise && <NegLabel color={COLORS.ice}>{tx("Promesa")}</NegLabel>}
+                  <div className="text-xs font-semibold leading-snug" style={{ color: COLORS.text }}>{persuasionLabel(k)}</div>
+                </NegChoice>
+              </div>
             );
           })}
         </div>

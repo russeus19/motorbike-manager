@@ -3,6 +3,11 @@ import { ChevronRight, FlagTriangleRight, FolderOpen, Map, Newspaper, Rocket, Tr
 import { COLORS } from "../data/colors.js";
 import { LanguageSelector } from "../components/LanguageSelector.jsx";
 import { tx } from "../i18n/index.js";
+import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
+
+// Pilotos reales con equipo al empezar, redondeado hacia abajo a la decena de 50
+const RIDER_COUNT = CATEGORY_ORDER.reduce((n, k) => n + (CATEGORY_DATA[k]?.teams || []).reduce((m, t) => m + (t.riders?.length || 0), 0), 0);
+const RIDER_COUNT_LABEL = `${Math.floor(RIDER_COUNT / 50) * 50}+`;
 
 /* Hero photo for the home screen. Drop the image file at this path in the
    project's `public` folder (already included at public/assets/hero-bike.png). */
@@ -115,7 +120,7 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk, onChangeLangu
               MOTORBIKE<br />
               <span style={{ color: COLORS.gold, fontStyle: "italic" }}>MANAGER</span>
             </h1>
-            <p className="text-sm mt-5 leading-relaxed" style={{ color: COLORS.text, textShadow: "0 1px 10px rgba(0,0,0,0.7)" }}>{tx("Gestiona tu equipo real de MotoGP, Moto2, Moto3, WorldSBK, WorldSSP o WorldSPB.")}<br />{tx("Ficha, asciende, desarrolla la moto.")}<br />{tx("Escribe tu historia en la pista.")}</p>
+            <p className="text-sm mt-5 leading-relaxed" style={{ color: COLORS.text, textShadow: "0 1px 10px rgba(0,0,0,0.7)" }}>{tx("Gestiona tu equipo real de MotoGP, WorldSBK o FIM MotoJunior: doce campeonatos, de las canteras a la cima.")}<br />{tx("Ficha, asciende, desarrolla la moto.")}<br />{tx("Escribe tu historia en la pista.")}</p>
           </div>
         </div>
       </div>
@@ -130,9 +135,9 @@ export function HomeScreen({ onQuick, onCareer, onLoad, storageOk, onChangeLangu
 
         {/* STATS */}
         <div className="flex flex-wrap justify-center sm:justify-between gap-y-4 rounded-2xl mt-8 px-6 py-5" style={{ border: `1px solid ${COLORS.rule}`, background: "rgba(255,255,255,0.015)" }}>
-          <StatItem icon={Trophy} value="6" label={tx("Categorías")} />
+          <StatItem icon={Trophy} value={String(CATEGORY_ORDER.length)} label={tx("Categorías")} />
           <StatItem icon={Map} value="22+" label={tx("Circuitos")} showDivider />
-          <StatItem icon={Users} value="120+" label={tx("Pilotos")} showDivider />
+          <StatItem icon={Users} value={RIDER_COUNT_LABEL} label={tx("Pilotos")} showDivider />
           <StatItem icon={FlagTriangleRight} value="100%" label={tx("Pasión")} showDivider />
         </div>
 

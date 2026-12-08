@@ -21,6 +21,7 @@ import { CIRCUITS, CIRCUIT_PROFILES, seasonYear } from "./data/circuits.js";
 import { competitionPrestige } from "./data/categoryPrestigeConfig.js";
 import { circuitNameFor, circuitProfileFor, hasRace1Session, isCategoryRaceWeek, roundsLeftForCategory, sameGroupCategories } from "./data/categoryCalendar.js";
 import { COLORS } from "./data/colors.js";
+import { BroadcastModal, SlantButton, SlantTag } from "./components/Broadcast.jsx";
 
 // Superbikes, Supersport and Sportbike all run on the exact same
 // 12-round calendar (data/superbikesCalendar.js) and none of the three
@@ -5478,18 +5479,20 @@ export default function MotorbikeManager() {
       )}
 
       {showExitConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)" }}>
-          <div className="w-full max-w-sm rounded-lg border p-5" style={{ background: COLORS.panel, borderColor: COLORS.rule }}>
-            <h3 className="text-lg font-bold mb-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("¿Salir de la partida?")}</h3>
-            <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{tx("Puedes guardar tu progreso antes de salir al menú principal.")}</p>
-            <div className="flex flex-col gap-2">
-              <button onClick={() => openSaveModal(true)} className="py-2 rounded-md font-semibold flex items-center justify-center gap-2" style={{ background: COLORS.gold, color: "#12151A" }}>
-                <Save size={16} /> {tx("Guardar y salir")}</button>
-              <button onClick={confirmExitNoSave} className="py-2 rounded-md font-semibold" style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}` }}>{tx("Salir sin guardar")}</button>
-              <button onClick={() => setShowExitConfirm(false)} className="py-2 rounded-md text-sm" style={{ color: COLORS.muted }}>{tx("Cancelar")}</button>
+        <BroadcastModal onClose={() => setShowExitConfirm(false)} maxWidth="max-w-sm" color={COLORS.danger}
+          header={(
+            <div className="px-4 sm:px-5 pt-4 pb-3">
+              <SlantTag color={COLORS.danger} textColor="#FFFFFF"><LogOut size={12} />{tx("Salir de la partida")}</SlantTag>
+              <h3 className="mt-1.5 text-2xl font-bold uppercase italic leading-none tracking-tight" style={{ fontFamily: "Rajdhani, sans-serif" }}>{tx("¿Salir de la partida?")}</h3>
+              <p className="text-xs mt-1.5" style={{ color: COLORS.muted }}>{tx("Puedes guardar tu progreso antes de salir al menú principal.")}</p>
             </div>
+          )}>
+          <div className="space-y-2">
+            <SlantButton onClick={() => openSaveModal(true)}><Save size={16} /> {tx("Guardar y salir")}</SlantButton>
+            <SlantButton variant="ghost" color={COLORS.danger} onClick={confirmExitNoSave}>{tx("Salir sin guardar")}</SlantButton>
+            <button onClick={() => setShowExitConfirm(false)} className="w-full py-2 text-sm font-semibold uppercase italic tracking-wider" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.muted }}>{tx("Cancelar")}</button>
           </div>
-        </div>
+        </BroadcastModal>
       )}
 
       {saveModal.open && (

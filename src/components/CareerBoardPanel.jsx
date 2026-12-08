@@ -185,12 +185,13 @@ export function CareerReviewCard({ review, career, teamName }) {
   }[d];
   const repDelta = (review.repAfter ?? 0) - (review.repBefore ?? 0);
   return (
-    <div className="rounded-2xl border p-4 mb-6" style={{ background: COLORS.panel, borderColor: `${tone}88`, boxShadow: "0 4px 14px rgba(0,0,0,0.18)" }}>
+    <div className="relative overflow-hidden rounded-2xl border pl-5 pr-4 py-4 mb-6" style={{ background: `linear-gradient(115deg, ${tone}26, ${COLORS.panel} 55%)`, borderColor: `${tone}88`, boxShadow: "0 4px 14px rgba(0,0,0,0.18)" }}>
+      <span className="absolute left-0 inset-y-0 w-1.5" style={{ background: tone }} />
       <div className="flex items-center gap-2 mb-1">
         <Briefcase size={16} style={{ color: tone }} />
         <span className="text-xs tracking-widest uppercase font-semibold" style={{ ...DISPLAY, color: COLORS.muted }}>{txj("Balance de la temporada {0}", seasonYear(review.season))}</span>
       </div>
-      <h3 className="text-xl font-bold mb-3" style={{ ...DISPLAY, color: tone }}>{title}</h3>
+      <h3 className="text-xl sm:text-2xl font-bold uppercase italic leading-tight mb-3" style={{ ...DISPLAY, color: tone }}>{title}</h3>
       {review.grade && <p className="text-sm mb-2" style={{ color: COLORS.text }}>{txj("Objetivo principal: {0}", mainGradeLabel(review.grade))}</p>}
       {review.midSeason && <p className="text-sm mb-3" style={{ color: COLORS.muted }}>{tx("No superaste el ultimátum de la directiva. El resto de la temporada lo dirigió un interino.")}</p>}
       {(review.objectives || []).length > 0 && (

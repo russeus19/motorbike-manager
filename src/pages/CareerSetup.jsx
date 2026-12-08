@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronRight, Rocket } from "lucide-react";
 import { TeamPickCard, TEAM_PICK_CARD_KEYFRAMES } from "../components/TeamPickCard.jsx";
-import { BroadcastHeader, SectionBar } from "../components/Broadcast.jsx";
+import { BroadcastHeader, SectionBar, SlantButton } from "../components/Broadcast.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { randomManagerNamePlaceholder } from "../data/managerNameExamples.js";
@@ -98,25 +98,17 @@ export function CareerOffersScreen({ offers, category, onAccept, onDecline, care
     : out ? tx("Con tu reputación, estos son los equipos dispuestos a darte una oportunidad. Si aceptas, heredas su plantilla actual.")
     : tx("Estos equipos quieren contar contigo como mánager. Si aceptas, heredas su plantilla actual — tus pilotos de ahora se quedan en tu antiguo equipo.");
   return (
-    <div className="max-w-3xl mx-auto px-6 py-16">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
-      <div className="flex items-center gap-2 mb-2">
-        <Rocket size={20} style={{ color: COLORS.gold }} />
-        <span className="text-xs tracking-[0.2em] uppercase" style={{ color: COLORS.muted }}>{tx("Modo Carrera · Ofertas de fichaje")}</span>
-      </div>
-      <h2 className="text-3xl font-bold mb-4" style={{ fontFamily: "Rajdhani, sans-serif" }}>{title}</h2>
+      <BroadcastHeader Icon={Rocket} kicker={tx("Modo Carrera · Ofertas de fichaje")} title={title} sub={intro} />
       <CareerReviewCard review={review} career={career} teamName={teamName} />
-      <p className="text-sm mb-6" style={{ color: COLORS.muted }}>{intro}</p>
+      {offers.length > 0 && <SectionBar count={offers.length}>{tx("Ofertas")}</SectionBar>}
       <div className="grid sm:grid-cols-2 gap-4 mb-6">
         {offers.map((o, i) => (
           <OfferCard key={i} o={o} i={i} category={category} onAccept={onAccept} />
         ))}
       </div>
-      {declineLabel && (
-        <button onClick={onDecline}
-          className="w-full py-3 rounded-md font-semibold transition-transform active:scale-[0.98]"
-          style={{ background: COLORS.panel2, color: COLORS.text, border: `1px solid ${COLORS.rule}`, fontFamily: "Rajdhani, sans-serif" }}>{declineLabel}</button>
-      )}
+      {declineLabel && <SlantButton variant="ghost" onClick={onDecline}>{declineLabel}</SlantButton>}
     </div>
   );
 }

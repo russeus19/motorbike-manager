@@ -34,6 +34,11 @@ function formatSessionResults(rawResults) {
       position: r.position,
       points: r.points ?? null,
       crashed: !!r.crashed,
+      // Para pintar la fila como en las pantallas de resultados (color, cara y dorsal)
+      teamColor: r.teamColor ?? null,
+      photoId: r.photoId ?? null,
+      number: r.number ?? null,
+      gender: r.gender === "F" ? "F" : undefined,
     }));
 }
 

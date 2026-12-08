@@ -2415,4 +2415,13 @@ export const EN = {
   "Modo Carrera · Canteras": "Career mode · Feeder series",
   "Te llegan ofertas de equipos humildes de las canteras: Moto3 Junior, Moto4 EC, R3 Cup y WorldWCR. Gestiona bien tu escudería, desarrolla la moto, ficha a los mejores pilotos y te lloverán las ofertas.": "Humble teams from the feeder series want you: Moto3 Junior, Moto4 EC, R3 Cup and WorldWCR. Run your team well, develop the bike, sign the best riders and the offers will pour in.",
   "Empieza en una cantera y construye una leyenda.": "Start in a feeder series and build a legend.",
+  "Negociación · Fábrica": "Negotiation · Factory",
+  "Cambio de marca": "Manufacturer switch",
+  "Pide": "Asks for",
+  "Prefiere": "Prefers",
+  "Negociación · Equipo": "Negotiation · Team",
+  "Ofertas": "Offers",
+  "Partidas guardadas": "Saved games",
+  "Slots": "Slots",
+  "Gestiona tu equipo real de MotoGP, WorldSBK o FIM MotoJunior: doce campeonatos, de las canteras a la cima.": "Manage your real MotoGP, WorldSBK or FIM MotoJunior team: twelve championships, from the feeder series to the top.",
 };

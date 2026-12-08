@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, MapPin, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flag, MapPin, X } from "lucide-react";
+import { BroadcastModal, RAJ, SlantTag, textOnColor } from "./Broadcast.jsx";
+import { SessionRow } from "./SessionResults.jsx";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { Panel, StatBar } from "./UIPrimitives.jsx";
 import { CategoryTabSelector } from "./CategoryTabSelector.jsx";
@@ -346,7 +348,7 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="w-6 text-right font-mono text-xs flex-shrink-0" style={{ color: COLORS.muted }}>{i + 1}</span>
                       <CountryFlag nat={prof.flag} width={18} className="flex-shrink-0" />
-                      <span className="truncate">{tx(c.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim())}</span>
+                      <span className="truncate">{(() => { const n = tx(c.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim()); return n.charAt(0).toUpperCase() + n.slice(1); })()}</span>
                     </span>
                     <span className="flex items-center gap-2 flex-shrink-0 ml-2">
                       <span className="text-xs font-mono" style={{ color: COLORS.muted }}>{formatShortDate(dateForCategoryWeek(category, masterRound, seasonNumber))}</span>
@@ -412,55 +414,55 @@ function GpResultModal({ round, circuitName, isPlayed, entry, category, accent, 
   const rows = session === "main" ? entry?.results?.[tab] : entry?.[session]?.[tab];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)" }} onClick={onClose}>
-      <div className="w-full max-w-lg rounded-lg border" style={{ background: COLORS.panel, borderColor: COLORS.rule, maxHeight: "85vh", display: "flex", flexDirection: "column" }} onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between p-5 pb-4 flex-shrink-0" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-          <div className="min-w-0">
-            <h3 className="text-xl font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif" }}>{gpTitle}</h3>
-            <div className="text-xs mt-0.5" style={{ color: COLORS.muted }}>{txj("Ronda {0}{1}", round + 1, entry?.isWet ? tx(" · Carrera en mojado") : "")}</div>
+    <BroadcastModal onClose={onClose} color={accent} maxWidth="max-w-xl"
+      header={(
+        <div className="px-4 sm:px-5 pt-4 pb-3 pr-12">
+          <SlantTag><Flag size={12} />{txj("Ronda {0}{1}", round + 1, entry?.isWet ? tx(" · Carrera en mojado") : "")}</SlantTag>
+          <h3 className="mt-1.5 text-2xl sm:text-3xl font-bold uppercase italic leading-none tracking-tight line-clamp-2" style={{ fontFamily: RAJ }}>{gpTitle}</h3>
+          <button onClick={onClose} aria-label={tx("Cerrar")} className="absolute top-3 right-3 p-1.5 rounded-full"
+            style={{ background: "rgba(11,13,17,0.7)", color: COLORS.text, border: `1px solid ${COLORS.rule}` }}><X size={16} /></button>
+        </div>
+      )}>
+      {!isPlayed && (
+        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Este Gran Premio todavía no se ha disputado.")}</p>
+      )}
+      {isPlayed && !entry && (
+        <p className="text-sm" style={{ color: COLORS.muted }}>{tx("No se guardaron datos de este Gran Premio.")}</p>
+      )}
+      {isPlayed && entry && (
+        <>
+          <CategoryTabSelector value={tab} onChange={(v) => { setTab(v); setSession("main"); }} accent={accent} size="compact" />
+          {sessions.length > 1 && (
+            <div className="flex items-center gap-1.5 mb-3 flex-wrap">
+              {sessions.map((s) => {
+                const on = session === s.key;
+                return (
+                  <button key={s.key} onClick={() => setSession(s.key)}
+                    className="px-3 py-1 text-xs font-bold uppercase italic tracking-wider transition hover:brightness-125"
+                    style={{ fontFamily: RAJ, background: on ? accent : "rgba(11,13,17,0.7)", color: on ? textOnColor(accent) : COLORS.muted, boxShadow: on ? "none" : `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)" }}>
+                    {s.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className="space-y-1.5">
+            {(rows || []).map((r) => (
+              <SessionRow key={r.riderId} pos={r.position} row={{ ...r, id: r.riderId }} crashed={r.crashed} accent={accent}>
+                <span className="flex-shrink-0 text-right leading-none tabular-nums" style={{ fontFamily: RAJ }}>
+                  <span className="block text-sm sm:text-base font-bold italic pr-0.5" style={{ color: r.crashed ? COLORS.danger : r.points ? COLORS.text : COLORS.muted }}>
+                    {r.crashed ? tx("DNF") : r.points != null ? `+${r.points}` : ""}
+                  </span>
+                </span>
+              </SessionRow>
+            ))}
+            {(!rows || rows.length === 0) && (
+              <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Sin datos para esta sesión.")}</p>
+            )}
           </div>
-          <button onClick={onClose} aria-label={tx("Cerrar")} className="p-1.5 rounded-full flex-shrink-0" style={{ background: COLORS.panel2, color: COLORS.muted }}><X size={18} /></button>
-        </div>
-
-        <div className="p-5 pt-4" style={{ overflowY: "auto" }}>
-          {!isPlayed && (
-            <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Este Gran Premio todavía no se ha disputado.")}</p>
-          )}
-          {isPlayed && !entry && (
-            <p className="text-sm" style={{ color: COLORS.muted }}>{tx("No se guardaron datos de este Gran Premio.")}</p>
-          )}
-          {isPlayed && entry && (
-            <>
-              <CategoryTabSelector value={tab} onChange={(v) => { setTab(v); setSession("main"); }} accent={accent} size="compact" />
-              {sessions.length > 1 && (
-                <div className="flex items-center gap-1.5 mb-3 flex-wrap">
-                  {sessions.map((s) => (
-                    <button key={s.key} onClick={() => setSession(s.key)}
-                      className="px-2.5 py-1 rounded-full text-xs font-semibold"
-                      style={{ background: session === s.key ? accent : COLORS.panel2, color: session === s.key ? "#12151A" : COLORS.muted, border: `1px solid ${session === s.key ? accent : COLORS.rule}` }}>
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="space-y-1">
-                {(rows || []).map((r) => (
-                  <div key={r.riderId} className="flex items-center px-1 py-1.5 text-sm" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
-                    <span className="w-6 text-right font-mono text-xs flex-shrink-0" style={{ color: r.position <= 3 ? COLORS.gold : COLORS.muted }}>{r.crashed ? "-" : r.position}</span>
-                    <span className="flex-1 ml-2 min-w-0 truncate">{r.name}</span>
-                    <span className="text-xs truncate ml-2" style={{ color: COLORS.muted, maxWidth: 140 }}>{tx(r.teamName)}</span>
-                    <span className="w-14 text-right font-mono ml-2 flex-shrink-0" style={{ color: r.crashed ? COLORS.danger : accent }}>{r.crashed ? tx("DNF") : (r.points != null ? `${r.points} pts` : "")}</span>
-                  </div>
-                ))}
-                {(!rows || rows.length === 0) && (
-                  <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Sin datos para esta sesión.")}</p>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </BroadcastModal>
   );
 }
 
