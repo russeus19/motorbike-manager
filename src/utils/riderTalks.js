@@ -3,6 +3,7 @@ import { scaleMoraleDelta } from "./managerProfile.js";
 import { MORALE_TIERS, moraleTierForScore, expectationBand, recentFormScore } from "./riderMorale.js";
 import { overallRating } from "./riders.js";
 import { bikeAvg } from "./bikeDevelopment.js";
+import { isWorldChampionship } from "../data/categories.js";
 import { tx } from "../i18n/index.js";
 import { gx } from "./riderGender.js";
 
@@ -290,8 +291,11 @@ export function betMet(target, result) {
  * respuestas razonables con tonos distintos; ninguna es buena para todos.
  * Algunas son apuestas en público que se juzgan con el resultado del GP.
  */
-export function generatePressConference({ playerTeam, standings, season, round, categoryTeams, marketNegotiations, lastTopics = [], circuitFlag = null, rivalTeams = [] }) {
-  const riders = (playerTeam?.riders || []).filter((r) => !(r.injury?.gpRemaining > 0 && r.injury?.sidelined));
+export function generatePressConference({ playerTeam, standings, season, round, categoryTeams, marketNegotiations, lastTopics = [], circuitFlag = null, rivalTeams = [], categoryKey = null }) {
+  // (los cedidos a otro equipo no están: no se pregunta por ellos)
+  const riders = (playerTeam?.riders || []).filter((r) => !r.onLoan && !(r.injury?.gpRemaining > 0 && r.injury?.sidelined));
+  // "el Mundial" solo donde lo es
+  const world = !categoryKey || isWorldChampionship(categoryKey);
   if (!riders.length) return [];
   const sits = Object.fromEntries(riders.map((r) => [r.id, riderSituation(r, standings)]));
   const cands = [];
@@ -321,7 +325,7 @@ export function generatePressConference({ playerTeam, standings, season, round, 
     if (s.verdict === "below") add({
       topic: `below:${r.id}`, priority: 3, riderIds: [r.id],
       text: pickOne([
-        tx("{0} es {1}º en el Mundial, lejos de lo que se esperaba. ¿Sigue confiando en él?", n, pos),
+        world ? tx("{0} es {1}º en el Mundial, lejos de lo que se esperaba. ¿Sigue confiando en él?", n, pos) : tx("{0} es {1}º en el campeonato, lejos de lo que se esperaba. ¿Sigue confiando en él?", n, pos),
         tx("Se habla de que {0} no está rindiendo. ¿Le preocupa su temporada?", n),
         tx("¿Qué le falta a {0} para estar donde se esperaba?", n),
       ]),
@@ -347,7 +351,7 @@ export function generatePressConference({ playerTeam, standings, season, round, 
     if (pos > 0 && pos <= 3 && round >= 6) add({
       topic: `title:${r.id}`, priority: 3, riderIds: [r.id],
       text: pickOne([
-        tx("{0} es {1}º en el Mundial. ¿Puede ser campeón?", n, pos),
+        world ? tx("{0} es {1}º en el Mundial. ¿Puede ser campeón?", n, pos) : tx("{0} es {1}º en el campeonato. ¿Puede ser campeón?", n, pos),
         tx("¿Habla ya de título con {0}?", n),
       ]),
       answers: [
@@ -426,7 +430,7 @@ export function generatePressConference({ playerTeam, standings, season, round, 
       topic: "teammates", priority: gap <= 20 ? 2 : 1, riderIds: [a.id, b.id],
       text: gap <= 20
         ? pickOne([tx("{0} y {1} están muy igualados. ¿Hay un primer piloto en el equipo?", firstName(a), firstName(b)), tx("¿Hay tensión entre {0} y {1}?", firstName(a), firstName(b))])
-        : tx("{0} va por delante de {1} en el Mundial. ¿Es ya el primer piloto del equipo?", firstName(a), firstName(b)),
+        : world ? tx("{0} va por delante de {1} en el Mundial. ¿Es ya el primer piloto del equipo?", firstName(a), firstName(b)) : tx("{0} va por delante de {1} en el campeonato. ¿Es ya el primer piloto del equipo?", firstName(a), firstName(b)),
       answers: [
         ans("equal", tx("Los dos tienen las mismas opciones"), "protect", both, sits),
         refA,

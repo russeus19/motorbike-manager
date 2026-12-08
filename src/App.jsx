@@ -18,7 +18,7 @@ import { SeasonBikeRevealScreen } from "./components/SeasonBikeRevealScreen.jsx"
 import { snapshotFactoryBikes, advanceMotoGpCustomerQueue, DEFAULT_MOTOGP_BIKE_TIERS, reassignCustomerTopSeats, candidateSeatsByManufacturer, motoGpDevScaleFor, bikeForSeat, isRestrictedMotoGpSatellite } from "./data/motogpBikeTiers.js";
 import { NegotiationScreen } from "./components/NegotiationScreen.jsx";
 import { TeamNegotiationScreen } from "./components/TeamNegotiationScreen.jsx";
-import { CATEGORY_DATA, CATEGORY_ORDER } from "./data/categories.js";
+import { CATEGORY_DATA, CATEGORY_ORDER, isEuropeanChampionship, isWorldChampionship } from "./data/categories.js";
 import { CIRCUITS, CIRCUIT_PROFILES, seasonYear } from "./data/circuits.js";
 import { competitionPrestige } from "./data/categoryPrestigeConfig.js";
 import { circuitNameFor, circuitProfileFor, hasRace1Session, isCategoryRaceWeek, roundsLeftForCategory, sameGroupCategories } from "./data/categoryCalendar.js";
@@ -111,7 +111,7 @@ import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2E
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
-import { agesOutNextSeason, isUnprovenRegen, rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
+import { agesOutNextSeason, healOverWinter, healTeamOverWinter, isUnprovenRegen, rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
@@ -1009,7 +1009,10 @@ export default function MotorbikeManager() {
     CAREER_START_CATEGORIES.forEach((ck) => {
       const teams = validateAndRepairTeams(instantiateTeams(ck), CATEGORY_DATA[ck].scale, ck).teams.map((t) => seedInitialSponsors(t, ck, CATEGORY_DATA[ck].scale));
       teamsByCat[ck] = teams;
-      const worst = [...teams].sort((a, b) => bikeAvg(a.bike) - bikeAvg(b.bike)).slice(0, Math.max(1, Math.ceil(teams.length / 3)));
+      // Modesto de verdad: por prestigio y, a igualdad, por moto. Solo por la
+      // moto fallaba en las copas monomarca (WorldWCR, R3 Cup), donde todas son
+      // iguales y podía tocarte uno de los equipos punteros
+      const worst = [...teams].sort((a, b) => ((a.prestige ?? 0) - (b.prestige ?? 0)) || (bikeAvg(a.bike) - bikeAvg(b.bike))).slice(0, Math.max(1, Math.ceil(teams.length / 3)));
       const pick = worst[Math.floor(Math.random() * worst.length)];
       if (pick) choices.push({ ...pick, careerCategory: ck });
     });
@@ -3246,6 +3249,7 @@ export default function MotorbikeManager() {
       // GP gestionado: primero la rueda de prensa (simulando, no hay)
       const profile = circuitProfileFor(category, round);
       const questions = generatePressConference({
+        categoryKey: category,
         playerTeam, standings: riderStandings, season: seasonNumber, round,
         categoryTeams: [playerTeam, ...(rivalTeams || [])], marketNegotiations, lastTopics: game?.lastPressTopics || [],
         circuitFlag: profile?.flag ?? null, rivalTeams: (rivalTeams || []).map((t) => ({ id: t.id, name: teamDisplayName(t) })),
@@ -4239,8 +4243,11 @@ export default function MotorbikeManager() {
   // all season long, where preseason testing must never trigger even if
   // research completed earlier that same season and is still sitting in
   // pendingPrototypes waiting for the actual transition.
-  function goToSeasonPreseasonOrSubstitute(team) {
-    if (team.riders.length < rosterSize(team) || findRiderNeedingSubstitute(team)) {
+  // skipSubstitutes: el jugador acaba de decidir correr sin sustituto. Sin
+  // esto, "Correr solo con el piloto disponible" al empezar la temporada
+  // volvía a abrir la misma pantalla una y otra vez y no se podía seguir
+  function goToSeasonPreseasonOrSubstitute(team, skipSubstitutes = false) {
+    if (team.riders.length < rosterSize(team) || (!skipSubstitutes && findRiderNeedingSubstitute(team))) {
       goToSeasonOrOfferSubstitute(team, true);
       return;
     }
@@ -4404,7 +4411,7 @@ export default function MotorbikeManager() {
     const fromTransition = pendingSubstitution?.fromTransition;
     setPendingSubstitution(null);
     if (fromTransition) {
-      goToSeasonPreseasonOrSubstitute(playerTeam);
+      goToSeasonPreseasonOrSubstitute(playerTeam, true);
     } else {
       setPhase("season");
     }
@@ -5091,9 +5098,12 @@ export default function MotorbikeManager() {
       teams.forEach((t) => t.riders.forEach((r) => {
         const last = (r.history || [])[(r.history || []).length - 1];
         if (last && last.season === seasonNum && last.badge) {
-          const label = last.badge === "campeon" ? tx("se proclama Campeón del Mundo")
-            : last.badge === "subcampeon" ? tx("termina subcampeón del Mundo")
-            : tx("termina tercero en el Mundial");
+          // Solo es "del Mundo" en los Mundiales; en los europeos, "de Europa"; en una copa, sin más
+          const world = isWorldChampionship(catKey);
+          const euro = isEuropeanChampionship(catKey);
+          const label = last.badge === "campeon" ? (world ? tx("se proclama Campeón del Mundo") : euro ? tx("se proclama Campeón de Europa") : tx("se proclama campeón"))
+            : last.badge === "subcampeon" ? (world ? tx("termina subcampeón del Mundo") : euro ? tx("termina subcampeón de Europa") : tx("termina subcampeón"))
+            : (world ? tx("termina tercero en el Mundial") : tx("termina tercero"));
           seasonNotifs.push({ type: "race", category: catKey, riderId: photoIdFor(r), text: tx("{0} ({1}) {2} de {3}, temporada {4}.", r.name, teamDisplayName(t), label, CATEGORY_DATA[catKey].label, seasonYear(seasonNum)) });
         }
       }));
@@ -5231,6 +5241,12 @@ export default function MotorbikeManager() {
     } else if (finalOther.motogp) {
       finalOther.motogp = { ...finalOther.motogp, teams: finalOther.motogp.teams.map((t) => tickManufacturerContract(t, "motogp")) };
     }
+
+    // Parón de invierno: las lesiones se curan (o se acortan las muy largas)
+    finalPlayerTeamWithExpectation = healTeamOverWinter(finalPlayerTeamWithExpectation);
+    evolvedRivals = evolvedRivals.map(healTeamOverWinter);
+    Object.keys(finalOther).forEach((key) => { finalOther[key] = { ...finalOther[key], teams: finalOther[key].teams.map(healTeamOverWinter) }; });
+    finalFreeAgents = finalFreeAgents.map(healOverWinter);
 
     setCategory(ctxCategory);
     setPlayerTeam(() => finalPlayerTeamWithExpectation);

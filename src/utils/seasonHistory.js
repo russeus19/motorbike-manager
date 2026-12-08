@@ -211,6 +211,10 @@ export function evaluateRiderSeason(rider, points, teammatePoints, tier, crashes
 export function retirementChance(rider, ctx = {}) {
   if (rider.age < 35) return 0;
   let chance = 0.03 + (rider.age - 35) * 0.055;
+  // A partir de los 43 la curva se empina de verdad: en el Mundial nadie
+  // sigue a los 45 (antes un piloto con resultados, o con contrato largo,
+  // podía llegar a correr MotoGP o WorldSBK con 44-45 años)
+  if (rider.age >= 43) chance += (rider.age - 42) * 0.15;
 
   // Factors that push a rider toward retirement
   if (ctx.lostSeat) chance += 0.05;
@@ -228,7 +232,7 @@ export function retirementChance(rider, ctx = {}) {
   if ((ctx.podiums || 0) >= 2) chance -= 0.03;
   if (rider.morale >= 70) chance -= 0.04;
 
-  return clamp(chance, 0.01, 0.85);
+  return clamp(chance, 0.01, rider.age >= 45 ? 0.97 : 0.85);
 }
 
 

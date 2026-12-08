@@ -323,11 +323,18 @@ export function generateManagerOffers({ entries, career, ownTeam, ownCategory, m
   // Con equipo, solo interesan los de tu nivel o mejores
   const floor = out ? 0 : (ownTeam?.prestige ?? 0) - 5;
   const breakCost = out ? 0 : contractBreakCost(career, seasonNumber);
-  const cands = entries.filter((e) => !e.isOwn && (e.team.prestige ?? 60) <= reach && (e.team.prestige ?? 60) >= floor)
+  // Nadie da un salto de varios escalones de golpe: además de tu reputación,
+  // cuenta de dónde vienes. Desde un equipo modesto de Moto4 EC (prestigio
+  // 5-17) llegaban ofertas del mejor equipo de Moto3 o de WorldSBK tras un
+  // solo año normal; ahora el techo es el prestigio de tu equipo más un
+  // paso que crece con lo bien que te haya ido
+  const step = out ? 12 : 30 + form;
+  const ceiling = Math.min(reach, (ownTeam?.prestige ?? reach) + Math.max(10, step));
+  const cands = entries.filter((e) => !e.isOwn && (e.team.prestige ?? 60) <= ceiling && (e.team.prestige ?? 60) >= floor)
     .map((e) => {
       const p = e.team.prestige ?? 60;
       // Cuanto más cerca de tu techo, más apetecible; y el que va mal busca cambio
-      let w = clamp(1 - (reach - p) / 80, 0.15, 1);
+      let w = clamp(1 - (ceiling - p) / 80, 0.15, 1);
       if (e.finalPos && e.team.expectation?.max && e.finalPos > e.team.expectation.max) w *= 1.8;
       return { ...e, w };
     });
@@ -342,7 +349,7 @@ export function generateManagerOffers({ entries, career, ownTeam, ownCategory, m
   return picked.map((e) => {
     const p = e.team.prestige ?? 60;
     // Los equipos buenos se arriesgan menos con alguien que aún no conocen
-    const maxYears = p > reach - 15 ? 1 : p > reach - 35 ? 2 : 3;
+    const maxYears = p > ceiling - 15 ? 1 : p > ceiling - 35 ? 2 : 3;
     const kind = moveKind(ownCategory, e.categoryKey);
     return { kind, team: e.team, teamId: e.team.id, categoryKey: e.categoryKey, maxYears, years: maxYears, breakCost };
   });

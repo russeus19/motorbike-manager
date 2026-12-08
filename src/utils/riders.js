@@ -812,6 +812,21 @@ export function substituteHireCost(rider, scale) {
  * was invisible to that loop and could stay "injured" forever, no
  * matter how many races went by, since nothing ever touched their
  * gpRemaining. Called once per race weekend against the whole pool. */
+/** El parón de invierno cura: entre la última carrera y la primera pasan
+ * unos tres meses y medio (lo que duran unos 8 GP). Antes una lesión del
+ * último GP dejaba al piloto de baja en las primeras carreras del año
+ * siguiente, como si no hubiese pasado el invierno. */
+export const WINTER_BREAK_GPS = 8;
+export function healOverWinter(rider) {
+  if (!rider?.injury || !(rider.injury.gpRemaining > 0)) return rider?.injury ? { ...rider, injury: null } : rider;
+  const gpRemaining = rider.injury.gpRemaining - WINTER_BREAK_GPS;
+  return { ...rider, injury: gpRemaining <= 0 ? null : { ...rider.injury, gpRemaining, deferSubstituteDecision: false } };
+}
+export function healTeamOverWinter(team) {
+  if (!team) return team;
+  return { ...team, riders: (team.riders || []).map(healOverWinter), ...(team.testRider ? { testRider: healOverWinter(team.testRider) } : {}) };
+}
+
 export function decrementFreeAgentInjury(rider) {
   if (!rider.injury || !(rider.injury.gpRemaining > 0)) return rider;
   const gpRemaining = rider.injury.gpRemaining - 1;

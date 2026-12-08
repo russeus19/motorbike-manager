@@ -53,6 +53,17 @@ export const CATEGORY_DATA = {
   // 7 rondas con una carrera. Sobre todo la puerta de Moto2 ECh
   stockech: { key: "stockech", label: "Stock ECh", lower: null, scale: 0.2, teams: STOCKECH_TEAMS_DATA },
 };
+/** Campeonatos del Mundo (el resto son europeos o copas): para no llamar
+ * "Mundial" ni "Campeón del Mundo" a lo que no lo es. */
+const WORLD_CHAMPIONSHIPS = new Set(["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior"]);
+export function isWorldChampionship(categoryKey) {
+  return WORLD_CHAMPIONSHIPS.has(categoryKey);
+}
+const EUROPEAN_CHAMPIONSHIPS = new Set(["moto2ech", "stockech", "moto4ec"]);
+export function isEuropeanChampionship(categoryKey) {
+  return EUROPEAN_CHAMPIONSHIPS.has(categoryKey);
+}
+
 export const CATEGORY_ORDER = ["motogp", "moto2", "moto3", "superbikes", "supersport", "sportbike", "worldwcr", "moto3junior", "moto2ech", "moto4ec", "r3cup", "stockech"];
 
 // Nobody debuts straight into MotoGP, Moto2 or WorldSBK — every real

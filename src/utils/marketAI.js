@@ -247,6 +247,8 @@ export function scoreCandidateForTeam(rider, team, ctx) {
   const hasRecentResult = Number.isFinite(lastEntry?.position) && lastEntry.position <= 15;
   if (rider.age >= 33 && !hasRecentResult) score -= 24;
   else if (rider.age >= 36) score -= 10;
+  // Con 40 o más, ni con un buen resultado reciente (p. ej. una sustitución) es un fichaje normal
+  if (rider.age >= 40) score -= 22;
 
   score += ((rider.morale ?? 60) - 50) * 0.08;
   if (Number.isFinite(rider.salary) && teamBudget) {

@@ -600,7 +600,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
 
               <SectionTitle>{tx("Por categoría")}</SectionTitle>
               {cats.length === 0 ? (
-                <p className="text-sm mb-5" style={{ color: COLORS.muted }}>{realEntries.length ? tx("Todavía no ha corrido ninguna carrera en la partida.") : tx("Todavía no ha corrido en ninguna categoría del Mundial.")}</p>
+                <p className="text-sm mb-5" style={{ color: COLORS.muted }}>{realEntries.length ? tx("Todavía no ha corrido ninguna carrera en la partida.") : tx("Todavía no ha corrido ninguna carrera.")}</p>
               ) : (
                 <div className="rounded-xl overflow-hidden mb-5" style={{ border: `1px solid ${COLORS.rule}` }}>
                   <div className="flex items-center px-3.5 py-2 text-xs" style={{ color: COLORS.muted, background: "rgba(255,255,255,0.02)" }}>
