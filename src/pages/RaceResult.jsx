@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ChevronRight, Flag, PackageCheck, Zap } from "lucide-react";
+import { AlertTriangle, ChevronRight, Flag, PackageCheck } from "lucide-react";
 import { BIKE_LABELS } from "../data/bikeAreas.js";
 import { CategoryTabSelector } from "../components/CategoryTabSelector.jsx";
 import { COLORS } from "../data/colors.js";
-import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { TyreDot } from "./TyreStrategy.jsx";
-import { tx, txj, tGp } from "../i18n/index.js";
-import { ChampionshipLogo } from "../components/ChampionshipLogo.jsx";
+import { tx, txj } from "../i18n/index.js";
+import { BroadcastAlert, BroadcastHeader, RAJ, SlantButton } from "../components/Broadcast.jsx";
+import { SessionRow, splitGpName } from "../components/SessionResults.jsx";
 
 export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRound, category, sprintMode = false, sessionLabel = null }) {
   const { circuitName, isWet, results, arrivals, classificationByCategory } = lastResult;
@@ -42,22 +42,12 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
     window.scrollTo(0, 0);
   }, [tab]);
 
+  const [gp, circuit] = splitGpName(circuitName);
+  const kicker = [txj(isWet ? "{0} en mojado" : "{0} en seco", sessionTitle), lapsForTab ? txj("{0} vueltas", lapsForTab) : null].filter(Boolean).join(" · ");
+
   return (
-    <div className="max-w-3xl mx-auto px-6 py-10">
-      <div className="flex items-start gap-4 mb-4">
-        <div className="min-w-0 flex-1">
-          <ChampionshipLogo key={`m-${tab}`} categoryKey={tab} area={2400} maxHeight={44} maxWidth={150} className="block mb-2.5 sm:hidden" />
-          <div className="text-xs uppercase tracking-[0.2em] mb-1" style={{ color: COLORS.muted }}>{sessionTitle}</div>
-          <h2 className="text-2xl font-bold mb-1 flex items-center gap-2" style={{ fontFamily: "Rajdhani, sans-serif" }}>
-            <Flag size={22} style={{ color: accent }} /> {tGp(circuitName)}
-          </h2>
-          <div className="text-xs flex items-center gap-3" style={{ color: isWet ? COLORS.ice : COLORS.muted }}>
-            <span>{isWet ? "🌧️" : "☀️"} {txj(isWet ? "{0} en mojado" : "{0} en seco", sessionTitle)}</span>
-            {lapsForTab && <span style={{ color: COLORS.muted }}>{txj("· {0} vueltas", lapsForTab)}</span>}
-          </div>
-        </div>
-        <ChampionshipLogo key={`d-${tab}`} categoryKey={tab} area={3200} maxHeight={60} maxWidth={170} className="flex-shrink-0 mt-1 hidden sm:block" />
-      </div>
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
+      <BroadcastHeader Icon={Flag} kicker={kicker} title={gp} sub={circuit || null} logo={tab} />
 
       {arrivals && arrivals.length > 0 && (
         <div className="mb-4 space-y-2">
@@ -66,76 +56,56 @@ export function ResultScreen({ lastResult, accent, continueAfterResult, isLastRo
             const kindLabel = a.kind === "research" ? tx("Investigación") : tx("Desarrollo");
             const ok = a.success;
             return (
-              <div key={i} className="rounded-md px-3 py-2 text-sm flex items-center gap-2"
-                style={{ background: ok ? "rgba(227,164,39,0.12)" : "rgba(214,69,69,0.12)", border: `1px solid ${ok ? COLORS.gold : COLORS.danger}` }}>
-                {ok ? <PackageCheck size={16} style={{ color: COLORS.gold }} /> : <AlertTriangle size={16} style={{ color: COLORS.danger }} />}
-                {ok ? (
-                  <span>{txj("{0} de {1} completado con éxito: +{2}", kindLabel, <strong>{BIKE_LABELS[a.area]}</strong>, a.gain)}</span>
-                ) : (
-                  <span>{txj("{0} de {1} ha fracasado parcialmente: solo +{2}", kindLabel, <strong>{BIKE_LABELS[a.area]}</strong>, a.gain)}</span>
-                )}
-              </div>
+              <BroadcastAlert key={i} color={ok ? COLORS.gold : COLORS.danger} Icon={ok ? PackageCheck : AlertTriangle}>
+                {ok
+                  ? txj("{0} de {1} completado con éxito: +{2}", kindLabel, <strong>{BIKE_LABELS[a.area]}</strong>, a.gain)
+                  : txj("{0} de {1} ha fracasado parcialmente: solo +{2}", kindLabel, <strong>{BIKE_LABELS[a.area]}</strong>, a.gain)}
+              </BroadcastAlert>
             );
           })}
         </div>
       )}
 
-      <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-3">
+      <div className="flex flex-col sm:flex-row sm:items-start gap-3 mb-4">
         {!sprintMode && !sessionLabel && (
           <div className="sm:flex-1 sm:min-w-[200px]">
             <CategoryTabSelector value={tab} onChange={setTab} accent={accent} playerCategory={category} size="compact" />
           </div>
         )}
-        <button onClick={continueAfterResult}
-          className="w-full sm:w-auto py-2.5 px-5 rounded-md font-bold flex items-center justify-center gap-2 flex-shrink-0 sm:ml-auto"
-          style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>
-          {defaultContinueLabel} <ChevronRight size={18} />
-        </button>
+        <div className={`flex-shrink-0 ${!sprintMode && !sessionLabel ? "sm:w-64" : "sm:w-72 sm:ml-auto"}`}>
+          <SlantButton size="md" color={COLORS.gold} onClick={continueAfterResult}>{defaultContinueLabel} <ChevronRight size={18} /></SlantButton>
+        </div>
       </div>
 
       {injured.length > 0 && (
         <div className="mb-4 space-y-2">
           {injured.map((r) => (
-            <div key={r.id} className="rounded-md px-3 py-2 text-sm flex items-center gap-2"
-              style={{ background: "rgba(214,69,69,0.12)", border: `1px solid ${COLORS.danger}` }}>
-              <AlertTriangle size={16} style={{ color: COLORS.danger }} />
-              <span>
-                <strong>{r.name}</strong> {txj("({0}) se cae en {1} — {2} (lesión {3}).{4}", r.teamName, sessionWord, r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel, (sprintMode || sessionLabel === "race1" || sessionLabel === "superpole") ? tx(" No podrá disputar {0}.", sessionLabel === "race1" ? (hasSuperpoleRace ? tx("la Superpole Race") : tx("la Race 2")) : sessionLabel === "superpole" ? tx("la Race 2") : tx("la carrera")) : "")}</span>
-            </div>
+            <BroadcastAlert key={r.id} Icon={AlertTriangle}>
+              <strong>{r.name}</strong> {txj("({0}) se cae en {1} — {2} (lesión {3}).{4}", r.teamName, sessionWord, r.injuryResult.name.toLowerCase(), r.injuryResult.severityLabel, (sprintMode || sessionLabel === "race1" || sessionLabel === "superpole") ? tx(" No podrá disputar {0}.", sessionLabel === "race1" ? (hasSuperpoleRace ? tx("la Superpole Race") : tx("la Race 2")) : sessionLabel === "superpole" ? tx("la Race 2") : tx("la carrera")) : "")}
+            </BroadcastAlert>
           ))}
         </div>
       )}
 
-      <div className="rounded-lg border overflow-hidden" style={{ borderColor: COLORS.rule }}>
-        {tabClassification.map((r, i) => (
-          // Puesto, dorsal, piloto (lo principal: todo el ancho posible) y,
-          // a la derecha, puntos con neumáticos arriba y tiempo debajo.
-          <div key={r.id} className="grid items-center gap-x-2.5 sm:gap-x-3 px-3 sm:px-4 py-2 text-sm"
-            style={{ gridTemplateColumns: "1.5rem auto minmax(0, 1fr) auto", background: i % 2 === 0 ? COLORS.panel : COLORS.panel2, borderBottom: `1px solid ${COLORS.rule}` }}>
-            <span className="text-center font-bold" style={{ fontFamily: "Rajdhani, sans-serif", fontSize: 16, color: i < 3 && !r.crashed ? COLORS.gold : COLORS.muted }}>{r.crashed ? "—" : r.position}</span>
-            <TeamNumberBadge color={r.teamColor} number={r.number} riderId={r.photoId ?? r.id} size={40} />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="truncate" style={{ fontWeight: r.teamId === "player" ? 700 : 400 }}>{r.name}</span>
-                {r.crashed && <AlertTriangle size={13} style={{ color: COLORS.danger }} className="flex-shrink-0" />}
-                {r.isFastestLap && <Zap size={13} style={{ color: COLORS.gold }} className="flex-shrink-0" />}
-              </div>
-              <div className="text-xs truncate" style={{ color: COLORS.muted }}>{tx(r.teamName)}</div>
-            </div>
-            {/* Puntos arriba, con los neumáticos al lado; el tiempo debajo.
-                Ancho fijo para que todo quede alineado fila a fila */}
-            <div className="text-right" style={{ minWidth: hasTyres ? "6rem" : "4.75rem" }}>
-              <div className="flex items-center justify-end gap-2">
-                {r.tyres && (
-                  <span className="flex items-center gap-0.5" title={tx("Neumáticos delantero / trasero")}>
-                    <TyreDot compound={r.tyres.front} size={16} /><TyreDot compound={r.tyres.rear} size={16} />
-                  </span>
-                )}
-                <span className="font-mono inline-block w-9 text-right" style={{ color: r.points > 0 ? accent : COLORS.muted }}>{r.crashed ? tx("DNF") : `+${r.points}`}</span>
-              </div>
-              <div className="font-mono text-xs" style={{ color: COLORS.muted }}>{r.crashed ? "" : r.timeDisplay}</div>
-            </div>
-          </div>
+      <div className="space-y-1.5">
+        {tabClassification.map((r) => (
+          <SessionRow key={r.id} pos={r.position} row={r} isMine={r.teamId === "player"} accent={accent} crashed={r.crashed} fastest={r.isFastestLap}>
+            {/* Neumáticos, puntos y, debajo, el tiempo o la diferencia */}
+            {r.tyres && (
+              <span className="hidden sm:flex flex-shrink-0 items-center gap-0.5" title={tx("Neumáticos delantero / trasero")}>
+                <TyreDot compound={r.tyres.front} size={18} /><TyreDot compound={r.tyres.rear} size={18} />
+              </span>
+            )}
+            <span className="flex-shrink-0 w-[4.5rem] sm:w-20 text-right leading-none" style={{ fontFamily: RAJ }}>
+              <span className="flex items-center justify-end gap-1">
+                {r.tyres && <span className="flex sm:hidden items-center gap-0.5"><TyreDot compound={r.tyres.front} size={13} /><TyreDot compound={r.tyres.rear} size={13} /></span>}
+                <span className="text-lg sm:text-xl font-bold italic pr-0.5" style={{ color: r.crashed ? COLORS.danger : r.points > 0 ? COLORS.text : COLORS.muted }}>
+                  {r.crashed ? tx("DNF") : `+${r.points}`}
+                </span>
+              </span>
+              <span className="block text-[10px] sm:text-[11px] font-semibold mt-0.5 tabular-nums" style={{ color: r.position === 1 && !r.crashed ? COLORS.gold : COLORS.muted }}>{r.crashed ? "" : r.timeDisplay}</span>
+            </span>
+          </SessionRow>
         ))}
       </div>
     </div>

@@ -2334,4 +2334,5 @@ export const EN = {
   "Ver diferencias": "Show gaps",
   "Ver solo posiciones": "Show positions only",
   "Velocidad": "Speed",
+  "Vuelta rápida": "Fastest lap",
 };
