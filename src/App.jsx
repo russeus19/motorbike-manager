@@ -123,6 +123,7 @@ import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldR
 import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { standingRow } from "./utils/raceLog.js";
+import { applyLoanEvents, endAllLoans, loanCopy, loanCost, makeLoanContext } from "./utils/riderLoans.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
 import { applyBrandEventsAtSeasonEnd, motogpTeamsOfGame, respondBrandOffer, rollBrandEntry } from "./utils/manufacturerEntries.js";
 import { brandHasSatelliteRoom, resolveAiSatelliteMarket, satelliteOffersForPlayer } from "./utils/manufacturerNegotiation.js";
@@ -1801,6 +1802,72 @@ export default function MotorbikeManager() {
     return { ...next, notifications: mergeNotificationItems(next.notifications, notes.map((text) => ({ type: "market", category: "motogp", text })), next.category) };
   }
 
+  // Cesiones del GP: empiezan, terminan y peticiones de tus pilotos
+  function loansAfterGp(g, events, requests) {
+    const next = applyLoanEvents(g, events, requests);
+    const { loanNotes = [], ...rest } = next;
+    const notes = [...loanNotes, ...requests.map((q) => tx("{0} quiere a {1} cedido para sustituir a {2}: te paga €{3}. Respóndele antes del próximo GP en el Despacho.", q.borrowerTeamName, q.riderName, q.ownerName, q.fee.toLocaleString()))];
+    if (!notes.length) return rest;
+    return { ...rest, notifications: mergeNotificationItems(rest.notifications, notes.map((text) => ({ type: "market", category: rest.category, text })), rest.category) };
+  }
+
+  // Ceder (o no) a uno de tus pilotos a un equipo que lo ha pedido
+  function answerLoanRequest(reqId, accept) {
+    setGame((g) => {
+      if (!g) return g;
+      const req = (g.loanRequests || []).find((q) => q.id === reqId);
+      const rest = (g.loanRequests || []).filter((q) => q.id !== reqId);
+      if (!req || !accept) return { ...g, loanRequests: rest };
+      const rider = g.playerTeam.riders.find((r) => r.id === req.riderId);
+      const borrowerTeams = req.borrowerCat === g.category ? g.rivalTeams : g.otherCategories?.[req.borrowerCat]?.teams || [];
+      const borrower = borrowerTeams.find((t) => t.id === req.borrowerTeamId);
+      const owner = borrower?.riders.find((r) => r.id === req.ownerId);
+      const stillOut = owner?.injury && owner.injury.sidelined && owner.injury.gpRemaining > 0;
+      const available = rider && !rider.onLoan && !(rider.injury && rider.injury.sidelined && rider.injury.gpRemaining > 0);
+      if (!borrower || !stillOut || !available) {
+        return { ...g, loanRequests: rest, notifications: mergeNotificationItems(g.notifications, [{ type: "market", category: g.category, text: tx("La cesión de {0} ya no es posible.", req.riderName) }], g.category) };
+      }
+      const copy = loanCopy({ rider, fromCat: g.category, fromTeamId: "player", fromTeamName: teamDisplayName(g.playerTeam) }, owner);
+      const prevSub = borrower.substitutes?.[req.ownerId];
+      const swap = (t) => ({ ...t, budget: Math.max(0, (t.budget || 0) - req.fee), substitutes: { ...(t.substitutes || {}), [req.ownerId]: copy } });
+      let next = req.borrowerCat === g.category
+        ? { ...g, rivalTeams: g.rivalTeams.map((t) => (t.id === borrower.id ? swap(t) : t)) }
+        : { ...g, otherCategories: { ...g.otherCategories, [req.borrowerCat]: { ...g.otherCategories[req.borrowerCat], teams: borrowerTeams.map((t) => (t.id === borrower.id ? swap(t) : t)) } } };
+      // El libre que corría mientras tanto vuelve al mercado
+      if (prevSub && !prevSub.loan) next = { ...next, freeAgents: [...(next.freeAgents || []), { ...prevSub, isNewTeamThisSeason: false }] };
+      const events = [{ type: "start", rider: copy, toCat: req.borrowerCat, toTeamId: borrower.id, toTeamName: req.borrowerTeamName, ownerName: req.ownerName }];
+      if (prevSub?.loan) events.unshift({ type: "end", rider: prevSub, toCat: req.borrowerCat, toTeamId: borrower.id, toTeamName: req.borrowerTeamName });
+      const applied = applyLoanEvents(next, events, rest);
+      const { loanNotes, ...clean } = applied;
+      return { ...clean, notifications: mergeNotificationItems(clean.notifications, [{ type: "market", category: g.category, text: tx("{0} se va cedido a {1} para sustituir a {2}. Cobras €{3}.", req.riderName, req.borrowerTeamName, req.ownerName, req.fee.toLocaleString()) }], g.category) };
+    });
+  }
+
+  // Tú pides un cedido para cubrir a tu lesionado
+  function confirmLoanSubstitute(candidate) {
+    if (!pendingSubstitution || !game) return;
+    const cost = loanCost(candidate.rider, scale);
+    if (cost > budget) return;
+    const { riderId, fromTransition } = pendingSubstitution;
+    const owner = playerTeam.riders.find((r) => r.id === riderId);
+    const copy = loanCopy(candidate, owner);
+    const toTeamName = teamDisplayName(playerTeam);
+    setGame((g) => {
+      if (!g) return g;
+      const withSub = {
+        ...g,
+        playerTeam: { ...g.playerTeam, substitutes: { ...(g.playerTeam.substitutes || {}), [riderId]: copy } },
+        budget: (g.budget || 0) - cost,
+        economyLog: [...(g.economyLog || []).slice(-99), { round: g.round, seasonNumber: g.seasonNumber, label: tx("Cesión: {0}", candidate.rider.name), amount: -cost }],
+        pendingSubstitution: null,
+      };
+      const { loanNotes, ...clean } = applyLoanEvents(withSub, [{ type: "start", rider: copy, toCat: g.category, toTeamId: "player", toTeamName, ownerName: owner?.name }], g.loanRequests || []);
+      return clean;
+    });
+    if (fromTransition) goToSeasonPreseasonOrSubstitute({ ...playerTeam, substitutes: { ...(playerTeam.substitutes || {}), [riderId]: copy } });
+    else setPhase("season");
+  }
+
   // Equipo oficial de MotoGP: cómo están sus satélites tras el GP
   // (satisfacción, peticiones, ultimátums, alquiler de motos)
   function satelliteRelationsAfterGp(g) {
@@ -2964,7 +3031,9 @@ export default function MotorbikeManager() {
     const isWet = Math.random() * 100 < circuitProfile.wetPct;
     const roundsLeft = CIRCUITS.length - round;
     const notifQueue = [];
-    const poolRef = { pool: [...freeAgents] };
+    const poolRef = { pool: [...freeAgents], loanEvents: [], loanRequests: [] };
+    // Cesiones de este GP (utils/riderLoans.js)
+    const loanCtx = makeLoanContext(game, marketNegotiations);
 
     const applyWeekInjuries = (results) => {
       const injuriesById = {};
@@ -3064,7 +3133,7 @@ export default function MotorbikeManager() {
       raceTeams.forEach((t, i) => {
         const excludeSponsorNames = collectActiveSponsorNames([...teamsNext, ...raceTeams.slice(i + 1)]);
         teamsNext.push(withScoutingAdvanced(processTeamAfterRace(t, catResults, key, {
-          isPlayer: false, position: catPosMap[t.id] || raceTeams.length, totalTeams: raceTeams.length, roundIndex: round, totalRounds: CIRCUITS.length, scale: catScale,
+          isPlayer: false, position: catPosMap[t.id] || raceTeams.length, totalTeams: raceTeams.length, roundIndex: round, totalRounds: CIRCUITS.length, scale: catScale, loans: loanCtx,
           excludeSponsorNames, marketNegotiations,
         }, poolRef, notifQueue)).team);
       });
@@ -3149,6 +3218,7 @@ export default function MotorbikeManager() {
       notifications: mergeNotificationItems(g.notifications, notifQueue, category),
       lastResult: { ...(g.lastResult || {}), arrivals: playerArrivals },
     } : g));
+    setGame((g) => (g ? loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests) : g));
     const nextRound = round + 1;
     setRound(nextRound);
     if (nextRound >= CIRCUITS.length) setPhase("seasonend");
@@ -3746,7 +3816,9 @@ export default function MotorbikeManager() {
     const gridByCategory = pendingQualifying?.gridByCategory ?? {};
     const roundsLeft = roundsLeftForCategory(category, round);
     const notifQueue = [];
-    const poolRef = { pool: [...freeAgents] };
+    const poolRef = { pool: [...freeAgents], loanEvents: [], loanRequests: [] };
+    // Cesiones de este GP (utils/riderLoans.js)
+    const loanCtx = makeLoanContext(game, marketNegotiations);
 
     // --- Played category: player + rivals ---
     const { results, poleRiderId, fastestLapRiderId } = simulateRound(playerTeam, rivalTeams, circuitProfile, isWet, roundsLeft, gridByCategory[category], undefined, undefined, false, strat?.tyreCtx);
@@ -3780,7 +3852,7 @@ export default function MotorbikeManager() {
     rivalTeams.forEach((t, i) => {
       const excludeSponsorNames = collectActiveSponsorNames([playerTeam, ...rivalsProcessed, ...rivalTeams.slice(i + 1)]);
       rivalsProcessed.push(withScoutingAdvanced(processTeamAfterRace(t, results, category, {
-        isPlayer: false, position: posMap[t.id] || rivalTeams.length + 1, totalTeams: rivalTeams.length + 1, roundIndex: round, totalRounds: CIRCUITS.length, scale,
+        isPlayer: false, position: posMap[t.id] || rivalTeams.length + 1, totalTeams: rivalTeams.length + 1, roundIndex: round, totalRounds: CIRCUITS.length, scale, loans: loanCtx,
         excludeSponsorNames, marketNegotiations,
       }, poolRef, notifQueue)).team);
     });
@@ -3907,7 +3979,7 @@ export default function MotorbikeManager() {
       raceTeams.forEach((t, i) => {
         const excludeSponsorNames = collectActiveSponsorNames([...teamsNext, ...raceTeams.slice(i + 1)]);
         teamsNext.push(withScoutingAdvanced(processTeamAfterRace(t, catResults, key, {
-          isPlayer: false, position: catPosMap[t.id] || raceTeams.length, totalTeams: raceTeams.length, roundIndex: round, totalRounds: CIRCUITS.length, scale: catScale,
+          isPlayer: false, position: catPosMap[t.id] || raceTeams.length, totalTeams: raceTeams.length, roundIndex: round, totalRounds: CIRCUITS.length, scale: catScale, loans: loanCtx,
           excludeSponsorNames, marketNegotiations,
         }, poolRef, notifQueue)).team);
       });
@@ -4074,7 +4146,7 @@ export default function MotorbikeManager() {
     } : g));
     // Personal técnico: ofertas de rivales a los tuyos (las que dejaste
     // sin contestar un GP las decide la persona) y, a veces, una nueva
-    setGame((g) => (g ? satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(g))) : g));
+    setGame((g) => (g ? satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests)))) : g));
 
     setPhase(strat?.skipLive ? "result" : "live-race");
   }
@@ -4702,6 +4774,10 @@ export default function MotorbikeManager() {
     const excludeIds = {};
     CATEGORY_ORDER.forEach((ck) => { marketLog[ck] = []; excludeIds[ck] = ck === ctxCategory ? "player" : null; });
 
+    // Cesiones que siguen abiertas: el cedido vuelve a su equipo (antes de
+    // que los sustitutos vuelvan al mercado de libres)
+    Object.assign(catTeams, endAllLoans(catTeams, catRiderStandings, seasonNumber));
+    poolFreeAgents = poolFreeAgents.map((r) => (r.onLoan || r.loan ? { ...r, onLoan: null, loan: undefined } : r));
     CATEGORY_ORDER.forEach((ck) => {
       const released = releaseSubstitutesToPool(catTeams[ck], poolFreeAgents, marketLog[ck], CATEGORY_DATA[ck].label);
       catTeams[ck] = released.teams;
@@ -5251,7 +5327,7 @@ export default function MotorbikeManager() {
         <SeasonScreen
           initialTab={resumeTab}
           onChangeLanguage={changeLanguage}
-          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], satellites: game ? buildSatelliteView(game) : [], onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
+          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], loanRequests: game?.loanRequests || [], onAnswerLoan: answerLoanRequest, satellites: game ? buildSatelliteView(game) : [], onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
           notifCount={sameGroupCategories(category).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
           onOpenSaveModal={() => openSaveModal(false)}
@@ -5350,6 +5426,8 @@ export default function MotorbikeManager() {
           budget={budget}
           scale={scale}
           onConfirm={confirmSubstitute}
+          loanOptions={game ? makeLoanContext(game, marketNegotiations).candidates(category, playerTeam).slice(0, 6) : []}
+          onConfirmLoan={confirmLoanSubstitute}
           onSkip={skipSubstitute}
           openProfile={openProfile}
         />

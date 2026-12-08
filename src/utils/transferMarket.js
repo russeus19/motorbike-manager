@@ -1175,6 +1175,7 @@ export function aiMaybeFireRider(team, categoryKey, ctx, poolRef, notifQueue) {
   const weakestIdx = scored.reduce((best, v, i) => (v < scored[best] ? i : best), 0);
   const weakest = team.riders[weakestIdx];
   if (weakest.injury && weakest.injury.sidelined) return team; // never mid-treatment
+  if (weakest.onLoan) return team; // cedido a otro equipo: vuelve cuando acabe la cesión
   // Quien ya tiene contrato (o renovación) para el año que viene no se
   // toca: lo cerrado es sagrado
   if ((weakest.contractYears ?? 0) > 1) return team;

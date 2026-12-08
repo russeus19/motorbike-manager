@@ -65,6 +65,8 @@ export function findInTeamRoster(team, id) {
 export function raceLineup(team) {
   return team.riders
     .map((r) => {
+      // Cedido a otro equipo (utils/riderLoans.js): su equipo corre sin él
+      if (r.onLoan) return null;
       if (r.injury && r.injury.sidelined && r.injury.gpRemaining > 0) {
         const sub = team.substitutes?.[r.id];
         if (!sub) return null;

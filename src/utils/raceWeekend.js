@@ -3,7 +3,8 @@ import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
 import { factoryUpkeep, manufacturerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, organizerSupport } from "./economy.js";
 import { staffGpSalaryCost } from "./staff.js";
 import { bumpCareerStats } from "./raceSimulation.js";
-import { photoIdFor, substituteHireCost } from "./riders.js";
+import { overallRating, photoIdFor, substituteHireCost } from "./riders.js";
+import { catLabel, loanCopy, loanCost, loanFee } from "./riderLoans.js";
 import { applySponsorRaceResult, resolveAiSponsorOffers, sponsorGpIncome } from "./sponsors.js";
 import { aiMaybeFireRider, pickBestFreeAgentSub } from "./transferMarket.js";
 import { aiManageWarehouse, consumeWarehouseForResult, initWarehouse, resolveWarehouseProduction } from "./warehouseEngine.js";
@@ -134,6 +135,11 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   // ficharlo y acababa corriendo dos veces en el mismo GP)
   let testRiderBack = null;
   const releaseSub = (s) => {
+    // Un cedido vuelve a su equipo (lo aplica App al acabar el GP)
+    if (s?.loan) {
+      (poolRef.loanEvents ||= []).push({ type: "end", rider: s, toCat: categoryKey, toTeamId: team.id, toTeamName: teamDisplayName(team) });
+      return;
+    }
     if (s && afterAI.testRider && s.id === afterAI.testRider.id) {
       const { isNewTeamThisSeason, seatOwnerId, seatOwnerName, ...back } = s;
       testRiderBack = { ...afterAI.testRider, ...back, role: afterAI.testRider.role };
@@ -141,6 +147,35 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     }
     poolRef.pool = [...poolRef.pool, s];
   };
+  // Sustituto para un equipo de la IA: el mejor libre o, si sale mejor (o
+  // igual: es una oportunidad para demostrar), uno cedido de otro
+  // campeonato (utils/riderLoans.js). Si el mejor cedido es tuyo, te lo
+  // piden y mientras tanto corre el libre. Devuelve { sub, loan } o null.
+  const hireAiSub = (ownerRider) => {
+    const free = pickBestFreeAgentSub(poolRef.pool, categoryKey, budgetAfterSubs, ctx.scale, team, ctx.marketNegotiations);
+    const loan = ctx.loans?.best(categoryKey, team, budgetAfterSubs, ctx.scale);
+    const freeScore = free ? overallRating(free) + ((free.age ?? 0) >= 27 ? 3 : 0) : -Infinity;
+    if (loan && loan.score >= freeScore - 2) {
+      ctx.loans.taken.add(loan.rider.id);
+      if (loan.playerOwned) {
+        (poolRef.loanRequests ||= []).push({
+          id: `loan-${team.id}-${ownerRider.id}-${ctx.roundIndex ?? 0}`, borrowerCat: categoryKey, borrowerTeamId: team.id, borrowerTeamName: teamDisplayName(team),
+          ownerId: ownerRider.id, ownerName: ownerRider.name, riderId: loan.rider.id, riderName: loan.rider.name, fee: loanFee(loan.rider),
+          gps: ownerRider.injury?.gpRemaining ?? null, round: ctx.roundIndex ?? 0,
+        });
+      } else {
+        const copy = loanCopy(loan, ownerRider);
+        budgetAfterSubs = Math.max(0, budgetAfterSubs - loanCost(loan.rider, ctx.scale));
+        (poolRef.loanEvents ||= []).push({ type: "start", rider: copy, toCat: categoryKey, toTeamId: team.id, toTeamName: teamDisplayName(team), ownerName: ownerRider.name });
+        return { sub: copy, loan: true };
+      }
+    }
+    if (!free) return null;
+    poolRef.pool = poolRef.pool.filter((x) => x.id !== free.id);
+    budgetAfterSubs = Math.max(0, budgetAfterSubs - substituteHireCost(free, ctx.scale));
+    return { sub: { ...free, isNewTeamThisSeason: true }, loan: false };
+  };
+  const loanNote = (sub, ownerName) => tx("{0} llega cedido por {1} ({2}) para sustituir a {3} en {4}.", sub.name, sub.loan.fromTeamName, catLabel(sub.loan.fromCat), ownerName, teamDisplayName(team));
   Object.entries({ ...substitutes }).forEach(([ownerId, subOriginal]) => {
     const subResult = teamResults.find((x) => x.seatOwnerId === ownerId);
     let sub = subOriginal;
@@ -188,12 +223,11 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
           } else if (ctx.isPlayer) {
             ctx.setPendingSub({ teamId: team.id, riderId: ownerId, riderName: originalName });
           } else {
-            const newSub = pickBestFreeAgentSub(poolRef.pool, categoryKey, budgetAfterSubs, ctx.scale, team, ctx.marketNegotiations);
+            const hired = hireAiSub(originalRider || { id: ownerId, name: originalName });
+            const newSub = hired?.sub;
             if (newSub) {
-              poolRef.pool = poolRef.pool.filter((x) => x.id !== newSub.id);
-              substitutes[ownerId] = { ...newSub, isNewTeamThisSeason: true };
-              budgetAfterSubs = Math.max(0, budgetAfterSubs - substituteHireCost(newSub, ctx.scale));
-              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(newSub), text: tx("{0} releva a {1} como sustituto de {2} en {3}.", newSub.name, sub.name, originalName, teamDisplayName(team)) });
+              substitutes[ownerId] = newSub;
+              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(newSub), text: hired.loan ? loanNote(newSub, originalName) : tx("{0} releva a {1} como sustituto de {2} en {3}.", newSub.name, sub.name, originalName, teamDisplayName(team)) });
             } else {
               notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(originalRider || sub), text: tx("{0} no encuentra un nuevo sustituto elegible y correrá con un solo piloto.", teamDisplayName(team)) });
             }
@@ -230,12 +264,11 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
           } else if (ctx.isPlayer) {
             ctx.setPendingSub({ teamId: team.id, riderId: next.id, riderName: next.name });
           } else {
-            const sub = pickBestFreeAgentSub(poolRef.pool, categoryKey, budgetAfterSubs, ctx.scale, team, ctx.marketNegotiations);
+            const hired = hireAiSub(next);
+            const sub = hired?.sub;
             if (sub) {
-              poolRef.pool = poolRef.pool.filter((x) => x.id !== sub.id);
-              substitutes[next.id] = { ...sub, isNewTeamThisSeason: true };
-              budgetAfterSubs = Math.max(0, budgetAfterSubs - substituteHireCost(sub, ctx.scale));
-              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(sub), text: tx("{0} sustituirá a {1} en {2} hasta su recuperación.", sub.name, next.name, teamDisplayName(team)) });
+              substitutes[next.id] = sub;
+              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(sub), text: hired.loan ? loanNote(sub, next.name) : tx("{0} sustituirá a {1} en {2} hasta su recuperación.", sub.name, next.name, teamDisplayName(team)) });
             } else {
               notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} no encuentra sustituto elegible para {1} y correrá con un solo piloto.", teamDisplayName(team), next.name) });
             }
@@ -284,12 +317,11 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
           } else if (ctx.isPlayer) {
             ctx.setPendingSub({ teamId: team.id, riderId: next.id, riderName: next.name });
           } else {
-            const sub = pickBestFreeAgentSub(poolRef.pool, categoryKey, budgetAfterSubs, ctx.scale, team, ctx.marketNegotiations);
+            const hired = hireAiSub(next);
+            const sub = hired?.sub;
             if (sub) {
-              poolRef.pool = poolRef.pool.filter((x) => x.id !== sub.id);
-              substitutes[next.id] = { ...sub, isNewTeamThisSeason: true };
-              budgetAfterSubs = Math.max(0, budgetAfterSubs - substituteHireCost(sub, ctx.scale));
-              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(sub), text: tx("{0} sustituirá a {1} en {2} hasta su recuperación.", sub.name, next.name, teamDisplayName(team)) });
+              substitutes[next.id] = sub;
+              notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(sub), text: hired.loan ? loanNote(sub, next.name) : tx("{0} sustituirá a {1} en {2} hasta su recuperación.", sub.name, next.name, teamDisplayName(team)) });
             } else {
               notifQueue.push({ type: "market", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} no encuentra sustituto elegible para {1} y correrá con un solo piloto.", teamDisplayName(team), next.name) });
             }

@@ -37,6 +37,7 @@ import { EscuderiaBox } from "../components/EscuderiaBox.jsx";
 import { CareerEventModal, DespachoPanel, DespachoStrip, ItemCard, ManagerHero, buildDespachoItems } from "../components/Despacho.jsx";
 import { EconomyDrawer, FactoryDrawer, MotoDrawer, SponsorsDrawer, WarehouseDrawer } from "../components/EscuderiaDrawers.jsx";
 import { SatellitesDrawer, satelliteAsk } from "../components/SatelliteRelations.jsx";
+import { LoanRequestModal } from "../components/LoanRequestModal.jsx";
 import { gpsLeft } from "../utils/satelliteRelations.js";
 import { bikeModelFor } from "../data/bikeModels.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
@@ -57,7 +58,7 @@ import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
 import { tx, txj } from "../i18n/index.js";
 
-export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [], dismissedAlerts = [], onDismissAlert, onRestoreAlert, satellites = [], onOpenSatellite, onRevokeSatellitePriority }) {
+export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [], dismissedAlerts = [], onDismissAlert, onRestoreAlert, satellites = [], onOpenSatellite, onRevokeSatellitePriority, loanRequests = [], onAnswerLoan }) {
   const accent = playerTeam.color;
   const narrow = useNarrow();
   // Escudería: cuadro de mando con una tarjeta por área; la sección
@@ -159,10 +160,18 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       action: { label: tx("Responder"), onClick: () => onOpenSatellite?.(v.name) },
     };
   });
+  // Peticiones de cesión de tus pilotos (utils/riderLoans.js)
+  const [loanOpen, setLoanOpen] = useState(null);
+  const loanItems = (loanRequests || []).map((q) => ({
+    id: `loanreq-${q.id}`, target: "roster", urgency: "media", Icon: Users, kind: tx("Cesión"),
+    title: txj("{0} quiere a {1} cedido: te paga {2}", q.borrowerTeamName, q.riderName, compactMoneyHub(q.fee)),
+    deadline: { key: "gp", text: tx("Antes del próximo GP") },
+    action: { label: tx("Responder"), onClick: () => setLoanOpen(q.id) },
+  }));
   const despachoItems = buildDespachoItems({
     priorityAlerts, career, missingParts, partLabel: (p) => WAREHOUSE_LABELS[p].toLowerCase(), seasonNumber,
     onAlert: (a) => handleAlertClick(a), onEvent: () => setEventForce(true), onBoard: () => goManager("career-board"),
-    extraItems: satelliteDespachoItems,
+    extraItems: [...satelliteDespachoItems, ...loanItems],
   });
   // Descartados: no se recuerdan en Inicio ni cuentan en la pestaña durante esta temporada
   const dismissedIds = new Set((dismissedAlerts || []).filter((d) => d.season === seasonNumber).map((d) => d.id));
@@ -239,6 +248,10 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
 
   return (
     <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6" style={{ paddingBottom: 96 }}>
+      {loanOpen && (() => {
+        const q = (loanRequests || []).find((x) => x.id === loanOpen);
+        return q ? <LoanRequestModal request={q} rider={playerTeam.riders.find((r) => r.id === q.riderId)} accent={accent} onAnswer={onAnswerLoan} onClose={() => setLoanOpen(null)} /> : null;
+      })()}
       {seasonTab === "inicio" ? (
         <>
           {/* Staggered entrance — same pattern as MainMenu/TeamPickCard

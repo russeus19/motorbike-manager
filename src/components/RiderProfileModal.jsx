@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight, Info } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, ChevronDown, ChevronRight, Info } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
@@ -137,7 +137,9 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
       if ((rider.history || []).some((h) => h.season === liveSeason.seasonNumber && h.category === ck)) return;
       const pos = Object.entries(st).sort((a, b) => (b[1].points || 0) - (a[1].points || 0)).findIndex(([id]) => id === rider.id) + 1;
       const badge = liveSeason.finished ? (pos === 1 ? "campeon" : pos === 2 ? "subcampeon" : pos === 3 ? "tercero" : null) : null;
-      out.push({ season: liveSeason.seasonNumber, category: ck, position: pos, teamName: row.teamName || teamName, points: row.points || 0, badge, live: !liveSeason.finished, ...(row.log ? { log: row.log } : {}) });
+      // Cedido a otro campeonato (utils/riderLoans.js): ahora o antes este año
+      const loan = (rider.onLoan?.toCat === ck) || (rider.loan && ck === categoryKey) || (rider.loanStints || []).some((x) => x.season === liveSeason.seasonNumber && x.category === ck);
+      out.push({ season: liveSeason.seasonNumber, category: ck, position: pos, teamName: row.teamName || teamName, points: row.points || 0, badge: loan ? null : badge, live: !liveSeason.finished, ...(loan ? { loan: true } : {}), ...(row.log ? { log: row.log } : {}) });
     });
     return out.sort((a, b) => b.points - a.points);
   })();
@@ -150,7 +152,13 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   // Temporadas sin registro carrera a carrera (partidas anteriores): se
   // rehace desde el historial de GP si aún lo guarda (esta y la anterior)
   const withLog = (h) => (h.log || h.real || !gpHistory ? h : { ...h, log: logFromGpHistory(gpHistory, h.season, h.category, rider.id) || undefined });
-  const history = [...liveEntries, ...[...(rider.history || [])].reverse()].map(withLog).concat(realEntries);
+  // Cesiones ya terminadas (las de la temporada en juego salen arriba, en vivo)
+  const liveKeys = new Set(liveEntries.map((h) => `${h.season}|${h.category}`));
+  const stints = (rider.loanStints || []).filter((x) => !liveKeys.has(`${x.season}|${x.category}`)).map((x) => ({ ...x, loan: true, badge: null }));
+  // De más antigua a más reciente; dentro de un año, la cesión antes que la temporada principal (al dar la vuelta, debajo)
+  const played = [...stints.map((h, i) => ({ h, k: 0, i })), ...(rider.history || []).map((h, i) => ({ h, k: 1, i }))]
+    .sort((a, b) => ((a.h.season ?? 0) - (b.h.season ?? 0)) || (a.k - b.k) || (a.i - b.i)).map(({ h }) => h);
+  const history = [...liveEntries, ...played.reverse()].map(withLog).concat(realEntries);
   const fireCost = fireRiderCost(rider);
   const releaseCost = computeReleaseAtSeasonEndCost(rider, scale || 1);
   const isFreeAgent = teamName === "Agente libre";
@@ -655,7 +663,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                         ? (typeof h.position === "number" ? ordinal(h.position) : h.position === "NC" ? tx("NC") : h.position === "Cancelado" ? tx("Canc.") : "—")
                         : tester ? "" : ordinal(h.position);
                       const pts = h.real ? "" : h.points ?? 0;
-                      const note = [tester && txj("{0} · {1} carrera{2}", gx(rider, "Piloto probador", "Piloto probadora"), h.races ?? 0, (h.races ?? 0) === 1 ? "" : "s"), h.live && tx("En curso")].filter(Boolean).join(" · ");
+                      const note = [tester && txj("{0} · {1} carrera{2}", gx(rider, "Piloto probador", "Piloto probadora"), h.races ?? 0, (h.races ?? 0) === 1 ? "" : "s"), h.loan && gx(rider, "Cedido", "Cedida"), h.live && tx("En curso")].filter(Boolean).join(" · ");
                       // Solo las temporadas jugadas (con resultados guardados) se despliegan
                       const canOpen = !h.real && !!h.log;
                       const isOpen = canOpen && openSeason === i;
@@ -675,6 +683,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                             )}
                           </span>
                           <span className="flex-1 min-w-0 truncate text-[12.5px]" style={{ color: h.teamName ? COLORS.text : COLORS.muted }}>
+                            {h.loan && <ArrowLeftRight size={11} className="inline mr-1 -mt-0.5" style={{ color: COLORS.gold }} aria-label={gx(rider, "Cedido", "Cedida")} />}
                             {h.teamName ? tx(h.teamName) : "—"}
                             {note && <span className="text-[11px]" style={{ color: COLORS.muted }}> · {note}</span>}
                           </span>
