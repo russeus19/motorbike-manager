@@ -205,6 +205,8 @@ function backfillRider(rider, index) {
     .filter((e) => !e.name || e.name === rider.name)
     .filter(raced)
     .filter((e) => !history.some((h) => h.season === e.season && h.category === e.category))
+    // Una cesión se guarda aparte (rider.loanStints), no como temporada suya
+    .filter((e) => !(rider.loanStints || []).some((x) => x.season === e.season && x.category === e.category))
     .map(({ name, _starts, _tracked, ...e }) => e);
   if (!missing.length) return rider;
   // Orden cronológico. Dentro de un mismo año, lo recuperado va antes que

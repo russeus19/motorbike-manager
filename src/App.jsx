@@ -13,7 +13,7 @@ import { ManufacturerNegotiationScreen } from "./components/ManufacturerNegotiat
 import { applyManufacturerRequestSuccess, tickManufacturerContract, applyPendingManufacturerSwitch, aiConsiderManufacturerSwitch } from "./utils/manufacturerNegotiation.js";
 import { SeatSelectionScreen } from "./components/SeatSelectionScreen.jsx";
 import { SatelliteNegotiationScreen } from "./components/SatelliteNegotiationScreen.jsx";
-import { applySatelliteOffer, buildSatelliteView, priorityTeamNames, rejectSatelliteRequest, resolvePlayerSatelliteContracts, revokeSatellitePriority, satelliteOfferChance, satellitesAfterGp } from "./utils/satelliteRelations.js";
+import { applySatelliteOffer, buildSatelliteView, priorityTeamNames, rejectSatelliteRequest, resolvePlayerSatelliteContracts, revokeSatellitePriority, satelliteOfferChance, satellitesAfterGp, withSatelliteData } from "./utils/satelliteRelations.js";
 import { SeasonBikeRevealScreen } from "./components/SeasonBikeRevealScreen.jsx";
 import { snapshotFactoryBikes, advanceMotoGpCustomerQueue, DEFAULT_MOTOGP_BIKE_TIERS, reassignCustomerTopSeats, candidateSeatsByManufacturer, motoGpDevScaleFor, bikeForSeat, isRestrictedMotoGpSatellite } from "./data/motogpBikeTiers.js";
 import { NegotiationScreen } from "./components/NegotiationScreen.jsx";
@@ -219,6 +219,14 @@ export default function MotorbikeManager() {
   const [manufacturerNegotiationOpen, setManufacturerNegotiationOpen] = useState(false);
   // Negociación con uno de tus satélites (equipo oficial de MotoGP)
   const [satelliteNegotiation, setSatelliteNegotiation] = useState(null);
+  // Datos de desarrollo de los satélites (capacidad técnica del equipo
+  // oficial): al día también al empezar partida o temporada y al cargar,
+  // no solo después de cada GP
+  useEffect(() => {
+    if (!game?.playerTeam) return;
+    const want = withSatelliteData(game).playerTeam.satelliteData ?? null;
+    if (JSON.stringify(want) !== JSON.stringify(game.playerTeam.satelliteData ?? null)) setGame((g) => (g ? withSatelliteData(g) : g));
+  }, [game?.seasonNumber, game?.round, game?.category, game?.playerTeam?.name, game?.motogpSeatTiers, game?.satelliteRelations]);
   const [pendingSeatSelection, setPendingSeatSelection] = useState(null);
   const [pendingSeasonBikeReveal, setPendingSeasonBikeReveal] = useState(false);
   const [topProfileModal, setTopProfileModal] = useState(null);
@@ -2082,6 +2090,11 @@ export default function MotorbikeManager() {
     const isTestRider = playerTeam?.testRider?.id === riderId;
     const rider = isTestRider ? playerTeam.testRider : playerTeam?.riders.find((r) => r.id === riderId);
     if (!rider) return;
+    // Cedido a otro equipo: hasta que vuelva no se le puede despedir
+    if (rider.onLoan) {
+      pushNotifications([{ type: "market", category, text: tx("{0} está cedido a {1}: no puedes despedirle hasta que vuelva.", rider.name, rider.onLoan.toTeamName) }]);
+      return;
+    }
     const cost = fireRiderCost(rider);
     if (cost > budget) return;
     logMoneyMovement(tx("Despido de {0}", rider.name), -cost);
@@ -4101,6 +4114,8 @@ export default function MotorbikeManager() {
       salaries: prevTotals.salaries + salaryCost,
       staffSalaries: (prevTotals.staffSalaries || 0) + staffSalaryCost,
       upkeep: (prevTotals.upkeep || 0) + upkeepCost,
+      // Alquiler de motos a los satélites: lo suma satellitesAfterGp, aquí solo se conserva
+      leases: prevTotals.leases || 0,
       net: prevTotals.net + netThisGp,
     };
 
@@ -5327,7 +5342,7 @@ export default function MotorbikeManager() {
         <SeasonScreen
           initialTab={resumeTab}
           onChangeLanguage={changeLanguage}
-          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], loanRequests: game?.loanRequests || [], onAnswerLoan: answerLoanRequest, satellites: game ? buildSatelliteView(game) : [], onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
+          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], loanRequests: (game?.loanRequests || []).filter((q) => q.round === round - 1), onAnswerLoan: answerLoanRequest, satellites: game ? buildSatelliteView(game) : [], onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
           notifCount={sameGroupCategories(category).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
           onOpenSaveModal={() => openSaveModal(false)}

@@ -119,6 +119,17 @@ function freshRel(mood) {
   return { mood, grievance: 0, goodwill: 0, priority: false, promise: null, request: null, ultimatum: null, cooldownUntil: 0, negotiatedRound: null, renewedSeason: null };
 }
 
+/** Al cambiar de temporada, lo que va por rondas empieza de cero. */
+function rollSeason(rel, g) {
+  if (rel.season === g.seasonNumber) return;
+  rel.season = g.seasonNumber;
+  rel.cooldownUntil = 0;
+  rel.negotiatedRound = null;
+  rel.leaving = null;
+  if (rel.request && rel.request.season !== g.seasonNumber) rel.request = null;
+  if (rel.ultimatum && rel.ultimatum.season !== g.seasonNumber) rel.ultimatum = null;
+}
+
 function pickRequest(g, team, rel) {
   const avail = availableConcessions(g, team, rel);
   const round = g.round ?? 0;
@@ -190,7 +201,8 @@ export function satellitesAfterGp(g, rand = Math.random) {
   const relations = {};
   const notes = [];
   let rivalTeams = g.rivalTeams;
-  const allTeams = [g.playerTeam, ...(g.rivalTeams || [])];
+  // Se va actualizando: si un satélite se va a otra marca, el siguiente ya lo ve (tope de satélites por marca)
+  let allTeams = [g.playerTeam, ...(g.rivalTeams || [])];
 
   satellites.forEach((team) => {
     const name = teamDisplayName(team);
@@ -206,6 +218,9 @@ export function satellitesAfterGp(g, rand = Math.random) {
     }
     if (rel.request && rel.request.season !== g.seasonNumber) rel.request = null;
     if (rel.ultimatum && rel.ultimatum.season !== g.seasonNumber) rel.ultimatum = null;
+    // Temporada nueva: los plazos van por rondas, así que empiezan de cero
+    // (si no, la espera entre peticiones del año pasado las bloqueaba todo el año)
+    rollSeason(rel, g);
 
     rel.grievance = Math.max(0, (rel.grievance || 0) - 1);
     rel.goodwill = Math.max(0, (rel.goodwill || 0) - 1);
@@ -241,6 +256,7 @@ export function satellitesAfterGp(g, rand = Math.random) {
         });
         if (best) {
           rivalTeams = rivalTeams.map((t) => (t.name === team.name ? { ...t, pendingManufacturerSwitch: best.brand, pendingManufacturerOffer: best.tiers } : t));
+          allTeams = [g.playerTeam, ...rivalTeams];
           rel.leaving = best.brand;
           notes.push(tx("{0} cumple su amenaza: rompe con la marca y correrá con motos {1} la próxima temporada.", name, best.brand));
           relations[team.name] = rel;
@@ -319,6 +335,7 @@ export function coversWants(wants, offer) {
 export function applySatelliteOffer(g, teamName, offerIn, renewAccepted) {
   const rel = { ...(g.satelliteRelations?.[teamName] || freshRel(60)) };
   const round = g.round ?? 0;
+  rollSeason(rel, g);
   rel.negotiatedRound = round;
   const offer = renewAccepted ? offerIn : { ...offerIn, renewYears: 0 };
   if (offerIn.renewYears && !renewAccepted) rel.grievance = Math.min(40, (rel.grievance || 0) + 3);
@@ -413,7 +430,11 @@ export function buildSatelliteView(g) {
   const satellites = playerSatellites(g);
   if (!satellites.length) return [];
   return satellites.map((team) => {
-    const rel = g.satelliteRelations?.[team.name] || freshRel(satelliteMoodTarget(g, team, null, satellites).target);
+    let rel = g.satelliteRelations?.[team.name] || freshRel(satelliteMoodTarget(g, team, null, satellites).target);
+    // Nada de asuntos de otra temporada (sus plazos ya no valen)
+    if ((rel.request && rel.request.season !== g.seasonNumber) || (rel.ultimatum && rel.ultimatum.season !== g.seasonNumber)) {
+      rel = { ...rel, request: rel.request?.season === g.seasonNumber ? rel.request : null, ultimatum: rel.ultimatum?.season === g.seasonNumber ? rel.ultimatum : null };
+    }
     const tiers = satTiers(g, team);
     const { target, parts } = satelliteMoodTarget(g, team, rel, satellites);
     const lease = tiers.reduce((s, t) => s + (SAT_LEASE[t] || 0), 0);
@@ -423,7 +444,7 @@ export function buildSatelliteView(g) {
       contractYears: contractYears(team),
       leaving: team.pendingManufacturerSwitch || null,
       available: availableConcessions(g, team, rel),
-      canNegotiate: !team.pendingManufacturerSwitch && rel.negotiatedRound !== (g.round ?? 0),
+      canNegotiate: !team.pendingManufacturerSwitch && !(rel.season === g.seasonNumber && rel.negotiatedRound === (g.round ?? 0)),
     };
   });
 }

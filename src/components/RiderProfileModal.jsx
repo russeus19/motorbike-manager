@@ -156,7 +156,10 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   const liveKeys = new Set(liveEntries.map((h) => `${h.season}|${h.category}`));
   const stints = (rider.loanStints || []).filter((x) => !liveKeys.has(`${x.season}|${x.category}`)).map((x) => ({ ...x, loan: true, badge: null }));
   // De más antigua a más reciente; dentro de un año, la cesión antes que la temporada principal (al dar la vuelta, debajo)
-  const played = [...stints.map((h, i) => ({ h, k: 0, i })), ...(rider.history || []).map((h, i) => ({ h, k: 1, i }))]
+  // (una cesión nunca sale dos veces: si el historial la trae también, manda la cesión)
+  const stintKeys = new Set((rider.loanStints || []).map((x) => `${x.season}|${x.category}`));
+  const ownHistory = (rider.history || []).filter((h) => !stintKeys.has(`${h.season}|${h.category}`));
+  const played = [...stints.map((h, i) => ({ h, k: 0, i })), ...ownHistory.map((h, i) => ({ h, k: 1, i }))]
     .sort((a, b) => ((a.h.season ?? 0) - (b.h.season ?? 0)) || (a.k - b.k) || (a.i - b.i)).map(({ h }) => h);
   const history = [...liveEntries, ...played.reverse()].map(withLog).concat(realEntries);
   const fireCost = fireRiderCost(rider);
@@ -559,7 +562,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                   <SecondaryAction color={COLORS.ice} onClick={() => onMarkReleaseAtSeasonEnd(rider.id, true)} disabled={releaseCost > budget}
                     label={tx("Dejar libre a final de año")} sub={releaseCost > 0 ? txj("Coste: €{0}", releaseCost.toLocaleString()) : tx("Sin coste")} />
                 )}
-                {onFireRider && (
+                {onFireRider && !rider.onLoan && (
                   <SecondaryAction color={COLORS.danger} onClick={() => setConfirmFire(true)} disabled={fireCost > budget}
                     label={tx("Despedir ahora")} sub={txj("Coste: €{0}", fireCost.toLocaleString())} />
                 )}
@@ -661,7 +664,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                       const newYear = i === 0 || yearOf(history[i - 1]) !== y;
                       const pos = h.real
                         ? (typeof h.position === "number" ? ordinal(h.position) : h.position === "NC" ? tx("NC") : h.position === "Cancelado" ? tx("Canc.") : "—")
-                        : tester ? "" : ordinal(h.position);
+                        : tester ? "" : h.position ? ordinal(h.position) : "—";
                       const pts = h.real ? "" : h.points ?? 0;
                       const note = [tester && txj("{0} · {1} carrera{2}", gx(rider, "Piloto probador", "Piloto probadora"), h.races ?? 0, (h.races ?? 0) === 1 ? "" : "s"), h.loan && gx(rider, "Cedido", "Cedida"), h.live && tx("En curso")].filter(Boolean).join(" · ");
                       // Solo las temporadas jugadas (con resultados guardados) se despliegan

@@ -90,7 +90,7 @@ export function SeatSelectionScreen({ manufacturer, candidates, accent, onConfir
                   <span className="text-base font-bold uppercase italic truncate pr-1" style={{ fontFamily: RAJ }}>{r?.name || "—"}</span>
                 </div>
                 <div className="text-xs truncate mt-0.5" style={{ color: COLORS.muted }}>{txj("{0} · actualmente {1}", c.teamName, MOTOGP_BIKE_TIER_LABELS[c.tier])}</div>
-                {c.guaranteed && <div className="text-[11px] font-semibold mt-0.5" style={{ color: COLORS.gold }}>{tx("Prometida: si no se la das, el equipo lo tomará como una promesa rota")}</div>}
+                {c.promised && <div className="text-[11px] font-semibold mt-0.5" style={{ color: COLORS.gold }}>{tx("Prometida: si no se la das, el equipo lo tomará como una promesa rota")}</div>}
               </div>
               <span className="relative self-center mr-3 w-7 h-7 flex items-center justify-center flex-shrink-0"
                 style={{ background: isSelected ? color : "rgba(11,13,17,0.7)", boxShadow: isSelected ? "none" : `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)" }}>

@@ -121,8 +121,10 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
   const dd = members.find((m) => m.role === "dd");
   const wh = team.warehouse || {};
   const avg = Math.round(BIKE_AREA_KEYS.reduce((a, k) => a + (seatBike?.[k] || 0), 0) / BIKE_AREA_KEYS.length);
-  const income = (seasonTotals?.prize || 0) + (seasonTotals?.sponsors || 0) + (seasonTotals?.support || 0) + (seasonTotals?.leases || 0);
-  const costs = (seasonTotals?.runningCost || 0) + (seasonTotals?.salaries || 0);
+  // Todo lo que entra y sale por GP (lo mismo que suma el balance): antes faltaban
+  // la aportación de la marca, los sueldos del personal y el mantenimiento
+  const income = (seasonTotals?.prize || 0) + (seasonTotals?.sponsors || 0) + (seasonTotals?.support || 0) + (seasonTotals?.brand || 0) + (seasonTotals?.leases || 0);
+  const costs = (seasonTotals?.runningCost || 0) + (seasonTotals?.salaries || 0) + (seasonTotals?.staffSalaries || 0) + (seasonTotals?.upkeep || 0);
   const maxIO = Math.max(income, costs, 1);
   const net = seasonTotals?.net ?? 0;
   const perGp = (sponsors.main?.payoutPerGp || 0) + (sponsors.secondary?.payoutPerGp || 0);

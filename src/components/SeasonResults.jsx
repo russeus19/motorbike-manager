@@ -1,7 +1,7 @@
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RAJ, withAlpha } from "./Broadcast.jsx";
 import { COLORS } from "../data/colors.js";
-import { calendarKindOf, circuitProfileFor } from "../data/categoryCalendar.js";
+import { calendarKindOf, circuitProfileFor, raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { seasonResults } from "../utils/raceLog.js";
 import { tx, txj } from "../i18n/index.js";
 
@@ -61,6 +61,7 @@ export function SeasonResultsPanel({ entry }) {
   const best = num(full).length ? Math.min(...num(full)) : null;
   const sWins = num(short).filter((p) => p === 1).length;
   const sPods = num(short).filter((p) => p <= 3).length;
+  const calendar = raceMainRoundsFor(entry.category);
   const order = ["A", "S", "R"].filter((k) => labels[k] && rows.some((r) => r[k] != null));
   return (
     <div className="px-2.5 pt-2 pb-3" style={{ background: "rgba(11,13,17,0.35)" }}>
@@ -77,14 +78,16 @@ export function SeasonResultsPanel({ entry }) {
         </div>
       )}
       <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 mt-2">
-        {rows.map((r, i) => {
+        {rows.map((r) => {
           const prof = circuitProfileFor(entry.category, r.round);
+          // Número de la ronda en el calendario de su campeonato (no el orden de las que corrió)
+          const n = calendar.indexOf(r.round) + 1 || r.round + 1;
           const main = r.R ?? r.A;
           const medal = typeof main === "number" && main <= 3;
           return (
             <div key={r.round} className="rounded-md px-1.5 py-1.5 min-w-0" style={{ background: medal ? withAlpha(MEDAL[main], 0.12) : COLORS.panel, border: `1px solid ${medal ? withAlpha(MEDAL[main], 0.45) : COLORS.rule}` }}>
               <div className="flex items-center gap-1 min-w-0">
-                <span className="text-[10px] font-bold tabular-nums flex-shrink-0" style={{ fontFamily: RAJ, color: COLORS.muted }}>{i + 1}</span>
+                <span className="text-[10px] font-bold tabular-nums flex-shrink-0" style={{ fontFamily: RAJ, color: COLORS.muted }}>{n}</span>
                 {prof?.flag && <span className="flex-shrink-0 flex"><CountryFlag nat={prof.flag} width={14} /></span>}
                 <span className="text-[10.5px] truncate" style={{ color: COLORS.text }}>{prof?.country || "—"}</span>
               </div>

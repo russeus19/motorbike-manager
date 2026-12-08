@@ -56,7 +56,7 @@ export function satelliteStatus(sat, round) {
 
 /** Contenido de la tarjeta "Satélites" del box de Escudería. */
 export function SatellitesBlockBody({ satellites, round }) {
-  const lease = satellites.reduce((s, v) => s + (v.leaving ? 0 : v.lease), 0);
+  const lease = satellites.reduce((s, v) => s + v.lease, 0);
   const data = satellites.reduce((s, v) => s + v.data, 0);
   return (
     <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
@@ -100,7 +100,7 @@ function TierChips({ tiers }) {
 /** Cajón "Satélites" de Escudería: cada satélite con su satisfacción,
  *  motos, contrato, lo que te aporta y lo que pide. */
 export function SatellitesDrawer({ satellites, round, accent, onOpen, onRevokePriority }) {
-  const lease = satellites.reduce((s, v) => s + (v.leaving ? 0 : v.lease), 0);
+  const lease = satellites.reduce((s, v) => s + v.lease, 0);
   const data = satellites.reduce((s, v) => s + v.data, 0);
   const cost = satellites.filter((v) => v.rel.priority).length;
   return (

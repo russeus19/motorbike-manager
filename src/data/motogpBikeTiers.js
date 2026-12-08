@@ -552,7 +552,9 @@ export function candidateSeatsByManufacturer(tiersMap, allTeams, riderStandings)
         // El jugador, como equipo oficial, le prometió sus motos cliente-top
         Boolean(teamObj?.factoryPromiseCustomerTop)
       );
-      if (!r) return { ...s, score: -Infinity, customerTopSlots, guaranteed };
+      // Para la pantalla de reparto: asiento de un satélite al que el jugador prometió la cliente-top
+      const promised = Boolean(teamObj?.factoryPromiseCustomerTop);
+      if (!r) return { ...s, score: -Infinity, customerTopSlots, guaranteed, promised };
       const points = riderStandings?.[r.id]?.points ?? 0;
       const prestige = r.prestige ?? 0;
       let expectationScore = 0;
@@ -570,7 +572,7 @@ export function candidateSeatsByManufacturer(tiersMap, allTeams, riderStandings)
       // nowhere", scaled by how much team prestige they actually
       // brought with them.
       if (teamObj?.justSwitchedManufacturer) score += clamp((teamObj.prestige ?? 0) * 0.4, 0, 90);
-      return { ...s, score, customerTopSlots, guaranteed };
+      return { ...s, score, customerTopSlots, guaranteed, promised };
     });
     scored.sort((a, b) => {
       if (a.guaranteed !== b.guaranteed) return a.guaranteed ? -1 : 1;

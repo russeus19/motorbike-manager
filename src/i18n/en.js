@@ -2561,4 +2561,5 @@ export const EN = {
   "Cedido": "On loan",
   "Cedida": "On loan",
   "Elige un piloto libre o uno cedido de otro campeonato para cubrir su asiento hasta que se recupere. Al volver, el libre regresa al mercado y el cedido, a su equipo.": "Pick a free agent or a rider on loan from another championship to cover the seat until they recover. When they return, the free agent goes back to the market and the loanee to his team.",
+  "{0} está cedido a {1}: no puedes despedirle hasta que vuelva.": "{0} is on loan to {1}: you cannot release him until he returns.",
 };

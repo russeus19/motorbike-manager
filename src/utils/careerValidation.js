@@ -77,7 +77,9 @@ export function validateGlobalRiderIntegrity({ playerTeam, rivalTeams, otherCate
     let changed = false;
     Object.entries(subs).forEach(([ownerId, sub]) => {
       const otherTester = sub && testerTeamById.has(sub.id) && testerTeamById.get(sub.id) !== t.id;
-      const rostered = sub && rosterIds.has(sub.id);
+      // Un cedido (utils/riderLoans.js) corre aquí con una copia y sigue en
+      // la plantilla de su equipo: no es un duplicado
+      const rostered = sub && !sub.loan && rosterIds.has(sub.id);
       if (!sub || otherTester || rostered) {
         changed = true;
         if (sub) issues.push(tx("Piloto duplicado detectado: {0} ({1}) ya estaba en {2}, también encontrado en {3} — se ha eliminado la copia duplicada.", sub.name, sub.id, tx("otro equipo"), t.name));

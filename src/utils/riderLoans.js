@@ -1,5 +1,5 @@
 import { CATEGORY_DATA } from "../data/categories.js";
-import { overallRating, isRealisticSubstitute, substituteHireCost } from "./riders.js";
+import { overallRating, isFreeAgentEligibleForCategory, isRealisticSubstitute, substituteHireCost } from "./riders.js";
 import { teamDisplayName } from "./teamNaming.js";
 import { seasonResults } from "./raceLog.js";
 import { tx } from "../i18n/index.js";
@@ -78,7 +78,8 @@ export function makeLoanContext(g, marketNegotiations = []) {
         (t.riders || []).forEach((r) => {
           if (r.onLoan || taken.has(r.id) || spokenFor.has(r.id)) return;
           if (r.injury && r.injury.sidelined && r.injury.gpRemaining > 0) return;
-          if (!isRealisticSubstitute(r, borrowerCat)) return;
+          // Las mismas reglas que un sustituto libre: edad y camino de la categoría, y un nivel creíble
+          if (!isFreeAgentEligibleForCategory(r, borrowerCat) || !isRealisticSubstitute(r, borrowerCat)) return;
           if (borrowerTeam && t.id === borrowerTeam.id && src === borrowerCat) return;
           out.push({ rider: r, fromCat: src, fromTeamId: t.id, fromTeamName: teamDisplayName(t), playerOwned: t.id === "player" && src === g.category, score: loanScore(r, st) });
         });
@@ -156,6 +157,20 @@ export function applyLoanEvents(g, events = [], requests = []) {
   const notes = [];
   events.forEach((ev) => {
     if (ev.type === "start") {
+      // Si entre tanto el piloto se ha lesionado con su equipo (corrían el
+      // mismo fin de semana) o ya no está disponible, la cesión no se hace:
+      // el asiento queda libre y el equipo busca otro sustituto tras el próximo GP
+      const now = teamsOfCategory(next, ev.rider.loan.fromCat).find((t) => t.id === ev.rider.loan.fromTeamId)?.riders.find((r) => r.id === ev.rider.id);
+      if (!now || now.onLoan || (now.injury && now.injury.sidelined && now.injury.gpRemaining > 0)) {
+        next = mapTeam(next, ev.toCat, ev.toTeamId, (t) => {
+          const subs = { ...(t.substitutes || {}) };
+          const ownerId = Object.keys(subs).find((k) => subs[k]?.id === ev.rider.id && subs[k]?.loan);
+          if (!ownerId) return t;
+          delete subs[ownerId];
+          return { ...t, substitutes: subs, riders: t.riders.map((r) => (r.id === ownerId && r.injury ? { ...r, injury: { ...r.injury, deferSubstituteDecision: true } } : r)) };
+        });
+        return;
+      }
       const fee = ev.rider.loan?.fee ?? loanFee(ev.rider);
       next = mapTeam(next, ev.rider.loan.fromCat, ev.rider.loan.fromTeamId, (t, isPlayer) => ({
         ...t,
@@ -176,9 +191,43 @@ export function applyLoanEvents(g, events = [], requests = []) {
       }
     }
   });
-  next = { ...next, loanRequests: requests };
+  next = repairLoans({ ...next, loanRequests: requests });
   if (!notes.length) return next;
   return { ...next, loanNotes: notes };
+}
+
+/** Coherencia: un piloto marcado como cedido cuya copia ya no corre en
+ * ningún equipo (p. ej. una partida reparada al cargar) vuelve a estar
+ * disponible; y una copia cuyo piloto ya no está cedido se retira. */
+export function repairLoans(g) {
+  if (!g?.playerTeam) return g;
+  const cats = [g.category, ...Object.keys(g.otherCategories || {})];
+  const copies = new Set();
+  const lent = new Set();
+  cats.forEach((cat) => teamsOfCategory(g, cat).forEach((t) => {
+    Object.values(t.substitutes || {}).forEach((s) => { if (s?.loan) copies.add(s.id); });
+    (t.riders || []).forEach((r) => { if (r.onLoan) lent.add(r.id); });
+  }));
+  const orphanFlags = [...lent].filter((id) => !copies.has(id));
+  const orphanCopies = [...copies].filter((id) => !lent.has(id));
+  // Un agente libre nunca está cedido
+  if ((g.freeAgents || []).some((r) => r.onLoan || r.loan)) g = { ...g, freeAgents: g.freeAgents.map((r) => (r.onLoan || r.loan ? { ...r, onLoan: null, loan: undefined } : r)) };
+  if (!orphanFlags.length && !orphanCopies.length) return g;
+  const fix = (t) => {
+    const touchR = (t.riders || []).some((r) => r.onLoan && orphanFlags.includes(r.id));
+    const subs = t.substitutes || {};
+    const dropKeys = Object.keys(subs).filter((k) => subs[k]?.loan && orphanCopies.includes(subs[k].id));
+    if (!touchR && !dropKeys.length) return t;
+    const rest = { ...subs };
+    dropKeys.forEach((k) => delete rest[k]);
+    return { ...t, riders: t.riders.map((r) => (r.onLoan && orphanFlags.includes(r.id) ? { ...r, onLoan: null } : r)), substitutes: rest };
+  };
+  return {
+    ...g,
+    playerTeam: fix(g.playerTeam),
+    rivalTeams: (g.rivalTeams || []).map(fix),
+    otherCategories: Object.fromEntries(Object.entries(g.otherCategories || {}).map(([k, c]) => [k, { ...c, teams: (c.teams || []).map(fix) }])),
+  };
 }
 
 /** Termina todas las cesiones (fin de temporada): las copias de

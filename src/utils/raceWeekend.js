@@ -155,7 +155,10 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     const free = pickBestFreeAgentSub(poolRef.pool, categoryKey, budgetAfterSubs, ctx.scale, team, ctx.marketNegotiations);
     const loan = ctx.loans?.best(categoryKey, team, budgetAfterSubs, ctx.scale);
     const freeScore = free ? overallRating(free) + ((free.age ?? 0) >= 27 ? 3 : 0) : -Infinity;
-    if (loan && loan.score >= freeScore - 2) {
+    // Se trae al cedido si es claramente mejor que el libre (o no hay libre);
+    // si andan parejos, unas veces sí y otras no: los libres siguen fichándose
+    const gap = loan ? loan.score - freeScore : -Infinity;
+    if (loan && (gap >= 2 || (gap >= -2 && Math.random() < 0.4))) {
       ctx.loans.taken.add(loan.rider.id);
       if (loan.playerOwned) {
         (poolRef.loanRequests ||= []).push({
