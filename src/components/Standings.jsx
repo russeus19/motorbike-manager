@@ -13,6 +13,7 @@ import { COLORS } from "../data/colors.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx, txj } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 /* ---------------------------------------------------------------------- */
 /* Grafismo de clasificación: torre de tiempos de retransmisión            */
 /* ---------------------------------------------------------------------- */
@@ -285,13 +286,13 @@ export function SeasonArchivePanel({ seasonArchive, accent, category, onOpenRide
   const rows = viewTab === "pilotos" ? catData.riders : viewTab === "equipos" ? catData.teams : catData.constructors;
 
   return (
-    <Panel title={tx("Histórico de temporadas — T{0}", entry.seasonNumber)} icon={Archive} accent={accent}>
+    <Panel title={tx("Histórico de temporadas — {0}", seasonYear(entry.seasonNumber))} icon={Archive} accent={accent}>
       <div className="flex items-center justify-between mb-3">
         <button onClick={() => setSeasonIdx(clampIdx(clampedIdx - 1, seasonArchive.length))} disabled={clampedIdx === 0}
           className="p-1 rounded disabled:opacity-30" style={{ background: COLORS.panel2 }}>
           <ChevronLeft size={16} style={{ color: COLORS.muted }} />
         </button>
-        <span className="text-xs font-semibold" style={{ color: COLORS.text }}>{txj("Temporada {0}", entry.seasonNumber)}</span>
+        <span className="text-xs font-semibold" style={{ color: COLORS.text }}>{txj("Temporada {0}", seasonYear(entry.seasonNumber))}</span>
         <button onClick={() => setSeasonIdx(clampIdx(clampedIdx + 1, seasonArchive.length))} disabled={clampedIdx === seasonArchive.length - 1}
           className="p-1 rounded disabled:opacity-30" style={{ background: COLORS.panel2 }}>
           <ChevronRight size={16} style={{ color: COLORS.muted }} />

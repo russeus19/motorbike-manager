@@ -12,6 +12,7 @@ import { bikeAvg } from "../utils/bikeDevelopment.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx, txj, ordinal } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 /**
  * The season-opening "here's your new bike" welcome scene — shown
  * once, right as a new MotoGP season begins, to EVERY player
@@ -78,7 +79,7 @@ export function SeasonBikeRevealScreen({ team, categoryKey, seasonNumber, motogp
           <ManufacturerBikeRevealPhoto manufacturer={team.manufacturer} accent={color} className="w-full h-full" />
           <div className="absolute inset-x-0 top-0 h-1" style={{ background: `linear-gradient(90deg, ${color}, ${COLORS.gold})` }} />
           <div className="absolute inset-x-0 bottom-0 h-2/3 pointer-events-none" style={{ background: `linear-gradient(180deg, transparent, ${withAlpha("#12151A", 0.75)} 55%, ${COLORS.panel})` }} />
-          <div className="absolute top-3 left-3"><SlantTag><Bike size={12} />{txj("Temporada {0}", seasonNumber)}</SlantTag></div>
+          <div className="absolute top-3 left-3"><SlantTag><Bike size={12} />{txj("Temporada {0}", seasonYear(seasonNumber))}</SlantTag></div>
           <div className="absolute inset-x-0 bottom-0 px-4 sm:px-5 pb-3 flex items-end gap-3">
             <div className="flex-shrink-0 rounded-xl p-1.5" style={{ background: "rgba(11,13,17,0.7)", border: `1px solid ${COLORS.rule}` }}>
               <ManufacturerLogo name={team.manufacturer} accent={color} size={40} />

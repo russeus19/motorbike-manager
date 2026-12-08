@@ -15,6 +15,7 @@ import { INTERIM_RATING, attrLabel, attrsForRole, crewPaceMod, roleLabel, scoutR
 import { directorContribution, scoutContribution } from "../utils/scouting.js";
 import { tx, txj } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
 const GREEN = "#3F9142";
 
@@ -217,7 +218,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
               <div className="grid grid-cols-3 gap-2 mb-4">
                 {mode === "own" ? (
                   <>
-                    <ContractTile label={tx("Contrato")} value={member.contractYears === 1 ? tx("Último año") : txj("{0} años", member.contractYears)} color={member.contractYears === 1 ? "#E08E45" : COLORS.text} sub={txj("Hasta la temporada {0}", staffContractEndSeason(member.contractYears, seasonNumber))} />
+                    <ContractTile label={tx("Contrato")} value={member.contractYears === 1 ? tx("Último año") : txj("{0} años", member.contractYears)} color={member.contractYears === 1 ? "#E08E45" : COLORS.text} sub={txj("Hasta la temporada {0}", seasonYear(staffContractEndSeason(member.contractYears, seasonNumber)))} />
                     <ContractTile label={tx("Salario/año")} value={compactMoney(member.salary)} title={`€${(member.salary || 0).toLocaleString()}`} />
                     <ContractTile label={tx("Pide para renovar")} value={compactMoney(askNow)} />
                   </>
@@ -249,7 +250,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
                       </div>
                     </div>
                   </div>
-                  <div className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Contrato hasta el final de la temporada {0}", staffContractEndSeason(staffContractYears(years, round), seasonNumber))}</div>
+                  <div className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Contrato hasta el final de la temporada {0}", seasonYear(staffContractEndSeason(staffContractYears(years, round), seasonNumber)))}</div>
                   {mode === "candidate" && signingCost > 0 && <div className="text-xs mb-2" style={{ color: "#E08E45" }}>{txj("Pago al firmar: {0}", compactMoney(signingCost))}</div>}
                   <button onClick={submit} className="w-full py-3 rounded-xl text-base font-bold uppercase italic tracking-wide text-white transition hover:brightness-110 active:scale-[0.99]" style={{ background: `linear-gradient(115deg, ${GREEN}, #2F7A33)`, ...DISPLAY }}>
                     {mode === "own" ? tx("Proponer renovación") : tx("Hacer oferta")}

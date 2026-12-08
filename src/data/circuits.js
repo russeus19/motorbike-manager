@@ -62,7 +62,12 @@ export const CIRCUIT_DATES = [
   { month: 11, day: 29 }, // Comunitat Valenciana
 ];
 
-const SEASON_1_YEAR = 2026;
+export const SEASON_1_YEAR = 2026;
+
+/** Año natural de una temporada de la partida (la 1 es 2026). */
+export function seasonYear(seasonNumber = 1) {
+  return SEASON_1_YEAR + ((seasonNumber ?? 1) - 1);
+}
 
 /** The real calendar date (as a JS Date, local midnight) a given round
  * falls on, for a given in-game season number. Season 1 = the real

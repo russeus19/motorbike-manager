@@ -10,6 +10,7 @@ import { checkChance, eventTypeLabel } from "../utils/careerEvents.js";
 import { managerAttrLabel } from "../utils/managerProfile.js";
 import { tx, txj, ordinal } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
 const STATE_COLOR = { ok: COLORS.success, risk: COLORS.gold, fail: COLORS.danger };
 
@@ -152,7 +153,7 @@ export function CareerBoardPanel({ board, accent, seasonNumber, round }) {
         </div>
       )}
       {career.precontract && (
-        <p className="text-xs mt-3 rounded-lg px-3 py-2" style={{ background: COLORS.panel2, color: COLORS.gold }}>{txj("Precontrato firmado con {0} ({1}) para la temporada {2}.", career.precontract.teamName, CATEGORY_DATA[career.precontract.categoryKey]?.label, seasonNumber + 1)}</p>
+        <p className="text-xs mt-3 rounded-lg px-3 py-2" style={{ background: COLORS.panel2, color: COLORS.gold }}>{txj("Precontrato firmado con {0} ({1}) para la temporada {2}.", career.precontract.teamName, CATEGORY_DATA[career.precontract.categoryKey]?.label, seasonYear(seasonNumber + 1))}</p>
       )}
       {!career.precontract && (career.midOffers || []).length > 0 && (
         <div className="mt-4">
@@ -163,7 +164,7 @@ export function CareerBoardPanel({ board, accent, seasonNumber, round }) {
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs" style={{ color: COLORS.muted }}>
-        <span>{career.contract ? txj("Contrato hasta la temporada {0}", career.contract.endSeason) : ""}{career.contract && career.contract.endSeason === seasonNumber ? ` · ${tx("último año")}` : ""}</span>
+        <span>{career.contract ? txj("Contrato hasta la temporada {0}", seasonYear(career.contract.endSeason)) : ""}{career.contract && career.contract.endSeason === seasonNumber ? ` · ${tx("último año")}` : ""}</span>
         <span>{txj("Reputación {0} · {1}", career.reputation, reputationLabel(career.reputation))}</span>
       </div>
     </Panel>
@@ -187,7 +188,7 @@ export function CareerReviewCard({ review, career, teamName }) {
     <div className="rounded-2xl border p-4 mb-6" style={{ background: COLORS.panel, borderColor: `${tone}88`, boxShadow: "0 4px 14px rgba(0,0,0,0.18)" }}>
       <div className="flex items-center gap-2 mb-1">
         <Briefcase size={16} style={{ color: tone }} />
-        <span className="text-xs tracking-widest uppercase font-semibold" style={{ ...DISPLAY, color: COLORS.muted }}>{txj("Balance de la temporada {0}", review.season)}</span>
+        <span className="text-xs tracking-widest uppercase font-semibold" style={{ ...DISPLAY, color: COLORS.muted }}>{txj("Balance de la temporada {0}", seasonYear(review.season))}</span>
       </div>
       <h3 className="text-xl font-bold mb-3" style={{ ...DISPLAY, color: tone }}>{title}</h3>
       {review.grade && <p className="text-sm mb-2" style={{ color: COLORS.text }}>{txj("Objetivo principal: {0}", mainGradeLabel(review.grade))}</p>}
@@ -198,7 +199,7 @@ export function CareerReviewCard({ review, career, teamName }) {
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs" style={{ color: COLORS.muted }}>
         {review.confidence != null && <span>{txj("Confianza final: {0}", review.confidence)}</span>}
         <span>{txj("Reputación: {0} → {1} ({2})", review.repBefore, review.repAfter, `${repDelta >= 0 ? "+" : ""}${repDelta}`)}</span>
-        {d === "continue" && career?.contract && <span>{txj("Contrato hasta la temporada {0}", career.contract.endSeason)}</span>}
+        {d === "continue" && career?.contract && <span>{txj("Contrato hasta la temporada {0}", seasonYear(career.contract.endSeason))}</span>}
       </div>
     </div>
   );
@@ -223,7 +224,7 @@ export function CareerAutoSimOverlay({ career, round, totalRounds, seasonNumber 
               : tx("La directiva ha puesto a un interino al frente del equipo. La temporada sigue sin ti.")}
           </p>
           <div className="mt-5 flex items-end justify-between gap-3">
-            <span className="text-xs uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{txj("Temporada {0}", seasonNumber)}</span>
+            <span className="text-xs uppercase tracking-wider font-semibold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{txj("Temporada {0}", seasonYear(seasonNumber))}</span>
             <span className="font-bold italic leading-none" style={{ fontFamily: RAJ }}>
               <span className="text-3xl" style={{ color: COLORS.gold }}>{Math.min(round + 1, totalRounds)}</span>
               <span className="text-lg pr-0.5" style={{ color: COLORS.muted }}>/{totalRounds}</span>
@@ -258,13 +259,13 @@ export function CareerHistoryPanel({ career, accent }) {
       </div>
       <Meter value={career.reputation} color={accent} height={6} />
       {career.contract && career.status === "employed" && (
-        <p className="text-xs mt-2" style={{ color: COLORS.muted }}>{txj("Contrato con {0} hasta la temporada {1}", career.contract.teamName, career.contract.endSeason)}</p>
+        <p className="text-xs mt-2" style={{ color: COLORS.muted }}>{txj("Contrato con {0} hasta la temporada {1}", career.contract.teamName, seasonYear(career.contract.endSeason))}</p>
       )}
       {rows.length > 0 && (
         <div className="space-y-1 mt-3">
           {rows.map((h, i) => (
             <div key={i} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs" style={{ background: COLORS.panel2 }}>
-              <span className="font-mono flex-shrink-0" style={{ color: COLORS.muted }}>{txj("T{0}", h.season)}</span>
+              <span className="font-mono flex-shrink-0" style={{ color: COLORS.muted }}>{seasonYear(h.season)}</span>
               <span className="truncate" style={{ color: h.kind === "despido" || h.decision === "fired" ? COLORS.danger : COLORS.text }}>{text(h)}</span>
             </div>
           ))}

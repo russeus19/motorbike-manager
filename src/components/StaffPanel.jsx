@@ -16,6 +16,7 @@ import { ensureRD } from "../utils/bikeDevelopment.js";
 import { AREA_CHIEF_ROLES, INTERIM_RATING, crewSlotsOf, TECH_STAFF_ROLES, expiringStaff, staffImprovedSalary, memberInRole, roleLabel, scoutRegionLabel, staffContractEndSeason, staffContractYears, staffOverall, staffRenewAsk } from "../utils/staff.js";
 import { tx, txj } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 const DISPLAY = { fontFamily: "Rajdhani, sans-serif" };
 
 /** Dato pequeño con su etiqueta debajo, como en las filas de pilotos. */
@@ -149,7 +150,7 @@ export function RenewExpiringCard({ team, roles, scale, seasonNumber, round, onR
         {expiring.length === 1 ? txj("{0} termina contrato esta temporada", expiring[0].name) : txj("{0} personas terminan contrato esta temporada", expiring.length)}
       </div>
       <div className="text-xs mb-2.5" style={{ color: COLORS.muted }}>
-        {txj("Renovarlos con lo que pide cada uno: {0}/año en total, hasta el final de la temporada {1}.", compactMoney(total), staffContractEndSeason(staffContractYears(2, round), seasonNumber))}
+        {txj("Renovarlos con lo que pide cada uno: {0}/año en total, hasta el final de la temporada {1}.", compactMoney(total), seasonYear(staffContractEndSeason(staffContractYears(2, round), seasonNumber)))}
       </div>
       <button onClick={() => onRenewAll(roles)} className="w-full rounded-xl py-2.5 text-base font-bold uppercase italic tracking-wide text-white transition hover:brightness-110 active:scale-[0.99]" style={{ ...DISPLAY, background: "linear-gradient(115deg, #3F9142, #2F7A33)" }}>
         {expiring.length === 1 ? tx("Renovarle") : txj("Renovar a los {0}", expiring.length)}

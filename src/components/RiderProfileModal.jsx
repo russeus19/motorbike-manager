@@ -11,6 +11,8 @@ import { attrColor } from "./RiderProfileStats.jsx";
 import { gx, gxj, personalityLabel } from "../utils/riderGender.js";
 import { AttributesBlock, FormStrip, HeadlineStats, MoralePanel, ObjectiveRow, SectionTitle, TalkPanel } from "./RiderProfileStats.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
+import { seasonYear } from "../data/circuits.js";
+import { realCareerOf } from "../data/realCareers.js";
 import { COLORS } from "../data/colors.js";
 import { agesOutNextSeason, isEligibleNextSeason, rosterSize, badgeEmoji, computeMarketValue, computeReleaseAtSeasonEndCost, computeSalary, fireRiderCost, isFreeAgentEligibleForCategory, overallRating } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
@@ -134,7 +136,13 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
     });
     return out.sort((a, b) => b.points - a.points);
   })();
-  const history = [...liveEntries, ...[...(rider.history || [])].reverse()];
+  // Antes de la partida: su trayectoria real año a año (lo más reciente primero)
+  const catRank = (ck) => { const k = CATEGORY_ORDER.indexOf(ck); return k < 0 ? 99 : k; };
+  const realEntries = realCareerOf(rider)
+    .map(([year, category, position, team]) => ({ real: true, year, category, position, teamName: team,
+      badge: typeof position === "number" && position <= 3 ? ["campeon", "subcampeon", "tercero"][position - 1] : null }))
+    .sort((a, b) => b.year - a.year || catRank(a.category) - catRank(b.category));
+  const history = [...liveEntries, ...[...(rider.history || [])].reverse(), ...realEntries];
   const fireCost = fireRiderCost(rider);
   const releaseCost = computeReleaseAtSeasonEndCost(rider, scale || 1);
   const isFreeAgent = teamName === "Agente libre";
@@ -559,7 +567,9 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
         {profileTab === "trayectoria" && (() => {
           const cats = CATEGORY_ORDER.filter((ck) => (rider.careerRaces?.[ck] || 0) > 0);
           const sum = (obj) => CATEGORY_ORDER.reduce((acc, ck) => acc + (obj?.[ck] || 0), 0);
-          const titles = (rider.history || []).filter((h) => h.badge === "campeon" && h.role !== "probador").length;
+          // Títulos: los de la partida y los reales en campeonatos del Mundial o de los que hay en el juego
+          const titles = (rider.history || []).filter((h) => h.badge === "campeon" && h.role !== "probador").length
+            + realEntries.filter((h) => h.position === 1 && (CATEGORY_DATA[h.category] || REAL_WORLD_TITLES.has(h.category))).length;
           return (
             <>
               <div className="grid grid-cols-4 gap-2 mb-5">
@@ -571,7 +581,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
 
               <SectionTitle>{tx("Por categoría")}</SectionTitle>
               {cats.length === 0 ? (
-                <p className="text-sm mb-5" style={{ color: COLORS.muted }}>{tx("Todavía no ha corrido en ninguna categoría del Mundial.")}</p>
+                <p className="text-sm mb-5" style={{ color: COLORS.muted }}>{realEntries.length ? tx("Todavía no ha corrido ninguna carrera en la partida.") : tx("Todavía no ha corrido en ninguna categoría del Mundial.")}</p>
               ) : (
                 <div className="rounded-xl overflow-hidden mb-5" style={{ border: `1px solid ${COLORS.rule}` }}>
                   <div className="flex items-center px-3.5 py-2 text-xs" style={{ color: COLORS.muted, background: "rgba(255,255,255,0.02)" }}>
@@ -609,22 +619,33 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
               )}
 
               <SectionTitle>{tx("Temporadas")}</SectionTitle>
-              {history.length === 0 && <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Aún no ha completado ninguna temporada en la partida.")}</p>}
+              {history.length === 0 && <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Aún no ha completado ninguna temporada.")}</p>}
               <div className="space-y-1.5">
                 {history.map((h, i) => {
                   const emoji = badgeEmoji(h.badge);
                   const tester = h.role === "probador";
                   return (
                     <div key={i} className="relative overflow-hidden flex items-center gap-3 rounded-xl px-3.5 py-2.5" style={{ background: h.badge ? `linear-gradient(115deg, ${withAlpha(COLORS.gold, 0.16)}, ${COLORS.panel2} 55%)` : COLORS.panel2, border: `1px solid ${h.badge ? `${COLORS.gold}99` : COLORS.rule}` }}>
-                      <span className="text-lg font-bold italic w-10 flex-shrink-0" style={{ fontFamily: RAJ, color: COLORS.muted }}>{tx("T")}{h.season}</span>
-                      <span className="flex-shrink-0 flex items-center justify-center" style={{ width: narrow ? 64 : 92 }}>
-                        <ChampionshipLogo categoryKey={h.category} area={narrow ? 700 : 1000} maxHeight={26} maxWidth={narrow ? 64 : 92} />
+                      <span className="text-lg font-bold italic flex-shrink-0 tabular-nums" style={{ fontFamily: RAJ, color: COLORS.muted, width: narrow ? 38 : 44 }}>{h.real ? h.year : seasonYear(h.season)}</span>
+                      <span className="flex-shrink-0 flex items-center justify-center text-center" style={{ width: narrow ? 64 : 92 }}>
+                        {CATEGORY_DATA[h.category] ? (
+                          <ChampionshipLogo categoryKey={h.category} area={narrow ? 700 : 1000} maxHeight={26} maxWidth={narrow ? 64 : 92} />
+                        ) : (
+                          <span className="font-bold uppercase italic leading-tight line-clamp-2" title={tx(h.category)} style={{ fontFamily: RAJ, fontSize: narrow ? 10 : 11, color: COLORS.text, letterSpacing: "0.01em" }}>{tx(h.category)}</span>
+                        )}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-semibold truncate">{tx(h.teamName)}</div>
+                        <div className="text-sm font-semibold truncate" style={{ color: h.teamName ? undefined : COLORS.muted }}>{h.teamName ? tx(h.teamName) : "—"}</div>
                         {(tester || h.live) && <div className="text-xs truncate" style={{ color: COLORS.muted }}>{[tester && gx(rider, "Piloto probador", "Piloto probadora"), h.live && tx("En curso")].filter(Boolean).join(" · ")}</div>}
                       </div>
-                      {tester ? (
+                      {h.real ? (
+                        <div className="flex items-center gap-2 flex-shrink-0 text-right">
+                          {emoji && <span className="text-lg leading-none">{emoji}</span>}
+                          <div className="text-lg font-bold leading-none" style={{ fontFamily: "Rajdhani, sans-serif", color: h.badge ? COLORS.gold : h.position == null ? COLORS.muted : COLORS.text }}>
+                            {typeof h.position === "number" ? ordinal(h.position) : h.position === "NC" ? tx("NC") : "—"}
+                          </div>
+                        </div>
+                      ) : tester ? (
                         h.position != null && <span className="text-xs flex-shrink-0" style={{ color: COLORS.muted }}>{txj("{0} carrera{1} · {2} pts", h.races ?? 0, (h.races ?? 0) === 1 ? "" : "s", h.points ?? 0)}</span>
                       ) : (
                         <div className="flex items-center gap-2 flex-shrink-0 text-right">
@@ -667,6 +688,9 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
     </ProfileShell>
   );
 }
+
+/** Campeonatos reales sin categoría en el juego cuyo título cuenta en el palmarés (del Mundial). */
+const REAL_WORLD_TITLES = new Set(["Mundial de 125 cc", "Mundial de 250 cc", "MotoE"]);
 
 /** Cifra grande centrada con su etiqueta debajo (Contrato y Trayectoria). */
 export function ContractTile({ label, value, sub, color, title }) {

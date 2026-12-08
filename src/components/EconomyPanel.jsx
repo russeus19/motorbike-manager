@@ -5,6 +5,7 @@ import { COLORS } from "../data/colors.js";
 import { isSideCalendarCategory, raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { tx, txj } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 const SEASON_ROUNDS = 22;
 
 export function money(v) {
@@ -169,7 +170,7 @@ export function EconomyPanel({ category = null, lastEconomySummary, seasonEconom
                   <div key={i} className="flex items-center justify-between text-xs py-0.5">
                     <span className="truncate pr-2" style={{ color: COLORS.text }}>
                       {entry.label}
-                      <span style={{ color: COLORS.muted }}> · {tx("T")}{entry.seasonNumber ?? "?"} {tx("R")}{(entry.round ?? 0) + 1}</span>
+                      <span style={{ color: COLORS.muted }}> · {entry.seasonNumber != null ? seasonYear(entry.seasonNumber) : "?"} · {tx("R")}{(entry.round ?? 0) + 1}</span>
                     </span>
                     <span className="font-mono flex-shrink-0" style={{ color: entry.amount >= 0 ? COLORS.success : COLORS.danger }}>
                       {entry.amount >= 0 ? "+" : ""}{money(entry.amount)}

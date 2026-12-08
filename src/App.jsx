@@ -17,7 +17,7 @@ import { snapshotFactoryBikes, advanceMotoGpCustomerQueue, DEFAULT_MOTOGP_BIKE_T
 import { NegotiationScreen } from "./components/NegotiationScreen.jsx";
 import { TeamNegotiationScreen } from "./components/TeamNegotiationScreen.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "./data/categories.js";
-import { CIRCUITS, CIRCUIT_PROFILES } from "./data/circuits.js";
+import { CIRCUITS, CIRCUIT_PROFILES, seasonYear } from "./data/circuits.js";
 import { competitionPrestige } from "./data/categoryPrestigeConfig.js";
 import { circuitNameFor, circuitProfileFor, hasRace1Session, isCategoryRaceWeek, roundsLeftForCategory, sameGroupCategories } from "./data/categoryCalendar.js";
 import { COLORS } from "./data/colors.js";
@@ -4954,7 +4954,7 @@ export default function MotorbikeManager() {
           const label = last.badge === "campeon" ? tx("se proclama Campeón del Mundo")
             : last.badge === "subcampeon" ? tx("termina subcampeón del Mundo")
             : tx("termina tercero en el Mundial");
-          seasonNotifs.push({ type: "race", category: catKey, riderId: photoIdFor(r), text: tx("{0} ({1}) {2} de {3}, temporada {4}.", r.name, teamDisplayName(t), label, CATEGORY_DATA[catKey].label, seasonNum) });
+          seasonNotifs.push({ type: "race", category: catKey, riderId: photoIdFor(r), text: tx("{0} ({1}) {2} de {3}, temporada {4}.", r.name, teamDisplayName(t), label, CATEGORY_DATA[catKey].label, seasonYear(seasonNum)) });
         }
       }));
     }

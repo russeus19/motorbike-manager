@@ -6,6 +6,7 @@ import { Panel } from "./UIPrimitives.jsx";
 import { buildPlayerCareerHistory, findRiderLaterSeasons } from "../utils/seasonArchive.js";
 import { tx, txj, ordinal } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 /** One rider row within a season, expandable in place to show where
  * they raced in every LATER season on record — findRiderLaterSeasons
  * needs nothing new tracked, it just re-reads the archive that's
@@ -34,7 +35,7 @@ function RiderTrailRow({ rider, seasonNumber, category, seasonArchive, accent, o
             <div className="space-y-1 mt-1">
               {trail.map((t, i) => (
                 <div key={i} className="flex items-center justify-between rounded px-2 py-1" style={{ background: COLORS.panel2 }}>
-                  <span>{tx("T")}{t.seasonNumber} · {CATEGORY_DATA[t.category]?.label} · {tx(t.teamName)}</span>
+                  <span>{seasonYear(t.seasonNumber)} · {CATEGORY_DATA[t.category]?.label} · {tx(t.teamName)}</span>
                   <span className="font-mono flex-shrink-0 ml-2">{txj("{0} · {1} pts", ordinal(t.position), t.points)}</span>
                 </div>
               ))}
@@ -51,7 +52,7 @@ function SeasonRow({ entry, seasonArchive, accent, onOpenRiderProfileById }) {
   return (
     <div className="rounded-xl" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
       <button onClick={() => setOpen((v) => !v)} className="w-full flex items-center justify-between px-3 py-2.5">
-        <span className="text-sm font-semibold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{txj("Temporada {0} · {1} · {2}", entry.seasonNumber, CATEGORY_DATA[entry.category]?.label, entry.teamName)}</span>
+        <span className="text-sm font-semibold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{txj("Temporada {0} · {1} · {2}", seasonYear(entry.seasonNumber), CATEGORY_DATA[entry.category]?.label, entry.teamName)}</span>
         <span className="flex items-center gap-2 flex-shrink-0 font-mono text-xs ml-2" style={{ color: accent }}>{txj("{0} · {1} pts", entry.teamPosition ? ordinal(entry.teamPosition) : "—", entry.teamPoints)}{open ? <ChevronUp size={15} style={{ color: COLORS.muted }} /> : <ChevronDown size={15} style={{ color: COLORS.muted }} />}
         </span>
       </button>

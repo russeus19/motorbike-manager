@@ -15,6 +15,7 @@ import { managerAttrLabel } from "../utils/managerProfile.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx, txj } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 /*
  * Despacho del mánager: todo lo que pide una decisión tuya, en un solo
  * sitio, con su plazo y su urgencia. Sale de los avisos prioritarios de
@@ -57,7 +58,7 @@ export function buildDespachoItems({ priorityAlerts = [], career = null, missing
   }
   if (career && !career.precontract && (career.midOffers || []).length) {
     const n = career.midOffers.length;
-    items.push({ id: "mid-offers", urgency: "media", Icon: Briefcase, kind: tx("Tu carrera"), title: n === 1 ? txj("{0} te quiere para la temporada {1}", career.midOffers[0].teamName, seasonNumber + 1) : txj("{0} equipos te quieren para la temporada {1}", n, seasonNumber + 1), deadline: { key: "season", text: tx("Antes de fin de temporada") }, action: { label: tx("Ver"), onClick: onBoard } });
+    items.push({ id: "mid-offers", urgency: "media", Icon: Briefcase, kind: tx("Tu carrera"), title: n === 1 ? txj("{0} te quiere para la temporada {1}", career.midOffers[0].teamName, seasonYear(seasonNumber + 1)) : txj("{0} equipos te quieren para la temporada {1}", n, seasonYear(seasonNumber + 1)), deadline: { key: "season", text: tx("Antes de fin de temporada") }, action: { label: tx("Ver"), onClick: onBoard } });
   }
   priorityAlerts.forEach((a) => {
     items.push({

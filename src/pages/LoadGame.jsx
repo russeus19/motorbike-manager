@@ -4,6 +4,7 @@ import { COLORS } from "../data/colors.js";
 import { SAVE_SLOT_IDS, slotSummary } from "../utils/saveSlotFormat.js";
 import { tx, txj } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 export function SlotPickScreen({ mode, slotsMeta, onPick, onLoad, onDeleteSlot, goHome, storageOk }) {
   const [confirmDelete, setConfirmDelete] = useState(null); // slot number pending confirmation, or null
 
@@ -82,7 +83,7 @@ export function SlotPickScreen({ mode, slotsMeta, onPick, onLoad, onDeleteSlot, 
                 {summary ? (
                   <div className="text-sm" style={{ color: COLORS.muted }}>
                     <div className="truncate"><strong style={{ color: COLORS.text }}>{summary.team}</strong> · {summary.manager}</div>
-                    <div className="truncate">{txj("{0} · Temporada {1} · {2}", summary.category, summary.season, summary.gp)}</div>
+                    <div className="truncate">{txj("{0} · Temporada {1} · {2}", summary.category, seasonYear(summary.season), summary.gp)}</div>
                     <div className="text-xs mt-1">{txj("Guardado: {0}", summary.savedLabel)}</div>
                   </div>
                 ) : (

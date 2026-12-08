@@ -4,6 +4,7 @@ import { COLORS } from "../data/colors.js";
 import { SAVE_SLOT_IDS, slotSummary } from "../utils/saveSlotFormat.js";
 import { tx, txj } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 export function SaveSlotsModal({ slotsMeta, pendingOverwrite, saving, saveError, onPick, onConfirmOverwrite, onCancelOverwrite, onDeleteSlot, onClose }) {
   const [confirmDelete, setConfirmDelete] = useState(null); // slot number pending delete confirmation, or null
 
@@ -70,7 +71,7 @@ export function SaveSlotsModal({ slotsMeta, pendingOverwrite, saving, saveError,
                     {summary ? (
                       <div className="text-xs" style={{ color: COLORS.muted }}>
                         <div>{summary.team} · {summary.manager}</div>
-                        <div>{txj("{0} · Temporada {1} · {2}", summary.category, summary.season, summary.gp)}</div>
+                        <div>{txj("{0} · Temporada {1} · {2}", summary.category, seasonYear(summary.season), summary.gp)}</div>
                         <div>{txj("Guardado: {0}", summary.savedLabel)}</div>
                       </div>
                     ) : (

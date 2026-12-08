@@ -5,6 +5,7 @@ import { Panel } from "./UIPrimitives.jsx";
 import { computeHallOfFame } from "../utils/seasonArchive.js";
 import { tx } from "../i18n/index.js";
 
+import { seasonYear } from "../data/circuits.js";
 function RecordRow({ icon: Icon, label, value, detail }) {
   return (
     <div className="flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
@@ -50,12 +51,12 @@ export function HallOfFamePanel({ seasonArchive, accent }) {
           {hof.youngestChampion && (
             <RecordRow icon={Award} label={tx("Campeón más joven registrado")}
               value={tx("{0} — {1} años", hof.youngestChampion.name, hof.youngestChampion.age)}
-              detail={`${tx("T")}${hof.youngestChampion.seasonNumber} · ${CATEGORY_DATA[hof.youngestChampion.category]?.label}`} />
+              detail={`${seasonYear(hof.youngestChampion.seasonNumber)} · ${CATEGORY_DATA[hof.youngestChampion.category]?.label}`} />
           )}
           {hof.oldestChampion && (
             <RecordRow icon={Award} label={tx("Campeón más veterano registrado")}
               value={tx("{0} — {1} años", hof.oldestChampion.name, hof.oldestChampion.age)}
-              detail={`${tx("T")}${hof.oldestChampion.seasonNumber} · ${CATEGORY_DATA[hof.oldestChampion.category]?.label}`} />
+              detail={`${seasonYear(hof.oldestChampion.seasonNumber)} · ${CATEGORY_DATA[hof.oldestChampion.category]?.label}`} />
           )}
           {hof.topTeam && (
             <RecordRow icon={Trophy} label={tx("Equipo con más títulos")} value={`${hof.topTeam.name} — ${hof.topTeam.titles}`} />

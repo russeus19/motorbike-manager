@@ -44,7 +44,7 @@ import { bikeForSeat, bikeTierForSeat } from "../data/motogpBikeTiers.js";
 import { WarehousePanel } from "../components/WarehousePanel.jsx";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PRESTIGE_SCALE_MAX } from "../data/categoryPrestigeConfig.js";
-import { CIRCUITS, CIRCUIT_PROFILES, dateForRound } from "../data/circuits.js";
+import { CIRCUITS, CIRCUIT_PROFILES, dateForRound, seasonYear } from "../data/circuits.js";
 import { circuitAssetFor, circuitNameFor, circuitProfileFor, dateForCategoryWeek, isCategoryRaceWeek, isSideCalendarCategory, raceMainRoundsFor, seasonRoundCountFor } from "../data/categoryCalendar.js";
 import { COLORS } from "../data/colors.js";
 import { WAREHOUSE_LABELS, WAREHOUSE_PARTS } from "../data/warehouseParts.js";
@@ -240,7 +240,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           {/* Cabecera del equipo: rótulo de retransmisión con su color */}
           <TeamHeroBand team={playerTeam} category={category}
             style={{ marginBottom: 12, animation: "seasonHubIn 0.45s ease-out both" }}
-            kicker={narrow ? txj("T{0} · Ronda {1}/{2}", seasonNumber, round + 1, CIRCUITS.length) : txj("Temporada {0} · Ronda {1} / {2}", seasonNumber, round + 1, CIRCUITS.length)}
+            kicker={narrow ? txj("{0} · Ronda {1}/{2}", seasonYear(seasonNumber), round + 1, CIRCUITS.length) : txj("Temporada {0} · Ronda {1} / {2}", seasonYear(seasonNumber), round + 1, CIRCUITS.length)}
             under={narrow && (
               <div className="mt-1.5 flex items-baseline gap-1.5">
                 <span className="text-[9px] uppercase tracking-[0.18em] font-semibold" style={{ color: "rgba(255,255,255,0.6)", fontFamily: RAJ }}>{tx("Presupuesto")}</span>
@@ -278,7 +278,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
         <div className="flex flex-wrap justify-between items-end gap-3 py-4">
           <div className="flex items-center gap-3">
             <div>
-              <div className="text-xs uppercase tracking-[0.2em]" style={{ color: COLORS.muted }}>{txj("{0} · Temporada {1} · Ronda {2} / {3} ·", CATEGORY_DATA[category].label, seasonNumber, round + 1, CIRCUITS.length)} <span style={{ color: accent }}>{teamDisplayName(playerTeam)}</span></div>
+              <div className="text-xs uppercase tracking-[0.2em]" style={{ color: COLORS.muted }}>{txj("{0} · Temporada {1} · Ronda {2} / {3} ·", CATEGORY_DATA[category].label, seasonYear(seasonNumber), round + 1, CIRCUITS.length)} <span style={{ color: accent }}>{teamDisplayName(playerTeam)}</span></div>
             </div>
           </div>
         </div>
@@ -390,7 +390,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
                   <ManufacturerLogo name={brandOffer.brand} accent={accent} size={40} className="flex-shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="text-base font-bold leading-tight" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{txj("{0} quiere volver a MotoGP con vosotros", brandOffer.brand)}</div>
-                    <div className="text-xs" style={{ color: COLORS.muted }}>{txj("Seríais su equipo oficial desde la temporada {0}.", (brandOffer.season ?? seasonNumber) + 1)}</div>
+                    <div className="text-xs" style={{ color: COLORS.muted }}>{txj("Seríais su equipo oficial desde la temporada {0}.", seasonYear((brandOffer.season ?? seasonNumber) + 1))}</div>
                   </div>
                 </div>
                 <ul className="text-xs mb-3 space-y-1 list-disc pl-4" style={{ color: COLORS.muted }}>
