@@ -43,8 +43,8 @@ export function ManagerAttrBar({ value, base = null, height = 6 }) {
   const split = base != null && base < value;
   const baseW = ((split ? base : value) / ATTR_MAX) * 100;
   return (
-    <div className="relative w-full rounded-full overflow-hidden" style={{ height, background: COLORS.rule }}>
-      <div className="absolute inset-y-0 left-0" style={{ width: `${baseW}%`, background: color }} />
+    <div className="relative w-full overflow-hidden" style={{ height: Math.max(height, 4), background: "rgba(255,255,255,0.06)", clipPath: height >= 5 ? "polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)" : undefined, borderRadius: height >= 5 ? 0 : 9999 }}>
+      <div className="absolute inset-y-0 left-0" style={{ width: `${baseW}%`, background: `linear-gradient(90deg, ${color}88, ${color})` }} />
       {split && <div className="absolute inset-y-0" style={{ left: `${baseW}%`, width: `${((value - base) / ATTR_MAX) * 100}%`, background: COLORS.gold }} />}
     </div>
   );
@@ -112,14 +112,14 @@ export function ManagerProfilePanel({ manager, accent, hideHeader = false }) {
           return (
             <div key={k}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-sm" style={{ color: COLORS.text }}>{managerAttrLabel(k)}</span>
-                <span className="text-lg font-bold leading-none" style={{ ...DISPLAY, color: managerAttrColor(v) }}>{v}</span>
+                <span className="text-[13px] font-semibold" style={{ color: COLORS.text }}>{managerAttrLabel(k)}</span>
+                <span className="text-lg font-bold italic tabular-nums leading-none" style={{ ...DISPLAY, color: managerAttrColor(v) }}>{v}</span>
               </div>
               <ManagerAttrBar value={v} />
               <div className="flex items-center justify-between gap-2 mt-0.5">
                 <span className="text-[11px]" style={{ color: COLORS.muted }}>{managerAttrHint(k)}</span>
                 {v < ATTR_MAX && (
-                  <span className="text-[10px] font-mono flex-shrink-0" style={{ color: COLORS.muted }} title={tx("Experiencia para el siguiente punto")}>{`${Math.floor(xp)}/${xpToNext(v)}`}</span>
+                  <span className="text-[11px] font-semibold tabular-nums flex-shrink-0" style={{ color: COLORS.muted }} title={tx("Experiencia para el siguiente punto")}>{txj("Exp. {0}/{1}", Math.floor(xp), xpToNext(v))}</span>
                 )}
               </div>
             </div>
@@ -140,7 +140,7 @@ export function ManagerProfilePanel({ manager, accent, hideHeader = false }) {
           {[...p.teams].sort((a, b) => b.seasons - a.seasons).map((t) => (
             <div key={`${t.category}-${t.name}`} className="flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs" style={{ background: COLORS.panel2 }}>
               <span className="truncate" style={{ color: COLORS.text }}>{t.name}</span>
-              <span className="flex-shrink-0 font-mono" style={{ color: COLORS.muted }}>{txj("{0} · {1} temp.", CATEGORY_DATA[t.category]?.label || t.category, t.seasons)}</span>
+              <span className="flex-shrink-0 font-semibold" style={{ color: COLORS.muted }}>{txj("{0} · {1} temp.", CATEGORY_DATA[t.category]?.label || t.category, t.seasons)}</span>
             </div>
           ))}
         </div>

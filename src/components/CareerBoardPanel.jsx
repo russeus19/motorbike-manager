@@ -53,7 +53,7 @@ export function ObjectiveRow({ o }) {
         <p className="text-sm leading-snug" style={{ color: COLORS.text, fontWeight: o.main ? 600 : 400 }}>{objectiveLabel(o)}</p>
         {o.main && <p className="text-[10px] uppercase tracking-wider mt-0.5" style={{ color: COLORS.muted }}>{tx("Objetivo principal")}</p>}
       </div>
-      <span className="text-xs font-mono flex-shrink-0" style={{ color }}>{objectiveCurrentText(o)}</span>
+      <span className="text-xs tabular-nums font-semibold flex-shrink-0" style={{ color }}>{objectiveCurrentText(o)}</span>
     </div>
   );
 }
@@ -266,7 +266,7 @@ export function CareerHistoryPanel({ career, accent }) {
         <div className="space-y-1 mt-3">
           {rows.map((h, i) => (
             <div key={i} className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs" style={{ background: COLORS.panel2 }}>
-              <span className="font-mono flex-shrink-0" style={{ color: COLORS.muted }}>{seasonYear(h.season)}</span>
+              <span className="tabular-nums font-semibold flex-shrink-0" style={{ color: COLORS.muted }}>{seasonYear(h.season)}</span>
               <span className="truncate" style={{ color: h.kind === "despido" || h.decision === "fired" ? COLORS.danger : COLORS.text }}>{text(h)}</span>
             </div>
           ))}

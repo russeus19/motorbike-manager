@@ -52,7 +52,7 @@ export function WarehousePanel({ playerTeam, budget, scale, onProduce, onUrgentP
                   <span className="flex items-center gap-2 text-sm font-semibold">
                     <Icon size={15} style={{ color: playerTeam.color }} /> {WAREHOUSE_LABELS[part]}
                   </span>
-                  <span className="font-mono text-sm" style={{ color: stockColor }}>{txj("{0} en stock", p.stock)}</span>
+                  <span className="tabular-nums font-semibold text-sm" style={{ color: stockColor }}>{txj("{0} en stock", p.stock)}</span>
                 </div>
                 <div className="flex gap-2 mb-2">
                   <button onClick={() => onProduce(part)} disabled={normalCost > budget}

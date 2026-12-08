@@ -239,7 +239,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
                   <div className="grid grid-cols-2 gap-2 text-sm mb-3">
                     <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Sueldo anual")}
                       <input type="number" inputMode="numeric" step={1000} value={salary} onChange={(e) => setSalary(Math.max(0, Number(e.target.value) || 0))}
-                        className="px-2 py-1.5 rounded font-mono" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+                        className="px-2 py-1.5 rounded tabular-nums font-semibold" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
                     </label>
                     <div className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Años")}
                       <div className="grid grid-cols-3 gap-1">

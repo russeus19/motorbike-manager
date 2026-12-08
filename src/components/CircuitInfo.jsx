@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Flag, MapPin, X } from "lucide-react";
 import { BroadcastModal, RAJ, SlantTag, textOnColor } from "./Broadcast.jsx";
+import { CountChip, GroupLabel, SlantPills, StatTile, ValueBar } from "./TabKit.jsx";
 import { SessionRow } from "./SessionResults.jsx";
 import { CountryFlag } from "./CountryFlag.jsx";
-import { Panel, StatBar } from "./UIPrimitives.jsx";
+import { Panel } from "./UIPrimitives.jsx";
 import { CategoryTabSelector } from "./CategoryTabSelector.jsx";
 import { ATTRS } from "../data/attributes.js";
 import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
@@ -25,31 +26,32 @@ function formatShortDate(date) {
  * of two copies that could drift apart. */
 export function CircuitDetailContent({ circuitProfile, accent }) {
   const c = circuitProfile;
+  const label = (k) => tx(k).replace(/:\s*$/, "");
   return (
     <div>
-      <p className="text-sm mb-2">{c.blurb}</p>
+      <p className="text-sm mb-1.5" style={{ color: COLORS.text }}>{c.blurb}</p>
       <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{c.style}</p>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs mb-3" style={{ color: COLORS.muted }}>
-        <div>{tx("Año:")} <span style={{ color: COLORS.text }}>{c.built}</span></div>
-        <div>{tx("Longitud:")} <span style={{ color: COLORS.text }}>{c.lengthKm} km</span></div>
-        <div>{tx("Curvas izq/der:")} <span style={{ color: COLORS.text }}>{c.cornersLeft} / {c.cornersRight}</span></div>
-        <div>{tx("Recta principal:")} <span style={{ color: COLORS.text }}>{c.mainStraightM} m</span></div>
-        <div>{tx("Sentido:")} <span style={{ color: COLORS.text }}>{c.direction}</span></div>
-        <div>{tx("Clima:")} <span style={{ color: COLORS.text }}>☀️ {c.dryPct}% · 🌧️ {c.wetPct}%</span></div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
+        <StatTile label={label("Año:")} value={c.built} />
+        <StatTile label={label("Longitud:")} value={`${c.lengthKm} km`} />
+        <StatTile label={label("Curvas izq/der:")} value={`${c.cornersLeft} / ${c.cornersRight}`} />
+        <StatTile label={label("Recta principal:")} value={`${c.mainStraightM} m`} />
+        <StatTile label={label("Sentido:")} value={c.direction} />
+        <StatTile label={label("Clima:")} value={`☀️ ${c.dryPct}% · 🌧️ ${c.wetPct}%`} wrap />
       </div>
-      <div className="flex flex-wrap gap-1 mb-3">
-        {c.tags.map((tag) => (
-          <span key={tag} className="text-xs px-2 py-0.5 rounded-full" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>{tx(tag)}</span>
-        ))}
+      {c.tags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-4">
+          {c.tags.map((tag) => <SlantTag key={tag} color="rgba(11,13,17,0.75)" textColor={accent}>{tx(tag)}</SlantTag>)}
+        </div>
+      )}
+      <GroupLabel color={accent}>{tx("Exigencia técnica")}</GroupLabel>
+      <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2.5 mb-4">
+        {BIKE_AREA_KEYS.map((k) => <ValueBar key={k} label={BIKE_LABELS[k]} value={c.tech[k]} color={accent} />)}
       </div>
-      <div className="text-xs uppercase tracking-wider mb-1" style={{ color: COLORS.muted }}>{tx("Exigencia técnica")}</div>
-      {BIKE_AREA_KEYS.map((k) => (
-        <StatBar key={k} label={BIKE_LABELS[k]} value={c.tech[k]} accent={accent} />
-      ))}
-      <div className="text-xs uppercase tracking-wider mb-1 mt-2" style={{ color: COLORS.muted }}>{tx("Exigencia al piloto")}</div>
-      {ATTRS.map((a) => (
-        <StatBar key={a.key} label={a.label} value={c.riderWeight[a.key]} accent={accent} />
-      ))}
+      <GroupLabel color={accent}>{tx("Exigencia al piloto")}</GroupLabel>
+      <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2.5">
+        {ATTRS.map((a) => <ValueBar key={a.key} label={a.label} value={c.riderWeight[a.key]} color={accent} />)}
+      </div>
     </div>
   );
 }
@@ -69,21 +71,20 @@ export function CircuitInfoPanel({ circuitProfile, accent, round, seasonNumber, 
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
-          {dateLabel && <span className="text-xs font-semibold" style={{ color: accent }}>{dateLabel}</span>}
-          <span className="text-xs flex items-center gap-1.5"><CountryFlag nat={c.flag} width={20} /> {c.country}</span>
+          {dateLabel && <span className="text-sm font-bold italic uppercase" style={{ fontFamily: RAJ, color: accent }}>{dateLabel}</span>}
+          <span className="text-sm font-bold italic uppercase flex items-center gap-1.5" style={{ fontFamily: RAJ }}><CountryFlag nat={c.flag} width={20} /> {c.country}</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }
     >
-      {daysLabel && (
-        <div className="text-xs font-semibold mb-2" style={{ color: accent }}>{daysLabel}</div>
-      )}
-      {!expanded && (
-        <div className="flex items-center justify-between text-xs" style={{ color: COLORS.muted }}>
-          <span>{txj("{0} km · {1} curvas · {2}", c.lengthKm, c.cornersLeft + c.cornersRight, c.direction)}</span>
-          <span>☀️ {c.dryPct}% · 🌧️ {c.wetPct}%</span>
+      {(daysLabel || !expanded) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-1">
+          {daysLabel && <CountChip color={accent}>{daysLabel}</CountChip>}
+          {!expanded && <span className="text-xs font-semibold" style={{ color: COLORS.muted }}>{txj("{0} km · {1} curvas · {2}", c.lengthKm, c.cornersLeft + c.cornersRight, c.direction)}</span>}
+          {!expanded && <span className="text-xs font-semibold ml-auto" style={{ color: COLORS.muted }}>☀️ {c.dryPct}% · 🌧️ {c.wetPct}%</span>}
         </div>
       )}
+      {expanded && <div className="mt-2" />}
       {expanded && <CircuitDetailContent circuitProfile={c} accent={accent} />}
     </Panel>
   );
@@ -146,20 +147,28 @@ function playerResultLine(entry, category, playerTeam) {
 
 function DayCell({ date, inMonth, isToday, raceInfo, accent, onOpenRace }) {
   return (
-    <div className="rounded-md p-2 flex flex-col gap-1.5" style={{ background: isToday ? `${accent}14` : COLORS.panel2, border: `1px solid ${isToday ? accent : COLORS.rule}`, opacity: inMonth ? 1 : 0.4, minHeight: 92 }}>
-      <span className="text-xs font-semibold" style={{ color: isToday ? accent : COLORS.text }}>{date.getDate()}</span>
+    <div className="relative overflow-hidden rounded-lg p-1 sm:p-2 flex flex-col gap-1 sm:gap-1.5 min-h-[64px] sm:min-h-[92px]" style={{ background: isToday ? `linear-gradient(160deg, ${accent}2A, ${COLORS.panel2} 70%)` : "rgba(11,13,17,0.45)", border: `1px solid ${isToday ? accent : COLORS.rule}`, opacity: inMonth ? 1 : 0.35 }}>
+      <span className="text-sm font-bold italic leading-none" style={{ fontFamily: RAJ, color: isToday ? accent : COLORS.text }}>{date.getDate()}</span>
       {raceInfo?.kind === "race" && (
         <button onClick={() => onOpenRace(raceInfo.masterRound, raceInfo.defaultSession)}
-          className="rounded px-1.5 py-1 text-left" style={{ background: raceInfo.played ? `${accent}22` : `${accent}14`, border: `1px solid ${accent}55` }}>
-          <div className="text-[10px] font-bold leading-tight" style={{ color: accent }}>{raceInfo.label}</div>
-          <div className="text-[10px] leading-tight truncate" style={{ color: COLORS.muted }}>{raceInfo.circuitShort}</div>
-          {raceInfo.result && <div className="text-[10px] font-mono font-semibold mt-0.5" style={{ color: COLORS.text }}>{raceInfo.result}</div>}
-          {raceInfo.played && !raceInfo.result && <div className="text-[10px] mt-0.5" style={{ color: COLORS.muted }}>{tx("Disputada")}</div>}
+          className="relative overflow-hidden rounded pl-2 pr-1.5 py-1 text-left transition hover:brightness-125" style={{ background: raceInfo.played ? `${accent}30` : `${accent}18`, border: `1px solid ${accent}66` }}>
+          <span className="absolute left-0 inset-y-0 w-1" style={{ background: accent }} />
+          {/* En el móvil la casilla es estrecha: solo una bandera y el resultado */}
+          <div className="sm:hidden flex flex-col items-start gap-0.5">
+            <Flag size={12} style={{ color: accent }} />
+            {raceInfo.result && <div className="text-[10px] font-bold italic leading-none" style={{ fontFamily: RAJ, color: COLORS.text }}>{raceInfo.result.split(" · ")[0]}</div>}
+          </div>
+          <div className="hidden sm:block">
+            <div className="text-[10px] font-bold uppercase italic leading-tight" style={{ fontFamily: RAJ, color: accent }}>{raceInfo.label}</div>
+            <div className="text-[10px] leading-tight truncate" style={{ color: COLORS.muted }}>{raceInfo.circuitShort.charAt(0).toUpperCase() + raceInfo.circuitShort.slice(1)}</div>
+            {raceInfo.result && <div className="text-[11px] font-bold italic mt-0.5" style={{ fontFamily: RAJ, color: COLORS.text }}>{raceInfo.result}</div>}
+            {raceInfo.played && !raceInfo.result && <div className="text-[10px] mt-0.5" style={{ color: COLORS.muted }}>{tx("Disputada")}</div>}
+          </div>
         </button>
       )}
       {raceInfo?.kind === "training" && (
-        <div className="rounded px-1.5 py-1 border-dashed" style={{ border: `1px dashed ${COLORS.rule}` }}>
-          <div className="text-[10px] leading-tight" style={{ color: COLORS.muted }}>{tx("Entrenamiento")}</div>
+        <div className="rounded px-1.5 py-1" style={{ border: `1px dashed ${COLORS.rule}` }}>
+          <div className="hidden sm:block text-[10px] leading-tight" style={{ color: COLORS.muted }}>{tx("Entrenamiento")}</div>
         </div>
       )}
     </div>
@@ -224,7 +233,7 @@ function GeneralCalendarView({ viewDate, accent, gpHistory, seasonNumber, catego
     <>
       <div className="grid grid-cols-7 gap-1.5 mb-1.5">
         {WEEKDAY_LABELS.map((d) => (
-          <div key={d} className="text-[10px] uppercase tracking-wider text-center" style={{ color: COLORS.muted }}>{d}</div>
+          <div key={d} className="text-[10px] font-bold uppercase tracking-wider text-center truncate" style={{ fontFamily: RAJ, color: COLORS.muted }}><span className="sm:hidden">{d.slice(0, 3)}</span><span className="hidden sm:inline">{d}</span></div>
         ))}
       </div>
       <div className="grid grid-cols-7 gap-1.5">
@@ -294,31 +303,25 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
       headerRight={expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}>
       {expanded && (
         <div>
-          <div className="flex items-center gap-1.5 mb-3">
-            {[["general", tx("General")], ["entrenamiento", tx("Entrenamiento")], ["carreras", tx("Carreras")]].map(([key, label]) => (
-              <button key={key} onClick={() => setTab(key)}
-                className="px-3 py-1.5 rounded-md text-xs font-semibold"
-                style={{ background: tab === key ? accent : COLORS.panel2, color: tab === key ? "#12151A" : COLORS.muted, border: `1px solid ${tab === key ? accent : COLORS.rule}` }}>
-                {label}
-              </button>
-            ))}
+          <div className="mb-3">
+            <SlantPills items={[["general", tx("General")], ["entrenamiento", tx("Entrenamiento")], ["carreras", tx("Carreras")]]} value={tab} onChange={setTab} color={accent} />
           </div>
 
           {tab === "general" && (
             <>
               <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-bold capitalize" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>
+                <span className="text-lg font-bold uppercase italic" style={{ fontFamily: RAJ, color: COLORS.text }}>
                   {txj("{0} de {1}", MONTH_NAMES[viewDate.getMonth()], viewDate.getFullYear())}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() - 1, 1))}
-                    className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+                    className="w-8 h-8 rounded-full flex items-center justify-center hover:brightness-150" style={{ background: "rgba(11,13,17,0.7)", border: `1px solid ${COLORS.rule}` }}>
                     <ChevronLeft size={14} style={{ color: COLORS.text }} />
                   </button>
                   <button onClick={() => setViewDate(new Date(today.getFullYear(), today.getMonth(), 1))}
-                    className="px-2.5 py-1 rounded-full text-xs font-semibold" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>{tx("Hoy")}</button>
+                    className="px-3 py-1 text-xs font-bold uppercase italic tracking-wider" style={{ fontFamily: RAJ, background: accent, color: textOnColor(accent), clipPath: "polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%)" }}>{tx("Hoy")}</button>
                   <button onClick={() => setViewDate(new Date(viewDate.getFullYear(), viewDate.getMonth() + 1, 1))}
-                    className="w-7 h-7 rounded-full flex items-center justify-center" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+                    className="w-8 h-8 rounded-full flex items-center justify-center hover:brightness-150" style={{ background: "rgba(11,13,17,0.7)", border: `1px solid ${COLORS.rule}` }}>
                     <ChevronRight size={14} style={{ color: COLORS.text }} />
                   </button>
                 </div>
@@ -335,7 +338,7 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
           )}
 
           {tab === "carreras" && (
-            <div className="space-y-1" style={{ maxHeight: 384, overflowY: "auto" }}>
+            <div className="space-y-1.5 pr-1" style={{ maxHeight: 420, overflowY: "auto" }}>
               {circuitsList.map((c, i) => {
                 const prof = profilesList[i];
                 const masterRound = masterRoundFor(i);
@@ -343,16 +346,16 @@ export function CalendarPanel({ round, accent, gpHistory, seasonNumber, category
                 const statusColor = masterRound === round ? accent : COLORS.muted;
                 return (
                   <button key={i} onClick={() => { setSelectedRound(i); setSelectedSession("main"); }}
-                    className="w-full flex items-center justify-between text-sm py-1.5 text-left"
-                    style={{ borderBottom: `1px solid ${COLORS.rule}`, opacity: masterRound < round ? 0.5 : 1 }}>
+                    className="relative overflow-hidden w-full flex items-center justify-between text-sm pl-1.5 pr-2.5 py-1.5 rounded-lg text-left transition hover:brightness-125"
+                    style={{ background: masterRound === round ? `linear-gradient(90deg, ${accent}33, rgba(11,13,17,0.5) 60%)` : "rgba(11,13,17,0.45)", border: `1px solid ${masterRound === round ? accent : COLORS.rule}`, opacity: masterRound < round ? 0.6 : 1 }}>
                     <span className="flex items-center gap-2 min-w-0">
-                      <span className="w-6 text-right font-mono text-xs flex-shrink-0" style={{ color: COLORS.muted }}>{i + 1}</span>
+                      <span className="w-7 h-6 flex items-center justify-center text-xs font-bold italic flex-shrink-0" style={{ fontFamily: RAJ, background: "rgba(11,13,17,0.8)", color: COLORS.text, clipPath: "polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%)" }}>{i + 1}</span>
                       <CountryFlag nat={prof.flag} width={18} className="flex-shrink-0" />
-                      <span className="truncate">{(() => { const n = tx(c.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim()); return n.charAt(0).toUpperCase() + n.slice(1); })()}</span>
+                      <span className="truncate font-bold uppercase italic" style={{ fontFamily: RAJ }}>{(() => { const n = tx(c.split("—")[0].replace("Gran Premio de ", "").replace("Ronda de ", "").trim()); return n.charAt(0).toUpperCase() + n.slice(1); })()}</span>
                     </span>
                     <span className="flex items-center gap-2 flex-shrink-0 ml-2">
-                      <span className="text-xs font-mono" style={{ color: COLORS.muted }}>{formatShortDate(dateForCategoryWeek(category, masterRound, seasonNumber))}</span>
-                      <span className="text-xs font-semibold" style={{ color: statusColor }}>{status}</span>
+                      <span className="text-xs font-semibold" style={{ color: COLORS.muted }}>{formatShortDate(dateForCategoryWeek(category, masterRound, seasonNumber))}</span>
+                      <span className="text-xs font-bold uppercase italic tracking-wide" style={{ fontFamily: RAJ, color: statusColor }}>{status}</span>
                     </span>
                   </button>
                 );

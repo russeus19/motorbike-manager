@@ -33,7 +33,7 @@ export function FactoryPanel({ playerTeam, budget, onStartUpgrade, onStartDowngr
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
-          <span className="font-mono text-xs" style={{ color: COLORS.text }}>{txj("Nivel {0}", factory.level)}</span>
+          <span className="tabular-nums font-semibold text-xs" style={{ color: COLORS.text }}>{txj("Nivel {0}", factory.level)}</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }

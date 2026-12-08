@@ -327,7 +327,7 @@ export function SeasonArchivePanel({ seasonArchive, accent, category, onOpenRide
               ) : r.name}
               {r.teamName ? <span style={{ color: COLORS.muted }}> ({tx(r.teamName)})</span> : null}
             </span>
-            <span className="font-mono" style={{ color: COLORS.muted }}>{r.points}</span>
+            <span className="tabular-nums font-semibold" style={{ color: COLORS.muted }}>{r.points}</span>
           </li>
         ))}
       </ol>

@@ -70,7 +70,7 @@ function StatRow({ label, value, muted }) {
   return (
     <div className="flex items-center justify-between text-xs py-1" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
       <span style={{ color: COLORS.muted }}>{label}</span>
-      <span className="font-mono" style={{ color: muted ? COLORS.muted : (value >= 0 ? COLORS.success : COLORS.danger), fontWeight: 600 }}>
+      <span className="tabular-nums font-semibold" style={{ color: muted ? COLORS.muted : (value >= 0 ? COLORS.success : COLORS.danger), fontWeight: 600 }}>
         {value >= 0 ? "+" : ""}{money(value)}
       </span>
     </div>
@@ -150,7 +150,7 @@ export function EconomyPanel({ category = null, lastEconomySummary, seasonEconom
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
-          <span className="font-mono text-xs" style={{ color: COLORS.text }}>€{(budget || 0).toLocaleString()}</span>
+          <span className="tabular-nums font-semibold text-xs" style={{ color: COLORS.text }}>€{(budget || 0).toLocaleString()}</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }
@@ -172,7 +172,7 @@ export function EconomyPanel({ category = null, lastEconomySummary, seasonEconom
                       {entry.label}
                       <span style={{ color: COLORS.muted }}> · {entry.seasonNumber != null ? seasonYear(entry.seasonNumber) : "?"} · {tx("R")}{(entry.round ?? 0) + 1}</span>
                     </span>
-                    <span className="font-mono flex-shrink-0" style={{ color: entry.amount >= 0 ? COLORS.success : COLORS.danger }}>
+                    <span className="tabular-nums font-semibold flex-shrink-0" style={{ color: entry.amount >= 0 ? COLORS.success : COLORS.danger }}>
                       {entry.amount >= 0 ? "+" : ""}{money(entry.amount)}
                     </span>
                   </div>
@@ -198,28 +198,28 @@ export function EconomyPanel({ category = null, lastEconomySummary, seasonEconom
               <div>
                 <div className="flex items-center justify-between text-xs mb-1">
                   <span style={{ color: COLORS.text }}>{tx("Fichajes")}</span>
-                  <span className="font-mono" style={{ color: COLORS.danger }}>{money(-oneOffTotals.fichajes)}</span>
+                  <span className="tabular-nums font-semibold" style={{ color: COLORS.danger }}>{money(-oneOffTotals.fichajes)}</span>
                 </div>
                 <Sparkline values={cumulative(oneOffSeries.fichajes)} color={COLORS.danger} />
               </div>
               <div>
                 <div className="flex items-center justify-between text-xs mb-1">
                   <span style={{ color: COLORS.text }}>{tx("Desarrollo")}</span>
-                  <span className="font-mono" style={{ color: COLORS.danger }}>{money(-oneOffTotals.desarrollo)}</span>
+                  <span className="tabular-nums font-semibold" style={{ color: COLORS.danger }}>{money(-oneOffTotals.desarrollo)}</span>
                 </div>
                 <Sparkline values={cumulative(oneOffSeries.desarrollo)} color={COLORS.danger} />
               </div>
               <div>
                 <div className="flex items-center justify-between text-xs mb-1">
                   <span style={{ color: COLORS.text }}>{tx("Investigación")}</span>
-                  <span className="font-mono" style={{ color: COLORS.danger }}>{money(-oneOffTotals.investigacion)}</span>
+                  <span className="tabular-nums font-semibold" style={{ color: COLORS.danger }}>{money(-oneOffTotals.investigacion)}</span>
                 </div>
                 <Sparkline values={cumulative(oneOffSeries.investigacion)} color={COLORS.danger} />
               </div>
               <div>
                 <div className="flex items-center justify-between text-xs mb-1">
                   <span style={{ color: COLORS.text }}>{tx("Ojeo")}</span>
-                  <span className="font-mono" style={{ color: COLORS.danger }}>{money(-oneOffTotals.ojeo)}</span>
+                  <span className="tabular-nums font-semibold" style={{ color: COLORS.danger }}>{money(-oneOffTotals.ojeo)}</span>
                 </div>
                 <Sparkline values={cumulative(oneOffSeries.ojeo)} color={COLORS.danger} />
               </div>
@@ -274,11 +274,11 @@ export function EconomyPanel({ category = null, lastEconomySummary, seasonEconom
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs py-1" style={{ borderBottom: `1px solid ${COLORS.rule}` }}>
                 <span className="flex items-center gap-1.5" style={{ color: COLORS.text }}><span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: COLORS.gold }} />{txj("Principal{0}", sponsors.main ? ` · ${sponsors.main.name}` : "")}</span>
-                <span className="font-mono" style={{ color: COLORS.muted }}>{sponsors.main ? money(mainIncome) : "—"}</span>
+                <span className="tabular-nums font-semibold" style={{ color: COLORS.muted }}>{sponsors.main ? money(mainIncome) : "—"}</span>
               </div>
               <div className="flex items-center justify-between text-xs py-1">
                 <span className="flex items-center gap-1.5" style={{ color: COLORS.text }}><span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: COLORS.ice }} />{txj("Secundario{0}", sponsors.secondary ? ` · ${sponsors.secondary.name}` : "")}</span>
-                <span className="font-mono" style={{ color: COLORS.muted }}>{sponsors.secondary ? money(secondaryIncome) : "—"}</span>
+                <span className="tabular-nums font-semibold" style={{ color: COLORS.muted }}>{sponsors.secondary ? money(secondaryIncome) : "—"}</span>
               </div>
             </div>
           </Card>

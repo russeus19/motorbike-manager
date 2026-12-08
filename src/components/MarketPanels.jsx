@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Newspaper, Handshake, Wallet, Users, Target, TrendingUp, Check, X, MessageSquareText } from "lucide-react";
 import { Panel } from "./UIPrimitives.jsx";
+import { GroupLabel, StatTile } from "./TabKit.jsx";
 import { COLORS } from "../data/colors.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { groupNegotiationsByStatus } from "../utils/marketNegotiations.js";
@@ -88,7 +89,7 @@ function RumorCard({ rumor, accent, onOpenRiderProfileById, onOpenTeamProfileByI
       )}
       {Number.isFinite(rumor.probability) && <ProbabilityRing value={rumor.probability} accent={rumor.kind === "official" ? "#3F9142" : accent} size={38} />}
       {Number.isFinite(rumor.prevProbability) && rumor.prevProbability !== rumor.probability && (
-        <span className="text-[10px] font-mono" style={{ color: rumor.probability > rumor.prevProbability ? "#3F9142" : COLORS.danger }}>
+        <span className="text-[10px] tabular-nums font-semibold" style={{ color: rumor.probability > rumor.prevProbability ? "#3F9142" : COLORS.danger }}>
           {rumor.probability > rumor.prevProbability ? "▲" : "▼"} {rumor.prevProbability}% → {rumor.probability}%
         </span>
       )}
@@ -341,15 +342,7 @@ function NegotiationCard({ neg, accent, lookups, statusKey, onOpenNegotiation })
 }
 
 function StatCard({ icon: Icon, label, value, accent }) {
-  return (
-    <div className="rounded-lg px-3 py-2 flex items-center gap-2.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
-      <Icon size={16} style={{ color: accent }} className="flex-shrink-0" />
-      <div className="min-w-0">
-        <div className="text-[10px] uppercase tracking-wide truncate" style={{ color: COLORS.muted }}>{label}</div>
-        <div className="text-sm font-bold truncate" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{value}</div>
-      </div>
-    </div>
-  );
+  return <StatTile Icon={Icon} label={label} value={value} color={accent} />;
 }
 
 /**
@@ -394,7 +387,7 @@ export function OffersPanel({ marketNegotiations, accent, onRespondToIncomingOff
         <div className="space-y-4">
           {incoming.length > 0 && (
             <div>
-              <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{txj("Ofertas recibidas ({0})", incoming.length)}</div>
+              <GroupLabel color={accent}>{txj("Ofertas recibidas ({0})", incoming.length)}</GroupLabel>
               <div className="space-y-2">
                 {incoming.map((neg) => (
                   <IncomingOfferCard key={neg.id} neg={neg} accent={accent} lookups={lookups} onRespondToIncomingOffer={onRespondToIncomingOffer} />
@@ -405,7 +398,7 @@ export function OffersPanel({ marketNegotiations, accent, onRespondToIncomingOff
 
           {ACTIVE_STATUS_ORDER.filter((key) => groups[key].length > 0).map((key) => (
             <div key={key}>
-              <div className="text-xs uppercase tracking-wider mb-1.5" style={{ color: COLORS.muted }}>{STATUS_META[key].label} ({groups[key].length})</div>
+              <GroupLabel color={accent}>{STATUS_META[key].label} ({groups[key].length})</GroupLabel>
               <div className="space-y-1.5">
                 {groups[key].map((neg) => (
                   <NegotiationCard key={neg.id} neg={neg} accent={accent} lookups={lookups} statusKey={key} onOpenNegotiation={onOpenNegotiation} />

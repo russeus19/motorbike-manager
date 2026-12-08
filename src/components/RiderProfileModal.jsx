@@ -235,21 +235,21 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
       <>
         {showTeamField && (
           <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Oferta al equipo (compensación)")}<input type="number" value={teamOfferAmount} onChange={(e) => setTeamOfferAmount(Number(e.target.value))}
-              className="px-2 py-1 rounded font-mono" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+              className="px-2 py-1 rounded tabular-nums font-semibold" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
           </label>
         )}
         <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Salario ofrecido / año")}<input type="number" value={offerSalary} onChange={(e) => setOfferSalary(Number(e.target.value))}
-            className="px-2 py-1 rounded font-mono" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+            className="px-2 py-1 rounded tabular-nums font-semibold" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
         </label>
         <div className="grid grid-cols-3 gap-2">
           <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Años")}<input type="number" min={1} max={4} value={offerYears} onChange={(e) => setOfferYears(clamp(Number(e.target.value), 1, 4))}
-              className="px-2 py-1 rounded font-mono" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+              className="px-2 py-1 rounded tabular-nums font-semibold" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
           </label>
           <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Bonus victoria")}<input type="number" value={offerWinBonus} onChange={(e) => setOfferWinBonus(Number(e.target.value))}
-              className="px-2 py-1 rounded font-mono" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+              className="px-2 py-1 rounded tabular-nums font-semibold" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
           </label>
           <label className="flex flex-col gap-1" style={{ color: COLORS.muted }}>{tx("Bonus título")}<input type="number" value={offerTitleBonus} onChange={(e) => setOfferTitleBonus(Number(e.target.value))}
-              className="px-2 py-1 rounded font-mono" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
+              className="px-2 py-1 rounded tabular-nums font-semibold" style={{ background: COLORS.panel, color: COLORS.text, border: `1px solid ${COLORS.rule}` }} />
           </label>
         </div>
       </>

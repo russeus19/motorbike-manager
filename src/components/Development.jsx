@@ -17,7 +17,7 @@ function CapacityBar({ playerTeam, budget, accent }) {
     <div className="mb-3">
       <div className="flex justify-between text-xs mb-1" style={{ color: COLORS.muted }}>
         <span>{tx("Capacidad técnica")}</span>
-        <span className="font-mono" style={{ color: COLORS.text }}>{txj("{0} / {1} pts", used, cap)}</span>
+        <span className="tabular-nums font-semibold" style={{ color: COLORS.text }}>{txj("{0} / {1} pts", used, cap)}</span>
       </div>
       <div className="h-1.5 rounded-full w-full" style={{ background: COLORS.rule }}>
         <div className="h-1.5 rounded-full" style={{ width: `${Math.min(100, (used / cap) * 100)}%`, background: used >= cap ? COLORS.danger : accent }} />
@@ -45,7 +45,7 @@ export function ProjectRow({ area, kind, team, budget, scale, accent, onStart, l
       <div className="rounded-md p-2 mb-2" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
         <div className="flex items-center justify-between text-sm mb-1">
           <span className="flex items-center gap-1.5"><Timer size={13} style={{ color: accent }} /> {label}</span>
-          <span className="font-mono text-xs" style={{ color: COLORS.muted }}>{activeProject.remaining}/{activeProject.totalGp} GP</span>
+          <span className="tabular-nums font-semibold text-xs" style={{ color: COLORS.muted }}>{activeProject.remaining}/{activeProject.totalGp} GP</span>
         </div>
         <div className="h-1.5 rounded-full w-full mb-1" style={{ background: COLORS.rule }}>
           <div className="h-1.5 rounded-full" style={{ width: `${((activeProject.totalGp - activeProject.remaining) / activeProject.totalGp) * 100}%`, background: accent }} />
@@ -60,7 +60,7 @@ export function ProjectRow({ area, kind, team, budget, scale, accent, onStart, l
       className="w-full text-left text-xs px-2 py-1.5 rounded mb-1.5 disabled:opacity-30 flex items-center justify-between gap-2"
       style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}`, color: COLORS.text }}>
       <span className="flex items-center gap-1"><Zap size={11} style={{ color: accent }} /> {label}{kind === "dev" && !labelOverride ? ` (${currentLevel})` : ""}</span>
-      <span className="font-mono text-right" style={{ color: COLORS.muted }}>{txj("€{0} · {1} GP · {2}pts · hasta +{3} · {4}% riesgo", spec.money.toLocaleString(), spec.gp, spec.capacity, spec.gain, Math.round(spec.failChance * 100))}</span>
+      <span className="tabular-nums font-semibold text-right" style={{ color: COLORS.muted }}>{txj("€{0} · {1} GP · {2}pts · hasta +{3} · {4}% riesgo", spec.money.toLocaleString(), spec.gp, spec.capacity, spec.gain, Math.round(spec.failChance * 100))}</span>
     </button>
   );
 }
@@ -161,7 +161,7 @@ export function DevelopmentPanel({ playerTeam, budget, startProject, accent, sca
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
-          <span className="font-mono text-xs" style={{ color: COLORS.text }}>{txj("Media: {0}", Math.round(avg))}</span>
+          <span className="tabular-nums font-semibold text-xs" style={{ color: COLORS.text }}>{txj("Media: {0}", Math.round(avg))}</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }

@@ -2,7 +2,10 @@ import { useState } from "react";
 import { ChevronDown, ChevronUp, LayoutGrid } from "lucide-react";
 import { Panel } from "./UIPrimitives.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
-import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
+import { RiderPhoto } from "./RiderPhoto.jsx";
+import { CategoryTabSelector } from "./CategoryTabSelector.jsx";
+import { RAJ, teamGradient, withAlpha } from "./Broadcast.jsx";
+import { CountChip, StatTile } from "./TabKit.jsx";
 import { COLORS } from "../data/colors.js";
 import { nextSeasonSeats } from "../utils/marketStatus.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
@@ -23,12 +26,17 @@ function SeatChip({ seat, onOpenRider, categoryKey }) {
   const st = SEAT[seat.kind];
   const name = seat.rider?.name ?? seat.riderName;
   const riderId = seat.rider?.id ?? seat.riderId;
+  const open = seat.kind === "open";
   return (
     <button type="button" disabled={!riderId} onClick={() => riderId && onOpenRider?.(riderId, categoryKey)}
-      className="text-left rounded-lg px-2 py-1.5 min-w-0"
-      style={{ border: `1px ${seat.kind === "open" ? "dashed" : "solid"} ${st.border}`, background: seat.kind === "open" ? "transparent" : COLORS.panel2 }}>
-      <div className="text-xs font-semibold truncate" style={{ color: seat.kind === "open" ? COLORS.muted : COLORS.text }}>{name || "—"}</div>
-      <div className="text-[10px] truncate" style={{ color: st.color }}>{st.label(seat)}</div>
+      className="relative overflow-hidden text-left rounded-lg pl-2.5 pr-2 py-1.5 min-w-0 flex items-center gap-2 transition hover:brightness-125 disabled:hover:brightness-100"
+      style={{ border: `1px ${open ? "dashed" : "solid"} ${open ? COLORS.rule : withAlpha(st.border === COLORS.rule ? COLORS.muted : st.border, 0.45)}`, background: open ? "transparent" : `linear-gradient(115deg, ${withAlpha(st.color === COLORS.text ? COLORS.muted : st.color, 0.14)}, rgba(11,13,17,0.55) 70%)` }}>
+      {!open && <span className="absolute left-0 inset-y-0 w-1" style={{ background: st.color === COLORS.text ? COLORS.muted : st.color }} />}
+      {!open && seat.rider && <span className="flex-shrink-0 -my-1.5 self-end"><RiderPhoto rider={seat.rider} size={34} /></span>}
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-bold uppercase italic truncate pr-1" style={{ fontFamily: RAJ, color: open ? COLORS.muted : COLORS.text }}>{name || "—"}</span>
+        <span className="block text-[10px] font-semibold truncate" style={{ color: st.color }}>{st.label(seat)}</span>
+      </span>
     </button>
   );
 }
@@ -62,35 +70,29 @@ export function NextSeasonGrid({ category, playerTeam, rivalTeams, otherCategori
       onHeaderClick={() => setExpanded((v) => !v)}
       headerRight={
         <span className="flex items-center gap-2">
-          <span className="font-mono text-xs px-1.5 py-0.5 rounded-full" style={{ background: `${accent}1F`, color: accent }}>{txj("{0} en juego", (totals.open || 0) + (totals.doubt || 0))}</span>
+          <CountChip color={accent}>{txj("{0} en juego", (totals.open || 0) + (totals.doubt || 0))}</CountChip>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }
     >
       {expanded && (
         <div>
-          <div className="flex flex-wrap gap-1.5 mb-3">
-            {CATEGORY_ORDER.map((ck) => (
-              <button key={ck} type="button" onClick={() => setCat(ck)} className="text-xs px-2.5 py-1 rounded-full"
-                style={{ background: cat === ck ? accent : COLORS.panel2, color: cat === ck ? "#12151A" : COLORS.text, border: `1px solid ${cat === ck ? accent : COLORS.rule}`, fontWeight: cat === ck ? 700 : 500 }}>
-                {CATEGORY_DATA[ck].label}
-              </button>
-            ))}
-          </div>
-          <div className="text-[11px] mb-3 flex flex-wrap gap-x-3 gap-y-1" style={{ color: COLORS.muted }}>
-            <span>{txj("Siguen: {0}", (totals.stays || 0) + (totals.renewed || 0))}</span>
-            <span style={{ color: "#D4A72C" }}>{txj("Fichajes: {0}", totals.incoming || 0)}</span>
-            <span style={{ color: "#E08E45" }}>{txj("En el aire: {0}", totals.doubt || 0)}</span>
-            <span>{txj("Libres: {0}", totals.open || 0)}</span>
+          <CategoryTabSelector value={cat} onChange={setCat} accent={accent} playerCategory={category} size="compact" />
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+            <StatTile label={tx("Siguen")} value={(totals.stays || 0) + (totals.renewed || 0)} />
+            <StatTile label={tx("Fichajes")} value={totals.incoming || 0} color="#D4A72C" />
+            <StatTile label={tx("En el aire")} value={totals.doubt || 0} color="#E08E45" />
+            <StatTile label={tx("Libres")} value={totals.open || 0} color={COLORS.muted} />
           </div>
           <div className="space-y-2">
             {rows.map(({ team, seats, leaving, chasing }) => (
-              <div key={team.id} className="rounded-xl p-2.5" style={{ background: "rgba(255,255,255,0.015)", border: `1px solid ${team.id === playerTeam?.id ? accent : COLORS.rule}` }}>
-                <button type="button" onClick={() => onOpenTeamProfileById?.(team.id, cat)} className="flex items-center gap-2 mb-2 min-w-0 w-full text-left">
-                  <TeamLogo team={team} size={20} />
-                  <span className="text-xs font-semibold truncate">{teamDisplayName(team)}</span>
+              <div key={team.id} className="relative overflow-hidden rounded-xl pl-3.5 pr-2.5 py-2.5" style={{ background: teamGradient(team.color || COLORS.muted, 0.5), border: `1px solid ${team.id === playerTeam?.id ? accent : COLORS.rule}` }}>
+                <span className="absolute left-0 inset-y-0 w-1" style={{ background: team.color || COLORS.muted }} />
+                <button type="button" onClick={() => onOpenTeamProfileById?.(team.id, cat)} className="flex items-center gap-2 mb-2 min-w-0 w-full text-left hover:brightness-125">
+                  <TeamLogo team={team} size={24} />
+                  <span className="text-sm font-bold uppercase italic truncate pr-1" style={{ fontFamily: RAJ }}>{teamDisplayName(team)}</span>
                 </button>
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   {seats.map((s, i) => <SeatChip key={i} seat={s} categoryKey={cat} onOpenRider={onOpenRiderProfileById} />)}
                 </div>
                 {leaving.length > 0 && (

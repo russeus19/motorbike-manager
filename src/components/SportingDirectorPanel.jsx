@@ -104,7 +104,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, r
       headerRight={
         <span className="flex items-center gap-2">
           {offersHere.length > 0 && <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: `${COLORS.gold}22`, color: COLORS.gold }}>{txj("{0} oferta(s)", offersHere.length)}</span>}
-          <span className="font-mono text-xs" style={{ color: COLORS.text }}>{txj("Nivel {0}", level)}</span>
+          <span className="tabular-nums font-semibold text-xs" style={{ color: COLORS.text }}>{txj("Nivel {0}", level)}</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }

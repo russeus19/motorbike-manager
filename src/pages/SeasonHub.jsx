@@ -27,6 +27,7 @@ import { TeamLogo } from "../components/TeamLogo.jsx";
 import { HeroStat, TeamHeroBand } from "../components/TeamHeroBand.jsx";
 import { ChampionshipLogo } from "../components/ChampionshipLogo.jsx";
 import { RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
+import { TabKicker } from "../components/TabKit.jsx";
 import { useNarrow } from "../components/ProfileShell.jsx";
 import { textOnColor } from "../components/Broadcast.jsx";
 import { CircuitHero } from "../components/CircuitHero.jsx";
@@ -275,13 +276,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           )}
         </>
       ) : seasonTab === "escuderia" || seasonTab === "ajustes" ? null : (
-        <div className="flex flex-wrap justify-between items-end gap-3 py-4">
-          <div className="flex items-center gap-3">
-            <div>
-              <div className="text-xs uppercase tracking-[0.2em]" style={{ color: COLORS.muted }}>{txj("{0} · Temporada {1} · Ronda {2} / {3} ·", CATEGORY_DATA[category].label, seasonYear(seasonNumber), round + 1, CIRCUITS.length)} <span style={{ color: accent }}>{teamDisplayName(playerTeam)}</span></div>
-            </div>
-          </div>
-        </div>
+        <TabKicker parts={[CATEGORY_DATA[category].label, txj("Temporada {0}", seasonYear(seasonNumber)), txj("Ronda {0} / {1}", round + 1, CIRCUITS.length)]} team={teamDisplayName(playerTeam)} color={accent} />
       )}
 
       {seasonTab === "inicio" && (

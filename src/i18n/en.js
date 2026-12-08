@@ -2424,4 +2424,8 @@ export const EN = {
   "Partidas guardadas": "Saved games",
   "Slots": "Slots",
   "Gestiona tu equipo real de MotoGP, WorldSBK o FIM MotoJunior: doce campeonatos, de las canteras a la cima.": "Manage your real MotoGP, WorldSBK or FIM MotoJunior team: twelve championships, from the feeder series to the top.",
+  "Siguen": "Staying",
+  "En el aire": "Up in the air",
+  "Ronda {0} / {1}": "Round {0} / {1}",
+  "Exp. {0}/{1}": "XP {0}/{1}",
 };

@@ -81,7 +81,7 @@ export function SponsorSlot({ kind, sponsor, offers, prospectingStreak, searchin
                   <div className="text-sm font-semibold truncate" style={{ color: COLORS.text }}>{o.name}</div>
                   <div className="text-[11px]" style={{ color: COLORS.muted }}>{tx(o.tier)} · {txj(o.years === 1 ? "{0} temporada" : "{0} temporadas", o.years)}</div>
                 </div>
-                <span className="text-xs font-mono flex-shrink-0" style={{ color: accent }}>+€{o.payoutPerGp.toLocaleString()}/GP{o.bonusPerPoint ? ` · +€${o.bonusPerPoint.toLocaleString()}/pt` : ""}</span>
+                <span className="text-xs tabular-nums font-semibold flex-shrink-0" style={{ color: accent }}>+€{o.payoutPerGp.toLocaleString()}/GP{o.bonusPerPoint ? ` · +€${o.bonusPerPoint.toLocaleString()}/pt` : ""}</span>
               </button>
             ))}
           </div>
@@ -152,9 +152,9 @@ export function SponsorsPanel({ playerTeam, onChooseSponsorOffer, onSearchSponso
       headerRight={
         <span className="flex items-center gap-2">
           {pendingCount > 0 && (
-            <span className="font-mono text-xs px-1.5 py-0.5 rounded" style={{ background: COLORS.gold, color: "#1a1a1a" }}>{txj("{0} por elegir", pendingCount)}</span>
+            <span className="tabular-nums font-semibold text-xs px-1.5 py-0.5 rounded" style={{ background: COLORS.gold, color: "#1a1a1a" }}>{txj("{0} por elegir", pendingCount)}</span>
           )}
-          <span className="font-mono text-xs" style={{ color: COLORS.text }}>+€{totalPerGp.toLocaleString()}/GP</span>
+          <span className="tabular-nums font-semibold text-xs" style={{ color: COLORS.text }}>+€{totalPerGp.toLocaleString()}/GP</span>
           {expanded ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
         </span>
       }

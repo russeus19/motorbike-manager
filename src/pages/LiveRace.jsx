@@ -101,10 +101,10 @@ function ClassicLiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
           return (
             <div key={r.id} className="flex items-center gap-3 px-3 py-2 text-sm"
               style={{ background: i % 2 === 0 ? COLORS.panel : COLORS.panel2, borderBottom: `1px solid ${COLORS.rule}` }}>
-              <span className="w-5 text-right font-mono flex-shrink-0" style={{ color: i < 3 ? accent : COLORS.muted }}>{i + 1}</span>
+              <span className="w-5 text-right tabular-nums font-semibold flex-shrink-0" style={{ color: i < 3 ? accent : COLORS.muted }}>{i + 1}</span>
               <TeamNumberBadge color={r.teamColor} number={r.number} riderId={r.photoId ?? r.id} size={30} />
               <span className="truncate flex-1">{r.name}</span>
-              <span className="font-mono text-xs flex-shrink-0" style={{ color: COLORS.muted }}>
+              <span className="tabular-nums font-semibold text-xs flex-shrink-0" style={{ color: COLORS.muted }}>
                 {gapAhead == null ? tx("Líder") : `+${gapAhead.toFixed(3)}`}
               </span>
             </div>
@@ -1878,7 +1878,7 @@ function WearBar({ compound, label, pct }) {
       <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: COLORS.panel2 }}>
         <div className="h-full rounded-full" style={{ width: `${Math.min(100, pct)}%`, background: color }} />
       </div>
-      <span className="text-xs font-mono w-10 text-right flex-shrink-0" style={{ color: COLORS.text }}>{Math.round(pct)}%</span>
+      <span className="text-xs tabular-nums font-semibold w-10 text-right flex-shrink-0" style={{ color: COLORS.text }}>{Math.round(pct)}%</span>
     </div>
   );
 }
