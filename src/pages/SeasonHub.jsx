@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Award, Bell, Bike, Box, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Eye, Factory, Flag, LogOut, Save, Star, Users, Wallet, Wrench, Gauge } from "lucide-react";
+import { AlertTriangle, Award, Bell, Bike, Box, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Eye, Factory, Flag, Handshake, LogOut, Save, Star, Users, Wallet, Wrench, Gauge } from "lucide-react";
 import { clamp } from "../utils/random.js";
 import { BottomNavBar } from "../components/BottomNavBar.jsx";
 import { PlayerCareerPanel } from "../components/PlayerCareerPanel.jsx";
@@ -36,6 +36,8 @@ import { compactMoneyHub } from "../components/EscTile.jsx";
 import { EscuderiaBox } from "../components/EscuderiaBox.jsx";
 import { CareerEventModal, DespachoPanel, DespachoStrip, ItemCard, ManagerHero, buildDespachoItems } from "../components/Despacho.jsx";
 import { EconomyDrawer, FactoryDrawer, MotoDrawer, SponsorsDrawer, WarehouseDrawer } from "../components/EscuderiaDrawers.jsx";
+import { SatellitesDrawer, satelliteAsk } from "../components/SatelliteRelations.jsx";
+import { gpsLeft } from "../utils/satelliteRelations.js";
 import { bikeModelFor } from "../data/bikeModels.js";
 import { ensureRD } from "../utils/bikeDevelopment.js";
 import { ensureSponsors } from "../utils/sponsors.js";
@@ -55,7 +57,7 @@ import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
 import { tx, txj } from "../i18n/index.js";
 
-export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [], dismissedAlerts = [], onDismissAlert, onRestoreAlert }) {
+export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [], dismissedAlerts = [], onDismissAlert, onRestoreAlert, satellites = [], onOpenSatellite, onRevokeSatellitePriority }) {
   const accent = playerTeam.color;
   const narrow = useNarrow();
   // Escudería: cuadro de mando con una tarjeta por área; la sección
@@ -145,9 +147,22 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
     setSeasonTab("ajustes");
     setTimeout(() => { if (anchor) document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth", block: "start" }); else window.scrollTo(0, 0); }, 60);
   };
+  // Satélites (equipo oficial de MotoGP): sus peticiones y ultimátums
+  const satelliteDespachoItems = satellites.filter((v) => !v.leaving && (v.rel.ultimatum || v.rel.request)).map((v) => {
+    const u = v.rel.ultimatum;
+    const left = gpsLeft(u ? u.deadlineRound : v.rel.request.expiresRound, round);
+    return {
+      id: `sat-${u ? "ult" : "req"}-${v.name}-${u ? u.deadlineRound : v.rel.request.createdRound}`,
+      target: "satellite", urgency: u ? "alta" : "media", Icon: Handshake, kind: tx("Satélites"),
+      title: `${teamDisplayName(v.team)}: ${satelliteAsk(v)}`,
+      deadline: { key: left <= 1 ? "gp" : null, text: left <= 1 ? tx("Antes del próximo GP") : txj("Plazo: {0} GP", left) },
+      action: { label: tx("Responder"), onClick: () => onOpenSatellite?.(v.name) },
+    };
+  });
   const despachoItems = buildDespachoItems({
     priorityAlerts, career, missingParts, partLabel: (p) => WAREHOUSE_LABELS[p].toLowerCase(), seasonNumber,
     onAlert: (a) => handleAlertClick(a), onEvent: () => setEventForce(true), onBoard: () => goManager("career-board"),
+    extraItems: satelliteDespachoItems,
   });
   // Descartados: no se recuerdan en Inicio ni cuentan en la pestaña durante esta temporada
   const dismissedIds = new Set((dismissedAlerts || []).filter((d) => d.season === seasonNumber).map((d) => d.id));
@@ -217,6 +232,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
     if (key === "fabrica") return <FactoryDrawer team={playerTeam} budget={budget} scale={scale} accent={accent} onStartUpgrade={onStartFactoryUpgrade} onStartDowngrade={onStartFactoryDowngrade} />;
     if (key === "almacen") return <WarehouseDrawer team={playerTeam} budget={budget} scale={scale} accent={accent} ridersNeeded={ridersNeeded} onProduce={onStartWarehouseProduction} onUrgentProduce={onStartUrgentWarehouseProduction} />;
     if (key === "personal") return <StaffPanel seasonNumber={seasonNumber} round={round} expanded onToggleExpanded={() => {}} playerTeam={playerTeam} budget={budget} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} />;
+    if (key === "satelites") return <SatellitesDrawer satellites={satellites} round={round} accent={accent} onOpen={onOpenSatellite} onRevokePriority={onRevokeSatellitePriority} />;
     if (key === "direccion") return <SportingDirectorPanel playerTeam={playerTeam} categoryKey={category} seasonNumber={seasonNumber} round={round} freeAgents={freeAgents} budget={budget} onCancelScout={onCancelScout} onOpenRiderProfileById={onOpenRiderProfileById} accent={accent} scale={scale} staffOffers={staffOffers} staffMarket={staffMarket} onHireStaff={onHireStaff} onFireStaff={onFireStaff} onRenewStaff={onRenewStaff} onRenewAllStaff={onRenewAllStaff} onRespondStaffOffer={onRespondStaffOffer} expanded onToggleExpanded={() => {}} />;
     return null;
   };
@@ -438,7 +454,8 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
             sponsorPending={(ensureSponsors(playerTeam).pendingSponsorOffers?.main ? 1 : 0) + (ensureSponsors(playerTeam).pendingSponsorOffers?.secondary ? 1 : 0)}
             rd={ensureRD(playerTeam)} sportingLevel={sportingLevelOf(playerTeam)} scouts={scoutsOf(playerTeam)}
             missions={(playerTeam.scoutingMissions || []).length} ridersNeeded={ridersNeeded} missingParts={missingParts}
-            openKey={escView} onToggle={toggleEscSection} renderSection={renderEscSection} />
+            openKey={escView} onToggle={toggleEscSection} renderSection={renderEscSection}
+            satellites={satellites} round={round} />
         </div>
       )}
 
@@ -526,7 +543,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           setSeasonTab(key);
         }}
         accent={accent}
-        badgeTabs={[...new Set(activeItems.filter((it) => it.target).map((it) => (["warehouse", "package", "staff", "sporting", "brand"].includes(it.target) ? "escuderia" : "pilotos")))]}
+        badgeTabs={[...new Set(activeItems.filter((it) => it.target).map((it) => (["warehouse", "package", "staff", "sporting", "brand", "satellite"].includes(it.target) ? "escuderia" : "pilotos")))]}
         badgeCounts={{ ajustes: activeItems.length }}
         badgeUrgent={activeItems.some((it) => it.urgency === "alta")}
       />

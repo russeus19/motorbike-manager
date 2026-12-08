@@ -100,7 +100,7 @@ function priorResultsScore(team) {
   return clamp(0.35 * (1 - (rank - 1) / Math.max(1, total - 1)), 0, 0.35);
 }
 
-function objectivePerformance(team, riderStandings) {
+export function objectivePerformance(team, riderStandings) {
   const riders = team.riders || [];
   const points = riders.reduce((s, r) => s + (riderStandings?.[r.id]?.points ?? 0), 0);
   const avgPrestige = riders.length ? riders.reduce((s, r) => s + (r.prestige ?? 0), 0) / riders.length : 0;
@@ -317,7 +317,7 @@ function committedCustomerTopFor(brand, teams, excludeName, tiersMap = null) {
   (teams || []).forEach((t) => {
     if (t.name === excludeName) return;
     if (t.manufacturer === brand && t.tier !== "Fábrica" && !t.pendingManufacturerSwitch && tiersMap?.[t.name]) {
-      count += tiersMap[t.name].filter((x) => x === "customerTop").length;
+      count += t.factoryPromiseCustomerTop ? MOTOGP_CUSTOMER_TOP_CAPACITY : tiersMap[t.name].filter((x) => x === "customerTop").length;
       return;
     }
     if (t.pendingManufacturerSwitch === brand && t.pendingManufacturerOffer) count += t.pendingManufacturerOffer.filter((x) => x === "customerTop").length;
@@ -659,6 +659,7 @@ export function tickManufacturerContract(team, categoryKey) {
     // that actually reads and acts on the flag), its one guaranteed
     // shot at a customerTop seat has already been spent either way.
     manufacturerFavorNextSeason: false,
+    factoryPromiseCustomerTop: false,
     justSwitchedManufacturer: false,
     pendingManufacturerOffer: null,
     manufacturerContract: yearsLeft > 0

@@ -207,6 +207,7 @@ export function committedCustomerTopCount(manufacturer, allTeams, excludeTeamNam
   (allTeams || []).forEach((team) => {
     if (team.manufacturer !== manufacturer || team.name === excludeTeamName) return;
     if (team.manufacturerFavorNextSeason) count += 1;
+    if (team.factoryPromiseCustomerTop) count += MOTOGP_CUSTOMER_TOP_CAPACITY;
     if (team.pendingManufacturerOffer) count += team.pendingManufacturerOffer.filter((t) => t === "customerTop").length;
   });
   return Math.min(count, MOTOGP_CUSTOMER_TOP_CAPACITY);
@@ -283,7 +284,7 @@ function putMotoGpTeamsBack(updatedTeams, playerTeam, rivalTeams, otherCategorie
  * Pure and side-effect free — returns updated
  * { playerTeam, rivalTeams, otherCategories, manufacturerCustomerQueue }.
  */
-export function advanceMotoGpCustomerQueue(playerTeam, rivalTeams, otherCategories, category, round, manufacturerCustomerQueue, tiersMap = DEFAULT_MOTOGP_BIKE_TIERS, notifQueue) {
+export function advanceMotoGpCustomerQueue(playerTeam, rivalTeams, otherCategories, category, round, manufacturerCustomerQueue, tiersMap = DEFAULT_MOTOGP_BIKE_TIERS, notifQueue, priorityTeams = null) {
   const teams = allMotoGpTeams(playerTeam, rivalTeams, otherCategories, category);
   if (!teams.length) return { playerTeam, rivalTeams, otherCategories, manufacturerCustomerQueue };
 
@@ -304,14 +305,21 @@ export function advanceMotoGpCustomerQueue(playerTeam, rivalTeams, otherCategori
     });
   });
 
+  // Satélites con prioridad en paquetes (los que les da el jugador desde
+  // su equipo oficial, ver utils/satelliteRelations.js): les llega un GP
+  // antes que al resto. Cada entrada recuerda a quién se ha entregado ya.
   const deliveries = {};
   Object.entries(queue).forEach(([mfr, entries]) => {
-    const due = entries.filter((e) => e.dueRound <= round);
-    if (!due.length) return;
-    queue[mfr] = entries.filter((e) => e.dueRound > round);
-    teams.forEach((team) => {
-      const tiers = tiersMap[team.name];
-      if (team.manufacturer !== mfr || !tiers?.includes("customerTop")) return;
+    const dueFor = (e, team) => (priorityTeams?.has(team.name) ? e.dueRound - 1 : e.dueRound);
+    const customers = teams.filter((team) => team.manufacturer === mfr && tiersMap[team.name]?.includes("customerTop"));
+    const touched = entries.filter((e) => customers.some((team) => dueFor(e, team) <= round && !(e.deliveredTo || []).includes(team.id)) || e.dueRound <= round);
+    if (!touched.length) return;
+    queue[mfr] = entries.map((e) => {
+      const fresh = customers.filter((team) => dueFor(e, team) <= round && !(e.deliveredTo || []).includes(team.id));
+      return fresh.length ? { ...e, deliveredTo: [...(e.deliveredTo || []), ...fresh.map((t) => t.id)] } : e;
+    }).filter((e) => e.dueRound > round);
+    customers.forEach((team) => {
+      const due = entries.filter((e) => dueFor(e, team) <= round && !(e.deliveredTo || []).includes(team.id));
       due.forEach((e) => {
         (deliveries[team.id] ||= []).push({
           id: `pkg-${e.area}-${Date.now()}-${Math.round(Math.random() * 100000)}`,
@@ -540,7 +548,9 @@ export function candidateSeatsByManufacturer(tiersMap, allTeams, riderStandings)
       const guaranteed = Boolean(
         (r && s.tier === "previous" && teamObj?.manufacturerFavorNextSeason) ||
         (r && r.isNewTeamThisSeason && s.tier === "customerTop") ||
-        (teamObj?.pendingManufacturerOffer?.[s.seatIndex] === "customerTop")
+        (teamObj?.pendingManufacturerOffer?.[s.seatIndex] === "customerTop") ||
+        // El jugador, como equipo oficial, le prometió sus motos cliente-top
+        Boolean(teamObj?.factoryPromiseCustomerTop)
       );
       if (!r) return { ...s, score: -Infinity, customerTopSlots, guaranteed };
       const points = riderStandings?.[r.id]?.points ?? 0;

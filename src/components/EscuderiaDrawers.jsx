@@ -234,7 +234,7 @@ export function EconomyDrawer({ team, budget, seasonTotals, economyLog, category
   const seasonLog = log.filter((e) => e.seasonNumber === seasonNumber);
   const oneOff = { fichajes: 0, desarrollo: 0, investigacion: 0, ojeo: 0 };
   seasonLog.forEach((e) => { const c = categorize(e.label); if (oneOff[c] !== undefined && e.amount < 0) oneOff[c] += -e.amount; });
-  const income = [[tx("Premios de carrera"), t.prize || 0], [tx("Ayuda del organizador"), t.support || 0], [tx("Aportación de la marca"), t.brand || 0], [tx("Patrocinios"), t.sponsors || 0]].filter(([, v], i) => i !== 2 || v > 0);
+  const income = [[tx("Premios de carrera"), t.prize || 0], [tx("Ayuda del organizador"), t.support || 0], [tx("Aportación de la marca"), t.brand || 0], [tx("Patrocinios"), t.sponsors || 0], [tx("Alquiler de motos"), t.leases || 0]].filter(([, v], i) => (i !== 2 && i !== 4) || v > 0);
   const costs = [[tx("Coste de estructura"), t.runningCost || 0], [tx("Salarios de pilotos"), t.salaries || 0], [tx("Sueldos del personal técnico"), t.staffSalaries || 0], [tx("Mantenimiento de la Fábrica"), t.upkeep || 0]];
   const areas = [[tx("Fichajes"), oneOff.fichajes], [tx("Desarrollo"), oneOff.desarrollo], [tx("Investigación"), oneOff.investigacion], [tx("Ojeo"), oneOff.ojeo]];
   const maxRow = Math.max(1, ...income.map(([, v]) => v), ...costs.map(([, v]) => v), ...areas.map(([, v]) => v));

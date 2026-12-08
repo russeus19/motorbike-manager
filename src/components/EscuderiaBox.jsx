@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { AlertTriangle, Award, Bike, Box, ChevronRight, Eye, Factory, Users, Wallet, X } from "lucide-react";
+import { AlertTriangle, Award, Bike, Box, ChevronRight, Eye, Factory, Handshake, Users, Wallet, X } from "lucide-react";
 import { PanelBareContext } from "./UIPrimitives.jsx";
 import { RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { BikePhoto } from "./BikePhoto.jsx";
@@ -7,6 +7,7 @@ import { SponsorLogo } from "./SponsorLogo.jsx";
 import { StaffPhoto } from "./StaffPhoto.jsx";
 import { Ring } from "./RiderProfileStats.jsx";
 import { compactMoneyHub } from "./EscTile.jsx";
+import { SatellitesBlockBody } from "./SatelliteRelations.jsx";
 import { COLORS } from "../data/colors.js";
 import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
 import { WAREHOUSE_LABELS, WAREHOUSE_PARTS } from "../data/warehouseParts.js";
@@ -85,7 +86,7 @@ function Face({ member, size = 40, ring }) {
   );
 }
 
-export function EscuderiaBox({ team, category, accent, budget, seatBike, model, pendingPackages, seasonTotals, sponsors, sponsorPending, rd, sportingLevel, scouts, missions, ridersNeeded, missingParts, openKey = null, onToggle, renderSection, motoOnly = false }) {
+export function EscuderiaBox({ team, category, accent, budget, seatBike, model, pendingPackages, seasonTotals, sponsors, sponsorPending, rd, sportingLevel, scouts, missions, ridersNeeded, missingParts, openKey = null, onToggle, renderSection, motoOnly = false, satellites = [], round = 0 }) {
   // Al pulsar un bloque se despliega su área justo debajo de su fila (la
   // rejilla "densa" sube los bloques que quedaban detrás al hueco).
   const onOpen = (key) => onToggle(key);
@@ -107,7 +108,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
     return () => window.removeEventListener("resize", measure);
   }, [openKey]);
   const ref = (key) => (el) => { blocks.current[key] = el; };
-  const META = { moto: [Bike, tx("Moto")], economia: [Wallet, tx("Economía")], patrocinadores: [Award, tx("Patrocinadores")], personal: [Users, tx("Staff")], almacen: [Box, tx("Almacén")], fabrica: [Factory, tx("Fábrica")], direccion: [Eye, tx("Dirección deportiva")] };
+  const META = { moto: [Bike, tx("Moto")], economia: [Wallet, tx("Economía")], patrocinadores: [Award, tx("Patrocinadores")], personal: [Users, tx("Staff")], almacen: [Box, tx("Almacén")], fabrica: [Factory, tx("Fábrica")], direccion: [Eye, tx("Dirección deportiva")], satelites: [Handshake, tx("Satélites")] };
   const section = (key) => openKey === key && (
     <div id="esc-open" className="col-span-2 sm:col-span-6" style={{ scrollMarginTop: 12 }}>
       <Drawer Icon={META[key][0]} title={META[key][1]} accent={accent} notchX={notchX} onClose={() => onToggle(key)}>
@@ -120,7 +121,7 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
   const dd = members.find((m) => m.role === "dd");
   const wh = team.warehouse || {};
   const avg = Math.round(BIKE_AREA_KEYS.reduce((a, k) => a + (seatBike?.[k] || 0), 0) / BIKE_AREA_KEYS.length);
-  const income = (seasonTotals?.prize || 0) + (seasonTotals?.sponsors || 0) + (seasonTotals?.support || 0);
+  const income = (seasonTotals?.prize || 0) + (seasonTotals?.sponsors || 0) + (seasonTotals?.support || 0) + (seasonTotals?.leases || 0);
   const costs = (seasonTotals?.runningCost || 0) + (seasonTotals?.salaries || 0);
   const maxIO = Math.max(income, costs, 1);
   const net = seasonTotals?.net ?? 0;
@@ -253,6 +254,16 @@ export function EscuderiaBox({ team, category, accent, budget, seatBike, model, 
         <Small>{txj("{0} ojeador(es) · {1} en misión", scouts.length, missions)}</Small>
       </BoxBlock>
       {section("direccion")}
+
+      {/* SATÉLITES: solo con el equipo oficial de una marca de MotoGP */}
+      {satellites.length > 0 && (
+        <BoxBlock Icon={Handshake} title={tx("Satélites")} accent={accent}
+          alert={satellites.some((v) => v.rel.ultimatum || v.leaving) ? "red" : satellites.some((v) => v.rel.request) ? "gold" : null}
+          open={openKey === "satelites"} blockRef={ref("satelites")} onClick={() => onOpen("satelites")} className="col-span-2 sm:col-span-6">
+          <SatellitesBlockBody satellites={satellites} round={round} />
+        </BoxBlock>
+      )}
+      {section("satelites")}
       </>)}
     </div>
   );

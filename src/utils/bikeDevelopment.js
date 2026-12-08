@@ -65,7 +65,10 @@ export function computeTechCapacity(team, liveBudget) {
   const factoryBonus = Math.round(factory.level * 0.55);
   const staffBonus = Math.round(staff.level * 0.35);
   const prestigeBonus = Math.round(((team.facilitiesRating ?? 60) - 60) * 0.3);
-  return clamp(tierBase + factoryBonus + staffBonus + prestigeBonus, 40, 220);
+  // Equipo oficial de MotoGP: datos de sus satélites (+) y la prioridad
+  // en paquetes que les haya dado (−) — ver utils/satelliteRelations.js
+  const satellites = (team.satelliteData?.bonus || 0) - (team.satelliteData?.cost || 0);
+  return clamp(tierBase + factoryBonus + staffBonus + prestigeBonus + satellites, 40, 220);
 }
 
 export function usedCapacity(team) {

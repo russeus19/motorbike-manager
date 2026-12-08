@@ -43,8 +43,8 @@ function deadlineFor(a) {
 const ICON_FOR = { package: PackageCheck, warehouse: Wrench, staff: Users, sporting: Users, brand: Mail, offers: Mail, roster: Briefcase };
 
 /** Junta los avisos y lo del Modo Carrera en asuntos del Despacho */
-export function buildDespachoItems({ priorityAlerts = [], career = null, missingParts = [], partLabel = (p) => p, seasonNumber, onAlert, onEvent, onBoard }) {
-  const items = [];
+export function buildDespachoItems({ priorityAlerts = [], career = null, missingParts = [], partLabel = (p) => p, seasonNumber, onAlert, onEvent, onBoard, extraItems = [] }) {
+  const items = [...extraItems];
   if (career?.pendingEvent) {
     const ev = career.pendingEvent;
     items.push({ id: `event-${ev.id}`, urgency: "alta", Icon: Megaphone, kind: eventTypeLabel(ev.type), title: ev.title, deadline: { key: "gp", text: tx("Antes del próximo GP") }, action: { label: tx("Decidir"), onClick: onEvent } });
