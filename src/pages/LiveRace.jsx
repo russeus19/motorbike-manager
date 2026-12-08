@@ -613,7 +613,7 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
           <WsbkTower category={category} kind={kind} lap={state.leaderLap} laps={laps} finished={finished} board={board} compact={narrow}
             yellowFlag={!!flag && !flag.leaving} onCrash={onCrash} />
         ) : (
-        <BroadcastTower category={category} kind={kind} gpName={gpName} lap={state.leaderLap} laps={laps} finished={finished}
+        <BroadcastTower category={category} kind={kind} gpName={gpName} lap={state.leaderLap} laps={laps} finished={finished} speed={paused ? 1 : speed}
           wet={wetNow} damp={damp} board={board} playerRiderIds={playerRiderIds} plansById={plansById} projectionsById={projectionsById}
           open compact={narrow} showGaps={showGaps} onToggleGaps={() => setShowGaps((v) => !v)}
           yellowFlag={!!flag && !flag.leaving} onCrash={onCrash} />
@@ -1184,6 +1184,9 @@ const OVERTAKE_MS = 3000; // lo que dura la barra de adelantamiento en la torre
 // Las dos barras entran a la vez (0,26 s), se quedan iluminadas en su sitio y, al cabo de este
 // tiempo, el verde sube a la posición del amarillo y el amarillo baja a la del verde.
 const OVERTAKE_SWAP_MS = 1100;
+const OVERTAKE_MIN_MS = 600;   // a x10 no baja de aquí (más corto no se llega a leer)
+const OVERTAKE_LAG_MS = 9000;  // retraso máximo de la torre respecto a la pista (a x1; a más velocidad, en proporción)
+const OVERTAKE_SNAP = 15;      // más adelantamientos que estos de golpe = vuelco masivo, sin animar
 // Caída en la torre (tiempos sacados de la retransmisión)
 const CRASH_BIG_MS = 1300;   // "CAÍDA" grande ocupando la fila
 const CRASH_HOLD_MS = 3400;  // quieta en su puesto antes de bajar
@@ -1235,7 +1238,7 @@ function towerSizes(compact) {
   return z;
 }
 
-function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp, board, playerRiderIds, plansById, projectionsById, open, compact, showGaps, onToggleGaps, yellowFlag, onCrash }) {
+function BroadcastTower({ category, kind, gpName, lap, laps, finished, speed, wet, damp, board, playerRiderIds, plansById, projectionsById, open, compact, showGaps, onToggleGaps, yellowFlag, onCrash }) {
   const z = towerSizes(compact);
   const jr = JUNIOR_GFX[category] || null;
   const bg = jr ? JR_BG : TOWER_BG;
@@ -1252,12 +1255,24 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
   // quien sube se marca en verde con flecha arriba y quien baja en amarillo con flecha abajo.
   // Orden que se pinta: va un paso por detrás del real para que, al haber un adelantamiento,
   // primero entren las barras y después el que adelanta suba por encima del adelantado.
+  // Cada cambio de orden se descompone en adelantamientos uno a uno (A pasa a B) que van a una cola
+  // y se animan en orden; los que no comparten piloto salen a la vez. Así no se pierde ninguno,
+  // tampoco el que adelanta y le devuelven la posición enseguida.
   const shownRef = useRef(null);
   const [shownIds, setShownIds] = useState(null);
-  const latestRef = useRef([]);
-  const frozenRef = useRef(false);
+  const tailRef = useRef(null);   // orden que queda al aplicar toda la cola (= el real)
+  const queueRef = useRef([]);    // [{ up, down, at }] pendientes, en el orden en que pasaron
+  const wakeRef = useRef(0);
+  const inflightRef = useRef(new Set()); // pilotos con un adelantamiento a medio animar (aún sin cambiar de fila)
+  const genRef = useRef(0);
   const finishedRef = useRef(finished);
   finishedRef.current = finished;
+  // A x4 y x10 la animación va más rápida en proporción, para que la torre no se quede atrás
+  const speedK = Math.max(1, speed || 1);
+  const durRef = useRef(OVERTAKE_MS);
+  durRef.current = Math.max(OVERTAKE_MIN_MS, Math.round(OVERTAKE_MS / speedK));
+  const lagRef = useRef(OVERTAKE_LAG_MS);
+  lagRef.current = Math.max(1500, Math.round(OVERTAKE_LAG_MS / speedK));
   const [flash, setFlash] = useState({});
   const timersRef = useRef(new Set());
   const later = (fn, ms) => {
@@ -1265,54 +1280,127 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     timersRef.current.add(t);
   };
   const commit = (list) => { shownRef.current = list; setShownIds(list); };
-  const activeRef = useRef(new Map()); // piloto -> cuándo se va su barra
+  // piloto -> { up, leaveAt, goneAt }: color de su barra, cuándo empieza a recogerse y cuándo ha salido del todo
+  const activeRef = useRef(new Map());
+  const isBusy = (id, t) => (activeRef.current.get(id)?.goneAt || 0) > t;
   const flashIds = (pairs) => {
-    const at = performance.now();
-    pairs.forEach(([id]) => activeRef.current.set(id, at + OVERTAKE_MS + 120));
+    const t = performance.now();
+    const dur = durRef.current;
+    const leaveAt = t + Math.round(dur * 0.92);
+    const goneAt = t + dur + 120; // un pelín después de que termine la animación, para no cortar la salida
+    pairs.forEach(([id, up]) => activeRef.current.set(id, { up, leaveAt, goneAt }));
     setFlash((f) => {
       const next = { ...f };
-      pairs.forEach(([id, up]) => { next[id] = { up, at }; });
+      // Si ya tenía su barra del mismo color (gana o pierde varios puestos seguidos), sigue la misma: solo se alarga
+      pairs.forEach(([id, up]) => { next[id] = f[id] && f[id].up === up && !f[id].leaving ? f[id] : { up, at: t, dur }; });
       return next;
     });
-    later(() => setFlash((f) => {
-      const next = { ...f };
-      pairs.forEach(([id]) => { if (next[id]?.at === at) delete next[id]; });
-      return next;
-    }), OVERTAKE_MS + 120); // un pelín después de que termine la animación, para no cortar la salida
+    later(() => {
+      const now = performance.now();
+      const ids = pairs.map(([id]) => id).filter((id) => (activeRef.current.get(id)?.leaveAt || 0) <= now + 5);
+      if (!ids.length) return;
+      setFlash((f) => {
+        const next = { ...f };
+        ids.forEach((id) => { if (next[id]) next[id] = { ...next[id], leaving: true }; });
+        return next;
+      });
+      later(() => setFlash((f) => {
+        const next = { ...f };
+        ids.forEach((id) => { if (next[id]?.leaving && !isBusy(id, performance.now() + 5)) delete next[id]; });
+        return next;
+      }), goneAt - leaveAt);
+    }, leaveAt - t);
   };
-  const apply = (ids) => {
-    const prev = shownRef.current;
-    if (!prev || finishedRef.current) return commit(ids);
-    const now = new Set(ids);
-    const before = prev.filter((id) => now.has(id)); // los caídos salen sin contar como adelantamiento
-    const prevIdx = new Map(before.map((id, k) => [id, k]));
-    const moved = ids.map((id, k) => [id, prevIdx.has(id) ? Math.sign(prevIdx.get(id) - k) : 0]).filter(([, d]) => d !== 0);
-    // Sin cambios, o un salto masivo (salida, saltar al resultado): se aplica tal cual
-    if (!moved.length || moved.length > 8 || before.length !== ids.length) return commit(ids);
-    // Si alguno ya tiene su barra puesta, se espera a que se vaya: así las dos barras de cada
-    // adelantamiento entran y salen siempre juntas (lo que pase mientras se junta en el siguiente).
+  const snap = (ids) => { genRef.current++; inflightRef.current = new Set(); queueRef.current = []; tailRef.current = ids; commit(ids); };
+  const pump = () => {
+    if (finishedRef.current) return;
+    const q = queueRef.current;
+    if (!q.length) return;
     const t = performance.now();
-    const busyUntil = Math.max(0, ...moved.map(([id]) => activeRef.current.get(id) || 0));
-    if (busyUntil > t) {
-      frozenRef.current = true;
-      later(() => { frozenRef.current = false; apply(latestRef.current); }, busyUntil - t + 40);
+    // Si la torre se ha quedado demasiado atrás respecto a la pista, se pone al día de golpe
+    if (t - q[0].at > lagRef.current) return snap(tailRef.current);
+    // Un adelantamiento sale si sus dos pilotos están libres y ninguno tiene otro pendiente antes
+    // (si comparten piloto hay que respetar el orden; si no, da igual cuál vaya primero).
+    const blocked = new Set(inflightRef.current);
+    const batch = [];
+    let wake = Infinity;
+    // Libre: sin barra, o con la barra del mismo color todavía puesta (encadena sin esperar).
+    const waitFor = (id, up) => {
+      const a = activeRef.current.get(id);
+      return !a || a.goneAt <= t || (a.up === up && a.leaveAt > t) ? 0 : a.goneAt;
+    };
+    for (const s of q) {
+      const free = !blocked.has(s.up) && !blocked.has(s.down);
+      const busy = Math.max(waitFor(s.up, true), waitFor(s.down, false));
+      if (free && !busy) batch.push(s);
+      else if (free) wake = Math.min(wake, busy);
+      blocked.add(s.up);
+      blocked.add(s.down);
+    }
+    if (!batch.length) {
+      // Se vuelve a mirar cuando se vaya la primera barra que lo impide
+      if (wake < Infinity && !(wakeRef.current > t && wakeRef.current <= wake + 40)) {
+        wakeRef.current = wake + 40;
+        later(pump, wake - t + 40);
+      }
       return;
     }
-    flashIds(moved.map(([id, d]) => [id, d > 0]));
-    commit(before);
-    frozenRef.current = true;
+    const taken = new Set(batch);
+    queueRef.current = q.filter((s) => !taken.has(s));
+    flashIds(batch.flatMap((s) => [[s.up, true], [s.down, false]]));
+    // Los dos pilotos cambian de fila al cabo de un rato; mientras, los demás pueden empezar los suyos
+    const gen = genRef.current;
+    batch.forEach((s) => { inflightRef.current.add(s.up); inflightRef.current.add(s.down); });
     later(() => {
-      frozenRef.current = false;
-      commit(ids);
-      if (latestRef.current.join(",") !== ids.join(",")) apply(latestRef.current);
-    }, OVERTAKE_SWAP_MS);
+      if (finishedRef.current || gen !== genRef.current) return;
+      batch.forEach((s) => { inflightRef.current.delete(s.up); inflightRef.current.delete(s.down); });
+      const list = shownRef.current.slice();
+      batch.forEach(({ up, down }) => {
+        const i = list.indexOf(up);
+        const j = list.indexOf(down);
+        if (i > j && j >= 0) { list.splice(i, 1); list.splice(j, 0, up); }
+      });
+      commit(list);
+      pump();
+    }, Math.round(OVERTAKE_SWAP_MS * durRef.current / OVERTAKE_MS));
+  };
+  const onOrder = (ids) => {
+    const prevTail = tailRef.current;
+    if (!shownRef.current || !prevTail) return snap(ids);
+    const now = new Set(ids);
+    const tail = prevTail.filter((id) => now.has(id)); // los caídos salen sin contar como adelantamiento
+    if (tail.length !== ids.length) return snap(ids);
+    if (tail.length !== prevTail.length) {
+      queueRef.current = queueRef.current.filter((s) => now.has(s.up) && now.has(s.down));
+      commit(shownRef.current.filter((id) => now.has(id)));
+    }
+    // De lo pendiente al orden nuevo, adelantamiento a adelantamiento (cambios de dos en dos vecinos)
+    const target = new Map(ids.map((id, k) => [id, k]));
+    const cur = tail.slice();
+    const swaps = [];
+    const t = performance.now();
+    for (let changed = true; changed && swaps.length <= OVERTAKE_SNAP;) {
+      changed = false;
+      for (let i = 0; i + 1 < cur.length; i++) {
+        if (target.get(cur[i]) > target.get(cur[i + 1])) {
+          swaps.push({ up: cur[i + 1], down: cur[i], at: t });
+          [cur[i], cur[i + 1]] = [cur[i + 1], cur[i]];
+          changed = true;
+        }
+      }
+    }
+    if (!swaps.length) { tailRef.current = ids; return; }
+    // Un vuelco masivo (la salida, saltar al resultado) se aplica tal cual
+    if (swaps.length > OVERTAKE_SNAP) return snap(ids);
+    queueRef.current = [...queueRef.current, ...swaps];
+    tailRef.current = ids;
+    pump();
   };
   const runningKey = running.map((r) => r.id).join(",");
   useEffect(() => {
     const ids = runningKey ? runningKey.split(",") : [];
-    latestRef.current = ids;
-    if (finished) { frozenRef.current = false; commit(ids); return; }
-    if (!frozenRef.current) apply(ids);
+    if (finished) { snap(ids); return; }
+    onOrder(ids);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runningKey, finished]);
   useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
@@ -1362,7 +1450,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     if (k < 0 || !next || next.kind === "out") { crashRef.current.delete(id); bump(); return; }
     if (next.kind === "run") {
       // Si ya tenía barra, se vuelve verde sin reiniciarla; si no, entra la suya
-      if ((activeRef.current.get(next.id) || 0) > performance.now()) setFlash((f) => (f[next.id] ? { ...f, [next.id]: { ...f[next.id], up: true } } : f));
+      if (isBusy(next.id, performance.now())) setFlash((f) => (f[next.id] ? { ...f, [next.id]: { ...f[next.id], up: true } } : f));
       else flashIds([[next.id, true]]);
     }
     c.slot = k + 1;
@@ -1444,7 +1532,7 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
         </span>
         {fl && (
           <span key={fl.at} data-flash={fl.up ? "up" : "down"} data-flash-at={fl.at} className="absolute inset-0 flex items-center" aria-hidden
-            style={{ background: fl.up ? "#7DDB3F" : "#F4DE2E", color: "#0B0B0D", animation: `towerSweep ${OVERTAKE_MS}ms linear both` }}>
+            style={{ background: fl.up ? "#7DDB3F" : "#F4DE2E", color: "#0B0B0D", animation: fl.leaving ? `towerSweepOut ${Math.round(fl.dur * 0.08)}ms linear both` : `towerSweepIn ${Math.round(fl.dur * 0.09)}ms linear both` }}>
             <span className="flex-shrink-0 flex items-center justify-end" style={{ width: z.posW, paddingRight: Math.round(z.posF * 0.5) }}>
               {fl.up ? <ChevronUp size={Math.round(z.nameF * 1.15)} strokeWidth={3} /> : <ChevronDown size={Math.round(z.nameF * 1.15)} strokeWidth={3} />}
             </span>
