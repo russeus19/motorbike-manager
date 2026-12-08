@@ -103,6 +103,7 @@ import { precontractBreakFee } from "./utils/marketStatus.js";
 import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatience, negotiationThermometer, pickNegotiationLine, teamNegotiationThermometer } from "./utils/negotiationDialogue.js";
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
+import { repairLostRiderAges } from "./utils/ageRepair.js";
 import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2EchFreeAgents, seedMoto3JuniorFreeAgents, seedMoto4EcFreeAgents, seedR3CupFreeAgents, seedStockEchFreeAgents } from "./utils/riderGeneration.js";
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
@@ -925,7 +926,7 @@ export default function MotorbikeManager() {
     // Partidas guardadas antes del arreglo: recupera las temporadas que
     // faltaban en el historial de cada piloto (y endereza las dañadas por
     // un ascenso de Modo Carrera)
-    setGame((g) => backfillGameHistories(repairCareerSeasonDrift(g)));
+    setGame((g) => repairLostRiderAges(backfillGameHistories(repairCareerSeasonDrift(g))));
     // Si el perfil del mánager se ha editado (nombre, nacionalidad, cara),
     // la partida lo recoge al cargarla
     if (data.manager?.id) {
