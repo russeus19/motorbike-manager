@@ -5092,7 +5092,8 @@ export default function MotorbikeManager() {
       const byManufacturer = candidateSeatsByManufacturer(motogpSeatTiersForReassignment, motogpTeamsForReassignment, motogpStandingsForMarket);
       const playerIsFactory = ctxCategory === "motogp" && motogpSeatTiersForReassignment[finalPlayerTeamWithExpectation.name]?.every((t) => t === "factory");
       const candidates = playerIsFactory ? byManufacturer[finalPlayerTeamWithExpectation.manufacturer] : null;
-      if (candidates?.length) {
+      // Solo hay algo que elegir si hay más asientos satélite que motos cliente-top
+      if (candidates?.length > (candidates?.[0]?.customerTopSlots ?? 0)) {
         setPendingSeatSelection({ manufacturer: finalPlayerTeamWithExpectation.manufacturer, candidates });
       }
     }

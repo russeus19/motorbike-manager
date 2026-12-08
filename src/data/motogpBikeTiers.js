@@ -507,7 +507,12 @@ export function candidateSeatsByManufacturer(tiersMap, allTeams, riderStandings)
     });
     if (!candidateSeats.some((s) => s.tier === "previous")) return;
 
-    const customerTopSlots = candidateSeats.filter((s) => s.tier === "customerTop").length;
+    // La marca reparte siempre sus motos cliente-top (MOTOGP_CUSTOMER_TOP_CAPACITY)
+    // entre los satélites que tenga. Bug corregido: antes contaba las que ya
+    // había en uso, así que si Ducati se quedaba con un solo satélite
+    // (cliente-top + año pasado), seguía repartiendo una sola y había que
+    // elegir quién se la llevaba, como si solo tuviera tres motos de fábrica.
+    const customerTopSlots = Math.min(MOTOGP_CUSTOMER_TOP_CAPACITY, candidateSeats.length);
     const scored = candidateSeats.map((s) => {
       const r = s.rider;
       const teamObj = teams.find((t) => t.name === s.teamName);
