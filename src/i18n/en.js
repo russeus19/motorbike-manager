@@ -2428,4 +2428,11 @@ export const EN = {
   "En el aire": "Up in the air",
   "Ronda {0} / {1}": "Round {0} / {1}",
   "Exp. {0}/{1}": "XP {0}/{1}",
+  "Mundial de Resistencia (EWC)": "Endurance World Championship (EWC)",
+  "Japón JSB1000": "All Japan JSB1000",
+  "Japón J-GP3": "All Japan J-GP3",
+  "Japón ST1000": "All Japan ST1000",
+  "Italia MiniGP 50 cc": "Italian MiniGP 50cc",
+  "Copa de Europa de Supersport": "European Supersport Cup",
+  "Italia Minimoto Júnior": "Italian Junior Minimoto",
 };
