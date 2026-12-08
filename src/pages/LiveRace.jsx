@@ -817,7 +817,7 @@ function useDragScroll() {
 /* Grafismo de WorldSBK (Superbike, Supersport, Sportbike y WorldWCR)  */
 /* ------------------------------------------------------------------ */
 // Grafismo de WorldSBK: Superbike, Supersport, Sportbike, WorldWCR y R3 World Cup.
-// El de MotoGP es para MotoGP, Moto2 y Moto3. MotoJunior aún no tiene el suyo (de momento usa el de MotoGP).
+// El de MotoGP es para MotoGP, Moto2 y Moto3; las de MotoJunior usan su versión en blanco (JUNIOR_GFX).
 const WSBK_CATEGORIES = new Set(["superbikes", "supersport", "sportbike", "worldwcr", "r3cup"]);
 const SBK_FONT = '"TT Supermolot Neue", "Rajdhani", sans-serif';
 const SBK_RED = "#E3001B";
@@ -1161,6 +1161,18 @@ const MGP_EXPANDED = '"MGP Display Expanded", "MGP Display", Rajdhani, sans-seri
 // Recorta la caja de línea a la altura de mayúsculas: así posición, nombre y dorsal quedan centrados ópticamente en la fila.
 const CAP_TRIM = { textBox: "trim-both cap alphabetic", lineHeight: 1 };
 const TOWER_BG = "#0B0B0D";
+// Road to MotoGP (Moto3 Junior, Moto2 ECh, Moto4 EC y Stock ECh): la misma torre que MotoGP pero en blanco,
+// texto negro y el dorsal sobre un degradado (claro → oscuro) del color de cada campeonato.
+const JUNIOR_GFX = {
+  moto3junior: { from: "#1A34B8", to: "#07103A", lapOf: true },
+  moto2ech: { from: "#BCC93F", to: "#97A535" },
+  moto4ec: { from: "#E8A85A", to: "#CC803A" },
+  stockech: { from: "#46907C", to: "#24443A" },
+};
+const JR_BG = "#F6F6F6";
+const JR_INK = "#0B0B0D";
+// Los logos son claros (pensados para fondo oscuro): un contorno fino los hace legibles sobre blanco
+const JR_LOGO_FILTER = "saturate(1.6) drop-shadow(0 0 0.6px rgba(0,0,0,0.75)) drop-shadow(0 0 0.4px rgba(0,0,0,0.6))";
 const OVERTAKE_MS = 3000; // lo que dura la barra de adelantamiento en la torre
 // Las dos barras entran a la vez (0,26 s), se quedan iluminadas en su sitio y, al cabo de este
 // tiempo, el verde sube a la posición del amarillo y el amarillo baja a la del verde.
@@ -1218,10 +1230,17 @@ function towerSizes(compact) {
 
 function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp, board, playerRiderIds, plansById, projectionsById, open, compact, showGaps, onToggleGaps, yellowFlag, onCrash }) {
   const z = towerSizes(compact);
+  const jr = JUNIOR_GFX[category] || null;
+  const bg = jr ? JR_BG : TOWER_BG;
+  const ink = jr ? JR_INK : "#FFFFFF";
   const drag = useDragScroll();
   const running = board.order.filter((r) => r.status !== "crashed");
   const out = board.order.filter((r) => r.status === "crashed");
   const shownLap = finished ? laps : lap;
+  const toGo = Math.max(0, laps - lap + 1);
+  const jrTitle = kind === "sprint" ? "SPRINT" : "RACE";
+  const jrLapF = compact ? 19 : z.lapF;
+  const jrDeF = compact ? 8.5 : z.deF;
   // Adelantamientos: comparando el orden con el anterior (sin contar a los caídos),
   // quien sube se marca en verde con flecha arriba y quien baja en amarillo con flecha abajo.
   // Orden que se pinta: va un paso por detrás del real para que, al haber un adelantamiento,
@@ -1386,9 +1405,9 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
   };
   const renderGapRow = (id, gap, y) => (
     <div key={`gap-${id}`} className="absolute left-0 right-0 top-0 flex items-center" aria-label={gap == null ? undefined : `GAP ${gap.toFixed(3)}`}
-      style={{ height: z.rowH, padding: `0 ${z.padX}px 0 ${Math.round(z.posW * 0.3)}px`, background: "linear-gradient(90deg, #5C5C61, #45454A)", color: "#FFFFFF",
+      style={{ height: z.rowH, padding: `0 ${z.padX}px 0 ${Math.round(z.posW * 0.3)}px`, background: jr ? "#E1E1E1" : "linear-gradient(90deg, #5C5C61, #45454A)", color: jr ? "#2A2A2C" : "#FFFFFF",
         transform: `translateY(${y}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)", animation: "gfxFadeIn 220ms ease-out both" }}>
-      <span style={{ fontFamily: MGP_EXPANDED, fontWeight: 300, fontSize: z.nameF, ...CAP_TRIM }}>GAP</span>
+      <span style={{ fontFamily: MGP_EXPANDED, fontWeight: 300, fontSize: z.nameF, color: jr ? "#7A7A7E" : undefined, ...CAP_TRIM }}>GAP</span>
       <span className="flex-1" />
       <span className="tabular-nums" style={{ fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: z.nameF, ...CAP_TRIM }}>{gap == null ? "" : gap.toFixed(3)}</span>
     </div>
@@ -1399,20 +1418,21 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     const inPit = !isOut && r.pitBlend > 0.05 && !finished;
     const marker = isOut ? null : inPit ? "BOX" : llp(r.id) ? "LLP" : null;
     const fl = !isOut && flash[r.id];
-    const boxBg = isOut ? "#3A3D44" : r.info.teamColor || "#555";
+    const boxBg = isOut ? "#3A3D44" : jr ? `linear-gradient(90deg, ${jr.from}, ${jr.to})` : r.info.teamColor || "#555";
+    const boxInk = jr ? "#FFFFFF" : textOnColor(boxBg);
     return (
       <div key={r.id} className="absolute left-0 right-0 top-0 flex items-center" style={{ height: z.rowH, paddingRight: z.padX - 2, opacity: isOut ? 0.45 : 1, transform: `translateY(${slot}px)`, transition: "transform 320ms cubic-bezier(.3,.7,.2,1)" }}>
         {marker && (
           <span className="absolute flex items-center justify-center rounded-full font-bold" style={{ left: -(z.mark + 5), width: z.mark, height: z.mark, fontSize: z.markF, fontFamily: MGP_TEXT, background: marker === "LLP" ? "#E8C21A" : "#FFFFFF", color: "#0B0B0D", boxShadow: "0 0 0 2px rgba(11,11,13,0.85)" }}>{marker}</span>
         )}
         {mine && <span className="absolute inset-y-[3px] w-[3px] rounded-sm" style={{ left: -5, background: "#FFFFFF" }} />}
-        <span className="flex-shrink-0 text-right tabular-nums" style={{ width: z.posW, paddingRight: Math.round(z.posF * 0.5), fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: z.posF, color: "#FFFFFF", ...CAP_TRIM }}>{isOut ? "–" : i + 1}</span>
-        <span className="flex-shrink-0 truncate" style={{ width: z.nameW, fontFamily: MGP_DISPLAY, fontSize: z.nameF, letterSpacing: "0.01em", color: "#FFFFFF", ...CAP_TRIM, paddingBlock: 4 }}>
+        <span className="flex-shrink-0 text-right tabular-nums" style={{ width: z.posW, paddingRight: Math.round(z.posF * 0.5), fontFamily: MGP_EXPANDED, fontWeight: 700, fontSize: z.posF, color: ink, ...CAP_TRIM }}>{isOut ? "–" : i + 1}</span>
+        <span className="flex-shrink-0 truncate" style={{ width: z.nameW, fontFamily: MGP_DISPLAY, fontSize: z.nameF, letterSpacing: "0.01em", color: ink, ...CAP_TRIM, paddingBlock: 4 }}>
           {initial && <span style={{ fontWeight: 300, marginRight: Math.round(z.nameF * 0.3) }}>{initial}</span>}
           <span style={{ fontWeight: 500 }}>{sn}</span>
         </span>
         <span className="flex-1" style={{ minWidth: 6 }} />
-        <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: z.numW, height: z.boxH, borderRadius: 2, background: boxBg, color: textOnColor(boxBg), fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: z.numF, lineHeight: 1 }}>
+        <span className="flex-shrink-0 flex items-center justify-center tabular-nums" style={{ width: z.numW, height: z.boxH, borderRadius: 2, background: boxBg, color: boxInk, fontFamily: MGP_EXPANDED, fontWeight: 500, fontSize: z.numF, lineHeight: 1 }}>
           <span style={CAP_TRIM}>{r.info.number ?? ""}</span>
         </span>
         {fl && (
@@ -1434,20 +1454,46 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
     <div className="flex flex-col min-h-0 cursor-pointer" role="button" tabIndex={0} aria-pressed={showGaps}
       onClick={() => { if (!drag.consumeDrag()) onToggleGaps(); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggleGaps(); } }}
       title={showGaps ? tx("Ver solo posiciones") : tx("Ver diferencias")} style={{ pointerEvents: "auto", maxHeight: "100%" }}>
-      <div className="flex-shrink-0 text-left" style={{ background: TOWER_BG, padding: `${z.padX}px ${z.padX}px ${z.padX - 2}px`, borderRadius: "4px 4px 0 0" }}>
-        <ChampionshipLogo categoryKey={category} area={z.logoW * z.logoH * 0.7} maxHeight={z.logoH} maxWidth={z.logoW} style={{ filter: "brightness(0) invert(1)" }} />
-        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: titleSize(sessionTitle(kind).toUpperCase(), z), lineHeight: 1.05, color: "#FFFFFF", letterSpacing: "0.01em", marginTop: 1, whiteSpace: "nowrap" }}>{sessionTitle(kind).toUpperCase()}</div>
-        <div style={{ height: 3, background: "rgba(255,255,255,0.35)", margin: "6px 0 5px", borderRadius: 2 }} />
-        <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: z.labelF, lineHeight: 1, color: "#FFFFFF" }}>{finished ? "FINAL" : "LAP"}</div>
-        <div className="flex items-baseline gap-1" style={{ fontFamily: MGP_DISPLAY, color: "#FFFFFF", lineHeight: 1, marginTop: 2 }}>
-          <span style={{ fontWeight: 500, fontSize: z.lapF }}>{shownLap}</span>
-          <span style={{ fontWeight: 500, fontSize: z.deF }}>OF</span>
-          <span style={{ fontWeight: 500, fontSize: z.lapF }}>{laps}</span>
+      {jr ? (
+        <div className="flex-shrink-0 text-center" style={{ background: JR_BG, padding: `${z.padX}px ${z.padX}px ${z.padX - 3}px`, borderRadius: "4px 4px 0 0", color: JR_INK }}>
+          <ChampionshipLogo categoryKey={category} area={z.logoW * z.logoH * 1.5} maxHeight={Math.round(z.logoH * 1.9)} maxWidth={Math.round(z.width() * 0.6)} className="mx-auto" style={{ filter: jr.logoFilter || JR_LOGO_FILTER }} />
+          <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: titleSize(jrTitle, z), lineHeight: 1.05, color: "#6E6E72", letterSpacing: "0.01em", marginTop: 2, whiteSpace: "nowrap" }}>{jrTitle}</div>
+          {/* Raya gris con lo recorrido de carrera en el color del campeonato */}
+          <div className="relative overflow-hidden" style={{ height: 3, background: "#C0C0C2", margin: "5px 0 6px", borderRadius: 2 }}>
+            <span className="absolute inset-y-0 left-0" style={{ width: `${Math.round(100 * Math.min(1, finished ? 1 : Math.max(0, lap - 1) / Math.max(1, laps)))}%`, background: jr.to, transition: "width 600ms ease-out" }} />
+          </div>
+          {jr.lapOf ? (
+            <div className="flex items-baseline justify-center gap-1" style={{ fontFamily: MGP_DISPLAY, lineHeight: 1, whiteSpace: "nowrap" }}>
+              <span style={{ fontWeight: 500, fontSize: jrDeF }}>{finished ? "FINAL" : "LAP"}</span>
+              <span className="tabular-nums" style={{ fontWeight: 500, fontSize: jrLapF }}>{shownLap}</span>
+              <span style={{ fontWeight: 500, fontSize: jrDeF }}>OF</span>
+              <span className="tabular-nums" style={{ fontWeight: 500, fontSize: jrLapF }}>{laps}</span>
+            </div>
+          ) : finished || toGo <= 1 ? (
+            <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 700, fontSize: Math.round(jrLapF * 0.62), lineHeight: 1, whiteSpace: "nowrap", paddingBlock: Math.round(jrLapF * 0.16) }}>{finished ? "FINISH" : "LAST LAP"}</div>
+          ) : (
+            <div className="flex items-baseline justify-center gap-1.5" style={{ fontFamily: MGP_DISPLAY, lineHeight: 1, whiteSpace: "nowrap" }}>
+              <span className="tabular-nums" style={{ fontWeight: 500, fontSize: jrLapF }}>{toGo}</span>
+              <span style={{ fontWeight: 700, fontSize: jrDeF }}>LAPS TO GO</span>
+            </div>
+          )}
         </div>
-      </div>
+      ) : (
+        <div className="flex-shrink-0 text-left" style={{ background: TOWER_BG, padding: `${z.padX}px ${z.padX}px ${z.padX - 2}px`, borderRadius: "4px 4px 0 0" }}>
+          <ChampionshipLogo categoryKey={category} area={z.logoW * z.logoH * 0.7} maxHeight={z.logoH} maxWidth={z.logoW} style={{ filter: "brightness(0) invert(1)" }} />
+          <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 400, fontSize: titleSize(sessionTitle(kind).toUpperCase(), z), lineHeight: 1.05, color: "#FFFFFF", letterSpacing: "0.01em", marginTop: 1, whiteSpace: "nowrap" }}>{sessionTitle(kind).toUpperCase()}</div>
+          <div style={{ height: 3, background: "rgba(255,255,255,0.35)", margin: "6px 0 5px", borderRadius: 2 }} />
+          <div style={{ fontFamily: MGP_DISPLAY, fontWeight: 500, fontSize: z.labelF, lineHeight: 1, color: "#FFFFFF" }}>{finished ? "FINAL" : "LAP"}</div>
+          <div className="flex items-baseline gap-1" style={{ fontFamily: MGP_DISPLAY, color: "#FFFFFF", lineHeight: 1, marginTop: 2 }}>
+            <span style={{ fontWeight: 500, fontSize: z.lapF }}>{shownLap}</span>
+            <span style={{ fontWeight: 500, fontSize: z.deF }}>OF</span>
+            <span style={{ fontWeight: 500, fontSize: z.lapF }}>{laps}</span>
+          </div>
+        </div>
+      )}
       {open && (
         <div ref={drag.ref} {...drag.handlers} className="min-h-0 overflow-y-auto" style={{ marginLeft: -(z.mark + 8), paddingLeft: z.mark + 8, scrollbarWidth: "none", touchAction: "pan-y" }}>
-          <div style={{ background: TOWER_BG, padding: "3px 0 2px" }}>
+          <div style={{ background: jr ? "rgba(246,246,246,0.97)" : TOWER_BG, padding: "3px 0 2px" }}>
           {(() => {
             // Con las diferencias abiertas, entre cada dos pilotos en carrera va una fila GAP
             const nodes = [];
@@ -1478,9 +1524,9 @@ function BroadcastTower({ category, kind, gpName, lap, laps, finished, wet, damp
           </div>
         </div>
       )}
-      <div className="flex-shrink-0 flex items-center gap-1.5" style={{ background: TOWER_BG, padding: `5px ${z.padX}px 7px`, borderRadius: "0 0 4px 4px", borderTop: open ? "1px solid rgba(255,255,255,0.08)" : "none" }}>
-        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_TEXT, fontWeight: 500, fontSize: z.footF, color: "#FFFFFF" }}>{gpHashtag(gpName)}</span>
-        <span className="flex-shrink-0" style={{ color: wet || damp ? COLORS.ice : "rgba(255,255,255,0.6)" }} title={wet ? tx("Mojado") : damp ? tx("Húmedo") : tx("Seco")}>
+      <div className="flex-shrink-0 flex items-center gap-1.5" style={{ background: bg, padding: `5px ${z.padX}px 7px`, borderRadius: "0 0 4px 4px", borderTop: open ? `1px solid ${jr ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.08)"}` : "none" }}>
+        <span className="min-w-0 flex-1 truncate" style={{ fontFamily: MGP_TEXT, fontWeight: 500, fontSize: z.footF, color: jr ? "#5E5E62" : "#FFFFFF" }}>{jr ? "#MotoJunior" : gpHashtag(gpName)}</span>
+        <span className="flex-shrink-0" style={{ color: wet || damp ? (jr ? "#2E7FC1" : COLORS.ice) : jr ? "rgba(0,0,0,0.45)" : "rgba(255,255,255,0.6)" }} title={wet ? tx("Mojado") : damp ? tx("Húmedo") : tx("Seco")}>
           {wet ? <CloudRain size={12} /> : damp ? <CloudDrizzle size={12} /> : <Sun size={12} />}
         </span>
       </div>
