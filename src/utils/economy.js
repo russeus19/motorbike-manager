@@ -186,6 +186,12 @@ export function teamRunningCost(scale, tier, categoryKey = null) {
   return Math.round(BASE_RUNNING_COST * logisticsScale * factor);
 }
 
+/** Lo que cuesta llevar al probador como wildcard a un GP (tercera moto,
+ * mecánicos y viaje): medio fin de semana de estructura. */
+export function wildcardEntryCost(scale, tier, categoryKey = null) {
+  return Math.round(teamRunningCost(scale, tier, categoryKey) * 0.5);
+}
+
 function clamp01(v) {
   return Math.max(0, Math.min(1, v || 0));
 }

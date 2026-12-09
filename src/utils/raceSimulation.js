@@ -1,6 +1,6 @@
 import { INJURY_LABELS, INJURY_NAMES } from "../data/injuries.js";
 import { POINTS } from "../data/pointsSystem.js";
-import { availableTestRider, bikeAvg } from "./bikeDevelopment.js";
+import { availableTestRider, bikeAvg, WILDCARDS_PER_GP, WILDCARDS_PER_SEASON } from "./bikeDevelopment.js";
 import { crewChiefForRider, crewPaceMod } from "./staff.js";
 import { circuitBikeFit, circuitRiderFit } from "./circuitFit.js";
 import { clamp, pick, randInt, weightedPick } from "./random.js";
@@ -85,7 +85,7 @@ export function raceLineup(team) {
     })
     .filter(Boolean)
     // Wildcard del probador (MotoGP, utils/bikeDevelopment.js)
-    .concat(team.wildcardNext && availableTestRider(team) ? [{ ...team.testRider, wildcard: true }] : []);
+    .concat(team.wildcardNext && (team.wildcardsUsed || 0) < WILDCARDS_PER_SEASON && availableTestRider(team) ? [{ ...team.testRider, wildcard: true }] : []);
 }
 
 
@@ -95,9 +95,14 @@ export function raceLineup(team) {
 export function buildEntries(teamsList, ctx = null) {
   const entries = [];
   const seen = new Set(); // un mismo piloto nunca sale dos veces en parrilla
+  // Como mucho WILDCARDS_PER_GP wildcards por GP: primero el tuyo y después
+  // por orden de equipo (igual en todas las sesiones del fin de semana)
+  const wildcardTeams = teamsList.filter((t) => raceLineup(t).some((r) => r.wildcard));
+  const allowedWildcards = new Set([...wildcardTeams.filter((t) => t.id === "player"), ...wildcardTeams.filter((t) => t.id !== "player")].slice(0, WILDCARDS_PER_GP).map((t) => t.id));
   teamsList.forEach((t) => {
     const bAvg = bikeAvg(t.bike);
     raceLineup(t).forEach((r) => {
+      if (r.wildcard && !allowedWildcards.has(t.id)) return;
       if (seen.has(r.id)) return;
       seen.add(r.id);
       // Su jefe de mecánicos (el del puesto: un sustituto hereda el del titular)

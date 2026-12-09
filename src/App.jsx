@@ -115,7 +115,7 @@ import { agesOutNextSeason, healOverWinter, healTeamOverWinter, isUnprovenRegen,
 import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
-import { factoryUpkeep, manufacturerSupport, organizerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost } from "./utils/economy.js";
+import { factoryUpkeep, manufacturerSupport, organizerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, wildcardEntryCost } from "./utils/economy.js";
 import { ensurePoolHasSportingStaff, SPORTING_STAFF_ROLES, staffImprovedSalary, staffStayChance, renewAllExpiringStaff, withStarterStaffContracts, evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
 import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
@@ -3142,6 +3142,15 @@ export default function MotorbikeManager() {
         return res ? bumpCareerStats(r, categoryKey, res.position, res.crashed, res.points, isSprintStyle, res) : r;
       });
 
+      // Wildcard del probador en la sprint: cuenta para su historial y, si
+      // se lesiona, ya no corre el domingo (antes la lesión se perdía)
+      const wildcardRes = t.testRider ? teamResults.find((x) => x.wildcard && x.id === t.testRider.id) : null;
+      if (wildcardRes) {
+        let testRider = bumpCareerStats(t.testRider, categoryKey, wildcardRes.position, wildcardRes.crashed, wildcardRes.points, isSprintStyle, wildcardRes);
+        if (injuriesById[testRider.id]) testRider = { ...testRider, injury: injuriesById[testRider.id] };
+        return { ...t, riders, substitutes, warehouse, testRider, wildcardSprintDone: true };
+      }
+
       return { ...t, riders, substitutes, warehouse };
     });
 
@@ -4025,9 +4034,13 @@ export default function MotorbikeManager() {
     promiseCheck.notes.forEach((text) => notifQueue.push({ type: "market", category, text }));
 
     const playerResults = results.filter((r) => r.teamId === "player");
+    // El wildcard de tu probador no suma premios ni puntos de patrocinio
+    // para el equipo, y llevarlo cuesta dinero
+    const playerOwnResults = playerResults.filter((r) => !r.wildcard);
+    const playerRanWildcard = playerResults.some((r) => r.wildcard) || !!playerTeam.wildcardSprintDone;
     const gridSize = results.length;
-    const prize = playerResults.reduce((s, r) => s + prizeForPosition(r.position, r.crashed, scale, gridSize), 0);
-    const runningCost = Math.round(teamRunningCost(scale, playerTeam.tier, category) * managerRunningCostFactor(game?.manager?.attrs));
+    const prize = playerOwnResults.reduce((s, r) => s + prizeForPosition(r.position, r.crashed, scale, gridSize), 0);
+    const runningCost = Math.round(teamRunningCost(scale, playerTeam.tier, category) * managerRunningCostFactor(game?.manager?.attrs)) + (playerRanWildcard ? wildcardEntryCost(scale, playerTeam.tier, category) : 0);
     const support = organizerSupport(scale, playerTeam.tier, category);
 
     // Player-facing race recap + notable results
@@ -4202,9 +4215,9 @@ export default function MotorbikeManager() {
     // clause (see utils/sponsors.js) — checked here, right after the
     // race, using this exact race's own result, not anything averaged
     // over the season.
-    const playerPointsThisRace = playerResults.reduce((s, r) => s + (r.points || 0), 0);
+    const playerPointsThisRace = playerOwnResults.reduce((s, r) => s + (r.points || 0), 0);
     const sponsorIncome = sponsorGpIncome(playerTeamAfterRenewals, playerPointsThisRace);
-    const finishedPositions = playerResults.filter((r) => !r.crashed).map((r) => r.position);
+    const finishedPositions = playerOwnResults.filter((r) => !r.crashed).map((r) => r.position);
     const playerBestPosition = finishedPositions.length ? Math.min(...finishedPositions) : null;
     const { team: playerTeamAfterSponsors, brokenSlots: brokenSponsorSlots, newOfferSlots: newSponsorOfferSlots, searchOfferSlots } = applySponsorRaceResult(playerTeamAfterRenewals, playerBestPosition, category, scale, collectActiveSponsorNames(rivalsAfterRenewals));
     brokenSponsorSlots.forEach(({ name, compensation }) => {
@@ -5168,8 +5181,8 @@ export default function MotorbikeManager() {
     // de tu categoría)
     {
       const conceptNotes = [];
-      if (rolledPlayerTeam.newBikeConcept > 0) conceptNotes.push(tx("Pretemporada: la moto nueva ha nacido bien. Los primeros test confirman un paso adelante en todas las áreas (+{0}).", rolledPlayerTeam.newBikeConcept));
-      else if (rolledPlayerTeam.newBikeConcept < 0) conceptNotes.push(tx("Pretemporada: el concepto de la moto nueva no funciona. Los primeros test muestran un paso atrás en todas las áreas ({0}).", rolledPlayerTeam.newBikeConcept));
+      if (rolledPlayerTeam.newBikeConcept > 0) conceptNotes.push(tx("Pretemporada: la moto nueva ha nacido bien. Los primeros test confirman un paso adelante (+{0}).", rolledPlayerTeam.newBikeConcept));
+      else if (rolledPlayerTeam.newBikeConcept < 0) conceptNotes.push(tx("Pretemporada: el concepto de la moto nueva no funciona. Los primeros test muestran un paso atrás ({0}).", rolledPlayerTeam.newBikeConcept));
       const seen = new Set();
       evolvedRivals.forEach((t) => {
         if (!t.newBikeConcept || seen.has(t.manufacturer + (t.newBikeConcept > 0))) return;

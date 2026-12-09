@@ -14,7 +14,7 @@ import { availableTestRider, canEnterWildcard, playerDevFund, canStartFacilityUp
 import { styleLabel } from "../utils/bikeConfidence.js";
 import { ensureSponsors } from "../utils/sponsors.js";
 import { initWarehouse, warehouseCost } from "../utils/warehouseEngine.js";
-import { factoryUpkeep } from "../utils/economy.js";
+import { factoryUpkeep, wildcardEntryCost } from "../utils/economy.js";
 import { tx, txj } from "../i18n/index.js";
 
 /*
@@ -142,6 +142,9 @@ function ProjectSlot({ area, kind, team, budget, scale, accent, onStart, categor
         <span className="truncate">{when}</span>
         <span className="flex-shrink-0 font-semibold" style={{ color: COLORS.text }}>{compactMoneyHub(spec.money)} · {spec.gp} GP</span>
       </div>
+      {kind === "dev" && (team.seasonPackages?.[area] || 0) > 0 && (
+        <div className="text-[11px] mt-0.5" style={{ color: COLORS.gold }}>{txj("Paquete n.º {0} del año en esta área: cada uno rinde menos", (team.seasonPackages[area] || 0) + 1)}</div>
+      )}
       {playerDevFund(team) > 0 && (
         <div className="text-[11px] mt-0.5 text-right" style={{ color: GOOD }}>{playerDevFund(team) >= spec.money ? tx("lo paga el fondo de I+D") : txj("{0} del fondo de I+D", compactMoneyHub(playerDevFund(team)))}</div>
       )}
@@ -155,7 +158,7 @@ function ProjectSlot({ area, kind, team, budget, scale, accent, onStart, categor
 
 /* Pilotos en el desarrollo: qué aporta el probador (y sus wildcards en
    MotoGP) y cada titular. Ver utils/bikeDevelopment.js#devFeedback. */
-function RidersDevSection({ team, category, accent, onToggleWildcard }) {
+function RidersDevSection({ team, category, accent, scale, onToggleWildcard }) {
   const tester = team.testRider;
   const fb = devFeedback(team);
   const available = availableTestRider(team);
@@ -204,7 +207,7 @@ function RidersDevSection({ team, category, accent, onToggleWildcard }) {
           <ActionCard className="w-full" color={team.wildcardNext ? GOOD : accent} tone={team.wildcardNext ? "solid" : "ghost"}
             disabled={!team.wildcardNext && !canEnterWildcard(team, category)} onClick={onToggleWildcard}
             title={team.wildcardNext ? txj("{0} correrá el próximo GP como wildcard", tester.name) : txj("Inscribir a {0} como wildcard", tester.name)}
-            sub={team.wildcardNext ? tx("Pulsa para anularlo") : txj("Adelanta los proyectos · quedan {0} de {1}", left, WILDCARDS_PER_SEASON)}
+            sub={team.wildcardNext ? tx("Pulsa para anularlo") : txj("Adelanta los proyectos · {0} · quedan {1} de {2}", compactMoneyHub(wildcardEntryCost(scale, team.tier, category)), left, WILDCARDS_PER_SEASON)}
             right={<Flag size={18} style={{ color: team.wildcardNext ? GOOD : accent }} className="flex-shrink-0" />} />
         </div>
       )}
@@ -255,7 +258,7 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
         </>
       )}
 
-      <RidersDevSection team={team} category={category} accent={accent} onToggleWildcard={onToggleWildcard} />
+      <RidersDevSection team={team} category={category} accent={accent} scale={scale} onToggleWildcard={onToggleWildcard} />
 
       {!regulationsFor(category).singleMake && <>
       <DrawerTitle color={accent}>{tx("Proyectos por área")}</DrawerTitle>

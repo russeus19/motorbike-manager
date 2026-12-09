@@ -1,7 +1,7 @@
 import { advanceFacilityUpgrades, advanceTeamProjects, aiConsiderFacilityDowngrade, aiConsiderFacilityUpgrade, aiConsiderProject, aiConsiderWildcard, aiDecidePendingPackages, processApprovedPackages } from "./bikeDevelopment.js";
 import { updateBikeConfidenceAfterRace } from "./bikeConfidence.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
-import { factoryUpkeep, manufacturerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, organizerSupport } from "./economy.js";
+import { factoryUpkeep, manufacturerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, organizerSupport, wildcardEntryCost } from "./economy.js";
 import { staffGpSalaryCost } from "./staff.js";
 import { bumpCareerStats } from "./raceSimulation.js";
 import { overallRating, photoIdFor, substituteHireCost } from "./riders.js";
@@ -113,12 +113,16 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   let runningBudget = team.budget || 0;
   let teamForSponsors = team;
   if (!ctx.isPlayer) {
-    const prize = teamResults.reduce((s, r) => s + prizeForPosition(r.position, r.crashed, ctx.scale, raceResults.length), 0);
-    const runningCost = teamRunningCost(ctx.scale, team.tier, categoryKey);
+    // El wildcard del probador no suma premios ni puntos de patrocinio
+    // para el equipo, y llevarlo cuesta dinero
+    const ranWildcard = teamResults.some((r) => r.wildcard) || !!team.wildcardSprintDone;
+    const ownResults = teamResults.filter((r) => !r.wildcard);
+    const prize = ownResults.reduce((s, r) => s + prizeForPosition(r.position, r.crashed, ctx.scale, raceResults.length), 0);
+    const runningCost = teamRunningCost(ctx.scale, team.tier, categoryKey) + (ranWildcard ? wildcardEntryCost(ctx.scale, team.tier, categoryKey) : 0);
     const support = organizerSupport(ctx.scale, team.tier, categoryKey) + manufacturerSupport(ctx.scale, team.tier, categoryKey, sponsorGpIncome(team, 0), (team.concessions?.seasonsLeft ?? 0) > 0, teamSalaryCost(team, categoryKey));
     const salaryCost = teamSalaryCost(team, categoryKey);
-    const sponsorIncome = sponsorGpIncome(team, teamResults.reduce((s, r) => s + (r.points || 0), 0));
-    const teamFinishedPositions = teamResults.filter((r) => !r.crashed).map((r) => r.position);
+    const sponsorIncome = sponsorGpIncome(team, ownResults.reduce((s, r) => s + (r.points || 0), 0));
+    const teamFinishedPositions = ownResults.filter((r) => !r.crashed).map((r) => r.position);
     const teamBestPosition = teamFinishedPositions.length ? Math.min(...teamFinishedPositions) : null;
     const sponsorResult = applySponsorRaceResult(team, teamBestPosition, categoryKey, ctx.scale, ctx.excludeSponsorNames || []);
     teamForSponsors = resolveAiSponsorOffers(sponsorResult.team);
@@ -372,7 +376,10 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
 
   // La lesión del probador también se cura cuando no está sustituyendo
   // (antes solo contaba mientras sustituía)
-  if (!wildcardResult?.injuryResult) {
+  // (si esta ronda aún sustituía a alguien, su lesión ya se ha contado con
+  // los sustitutos: antes se descontaba dos veces el día que lo dejaba)
+  const testerWasSubbing = !!afterAI.testRider && Object.values(afterAI.substitutes || {}).some((s) => s?.id === afterAI.testRider.id);
+  if (!wildcardResult?.injuryResult && !testerWasSubbing) {
     const tr = testRiderBack || afterAI.testRider;
     if (tr?.injury?.gpRemaining > 0 && !Object.values(substitutes).some((s) => s?.id === tr.id)) {
       const gpRemaining = tr.injury.gpRemaining - 1;
@@ -383,7 +390,8 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   let finalBudget = ctx.isPlayer ? afterAI.budget : budgetAfterSubs;
   let midTeam = { ...afterAI, riders, substitutes, warehouse, budget: finalBudget, ...(testRiderBack ? { testRider: testRiderBack } : {}),
     // la wildcard ya se ha corrido (y solo cuenta si de verdad corrió)
-    wildcardNext: false, wildcardsUsed: (afterAI.wildcardsUsed || 0) + (wildcardResult ? 1 : 0) };
+    // (cuenta también si corrió la sprint y se lesionó antes del domingo)
+    wildcardNext: false, wildcardSprintDone: false, wildcardsUsed: (afterAI.wildcardsUsed || 0) + (wildcardResult || afterAI.wildcardSprintDone ? 1 : 0) };
   if (!ctx.isPlayer) midTeam = aiMaybeFireRider(midTeam, categoryKey, ctx, poolRef, notifQueue);
 
   // Everything from here on — warehouse production, R&D, facilities,
@@ -392,7 +400,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   // week-by-week upkeep processTeamWeeklyProgress runs for a rest week
   // too. Delegating here instead of duplicating it keeps the two
   // paths from ever drifting out of sync with each other again.
-  const weekly = processTeamWeeklyProgress(midTeam, categoryKey, { ...ctx, wildcardRan: !!wildcardResult }, notifQueue);
+  const weekly = processTeamWeeklyProgress(midTeam, categoryKey, { ...ctx, wildcardRan: !!wildcardResult || !!afterAI.wildcardSprintDone }, notifQueue);
   // AI callers throughout the codebase all expect a bare team object
   // back from this function, exactly like before this refactor — only
   // the player path (surfaced through runRace, which needs to show the

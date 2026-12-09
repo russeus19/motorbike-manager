@@ -224,10 +224,15 @@ function applyPartFeel(team, pkg) {
   return { ...team, riders };
 }
 
-/* Wildcards del probador (MotoGP): hasta 3 por temporada. Corre un GP
-   con la moto del equipo, puntúa como cualquiera y esa semana los
-   proyectos en marcha avanzan una semana más. */
+/* Wildcards del probador (MotoGP): hasta 3 por temporada y como mucho 2
+   en un mismo GP (si se apuntan más, corren los dos primeros y los demás
+   conservan la suya). Corre un GP con la moto del equipo y suma puntos
+   para él, pero no para el equipo ni para sus premios o patrocinadores;
+   llevar la tercera moto cuesta medio fin de semana de estructura
+   (utils/economy.js#wildcardEntryCost) y esa semana los proyectos en
+   marcha avanzan una semana más. */
 export const WILDCARDS_PER_SEASON = 3;
+export const WILDCARDS_PER_GP = 2;
 
 export function canEnterWildcard(team, categoryKey) {
   return categoryKey === "motogp" && !!availableTestRider(team) && (team.wildcardsUsed || 0) < WILDCARDS_PER_SEASON;
@@ -243,14 +248,15 @@ export function aiConsiderWildcard(team, ctx) {
   return Math.random() < Math.min(1, (left / roundsLeft) * busy) ? { ...team, wildcardNext: true } : team;
 }
 
-/* How much of the expected gain actually lands: acierto (x2), completo
+/* How much of the expected gain actually lands: acierto (+50 %, +3 at most), completo
    (100%), parcial (~80%), limitado (~50%), fallo técnico (~12%) or, now
    and then, paso atrás: the new part is worse than the old one (-1 to
    -3). Whoever tests it can still choose not to fit it. */
 function resolveProjectOutcome(expectedGain, riskChance) {
-  // De vez en cuando, un acierto: la pieza da el doble de lo previsto. Más
-  // probable cuanto más arriesgado era el proyecto
-  if (Math.random() < 0.05 + riskChance * 0.25) return { gain: expectedGain * 2, tier: "acierto" };
+  // De vez en cuando, un acierto: la pieza da la mitad más de lo previsto
+  // (entre +1 y +3; antes era el doble y una sola pieza podía dar +10 o
+  // +12). Más probable cuanto más arriesgado era el proyecto
+  if (Math.random() < 0.05 + riskChance * 0.25) return { gain: expectedGain + clamp(Math.round(expectedGain * 0.5), 1, 3), tier: "acierto" };
   if (Math.random() >= riskChance) return { gain: expectedGain, tier: "completo" };
   const roll = Math.random();
   if (roll < 0.45) return { gain: Math.max(1, Math.round(expectedGain * 0.8)), tier: "parcial" };
