@@ -12,6 +12,7 @@ import { teamDisplayName } from "./teamNaming.js";
 import { buildSeasonHistoryEntry, plansToRetire, teamExpectationTier } from "./seasonHistory.js";
 import { evaluateSeasonVsExpectation } from "./teamExpectations.js";
 import { ownRiderPlansToRetire } from "./riderRetirement.js";
+import { raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { tx } from "../i18n/index.js";
 
 /**
@@ -2107,6 +2108,51 @@ export function nextSeasonCommittedRiderCount(team, marketNegotiations, teamId =
   negs.filter((n) => n.toTeamId === teamId && n.kind !== "renewal" && n.riderTerms?.role !== "probador" && (n.status === "confirmed" || active(n)))
     .forEach((n) => committedIds.add(n.riderId));
   return committedIds.size;
+}
+
+/**
+ * Un agente libre que ya ha firmado por el equipo del jugador se incorpora
+ * en el acto si hay una plaza vacía AHORA, en vez de esperar al cambio de
+ * temporada como los fichajes de pilotos con contrato (que no pueden dejar
+ * a su equipo a mitad de año). Sin esto, quien despedía a un piloto y
+ * negociaba con un libre para sustituirle se quedaba con la plaza vacía
+ * toda la temporada... y con la del año siguiente ya comprometida.
+ *
+ * Firmó para las temporadas siguientes: si llega pasada la mitad de la
+ * actual, lo que queda de ella se le suma al contrato.
+ * Devuelve la misma partida si no hay nadie que incorporar; si lo hay, la
+ * partida actualizada con `joinedNow` (los pilotos, para avisar).
+ */
+export function joinSignedFreeAgentsNow(g) {
+  const team = g?.playerTeam;
+  if (!team || !Array.isArray(team.riders)) return g;
+  const seats = rosterSize(team);
+  if (team.riders.length >= seats) return g;
+  let riders = team.riders;
+  let freeAgents = g.freeAgents || [];
+  let seatTiers = g.motogpSeatTiers;
+  const joinedNow = [];
+  const raceRounds = raceMainRoundsFor(g.category);
+  const pastHalf = (g.round ?? 0) > (raceRounds[Math.floor(raceRounds.length / 2)] ?? 0);
+  const marketNegotiations = (g.marketNegotiations || []).map((n) => {
+    if (n.toTeamId !== "player" || n.kind !== "signing" || n.status !== "confirmed" || n.riderTerms?.role === "probador") return n;
+    if (riders.length >= seats) return n;
+    const rider = freeAgents.find((r) => r.id === n.riderId);
+    if (!rider || !isFreeAgentEligibleForCategory(rider, g.category)) return n;
+    const years = Math.max(1, n.riderTerms?.years ?? 1) + (pastHalf ? 1 : 0);
+    const signed = { ...rider, contractYears: years, salary: n.riderTerms?.salary ?? rider.salary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
+    if (n.riderTerms?.bikeTier && g.category === "motogp") {
+      const row = [...((seatTiers || {})[team.name] || [])];
+      row[riders.length] = n.riderTerms.bikeTier;
+      seatTiers = { ...(seatTiers || {}), [team.name]: row };
+    }
+    riders = [...riders, signed];
+    freeAgents = freeAgents.filter((r) => r.id !== rider.id);
+    joinedNow.push(signed);
+    return { ...n, status: "applied" };
+  });
+  if (!joinedNow.length) return g;
+  return { ...g, playerTeam: { ...team, riders }, freeAgents, marketNegotiations, ...(seatTiers !== g.motogpSeatTiers ? { motogpSeatTiers: seatTiers } : {}), joinedNow };
 }
 
 /**

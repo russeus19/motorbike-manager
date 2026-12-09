@@ -94,7 +94,7 @@ import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderInteg
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
 import { annotateTeammates, buildClassificationDisplay, buildEntries, bumpCareerStats, findInTeamRoster, rollInjury, simulateFullGridRound, simulateQualifying, simulateRound, estimateLaps } from "./utils/raceSimulation.js";
 import { buildGpHistoryEntry } from "./utils/raceHistory.js";
-import { acceptCounterOffer, appendRumors, applyConfirmedNegotiations, applyReleasedAtSeasonEnd, applyRenewalsToTeam, buildMarketSummaryByCategory, createNegotiation, modifyOffer, needsTeamCompensation, nextSeasonCommittedRiderCount, resolvePendingNegotiations, tickMarket, withdrawOffer } from "./utils/marketNegotiations.js";
+import { acceptCounterOffer, appendRumors, applyConfirmedNegotiations, applyReleasedAtSeasonEnd, applyRenewalsToTeam, buildMarketSummaryByCategory, createNegotiation, modifyOffer, needsTeamCompensation, nextSeasonCommittedRiderCount, resolvePendingNegotiations, tickMarket, withdrawOffer, joinSignedFreeAgentsNow } from "./utils/marketNegotiations.js";
 import { processTeamAfterRace, processTeamWeeklyProgress } from "./utils/raceWeekend.js";
 import {
   advanceScoutMissions, advanceSportingDirectorUpgrade, canStartScoutMission, canStartSportingDirectorUpgrade,
@@ -228,6 +228,36 @@ export default function MotorbikeManager() {
     const want = withSatelliteData(game).playerTeam.satelliteData ?? null;
     if (JSON.stringify(want) !== JSON.stringify(game.playerTeam.satelliteData ?? null)) setGame((g) => (g ? withSatelliteData(g) : g));
   }, [game?.seasonNumber, game?.round, game?.category, game?.playerTeam?.name, game?.motogpSeatTiers, game?.satelliteRelations]);
+  // Un agente libre que ya ha firmado por tu equipo se incorpora en cuanto
+  // hay una plaza vacía (utils/marketNegotiations.js): tras el GP en el que
+  // contesta que sí, al aceptar su contraoferta o al cargar una partida que
+  // se quedó atascada en "Completar plantilla" con el fichaje ya cerrado
+  useEffect(() => {
+    if (!game?.playerTeam || (phase !== "season" && phase !== "complete-roster")) return;
+    if (joinSignedFreeAgentsNow(game) === game) return;
+    setGame((g) => {
+      const next = g ? joinSignedFreeAgentsNow(g) : g;
+      if (!next || next === g) return g;
+      const { joinedNow, ...rest } = next;
+      return { ...rest, notifications: mergeNotificationItems(rest.notifications, joinedNow.map((r) => ({
+        type: "market", category: rest.category, riderId: photoIdFor(r),
+        text: tx("{0} se incorpora ya al equipo: teníais una plaza libre.", r.name),
+      })), rest.category) };
+    });
+  }, [phase, game?.marketNegotiations, game?.freeAgents, game?.playerTeam?.riders?.length]);
+  // En "Completar plantilla" no hay un próximo GP que esperar: la oferta a
+  // un agente libre que seguía sin respuesta (hecha antes de llegar a esta
+  // pantalla) se resuelve en el momento. Una sola vez por oferta.
+  const forcedOfferIdsRef = useRef(new Set());
+  useEffect(() => {
+    if (phase !== "complete-roster" || !game?.playerTeam) return;
+    const waiting = (n) => n.toTeamId === "player" && n.kind === "signing" && n.status === "pending_rider" && !n.fromTeamId
+      && !forcedOfferIdsRef.current.has(n.id) && (game.freeAgents || []).some((r) => r.id === n.riderId);
+    const ids = (game.marketNegotiations || []).filter(waiting).map((n) => n.id);
+    if (!ids.length) return;
+    ids.forEach((id) => forcedOfferIdsRef.current.add(id));
+    setGame((g) => (g ? resolveRosterNegotiationsNow(g, g.marketNegotiations || [], (n) => ids.includes(n.id)) : g));
+  }, [phase, game?.marketNegotiations]);
   const [pendingSeatSelection, setPendingSeatSelection] = useState(null);
   const [pendingSeasonBikeReveal, setPendingSeasonBikeReveal] = useState(false);
   const [topProfileModal, setTopProfileModal] = useState(null);
@@ -2641,7 +2671,15 @@ export default function MotorbikeManager() {
     // the destination (the player's own team), never on wherever this
     // particular rider happens to have come from.
     const hasOpenTestRiderSlot = category === "motogp" && playerTeam && !testRiderSlotTaken() && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers);
-    if (!isRenewal && !hasOpenTestRiderSlot && nextSeasonPlayerRiderCount() >= rosterSize(playerTeam)) {
+    // En "Completar plantilla" se ficha para ya: cuenta la plaza vacía de
+    // AHORA, no las del año que viene. Bug corregido: con un fichaje ya
+    // apalabrado para la temporada siguiente (o una oferta sin contestar),
+    // esas plazas salían cubiertas y no se podía negociar con nadie: la
+    // pantalla pedía un piloto y no dejaba ficharlo, sin salida posible.
+    const seatsFull = phase === "complete-roster"
+      ? playerTeam.riders.length >= rosterSize(playerTeam)
+      : nextSeasonPlayerRiderCount() >= rosterSize(playerTeam);
+    if (!isRenewal && !hasOpenTestRiderSlot && seatsFull) {
       pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis negociar con {0}: ya tenéis las dos plazas de la próxima temporada cubiertas.", rider.name) }]);
       return;
     }
@@ -2897,7 +2935,7 @@ export default function MotorbikeManager() {
     });
   }
 
-  function resolveRosterNegotiationsNow(g, negotiations) {
+  function resolveRosterNegotiationsNow(g, negotiations, only = null) {
     const TERMINAL = ["confirmed", "failed", "withdrawn", "applied"];
     // Every negotiation touched from the "Completar plantilla" screen is
     // for the player's own team, in the player's own category — no
@@ -2907,7 +2945,7 @@ export default function MotorbikeManager() {
     // silently skip forcing the negotiation forward — this is the exact
     // reason the previous fix still wasn't advancing anything.
     const forced = negotiations.map((n) => (
-      TERMINAL.includes(n.status) || n.toTeamId !== "player"
+      TERMINAL.includes(n.status) || n.toTeamId !== "player" || (only && !only(n))
         ? n
         // Una cláusula de pretemporada conserva la categoría de origen del piloto
         : { ...n, categoryKey: n.preseasonClause ? n.categoryKey : g.category, resolveAtRound: g.round }
@@ -3280,6 +3318,9 @@ export default function MotorbikeManager() {
   function startWeekend(managed = false) {
     if (!isCategoryRaceWeek(category, round)) {
       advanceRestWeek();
+    } else if (playerTeam && playerTeam.riders.length === 0 && !Object.keys(playerTeam.substitutes || {}).length) {
+      // Sin ningún piloto no hay GP que correr: primero hay que fichar
+      setPhase("complete-roster");
     } else if (managed === true) {
       // GP gestionado: primero la rueda de prensa (simulando, no hay)
       const profile = circuitProfileFor(category, round);
@@ -4298,10 +4339,14 @@ export default function MotorbikeManager() {
     // substitute hired or skipped) already converges through before
     // preseason/season actually starts, so it's the right point to
     // trigger it from instead.
-    if (category === "motogp") setPendingSeasonBikeReveal(true);
-    if ((team.pendingPrototypes || []).length > 0) {
-      startPreseason(team);
-      return;
+    // (la presentación de la moto y los test son solo del arranque del año:
+    // a mitad de temporada se vuelve directamente al centro de mando)
+    if (round === 0) {
+      if (category === "motogp") setPendingSeasonBikeReveal(true);
+      if ((team.pendingPrototypes || []).length > 0) {
+        startPreseason(team);
+        return;
+      }
     }
     setPhase("season");
   }
@@ -4603,9 +4648,15 @@ export default function MotorbikeManager() {
     const incomingSignings = (ctxMarketNegotiations || []).filter((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.status === "confirmed" && n.riderTerms?.role !== "probador").length;
     const outgoingIds = new Set((ctxMarketNegotiations || []).filter((n) => n.fromTeamId === "player" && n.status === "confirmed").map((n) => n.riderId));
     const stayingNow = resolvedPlayerRiders.filter((r) => !r.releasedAtSeasonEnd && !r.retiring && !outgoingIds.has(r.id));
-    let overflow = stayingNow.length + incomingSignings - 2;
+    // (las plazas del equipo, no siempre dos: en un equipo de un solo
+    // piloto el fichaje cerrado se quedaba sin sitio)
+    let overflow = stayingNow.length + incomingSignings - rosterSize(ctxPlayerTeam);
     if (overflow > 0) {
-      const expiring = stayingNow.filter((r) => (r.contractYears ?? 0) <= 1).sort((a, b) => overallRating(a) - overallRating(b));
+      // Primero salen los que acaban contrato; si aun así no cabe un fichaje
+      // ya cerrado (se llenó la plaza después, en "Completar plantilla"), lo
+      // firmado se cumple y sale quien menos contrato tenga por delante
+      const yearsLeft = (r) => Math.max(1, r.contractYears ?? 0); // 0 y 1 acaban igual: este año
+      const expiring = [...stayingNow].sort((a, b) => (yearsLeft(a) - yearsLeft(b)) || (overallRating(a) - overallRating(b)));
       const outIds = new Set(expiring.slice(0, overflow).map((r) => r.id));
       resolvedPlayerRiders = resolvedPlayerRiders.map((r) => (outIds.has(r.id) ? { ...r, releasedAtSeasonEnd: true } : r));
     }
