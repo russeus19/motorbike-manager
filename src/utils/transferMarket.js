@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin, isPromisingYoung } from "./marketAI.js";
-import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, rosterSize, teammatePointsOf, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, rosterSize, teammatePointsOf, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost, MIN_RIDER_SALARY } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -687,6 +687,24 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         isUnemployed: true, seasonsUnsigned: r.seasonsUnsigned || 0,
       });
       if (accepted) { signed = { rider: r, salary: offeredSalary }; break; }
+    }
+
+    // Último recurso en las canteras, antes de inventarse un debutante: el
+    // equipo que no puede pagar a nadie (llega al mercado con la caja a
+    // cero) se lleva a uno de los que esperan en la bolsa por lo mismo que
+    // le iba a costar ese debutante, el sueldo mínimo. Lo acepta siempre
+    // quien todavía no ha corrido nunca; los demás, si les compensa.
+    // Bug corregido: estos equipos generaban un regen nuevo por cada plaza
+    // (de 4 a 16 por temporada) con la bolsa llena de chavales sin equipo.
+    if (!signed && finalPass && ROOKIE_ELIGIBLE_CATEGORIES.includes(categoryKey)) {
+      for (const { r } of ranked) {
+        const debutant = !(r.history || []).length && !Object.values(r.careerRaces || {}).some((n) => n > 0);
+        const accepted = debutant || wouldRiderJoin(r, team, categoryKey, MIN_RIDER_SALARY, {
+          fromCategoryKey: r._fromCategoryKey || categoryKey, bikeAvgOffered, currentBikeAvg: r._fromBikeAvg ?? bikeAvgOffered,
+          isUnemployed: true, seasonsUnsigned: r.seasonsUnsigned || 0,
+        });
+        if (accepted) { signed = { rider: r, salary: MIN_RIDER_SALARY }; break; }
+      }
     }
 
     if (signed) {

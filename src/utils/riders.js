@@ -328,6 +328,14 @@ export function subReferenceCategory(rider) {
 }
 /** ¿Es un sustituto creíble para esta categoría? */
 export function isRealisticSubstitute(rider, categoryKey) {
+  // Un debutante de una hornada que aún no ha corrido solo sustituye en
+  // su propia cantera. Si no, un chaval de 13-14 años de la hornada de
+  // Moto4 EC hacía unas carreras de sustituto en la R3 World Cup o en
+  // Moto3 Junior y ya no podía fichar por Moto4 EC (solo llega quien no ha
+  // corrido en otra categoría): se perdía media hornada cada año.
+  const ownClass = rider._rookieClassSharedCategories;
+  if (ownClass?.length && !ownClass.includes(categoryKey)
+    && !(rider.history || []).length && !Object.values(rider.careerRaces || {}).some((n) => n > 0)) return false;
   // Moto3 Junior: solo chavales, y no uno que ya está muy por encima
   // del nivel de la categoría (un titular hecho de Moto3)
   if (categoryKey === "moto3junior" && ((rider.age ?? 99) > 20 || overallRating(rider) > 60)) return false;
@@ -627,6 +635,9 @@ export function computeMarketValue(rider, scale) {
  * highly-rated rookie doesn't get paid for a future that hasn't
  * happened yet, no matter how bright it looks.
  */
+/** Lo mínimo que cobra un piloto: el sueldo de un debutante de cantera. */
+export const MIN_RIDER_SALARY = 8000;
+
 export function computeSalary(rider, scale) {
   const ca = clamp(overallRating(rider), 1, 99);
   const wins = careerTotal(rider.careerWins);
@@ -638,7 +649,7 @@ export function computeSalary(rider, scale) {
   const ageFactor = rider.age <= 20 ? 0.88 : rider.age <= 34 ? 1 : rider.age <= 38 ? 0.92 : 0.82;
 
   const caValue = Math.pow(ca / 100, 2.6) * 1_500_000;
-  return Math.max(8000, Math.round(caValue * prestigeFactor * experienceFactor * ageFactor * scale));
+  return Math.max(MIN_RIDER_SALARY, Math.round(caValue * prestigeFactor * experienceFactor * ageFactor * scale));
 }
 
 /* Firing someone is never cheap: it scales with how good/valuable they
