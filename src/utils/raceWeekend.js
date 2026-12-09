@@ -1,4 +1,5 @@
 import { advanceFacilityUpgrades, advanceTeamProjects, aiConsiderFacilityDowngrade, aiConsiderFacilityUpgrade, aiConsiderProject, aiDecidePendingPackages, processApprovedPackages } from "./bikeDevelopment.js";
+import { updateBikeConfidenceAfterRace } from "./bikeConfidence.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
 import { factoryUpkeep, manufacturerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, organizerSupport } from "./economy.js";
 import { staffGpSalaryCost } from "./staff.js";
@@ -75,8 +76,27 @@ export function processTeamWeeklyProgress(team, categoryKey, ctx, notifQueue) {
   return { team: { ...afterFacilityInvestment, budget: Math.max(0, afterFacilityInvestment.budget) }, projectArrivals, facilityArrivals };
 }
 
+function confidenceNoteText(kind, name) {
+  if (kind === "comodo") return tx("{0} ya se siente a gusto con la moto.", name);
+  if (kind === "caida") return tx("{0} ha perdido la confianza con la moto tras la caída.", name);
+  if (kind === "perdida") return tx("{0} no termina de sentirse cómodo con la moto.", name);
+  if (kind === "piezasMal") return tx("Las últimas piezas alejan la moto del estilo de {0}: le costará ir igual de cómodo.", name);
+  return tx("Las últimas piezas acercan la moto al estilo de {0}.", name);
+}
+
 export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRef, notifQueue) {
   const teamResults = raceResults.filter((r) => r.teamId === team.id);
+
+  // Confianza con la moto (utils/bikeConfidence.js): vueltas dadas, caídas
+  // y averías de este GP. Avisos solo para tus pilotos.
+  const totalLaps = Math.max(0, ...raceResults.filter((r) => !r.crashed).map((r) => r.laps || 0));
+  const confCtx = { categoryKey, seasonNumber: ctx.seasonNumber, round: ctx.roundIndex, totalLaps };
+  const withConfidence = (rider, result) => {
+    if (!result) return rider;
+    const { rider: next, notes } = updateBikeConfidenceAfterRace(rider, team, result, confCtx);
+    if (ctx.isPlayer) notes.forEach((k) => notifQueue.push({ type: "dev", category: categoryKey, riderId: photoIdFor(next), text: confidenceNoteText(k, next.name) }));
+    return next;
+  };
 
   let warehouse = team.warehouse || initWarehouse();
   teamResults.forEach((r) => {
@@ -184,6 +204,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     let sub = subOriginal;
     if (subResult) {
       sub = bumpCareerStats(sub, categoryKey, subResult.position, subResult.crashed, subResult.points, false, subResult);
+      sub = withConfidence(sub, subResult);
       // A substitute can get hurt too — this used to go completely
       // unrecorded (only their career stats were updated), so a
       // substitute who crashed hard mid-stint kept "racing" every
@@ -248,6 +269,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
 
     if (ownResult) {
       next = bumpCareerStats(next, categoryKey, ownResult.position, ownResult.crashed, ownResult.points, false, ownResult);
+      next = withConfidence(next, ownResult);
       if (ownResult.crashed && ownResult.dnfCause === "mechanical") {
         notifQueue.push({ type: "dev", category: categoryKey, riderId: photoIdFor(next), text: tx("{0} ({1}) se retira por avería mecánica.", next.name, teamDisplayName(team)) });
       }

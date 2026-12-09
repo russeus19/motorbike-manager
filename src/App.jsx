@@ -603,6 +603,12 @@ export default function MotorbikeManager() {
     return null;
   }
 
+  // Contexto para la confianza con la moto (utils/bikeConfidence.js): con
+  // él, cada piloto corre con la de la moto que lleva ahora
+  function confCtx(categoryKey) {
+    return { categoryKey, seasonNumber, round };
+  }
+
   /* Para las clasificaciones: quien puntuó en una categoría puede no estar
      ya en ninguno de sus equipos (un sustituto que terminó y volvió a los
      libres, un cedido que regresó a su campeonato, un piloto despedido o
@@ -3060,7 +3066,7 @@ export default function MotorbikeManager() {
 
   function simulateSprintForTeams(teams, circuitProfile, isWet, gridPositionById, categoryKey, notifQueue, pointsTable = SPRINT_POINTS, dnfScale = 0.6, isSprintStyle = true, roundsLeftOverride = null, tyreCtx = null, sessionName = null) {
     const roundsLeft = roundsLeftOverride ?? (CIRCUITS.length - round);
-    const { results } = simulateFullGridRound(teams, circuitProfile, isWet, roundsLeft, gridPositionById, pointsTable, dnfScale, isSprintStyle, tyreCtx);
+    const { results } = simulateFullGridRound(teams, circuitProfile, isWet, roundsLeft, gridPositionById, pointsTable, dnfScale, isSprintStyle, tyreCtx, confCtx(categoryKey));
     const resultsByTeam = {};
     results.forEach((r) => { (resultsByTeam[r.teamId] ||= []).push(r); });
 
@@ -3175,7 +3181,7 @@ export default function MotorbikeManager() {
       // categoría parada pueden correr otras de calendario distinto)
       const catCircuitProfile = circuitProfileFor(key, round);
       const catRoundsLeft = roundsLeftForCategory(key, round);
-      const qEntries = buildEntries(catState.teams);
+      const qEntries = buildEntries(catState.teams, confCtx(key));
       const q = simulateQualifying(qEntries, catCircuitProfile, isWet, catRoundsLeft, key);
       const qInjuries = applyWeekInjuries(q.results);
       let teams = catState.teams.map((t) => applyInjuriesToTeam(t, qInjuries));
@@ -3213,7 +3219,7 @@ export default function MotorbikeManager() {
       }
 
       const preRaceSnapshot = { ...tS };
-      const { results: catResults } = simulateFullGridRound(raceTeams, catCircuitProfile, isWet, catRoundsLeft, q.gridPositionById);
+      const { results: catResults } = simulateFullGridRound(raceTeams, catCircuitProfile, isWet, catRoundsLeft, q.gridPositionById, undefined, undefined, false, null, confCtx(key));
       catResults.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "R", round); });
       catResults.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       const rW = { ...catState.riderWins };
@@ -3230,7 +3236,7 @@ export default function MotorbikeManager() {
       raceTeams.forEach((t, i) => {
         const excludeSponsorNames = collectActiveSponsorNames([...teamsNext, ...raceTeams.slice(i + 1)]);
         teamsNext.push(withScoutingAdvanced(processTeamAfterRace(t, catResults, key, {
-          isPlayer: false, position: catPosMap[t.id] || raceTeams.length, totalTeams: raceTeams.length, roundIndex: round, totalRounds: CIRCUITS.length, scale: catScale, loans: loanCtx,
+          isPlayer: false, position: catPosMap[t.id] || raceTeams.length, totalTeams: raceTeams.length, roundIndex: round, seasonNumber, totalRounds: CIRCUITS.length, scale: catScale, loans: loanCtx,
           excludeSponsorNames, marketNegotiations,
         }, poolRef, notifQueue)).team);
       });
@@ -3421,7 +3427,7 @@ export default function MotorbikeManager() {
     };
 
     // --- Played category: player + rivals ---
-    const playedEntries = buildEntries([playerTeam, ...rivalTeams]).map((r) => ({ ...r, categoryKeyForNotif: category }));
+    const playedEntries = buildEntries([playerTeam, ...rivalTeams], confCtx(category)).map((r) => ({ ...r, categoryKeyForNotif: category }));
     const playedQuali = simulateQualifying(playedEntries, circuitProfile, isWet, roundsLeft, category);
     const playedInjuriesById = applyQualifyingInjuries(playedQuali.results);
     const newPlayerTeam = applyInjuriesToTeam(playerTeam, playedInjuriesById);
@@ -3435,7 +3441,7 @@ export default function MotorbikeManager() {
       if (!isCategoryRaceWeek(key, round)) return; // no session this week — team stays untouched
       const catCircuit = circuitProfileFor(key, round);
       const catRoundsLeft = roundsLeftForCategory(key, round);
-      const entries = buildEntries(catState.teams).map((r) => ({ ...r, categoryKeyForNotif: key }));
+      const entries = buildEntries(catState.teams, confCtx(key)).map((r) => ({ ...r, categoryKeyForNotif: key }));
       const q = simulateQualifying(entries, catCircuit, isWet, catRoundsLeft, key);
       const injuriesById = applyQualifyingInjuries(q.results);
       nextOtherCategories[key] = { ...catState, teams: catState.teams.map((t) => applyInjuriesToTeam(t, injuriesById)) };
@@ -3530,7 +3536,7 @@ export default function MotorbikeManager() {
     // Ritmo base: en seco y/o en mojado, mezclado según el agua de la carrera
     const simFor = (wet) => simulateFullGridRound(
       teams, circuitProfile, wet, roundsLeft, pendingQualifying.gridByCategory?.[category],
-      cfg.points, cfg.dnfScale, cfg.isSprint, { liveIds: entries.map((e) => e.id) }
+      cfg.points, cfg.dnfScale, cfg.isSprint, { liveIds: entries.map((e) => e.id) }, confCtx(category)
     );
     const drySim = fWet < 1 ? simFor(false) : null;
     const wetSim = fWet > 0 ? simFor(true) : null;
@@ -3922,10 +3928,10 @@ export default function MotorbikeManager() {
     const loanCtx = makeLoanContext(game, marketNegotiations);
 
     // --- Played category: player + rivals ---
-    const { results, poleRiderId, fastestLapRiderId } = simulateRound(playerTeam, rivalTeams, circuitProfile, isWet, roundsLeft, gridByCategory[category], undefined, undefined, false, strat?.tyreCtx);
+    const { results, poleRiderId, fastestLapRiderId } = simulateRound(playerTeam, rivalTeams, circuitProfile, isWet, roundsLeft, gridByCategory[category], undefined, undefined, false, strat?.tyreCtx, confCtx(category));
 
     let newPendingSub = pendingSubstitution;
-    const playerCtx = { isPlayer: true, scale, marketNegotiations, setPendingSub: (info) => { newPendingSub = info; } };
+    const playerCtx = { isPlayer: true, scale, marketNegotiations, roundIndex: round, seasonNumber, setPendingSub: (info) => { newPendingSub = info; } };
     // Bug fixed: this used to call advanceTeamProjects/processApprovedPackages/
     // advanceFacilityUpgrades directly here, THEN hand the already-advanced
     // team into processTeamAfterRace — which (now that it also has to run
@@ -3953,7 +3959,7 @@ export default function MotorbikeManager() {
     rivalTeams.forEach((t, i) => {
       const excludeSponsorNames = collectActiveSponsorNames([playerTeam, ...rivalsProcessed, ...rivalTeams.slice(i + 1)]);
       rivalsProcessed.push(withScoutingAdvanced(processTeamAfterRace(t, results, category, {
-        isPlayer: false, position: posMap[t.id] || rivalTeams.length + 1, totalTeams: rivalTeams.length + 1, roundIndex: round, totalRounds: CIRCUITS.length, scale, loans: loanCtx,
+        isPlayer: false, position: posMap[t.id] || rivalTeams.length + 1, totalTeams: rivalTeams.length + 1, roundIndex: round, seasonNumber, totalRounds: CIRCUITS.length, scale, loans: loanCtx,
         excludeSponsorNames, marketNegotiations,
       }, poolRef, notifQueue)).team);
     });
@@ -4061,7 +4067,7 @@ export default function MotorbikeManager() {
 
       const preRaceStandingsSnapshot = { ...tS };
 
-      const { results: catResults, fastestLapRiderId: catFastestLapRiderId } = simulateFullGridRound(raceTeams, catCircuit, isWet, catRoundsLeft, gridByCategory[key]);
+      const { results: catResults, fastestLapRiderId: catFastestLapRiderId } = simulateFullGridRound(raceTeams, catCircuit, isWet, catRoundsLeft, gridByCategory[key], undefined, undefined, false, null, confCtx(key));
       otherResultsByCat[key] = catResults;
       otherFastestLapByCat[key] = catFastestLapRiderId;
       catResults.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "R", round); });
@@ -4080,7 +4086,7 @@ export default function MotorbikeManager() {
       raceTeams.forEach((t, i) => {
         const excludeSponsorNames = collectActiveSponsorNames([...teamsNext, ...raceTeams.slice(i + 1)]);
         teamsNext.push(withScoutingAdvanced(processTeamAfterRace(t, catResults, key, {
-          isPlayer: false, position: catPosMap[t.id] || raceTeams.length, totalTeams: raceTeams.length, roundIndex: round, totalRounds: CIRCUITS.length, scale: catScale, loans: loanCtx,
+          isPlayer: false, position: catPosMap[t.id] || raceTeams.length, totalTeams: raceTeams.length, roundIndex: round, seasonNumber, totalRounds: CIRCUITS.length, scale: catScale, loans: loanCtx,
           excludeSponsorNames, marketNegotiations,
         }, poolRef, notifQueue)).team);
       });
@@ -4408,7 +4414,7 @@ export default function MotorbikeManager() {
     // evolves test to test.
     const testRound = PRESEASON_TEST_ROUNDS[preseasonState.sessionIndex % PRESEASON_TEST_ROUNDS.length];
     const testCircuit = CIRCUIT_PROFILES[testRound];
-    const entries = buildEntries([playerTeam, ...rivalTeams]);
+    const entries = buildEntries([playerTeam, ...rivalTeams], confCtx(category));
     const testResult = simulateQualifying(entries, testCircuit, false, CIRCUITS.length, category);
 
     const injuriesById = {};

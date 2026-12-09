@@ -7,6 +7,7 @@ import { clamp, pick, randInt, weightedPick } from "./random.js";
 import { moraleSkillMultiplier } from "./riderMorale.js";
 import { riderSkill, wetRiderSkill } from "./riders.js";
 import { teamDisplayName } from "./teamNaming.js";
+import { bikeConfidenceNow, confidencePaceMod } from "./bikeConfidence.js";
 import { tx } from "../i18n/index.js";
 
 /** "Al límite mental" special-skill tag: a rider who thrives on nerve
@@ -79,7 +80,10 @@ export function raceLineup(team) {
 }
 
 
-export function buildEntries(teamsList) {
+/* ctx = { categoryKey, seasonNumber, round }: con él, cada piloto corre con
+   su confianza con la moto (utils/bikeConfidence.js). Sin él (pantallas
+   que solo listan pilotos), la última registrada. */
+export function buildEntries(teamsList, ctx = null) {
   const entries = [];
   const seen = new Set(); // un mismo piloto nunca sale dos veces en parrilla
   teamsList.forEach((t) => {
@@ -89,7 +93,8 @@ export function buildEntries(teamsList) {
       seen.add(r.id);
       // Su jefe de mecánicos (el del puesto: un sustituto hereda el del titular)
       const crew = crewChiefForRider(t, r.seatOwnerId || r.id);
-      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: t.bike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true) });
+      const conf = ctx ? bikeConfidenceNow(r, t, ctx) : (r.bikeConf?.v ?? null);
+      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: t.bike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf) });
     });
   });
   return entries;
@@ -241,7 +246,7 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
       circuitMod = clamp(bikeFit * 0.55, -8, 8) + clamp(riderFit * 0.55, -8, 8);
     }
-    const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + Math.random() * 12;
+    const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + Math.random() * 12;
 
     let injuryResult = null;
     if (crashed) {
@@ -367,7 +372,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     }
 
     const gridBonus = gridPositionById ? computeGridBonus(gridPositionById[r.id]) : 0;
-    const preRoll = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) - leveInjuryPenalty + gridBonus;
+    const preRoll = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) - leveInjuryPenalty + gridBonus;
     if (preRoll > bestPreRoll) { bestPreRoll = preRoll; poleRiderId = r.id; }
 
     let dnfCause = null;
@@ -413,7 +418,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     // related but not identical (someone can post the fastest lap
     // chasing a win they don't get, or on a late charge after a bad
     // start). Never rolled for anyone who didn't finish.
-    const bestLapRoll = crashed ? -Infinity : skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + Math.random() * 20;
+    const bestLapRoll = crashed ? -Infinity : skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + (r.confMod || 0) + Math.random() * 20;
     return { ...r, perf, preRoll, crashed, dnfCause, injuryResult, bestLapRoll, ...(tyre ? { tyres: { front: tyre.front, rear: tyre.rear } } : {}), ...(liveRisk ? { liveRisk } : {}) };
   });
   // Puesto "esperado" de cada uno: el que le tocaría por su ritmo real
@@ -436,13 +441,13 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
 }
 
 
-export function simulateRound(playerTeam, rivalTeams, circuit, isWet, roundsLeftInSeason, gridPositionById, pointsTable, dnfScale, isSprint = false, tyreCtx = null) {
-  return simulateEntries(buildEntries([playerTeam, ...rivalTeams]), circuit, isWet, roundsLeftInSeason, gridPositionById, pointsTable, dnfScale, isSprint, tyreCtx);
+export function simulateRound(playerTeam, rivalTeams, circuit, isWet, roundsLeftInSeason, gridPositionById, pointsTable, dnfScale, isSprint = false, tyreCtx = null, confCtx = null) {
+  return simulateEntries(buildEntries([playerTeam, ...rivalTeams], confCtx), circuit, isWet, roundsLeftInSeason, gridPositionById, pointsTable, dnfScale, isSprint, tyreCtx);
 }
 
 
-export function simulateFullGridRound(teams, circuit, isWet, roundsLeftInSeason, gridPositionById, pointsTable, dnfScale, isSprint = false, tyreCtx = null) {
-  return simulateEntries(buildEntries(teams), circuit, isWet, roundsLeftInSeason, gridPositionById, pointsTable, dnfScale, isSprint, tyreCtx);
+export function simulateFullGridRound(teams, circuit, isWet, roundsLeftInSeason, gridPositionById, pointsTable, dnfScale, isSprint = false, tyreCtx = null, confCtx = null) {
+  return simulateEntries(buildEntries(teams, confCtx), circuit, isWet, roundsLeftInSeason, gridPositionById, pointsTable, dnfScale, isSprint, tyreCtx);
 }
 
 /**

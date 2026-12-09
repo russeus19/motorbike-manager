@@ -9,7 +9,7 @@ import { SeasonResultsPanel } from "./SeasonResults.jsx";
 import { logFromGpHistory } from "../utils/raceLog.js";
 import { GhostNumber, RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { ProfileShell, useNarrow } from "./ProfileShell.jsx";
-import { attrColor } from "./RiderProfileStats.jsx";
+import { attrColor, BikeConfidencePanel } from "./RiderProfileStats.jsx";
 import { gx, gxj, personalityLabel } from "../utils/riderGender.js";
 import { AttributesBlock, FormStrip, HeadlineStats, MoralePanel, ObjectiveRow, SectionTitle, TalkPanel } from "./RiderProfileStats.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
@@ -361,6 +361,9 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
           <>
             <HeadlineStats rider={rider} overall={overall} knowsPotential={knowsPotential} isOwnRider={isOwnRider} scoutReport={scoutReport} accent={accent} />
             <MoralePanel rider={rider} knowsMorale={knowsMorale} isOwnRider={isOwnRider} />
+            {currentTeam && !isFreeAgent && !rider.retired && (
+              <BikeConfidencePanel rider={rider} team={currentTeam} categoryKey={categoryKey ?? category} seasonNumber={seasonNumber} round={round} />
+            )}
             <AttributesBlock rider={rider} accent={accent} />
 
             {rider.tags && rider.tags.length > 0 && (

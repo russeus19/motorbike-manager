@@ -3,6 +3,7 @@ import { CATEGORY_DATA } from "../data/categories.js";
 import { PERSONALITIES } from "../data/personalities.js";
 import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, categoryRankDelta, computeMarketValue, computeSalary, overallRating } from "./riders.js";
 import { evaluateRiderSeason } from "./seasonHistory.js";
+import { bikeFitMarketBonus } from "./bikeConfidence.js";
 
 /**
  * The market's decision-making brain — replaces the old "renew almost
@@ -258,6 +259,9 @@ export function scoreCandidateForTeam(rider, team, ctx) {
   // Historial acumulado de podios/títulos, más allá de solo esta temporada.
   const pastBadges = (rider.history || []).filter((h) => h.badge).length;
   score += Math.min(pastBadges, 4) * 3;
+  // Cómo encajaría su estilo con la moto del equipo, y si ya conoce la
+  // marca (utils/bikeConfidence.js)
+  score += bikeFitMarketBonus(rider, team, ctx?.categoryKey);
 
   // La personalidad del equipo matiza la elección entre candidatos ya
   // comparables, nunca decide por encima del rendimiento demostrado —

@@ -7,6 +7,7 @@ import { MORALE_TIERS, MORALE_PART_LABELS, BLAME_LABELS, moraleTierInfo, expecta
 import { tx, txj } from "../i18n/index.js";
 import { TALK_KINDS, talkLabel, talkHint, reactionText, talkedThisGp, promiseStatusText } from "../utils/riderTalks.js";
 import { gx } from "../utils/riderGender.js";
+import { bikeConfidenceNow, confidenceCeiling, confidenceLabel, styleLabel, bikeCharacterLabel, fitLabel } from "../utils/bikeConfidence.js";
 
 /*
  * Piezas visuales de la ficha del piloto (pestaña "Datos personales"):
@@ -330,3 +331,47 @@ export function TalkPanel({ rider, season, round, onTalk, accent }) {
     </div>
   );
 }
+
+/* Confianza con la moto (utils/bikeConfidence.js): la barra, el techo al
+   que puede llegar con esa moto y de qué depende ese techo (su estilo
+   frente al carácter de la moto). */
+export function confidenceColor(v) {
+  if (v >= 85) return GOOD;
+  if (v >= 70) return "#9CC95A";
+  if (v >= 50) return COLORS.gold;
+  return BAD;
+}
+
+export function BikeConfidencePanel({ rider, team, categoryKey, seasonNumber, round }) {
+  const v = bikeConfidenceNow(rider, team, { categoryKey, seasonNumber, round });
+  if (v == null) return null;
+  const ceiling = confidenceCeiling(rider, team, categoryKey);
+  const col = confidenceColor(v);
+  const fit = fitLabel(rider, team, categoryKey);
+  const fitCol = fit === "Buen encaje" ? GOOD : fit === "Mal encaje" ? BAD : COLORS.muted;
+  return (
+    <div className="mb-5">
+      <SectionTitle right={<span className="text-sm font-bold" style={{ ...DISPLAY, color: col }}>{Math.round(v)}</span>}>
+        {tx("Confianza con la moto")}
+      </SectionTitle>
+      <div className="relative h-2 rounded-sm" style={{ background: COLORS.rule }}>
+        <div className="h-2 rounded-sm" style={{ width: `${Math.max(2, Math.min(100, v))}%`, background: col }} />
+        <div className="absolute -top-1 h-4 w-0.5 rounded" title={tx("Techo con esta moto")} style={{ left: `calc(${ceiling}% - 1px)`, background: COLORS.text, opacity: 0.7 }} />
+      </div>
+      <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px]">
+        <span className="font-semibold" style={{ color: col }}>{tx(confidenceLabel(v))}</span>
+        <span style={{ color: COLORS.muted }}>{txj("Techo con esta moto: {0}", ceiling)}</span>
+      </div>
+      <div className="grid grid-cols-3 gap-1.5 mt-2.5">
+        {[[tx("Su estilo"), tx(styleLabel(rider)), COLORS.text], [team.manufacturer ? txj("Moto ({0})", team.manufacturer) : tx("Moto"), tx(bikeCharacterLabel(team, categoryKey)), COLORS.text], [tx("Encaje"), tx(fit), fitCol]].map(([label, value, color]) => (
+          <div key={label} className="rounded-md px-2 py-1.5 min-w-0" style={{ background: COLORS.panel2 }}>
+            <div className="text-[11px] truncate" style={{ color: COLORS.muted }}>{label}</div>
+            <div className="text-xs font-semibold leading-snug" style={{ color }}>{value}</div>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] mt-2 leading-snug" style={{ color: COLORS.muted }}>{tx("Sube con las vueltas que da con ella, hasta el techo que marca el encaje. Baja con las caídas, las averías y al cambiar de equipo o de marca.")}</p>
+    </div>
+  );
+}
+
