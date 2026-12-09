@@ -7,6 +7,14 @@ export const AREA_BASE = {
   freno: { label: tx("Freno"), devCap: 10, resCap: 9, money: 12000 },
 };
 export const BIKE_AREA_KEYS = Object.keys(AREA_BASE);
+
+/* Cuánto pesa cada área en el rendimiento de la moto (suman 1). Van en
+   proporción a lo que cuesta desarrollarlas: el motor y el chasis son lo
+   que más pesa y lo que más cuesta; el freno, lo que menos. Antes todas
+   valían lo mismo y una pieza de freno daba los mismos puntos que una de
+   motor por el 40 % del dinero: lo óptimo era desarrollar siempre freno
+   y electrónica. */
+export const AREA_WEIGHT = { motor: 0.28, chasis: 0.24, aero: 0.22, electronica: 0.15, freno: 0.11 };
 export const BIKE_LABELS = { aero: tx("Aerodinámica"), chasis: tx("Chasis"), motor: tx("Motor"), freno: tx("Freno"), electronica: tx("Electrónica") };
 
 /**

@@ -1,4 +1,5 @@
 import { CATEGORY_DATA } from "../data/categories.js";
+import { equalizeRegulatedBikes } from "./bikeRegulations.js";
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { FREE_AGENT_LEGENDS_DATA } from "../data/freeAgentLegends.js";
 import { MOTO3JUNIOR_FREE_AGENTS } from "../data/teamsMoto3Junior.js";
@@ -31,6 +32,7 @@ function buildTeamFromData(t, i, categoryKey, scale, forcedId = null) {
     BIKE_AREA_KEYS.forEach((k) => { techBase[k] = clamp(Math.round(t.bike[k]), 1, 99); });
     return {
       id: forcedId || `${categoryKey}-team-${i}`,
+      categoryKey,
       logoId: t.logoId || null,
       name: t.name,
       nameTemplate: t.nameTemplate || null,
@@ -80,13 +82,16 @@ export function instantiateTeams(categoryKey) {
   const flatRiderCount = teams.map((t) => t.riders.length);
   const dedupedFlat = dedupeRiderNumbers(teams.flatMap((t) => t.riders));
   let cursor = 0;
-  return teams.map((t, i) => {
+  const built = teams.map((t, i) => {
     const riders = dedupedFlat.slice(cursor, cursor + flatRiderCount[i]);
     cursor += flatRiderCount[i];
     // Personal técnico con nombre (utils/staff.js): reales en los puestos clave
     const withRiders = { ...t, riders };
     return { ...withRiders, sdVersion: 2, staffMembers: generateTeamStaff(withRiders, categoryKey) };
   });
+  // Reglamento técnico: piezas únicas iguales para todos y, en las copas
+  // monomarca, la misma moto con su puesta a punto (utils/bikeRegulations.js)
+  return equalizeRegulatedBikes(built, categoryKey);
 }
 
 
