@@ -1,6 +1,7 @@
 import { aiSpendingReserve } from "./economy.js";
 import { managerProjectCostFactor, managerProjectRiskDelta } from "./managerProfile.js";
-import { AREA_BASE, AREA_PRIMARY_PAIR, AREA_SECONDARY_PAIR, BIKE_AREA_KEYS } from "../data/bikeAreas.js";
+import { AREA_BASE, AREA_PRIMARY_PAIR, AREA_SECONDARY_PAIR, AREA_WEIGHT, BIKE_AREA_KEYS } from "../data/bikeAreas.js";
+import { projectBlockReason, projectGainMult, rolloverScale, specAreas, teamCategoryKey } from "./bikeRegulations.js";
 import { WAREHOUSE_BASE_COST } from "../data/warehouseParts.js";
 import { clamp, pick, randInt } from "./random.js";
 import { urgentWarehouseProduction, warehouseCost } from "./warehouseEngine.js";
@@ -22,9 +23,10 @@ function migrateBike(bike) {
   return { ...rest, freno: suspension };
 }
 
+/** Nivel de la moto: media de sus áreas, cada una con su peso (AREA_WEIGHT). */
 export function bikeAvg(bike) {
   const b = migrateBike(bike);
-  return BIKE_AREA_KEYS.reduce((s, k) => s + (b[k] ?? 60), 0) / BIKE_AREA_KEYS.length;
+  return BIKE_AREA_KEYS.reduce((s, k) => s + (b[k] ?? 60) * AREA_WEIGHT[k], 0);
 }
 
 /* ======================================================================
@@ -109,7 +111,8 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   const gainBase = kind === "dev"
     ? clamp(Math.round(7 * (1 - difficulty)) + 1, 1, 8)
     : clamp(Math.round(6 * (1 - difficulty)) + 1, 1, 7);
-  const gain = Math.max(1, Math.round(gainBase * clamp(1 + (people.quality - 55) * 0.008, 0.75, 1.35) * (concessions ? 1.35 : 1)));
+  // (reglamento: en las motos de calle homologadas el desarrollo rinde la mitad)
+  const gain = Math.max(1, Math.round(gainBase * clamp(1 + (people.quality - 55) * 0.008, 0.75, 1.35) * (concessions ? 1.35 : 1) * (team ? projectGainMult(team) : 1)));
 
   const prestige = team?.facilitiesRating ?? 60;
   const failChance = clamp(
@@ -137,6 +140,8 @@ function resolveProjectOutcome(expectedGain, riskChance) {
 export function canStartProject(team, area, kind, budgetAvailable, scale) {
   const alreadyActive = (team.activeProjects || []).some((p) => p.area === area && p.kind === kind);
   if (alreadyActive) return null;
+  // Reglamento técnico de la categoría (utils/bikeRegulations.js)
+  if (projectBlockReason(team, area, kind)) return null;
   const { techBase } = ensureRD(team);
   const currentLevel = kind === "dev" ? team.bike[area] : techBase[area];
   const spec = projectSpec(area, currentLevel, kind, scale, team);
@@ -181,6 +186,8 @@ export function rollPackageDownside(area, gain, project, team) {
 
   const primary = AREA_PRIMARY_PAIR[area];
   const secondary = AREA_SECONDARY_PAIR[area];
+  // Una pieza única del reglamento (el motor de Moto2...) no la toca nadie
+  const locked = specAreas(teamCategoryKey(team));
   let downsideArea;
   if (Math.random() < 0.9) {
     downsideArea = primary;
@@ -190,6 +197,7 @@ export function rollPackageDownside(area, gain, project, team) {
     const others = BIKE_AREA_KEYS.filter((a) => a !== area && a !== primary && a !== secondary);
     downsideArea = pick(others.length ? others : BIKE_AREA_KEYS.filter((a) => a !== area));
   }
+  if (locked.includes(downsideArea)) return null;
 
   const magnitudeFraction = clamp(0.35 - infra * 0.0026 - investFactor * 0.2, 0.04, 0.35);
   const amount = Math.max(1, Math.round(gain * magnitudeFraction));
@@ -316,7 +324,9 @@ export function installPendingPackage(team, packageId) {
   bike[pkg.area] = clamp(bike[pkg.area] + pkg.gain, 1, 99);
   if (pkg.downsideArea) bike[pkg.downsideArea] = clamp(bike[pkg.downsideArea] - pkg.downsideAmount, 1, 99);
   const pendingPackages = (team.pendingPackages || []).filter((p) => p.id !== packageId);
-  return { ...team, bike, warehouse: newWarehouse, budget: (team.budget || 0) + refund, pendingPackages };
+  // La actualización aerodinámica del año (reglamento de MotoGP)
+  const aeroUpdatesUsed = (team.aeroUpdatesUsed || 0) + (pkg.area === "aero" ? 1 : 0);
+  return { ...team, bike, warehouse: newWarehouse, budget: (team.budget || 0) + refund, pendingPackages, aeroUpdatesUsed };
 }
 
 /** Discards a pending package with no changes to the bike at all — the
@@ -434,6 +444,7 @@ export function aiConsiderProject(team, ctx) {
 
   const areas = BIKE_AREA_KEYS
     .filter((a) => !(team.activeProjects || []).some((p) => p.area === a && p.kind === kind))
+    .filter((a) => !projectBlockReason(team, a, kind, ctx.categoryKey))
     .sort((a, b) => (kind === "dev" ? team.bike[a] - team.bike[b] : techBase[a] - techBase[b]));
 
   for (const area of areas) {
@@ -748,10 +759,15 @@ export function rolloverBike(team, categoryKey, devScaleOverride) {
   // pequeño por buena gestión, nunca diferencias de MotoGP. Un satélite
   // de MotoGP (customerTop/previous) va a 0: su moto solo cambia con los
   // paquetes de la marca (ver data/motogpBikeTiers.js).
-  const devScale = devScaleOverride ?? (categoryKey === "worldwcr" ? 0.2 : 1);
+  // Reglamento: las motos de calle cambian poco de un año a otro y las de
+  // una copa monomarca, nada (utils/bikeRegulations.js)
+  const devScale = devScaleOverride ?? rolloverScale(categoryKey);
+  // El equilibrado de prestaciones del año se deshace con la moto nueva
+  const bop = team.bopMotor || 0;
+  const baseBike = bop ? { ...team.bike, motor: clamp((team.bike.motor ?? 60) - bop, 1, 99) } : team.bike;
   const newBike = {};
   BIKE_AREA_KEYS.forEach((k) => {
-    const current = team.bike[k];
+    const current = baseBike[k];
     const rawNewValue = current * 0.5 + (techBase[k] ?? current) * 0.5 + randInt(-2, 2);
     const delta = (rawNewValue - current) * devScale;
     newBike[k] = Math.round(clamp(current + delta, 1, 99));
@@ -766,6 +782,8 @@ export function rolloverBike(team, categoryKey, devScaleOverride) {
     staff,
     activeProjects: [],
     researchSpendThisSeason: 0,
+    aeroUpdatesUsed: 0,
+    bopMotor: 0,
   };
 }
 

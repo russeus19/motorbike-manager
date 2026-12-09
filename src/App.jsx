@@ -122,6 +122,7 @@ import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, plansToRetire, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
 import { ownRiderPlansToRetire, retirementNoticesAfterGp } from "./utils/riderRetirement.js";
 import { seedInitialBikeConfidence } from "./utils/bikeConfidence.js";
+import { balanceOfPerformanceAfterGp, equalizeRegulatedBikes } from "./utils/bikeRegulations.js";
 import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { standingRow } from "./utils/raceLog.js";
@@ -1879,6 +1880,17 @@ export default function MotorbikeManager() {
         ? tx("{0}, vuestro piloto probador, os comunica que se retira al acabar la temporada.", rider.name)
         : tx("{0} os comunica que se retira al acabar la temporada. Su plaza queda libre para el año que viene.", rider.name),
     })), rest.category) };
+  }
+
+  // Equilibrado de prestaciones de los mundiales de motos de calle
+  // (utils/bikeRegulations.js): avisos en su categoría
+  function bopAfterGp(g) {
+    const next = balanceOfPerformanceAfterGp(g);
+    if (next === g) return g;
+    const { bopNotes = [], ...rest } = next;
+    let notifications = rest.notifications;
+    bopNotes.forEach((n) => { notifications = mergeNotificationItems(notifications, [{ type: "dev", category: n.category, text: n.text }], n.category); });
+    return { ...rest, notifications };
   }
 
   // Cesiones del GP: empiezan, terminan y peticiones de tus pilotos
@@ -4260,7 +4272,7 @@ export default function MotorbikeManager() {
     } : g));
     // Personal técnico: ofertas de rivales a los tuyos (las que dejaste
     // sin contestar un GP las decide la persona) y, a veces, una nueva
-    setGame((g) => (g ? retirementsAfterGp(satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests))))) : g));
+    setGame((g) => (g ? bopAfterGp(retirementsAfterGp(satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests)))))) : g));
 
     setPhase(strat?.skipLive ? "result" : "live-race");
   }
@@ -5066,7 +5078,12 @@ export default function MotorbikeManager() {
     // discarded the player's own team-prestige evolution every single
     // season (rivals never had this problem, since evolvedRivals was
     // already sourced from combinedPlayedCategory). ---
-    const rolledPlayerTeamBase = rolloverBike(playerAfterSponsorSeasonEnd, ctxCategory, motoGpDevScaleFor(playerAfterSponsorSeasonEnd, ctxCategory, motogpSeatTiers));
+    // Bug corregido: la investigación a medias se completaba DESPUÉS de
+    // rolloverBike, que vacía los proyectos en marcha: se perdía sin
+    // llegar a ser prototipo (ni el aviso salía). Ahora primero se termina
+    // (prototipo para la pretemporada) y después se hace la moto nueva.
+    const { team: playerResearchDone, arrivals: playerCaughtUpArrivals } = completeAllPendingResearchAndFacilities(playerAfterSponsorSeasonEnd);
+    let rolledPlayerTeam = rolloverBike(playerResearchDone, ctxCategory, motoGpDevScaleFor(playerResearchDone, ctxCategory, motogpSeatTiers));
     // Bug fixed (feature, really): Investigación (kind: "research")
     // and Factory/Staff upgrades that were still counting down purely
     // because the season ran out of Grands Prix used to just sit there
@@ -5075,7 +5092,6 @@ export default function MotorbikeManager() {
     // ending and the next starting for that work to actually finish.
     // Desarrollo (kind: "dev") is deliberately excluded — see
     // completeAllPendingResearchAndFacilities's own comment for why.
-    let { team: rolledPlayerTeam, arrivals: playerCaughtUpArrivals } = completeAllPendingResearchAndFacilities(rolledPlayerTeamBase);
     if (playerCaughtUpArrivals.length) {
       const labels = { factory: tx("Fábrica"), staff: tx("Staff"), research: tx("Investigación") };
       pushNotifications(playerCaughtUpArrivals.map((a) => ({
@@ -5085,9 +5101,17 @@ export default function MotorbikeManager() {
           : tx("La mejora de {0} se completa durante la pretemporada — nuevo nivel: {1}.", labels[a.kind], a.newLevel),
       })));
     }
-    evolvedRivals = evolvedRivals.map((t) => completeAllPendingResearchAndFacilities(rolloverBike(aiResolvePrototypes(t), ctxCategory, motoGpDevScaleFor(t, ctxCategory, motogpSeatTiers))).team);
+    // IA: la investigación a medias se termina, se hace la moto nueva y
+    // después prueba sus prototipos en pretemporada, igual que el jugador
+    // (antes los probaba un año tarde, sobre la moto vieja, y perdía la
+    // investigación que tenía a medias)
+    const aiNewSeasonBike = (t, key) => {
+      const done = completeAllPendingResearchAndFacilities(t).team;
+      return aiResolvePrototypes(rolloverBike(done, key, motoGpDevScaleFor(done, key, motogpSeatTiers)));
+    };
+    evolvedRivals = evolvedRivals.map((t) => aiNewSeasonBike(t, ctxCategory));
     Object.keys(nextOther).forEach((key) => {
-      nextOther[key] = { ...nextOther[key], teams: nextOther[key].teams.map((t) => completeAllPendingResearchAndFacilities(rolloverBike(aiResolvePrototypes(t), key, motoGpDevScaleFor(t, key, motogpSeatTiers))).team) };
+      nextOther[key] = { ...nextOther[key], teams: nextOther[key].teams.map((t) => aiNewSeasonBike(t, key)) };
     });
 
     // --- El resto de la parrilla también avanza: cada categoría se
@@ -5095,11 +5119,13 @@ export default function MotorbikeManager() {
     // bikeDevelopment.js#normalizeCategoryBikes). Lo que cuenta es
     // mejorar más que los rivales. ---
     {
-      const played = normalizeCategoryBikes([rolledPlayerTeam, ...evolvedRivals], categoryBikeBaseline(CATEGORY_DATA[ctxCategory].teams));
+      // (y el reglamento: piezas únicas iguales para todos y, en las copas
+      // monomarca, la misma moto con su puesta a punto)
+      const played = equalizeRegulatedBikes(normalizeCategoryBikes([rolledPlayerTeam, ...evolvedRivals], categoryBikeBaseline(CATEGORY_DATA[ctxCategory].teams)), ctxCategory);
       rolledPlayerTeam = played[0];
       evolvedRivals = played.slice(1);
       Object.keys(nextOther).forEach((key) => {
-        nextOther[key] = { ...nextOther[key], teams: normalizeCategoryBikes(nextOther[key].teams, categoryBikeBaseline(CATEGORY_DATA[key].teams)) };
+        nextOther[key] = { ...nextOther[key], teams: equalizeRegulatedBikes(normalizeCategoryBikes(nextOther[key].teams, categoryBikeBaseline(CATEGORY_DATA[key].teams)), key) };
       });
     }
 

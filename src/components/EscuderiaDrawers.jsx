@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AlertTriangle, Award, Hammer, Info, PackageCheck, Timer, TrendingDown, TrendingUp, Zap } from "lucide-react";
+import { AlertTriangle, Award, Hammer, Info, Lock, PackageCheck, Scale, Timer, TrendingDown, TrendingUp, Zap } from "lucide-react";
+import { projectBlockReason, regulationSummary, regulationsFor } from "../utils/bikeRegulations.js";
 import { RAJ, SCANLINES, withAlpha } from "./Broadcast.jsx";
 import { SponsorLogo } from "./SponsorLogo.jsx";
 import { compactMoneyHub } from "./EscTile.jsx";
@@ -59,12 +60,12 @@ export function DrawerTitle({ children, color = COLORS.gold, right }) {
 }
 
 /** Explicación plegada: el "cómo funciona" solo si el jugador lo pide */
-export function InfoNote({ children }) {
+export function InfoNote({ children, label = null, hideLabel = null, Icon = Info }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="mb-3">
       <button onClick={() => setOpen((v) => !v)} className="flex items-center gap-1.5 text-xs font-semibold hover:brightness-125" style={{ color: COLORS.muted }}>
-        <Info size={13} /> {open ? tx("Ocultar cómo funciona") : tx("Cómo funciona")}
+        <Icon size={13} /> {open ? (hideLabel || tx("Ocultar cómo funciona")) : (label || tx("Cómo funciona"))}
       </button>
       {open && <p className="text-xs leading-relaxed mt-1.5 pl-5" style={{ color: COLORS.muted }}>{children}</p>}
     </div>
@@ -97,8 +98,9 @@ function Bar({ value, max, color, h = 6 }) {
 
 /* ---------- MOTO: taller de I+D ---------- */
 
-function ProjectSlot({ area, kind, team, budget, scale, accent, onStart }) {
+function ProjectSlot({ area, kind, team, budget, scale, accent, onStart, categoryKey }) {
   const active = (team.activeProjects || []).find((p) => p.area === area && p.kind === kind);
+  const blocked = active ? null : projectBlockReason(team, area, kind, categoryKey);
   const { techBase } = ensureRD(team);
   const level = kind === "dev" ? team.bike[area] : techBase[area];
   const spec = projectSpec(area, level, kind, scale, team);
@@ -115,6 +117,15 @@ function ProjectSlot({ area, kind, team, budget, scale, accent, onStart }) {
         </div>
         <div className="mt-1.5"><Bar value={pct} max={100} color={accent} /></div>
         <div className="text-[11px] mt-1" style={{ color: COLORS.muted }}>{txj("Hasta +{0} · riesgo {1}%", active.gain, Math.round(active.failChance * 100))}</div>
+      </div>
+    );
+  }
+  if (blocked) {
+    // Lo impide el reglamento de la categoría: se dice por qué
+    return (
+      <div className="rounded-lg p-2.5" style={{ background: DARK, border: `1px dashed ${COLORS.rule}` }}>
+        <span className="flex items-center gap-1.5 text-xs font-bold uppercase italic tracking-wide pr-0.5" style={{ fontFamily: RAJ, color: COLORS.muted }}><Lock size={12} />{label}</span>
+        <div className="text-[11px] mt-1 leading-snug" style={{ color: COLORS.muted }}>{blocked}</div>
       </div>
     );
   }
@@ -145,6 +156,15 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
   const pkgs = team.pendingPackages || [];
   const { techBase } = ensureRD(team);
   const isSatellite = isRestrictedMotoGpSatellite(team, category, motogpSeatTiers);
+  // Copa monomarca: no hay taller de I+D que enseñar, solo el porqué
+  if (regulationsFor(category).singleMake) {
+    return (
+      <div className="rounded-lg p-3 flex items-start gap-2.5" style={{ background: DARK, border: `1px solid ${COLORS.rule}` }}>
+        <Scale size={16} className="flex-shrink-0 mt-0.5" style={{ color: accent }} />
+        <p className="text-sm leading-snug" style={{ color: COLORS.text }}>{regulationSummary(category)}</p>
+      </div>
+    );
+  }
   return (
     <>
       <KpiStrip items={[
@@ -155,6 +175,8 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
       <div className="mb-4"><Bar value={used} max={cap} color={used >= cap ? BAD : accent} h={8} /></div>
       <InfoNote>{tx("Desarrollo mejora la moto de esta temporada; Investigación prepara la base de la del año que viene. Los dos comparten la misma capacidad técnica: cuanto más ocupes en uno, menos te queda para el otro.")}</InfoNote>
       {isSatellite && <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("Como equipo cliente de la fábrica, solo puedes adaptar la moto que te ceden a tus propios pilotos esta temporada — la investigación de cara al año que viene la decide la fábrica, no vosotros.")}</p>}
+
+      {regulationSummary(category) && <InfoNote Icon={Scale} label={tx("Reglamento técnico de la categoría")} hideLabel={tx("Ocultar reglamento")}>{regulationSummary(category)}</InfoNote>}
 
       {pkgs.length > 0 && onOpenPackageReview && (
         <>
@@ -169,6 +191,7 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
         </>
       )}
 
+      {!regulationsFor(category).singleMake && <>
       <DrawerTitle color={accent}>{tx("Proyectos por área")}</DrawerTitle>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
         {BIKE_AREA_KEYS.map((k) => (
@@ -181,12 +204,13 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
               </span>
             </div>
             <div className="space-y-1.5">
-              <ProjectSlot area={k} kind="dev" team={team} budget={budget} scale={scale} accent={accent} onStart={startProject} />
-              {!isSatellite && <ProjectSlot area={k} kind="research" team={team} budget={budget} scale={scale} accent={accent} onStart={startProject} />}
+              <ProjectSlot area={k} kind="dev" team={team} budget={budget} scale={scale} accent={accent} onStart={startProject} categoryKey={category} />
+              {!isSatellite && <ProjectSlot area={k} kind="research" team={team} budget={budget} scale={scale} accent={accent} onStart={startProject} categoryKey={category} />}
             </div>
           </div>
         ))}
       </div>
+      </>}
     </>
   );
 }

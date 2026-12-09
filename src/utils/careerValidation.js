@@ -131,6 +131,9 @@ export function validateGlobalRiderIntegrity({ playerTeam, rivalTeams, otherCate
 export function validateAndRepairTeam(team, scale, { padRosterTo2 = true, categoryKey = null } = {}) {
   const repaired = { ...team };
   const issues = [];
+  // Cada equipo sabe en qué categoría corre (reglamento técnico, ver
+  // utils/bikeRegulations.js): las partidas anteriores no lo guardaban
+  if (categoryKey) repaired.categoryKey = categoryKey;
 
   if (!Number.isFinite(repaired.budget) || repaired.budget < 0) {
     issues.push(tx("presupuesto inválido ({0}) corregido a 0", repaired.budget));

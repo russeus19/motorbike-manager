@@ -1,6 +1,5 @@
 import { ATTRS } from "../data/attributes.js";
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
-import { bikeAvg } from "./bikeDevelopment.js";
 
 export function circuitBikeFit(bike, tech) {
   let weightedSum = 0;
@@ -10,7 +9,11 @@ export function circuitBikeFit(bike, tech) {
     weightTotal += tech[k];
   });
   const demandWeightedAvg = weightedSum / weightTotal;
-  return demandWeightedAvg - bikeAvg(bike);
+  // Frente a la media simple de sus áreas: lo que cuenta aquí es si la
+  // moto destaca justo en lo que pide el circuito (bikeAvg ya pondera
+  // cada área por su peso general)
+  const plainAvg = BIKE_AREA_KEYS.reduce((s, k) => s + bike[k], 0) / BIKE_AREA_KEYS.length;
+  return demandWeightedAvg - plainAvg;
 }
 
 /* Same idea for the rider's 6 attributes against what the circuit favors. */

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ChevronDown, ChevronUp, Timer, Wrench, Zap } from "lucide-react";
+import { projectBlockReason, regulationSummary, regulationsFor } from "../utils/bikeRegulations.js";
+import { ChevronDown, ChevronUp, Lock, Timer, Wrench, Zap } from "lucide-react";
 import { Panel, StatBar } from "./UIPrimitives.jsx";
 import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
 import { COLORS } from "../data/colors.js";
@@ -32,8 +33,9 @@ function CapacityBar({ playerTeam, budget, accent }) {
    (canStartProject/projectSpec/ensureRD); `label` lets a parent that's
    already showing the area name (like the unified panel below) swap in
    "Desarrollo"/"Investigación" instead of repeating it. */
-export function ProjectRow({ area, kind, team, budget, scale, accent, onStart, label: labelOverride }) {
+export function ProjectRow({ area, kind, team, budget, scale, accent, onStart, label: labelOverride, categoryKey }) {
   const activeProject = (team.activeProjects || []).find((p) => p.area === area && p.kind === kind);
+  const blocked = activeProject ? null : projectBlockReason(team, area, kind, categoryKey);
   const { techBase } = ensureRD(team);
   const currentLevel = kind === "dev" ? team.bike[area] : techBase[area];
   const spec = projectSpec(area, currentLevel, kind, scale, team);
@@ -51,6 +53,15 @@ export function ProjectRow({ area, kind, team, budget, scale, accent, onStart, l
           <div className="h-1.5 rounded-full" style={{ width: `${((activeProject.totalGp - activeProject.remaining) / activeProject.totalGp) * 100}%`, background: accent }} />
         </div>
         <div className="text-xs" style={{ color: COLORS.muted }}>{txj("Al llegar: hasta +{0} · {1} pts ocupados · riesgo de no completarlo del todo {2}%", activeProject.gain, activeProject.capacity, Math.round(activeProject.failChance * 100))}</div>
+      </div>
+    );
+  }
+
+  if (blocked) {
+    // Lo impide el reglamento de la categoría: se dice por qué
+    return (
+      <div className="w-full text-xs px-2 py-1.5 rounded mb-1.5 flex items-center gap-1.5" style={{ background: COLORS.panel, border: `1px dashed ${COLORS.rule}`, color: COLORS.muted }}>
+        <Lock size={11} className="flex-shrink-0" /> <span>{blocked}</span>
       </div>
     );
   }
@@ -124,27 +135,30 @@ export function DevelopmentPanelBody({ playerTeam, budget, startProject, accent,
         </div>
       )}
 
-      <CapacityBar playerTeam={playerTeam} budget={budget} accent={accent} />
+      {!regulationsFor(categoryKey).singleMake && <CapacityBar playerTeam={playerTeam} budget={budget} accent={accent} />}
 
       {isSatellite && (
         <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("Como equipo cliente de la fábrica, solo puedes adaptar la moto que te ceden a tus propios pilotos esta temporada — la investigación de cara al año que viene la decide la fábrica, no vosotros.")}</p>
       )}
+      {regulationSummary(categoryKey) && (
+        <p className="text-xs mb-3 leading-snug" style={{ color: COLORS.muted }}>{regulationSummary(categoryKey)}</p>
+      )}
 
-      <div className="space-y-2">
+      {!regulationsFor(categoryKey).singleMake && <div className="space-y-2">
         {BIKE_AREA_KEYS.map((k) => (
           <div key={k} className="rounded-md p-2" style={{ border: `1px solid ${COLORS.rule}` }}>
             <div className="text-xs font-bold mb-1.5" style={{ color: accent, fontFamily: "Rajdhani, sans-serif" }}>{BIKE_LABELS[k]}</div>
             <div className="text-[10px] uppercase tracking-wide mb-1" style={{ color: COLORS.muted }}>{tx("Desarrollo · esta temporada")}</div>
-            <ProjectRow area={k} kind="dev" team={playerTeam} budget={budget} scale={scale} accent={accent} onStart={startProject} label={tx("Desarrollo")} />
+            <ProjectRow area={k} kind="dev" team={playerTeam} budget={budget} scale={scale} accent={accent} onStart={startProject} label={tx("Desarrollo")} categoryKey={categoryKey} />
             {!isSatellite && (
               <>
                 <div className="text-[10px] uppercase tracking-wide mb-1 mt-1" style={{ color: COLORS.muted }}>{tx("Investigación · temporada siguiente")}</div>
-                <ProjectRow area={k} kind="research" team={playerTeam} budget={budget} scale={scale} accent={accent} onStart={startProject} label={tx("Investigación")} />
+                <ProjectRow area={k} kind="research" team={playerTeam} budget={budget} scale={scale} accent={accent} onStart={startProject} label={tx("Investigación")} categoryKey={categoryKey} />
               </>
             )}
           </div>
         ))}
-      </div>
+      </div>}
     </>
   );
 }
