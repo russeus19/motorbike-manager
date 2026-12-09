@@ -1,5 +1,6 @@
 import { clamp } from "./random.js";
 import { raceMainRoundsFor } from "../data/categoryCalendar.js";
+import { realCareerOf } from "../data/realCareers.js";
 
 /* ======================================================================
    CONFIANZA CON LA MOTO
@@ -152,6 +153,97 @@ export function bikeFitMarketBonus(rider, team, categoryKey) {
   const fit = (confidenceCeiling(rider, team, categoryKey) - 88) * 0.2;
   const knowsBrand = rider.bikeConf?.brand && rider.bikeConf.brand === team.manufacturer ? 3 : 0;
   return clamp(fit, -5, 3) + knowsBrand;
+}
+
+/* ======================================================================
+   AL CREAR LA PARTIDA: quién llega nuevo a su moto en 2026
+   ======================================================================
+   La trayectoria real (data/realCareers.js) dice con qué equipo y en qué
+   categoría corrió cada piloto en 2025. Con eso se siembra la confianza
+   de partida de toda la parrilla:
+     - mismo equipo que en 2025 → asentado (a 3 de su techo);
+     - misma categoría y misma marca, otro equipo → conserva buena parte;
+     - otra marca, o llega a la categoría → empieza de cero, con los test
+       de invierno hechos (Toprak a la Yamaha de MotoGP, Moreira...).
+   Sin trayectoria real (WorldSSP, WorldSPB, copas...), asentado. */
+const GENERIC_TEAM_WORDS = new Set(["racing", "team", "motogp", "moto2", "moto3", "worldsbk", "sbk", "wsbk", "worldssp", "wssp", "ssp", "worldspb", "spb", "wcr", "indep", "independent", "satellite", "factory", "gp", "the", "by", "de", "official", "world", "superbike", "superbikes", "supersport", "moto", "junior", "it", "and", "y", "motorsport", "motorsports", "academy", "squadra", "corse", "di", "srl", "sponsor"]);
+const BRAND_WORDS = new Set(["ducati", "yamaha", "honda", "ktm", "aprilia", "bmw", "motorrad", "kawasaki", "bimota", "kalex", "boscoscuro", "triumph", "husqvarna", "gasgas", "cfmoto", "suzuki", "kove", "qj", "qjmotor", "mv", "agusta", "forward"]);
+const BRAND_BY_WORD = { ducati: "Ducati", yamaha: "Yamaha", honda: "Honda", ktm: "KTM", aprilia: "Aprilia", bmw: "BMW", kawasaki: "Kawasaki", bimota: "Kawasaki", kalex: "Kalex", boscoscuro: "Boscoscuro", triumph: "Triumph", husqvarna: "Husqvarna", gasgas: "GasGas", cfmoto: "CFMoto", suzuki: "Suzuki", forward: "Forward" };
+
+function words(text) {
+  return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+// Palabras de un equipo, sin las genéricas. Las del logo (logoId: "lcr",
+// "tech3", "gresini"...) son su identidad estable; las del nombre pueden
+// ser de un patrocinador que cambia de equipo (Castrol pasó de LCR a HRC).
+function teamWords(team) {
+  const tpl = String(team?.nameTemplate || "").replace(/\{[^}]*\}/g, " ");
+  const keep = (w) => !GENERIC_TEAM_WORDS.has(w) && w.length > 1;
+  const logo = new Set(words(String(team?.logoId || "").replace(/_/g, " ")).filter((w) => keep(w) && !BRAND_WORDS.has(w)));
+  const all = new Set([...words(team?.name), ...words(tpl), ...logo].filter(keep));
+  return { logo, all };
+}
+
+/** Equipo actual de la categoría al que corresponde un nombre de equipo de
+ * 2025: puntúa sobre todo compartir una palabra del logo o una que no
+ * lleva ningún otro equipo (así "Red Bull KTM Tech3" no se confunde con la
+ * KTM oficial por "Red Bull"), y después el parecido del nombre entero. */
+function matchTeam2025(name2025, teams, wordSets, uniqueWords) {
+  const parts = String(name2025 || "").split(" / ").reverse(); // el último, el de final de año
+  for (const part of parts) {
+    const ws = new Set(words(part).filter((w) => !GENERIC_TEAM_WORDS.has(w) && w.length > 1));
+    if (!ws.size) continue;
+    let best = null, bestScore = 0;
+    teams.forEach((t, i) => {
+      const { logo, all } = wordSets[i];
+      let score = 0;
+      ws.forEach((w) => { if (logo.has(w)) score += 5; else if (all.has(w) && uniqueWords.has(w) && !BRAND_WORDS.has(w)) score += 2; });
+      const inter = [...ws].filter((w) => all.has(w)).length;
+      score += inter / (ws.size + all.size - inter);
+      if (score > bestScore) { bestScore = score; best = t; }
+    });
+    if (best && bestScore >= 0.5) return best;
+  }
+  return null;
+}
+
+function brandInName(name) {
+  const hit = words(name).find((w) => BRAND_BY_WORD[w]);
+  return hit ? BRAND_BY_WORD[hit] : null;
+}
+
+function seedRider(rider, team, categoryKey, ctxTeams) {
+  if (!rider || rider.bikeConf) return rider;
+  const ceiling = confidenceCeiling(rider, team, categoryKey);
+  const career = realCareerOf(rider);
+  const rec = (v) => ({ ...rider, bikeConf: { v, key: teamKey(team, categoryKey), brand: team.manufacturer ?? null, cat: categoryKey, season: 1, ceiling } });
+  if (!career.length) return rider; // sin datos: asentado (bikeConfidenceNow)
+  const established = ceiling - CONFIDENCE_ESTABLISHED_GAP;
+  const fresh = Math.min(ceiling, freshStart(rider, true));
+  const row = career.filter((r) => r[0] === 2025 && r[1] === categoryKey).slice(-1)[0];
+  if (!row) return rec(fresh); // llega nuevo a la categoría
+  if (!row[3]) return rider; // corrió en ella, pero no consta con quién
+  const prevTeam = matchTeam2025(row[3], ctxTeams.teams, ctxTeams.wordSets, ctxTeams.unique);
+  if (prevTeam && (prevTeam === team || prevTeam.logoId === team.logoId)) return rider; // sigue en su equipo
+  const prevBrand = prevTeam?.manufacturer ?? brandInName(row[3]);
+  if (prevBrand && prevBrand === team.manufacturer) return rec(Math.max(fresh, Math.round(established * 0.85)));
+  return rec(fresh);
+}
+
+/** Siembra la confianza de partida de todos los pilotos de una partida nueva. */
+export function seedInitialBikeConfidence(game) {
+  if (!game) return game;
+  const seedCategory = (teams, categoryKey) => {
+    const wordSets = teams.map(teamWords);
+    const count = {};
+    wordSets.forEach((ws) => ws.all.forEach((w) => { count[w] = (count[w] || 0) + 1; }));
+    const unique = new Set(Object.keys(count).filter((w) => count[w] === 1));
+    const ctxTeams = { teams, wordSets, unique };
+    return teams.map((t) => ({ ...t, riders: (t.riders || []).map((r) => seedRider(r, t, categoryKey, ctxTeams)) }));
+  };
+  const played = seedCategory([game.playerTeam, ...(game.rivalTeams || [])], game.category);
+  const otherCategories = Object.fromEntries(Object.entries(game.otherCategories || {}).map(([k, c]) => [k, { ...c, teams: seedCategory(c.teams || [], k) }]));
+  return { ...game, playerTeam: played[0], rivalTeams: played.slice(1), otherCategories };
 }
 
 /* --- Textos para la interfaz --- */

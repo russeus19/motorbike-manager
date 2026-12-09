@@ -121,6 +121,7 @@ import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, plansToRetire, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
 import { ownRiderPlansToRetire, retirementNoticesAfterGp } from "./utils/riderRetirement.js";
+import { seedInitialBikeConfidence } from "./utils/bikeConfidence.js";
 import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { standingRow } from "./utils/raceLog.js";
@@ -1108,7 +1109,9 @@ export default function MotorbikeManager() {
     }
 
     countNewGameForProfile(draftManager);
-    setGame({
+    // (con la confianza de partida de cada piloto con su moto, según su
+    // trayectoria real: quién llega nuevo a su marca o a su categoría)
+    setGame(seedInitialBikeConfidence({
       gameMode: "career",
       managerName: draftManagerName.trim(),
       manager: draftManager ? managerSnapshot(draftManager) : null,
@@ -1138,7 +1141,7 @@ export default function MotorbikeManager() {
       marketSummary: null,
       notifications: emptyNotifications(),
       pendingSubstitution: null,
-    });
+    }));
     setCareerStarterOptions(null);
     setPhase("season");
   }
@@ -1468,7 +1471,9 @@ export default function MotorbikeManager() {
     }
 
     countNewGameForProfile(draftManager);
-    setGame({
+    // (con la confianza de partida de cada piloto con su moto, según su
+    // trayectoria real: quién llega nuevo a su marca o a su categoría)
+    setGame(seedInitialBikeConfidence({
       gameMode: "quick",
       managerName: draftManagerName.trim(),
       manager: draftManager ? managerSnapshot(draftManager) : null,
@@ -1497,7 +1502,7 @@ export default function MotorbikeManager() {
       marketSummary: null,
       notifications: emptyNotifications(),
       pendingSubstitution: null,
-    });
+    }));
     setPhase("season");
   }
 
