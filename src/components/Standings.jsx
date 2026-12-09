@@ -125,7 +125,7 @@ function ViewSwitch({ value, onChange, options, accent }) {
 }
 
 /** Datos comunes de las dos vistas de clasificación para la categoría elegida */
-function useStandingsData({ tab, category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams }) {
+function useStandingsData({ tab, category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams, findRiderInCategory }) {
   const isCurrent = tab === category;
   const rs = isCurrent ? riderStandings : (otherCategories[tab]?.riderStandings || {});
   const rw = (isCurrent ? riderWins : otherCategories[tab]?.riderWins) || {};
@@ -158,15 +158,18 @@ function useStandingsData({ tab, category, riderStandings, teamStandings, riderW
     cmap[mfr] = e;
   });
   const constructorRows = Object.values(cmap).sort((a, b) => b.points - a.points);
-  // Un piloto que ya no está en ningún equipo se dibuja con el equipo con el que puntuó
-  const infoFor = (row) => riderInfo[row.id] || { rider: null, team: teamByName[row.teamName] || null };
+  // Un piloto que ya no está en ningún equipo de la categoría (un sustituto
+  // que terminó, un cedido que volvió a su campeonato, un despedido) se
+  // dibuja con el equipo con el que puntuó, y con su foto y su bandera:
+  // se le busca donde esté ahora (antes salía solo el nombre)
+  const infoFor = (row) => riderInfo[row.id] || { rider: findRiderInCategory?.(tab, row.id)?.rider || null, team: teamByName[row.teamName] || null };
   return { isCurrent, riderRows, teamRows, constructorRows, infoFor, teamById };
 }
 
 function StandingsList({ view, data, category, tab, playerTeam, accent, showStats, limit, findRiderInCategory, openProfile, onOpenTeamProfile, onOpenManufacturerProfile }) {
   const { isCurrent, riderRows, teamRows, constructorRows, infoFor } = data;
   const isMineTeam = (id) => isCurrent && id === playerTeam.id;
-  const openRider = (id) => { const f = findRiderInCategory(tab, id); if (f) openProfile(f.rider, f.teamName, tab); };
+  const openRider = (id) => { const f = findRiderInCategory(tab, id); if (f) openProfile(f.rider, f.teamName, f.categoryKey ?? tab); };
   if (view === "pilotos") {
     const rows = limit ? riderRows.slice(0, limit) : riderRows;
     const lead = riderRows[0]?.points || 0;
@@ -211,7 +214,7 @@ export function StandingsPanel({ category, riderStandings, teamStandings, riderW
   const setTab = onTabChange ?? setInternalTab;
   const [showAll, setShowAll] = useState(false);
   const [teamView, setTeamView] = useState("equipos");
-  const data = useStandingsData({ tab, category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams });
+  const data = useStandingsData({ tab, category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams, findRiderInCategory });
   const common = { data, category, tab, playerTeam, accent, findRiderInCategory, openProfile, onOpenTeamProfile, onOpenManufacturerProfile };
 
   return (
@@ -245,7 +248,7 @@ export function StandingsPanel({ category, riderStandings, teamStandings, riderW
 export function DetailedStandingsPanel({ category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams, accent, findRiderInCategory, openProfile, onOpenTeamProfile, onOpenManufacturerProfile }) {
   const [tab, setTab] = useState(category);
   const [view, setView] = useState("pilotos");
-  const data = useStandingsData({ tab, category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams });
+  const data = useStandingsData({ tab, category, riderStandings, teamStandings, riderWins, riderPodiums, otherCategories, playerTeam, rivalTeams, findRiderInCategory });
 
   return (
     <Panel title={tx("Clasificaciones")} icon={Trophy} accent={accent}
