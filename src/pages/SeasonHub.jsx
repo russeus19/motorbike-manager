@@ -313,7 +313,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
           <DespachoStrip items={activeItems} onOpen={() => goManager("despacho")} onDismiss={onDismissAlert} />
 
           <div className="mb-4">
-            <MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} round={round} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />
+            <MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />
           </div>
 
           {/* Mi moto: el mismo bloque del box de Escudería, desplegable al taller de I+D */}
@@ -354,7 +354,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
             </div>
           )}
           <div id="pilotos-mis-pilotos">
-            <MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} round={round} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />
+            <MyRidersPanel playerTeam={playerTeam} riderStandings={riderStandings} riderWins={riderWins} riderPodiums={riderPodiums} gpHistory={gpHistory} category={category} seasonNumber={seasonNumber} accent={accent} openProfile={openProfile} motogpSeatTiers={motogpSeatTiers} />
           </div>
 
           <NextSeasonGrid category={category} playerTeam={playerTeam} rivalTeams={rivalTeams} otherCategories={otherCategories} marketNegotiations={marketNegotiations} callUps={marketCallUps} accent={accent} onOpenRiderProfileById={onOpenRiderProfileById} onOpenTeamProfileById={onOpenTeamProfileById} />

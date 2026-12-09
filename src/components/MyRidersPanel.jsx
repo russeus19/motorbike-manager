@@ -2,8 +2,7 @@ import { AlertTriangle, ArrowLeftRight, Award, ChevronRight, Flag, Star, Trophy 
 import { Panel } from "./UIPrimitives.jsx";
 import { GhostNumber, RAJ, SCANLINES, teamGradient, withAlpha } from "./Broadcast.jsx";
 import { useNarrow } from "./ProfileShell.jsx";
-import { attrColor, confidenceColor } from "./RiderProfileStats.jsx";
-import { bikeConfidenceNow, confidenceLabel } from "../utils/bikeConfidence.js";
+import { attrColor } from "./RiderProfileStats.jsx";
 import { COLORS } from "../data/colors.js";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RiderPhoto } from "./RiderPhoto.jsx";
@@ -34,7 +33,7 @@ function currentRank(riderStandings, riderId) {
  * horizontal 4-part row from sm upward, stacked into readable blocks
  * on a narrow phone screen instead of cramming four columns into it.
  */
-export function RiderRow({ rider, isSubstitute, ownerName, substituteFor, points, wins, podiums, rank, category, accent, openProfile, teamName, seasonNumber, teamTier, bikeTier, team = null, round = null }) {
+export function RiderRow({ rider, isSubstitute, ownerName, substituteFor, points, wins, podiums, rank, category, accent, openProfile, teamName, seasonNumber, teamTier, bikeTier }) {
   // Tarjeta de retransmisión: cara recortada, dorsal de fondo, la media
   // pegada al nombre (como en la ficha) y los números de la temporada.
   const narrow = useNarrow();
@@ -43,7 +42,6 @@ export function RiderRow({ rider, isSubstitute, ownerName, substituteFor, points
   const nameLine = narrow ? 20 : 28;
   const status = MOTOGP_BIKE_TIER_LABELS[bikeTier] || tx(teamTier) || null;
   const injured = rider.injury && rider.injury.gpRemaining > 0;
-  const confidence = team ? bikeConfidenceNow(rider, team, { categoryKey: category, seasonNumber, round }) : null;
   const tiles = (
     <>
       <SeasonTile icon={Trophy} value={podiums} label={tx("Podios")} />
@@ -84,15 +82,6 @@ export function RiderRow({ rider, isSubstitute, ownerName, substituteFor, points
             {!isSubstitute && (
               <div className="text-[11px] mt-1 truncate" style={{ color: COLORS.muted }}>
                 {[txj("Contrato {0} año{1}", rider.contractYears ?? 0, (rider.contractYears ?? 0) === 1 ? "" : "s"), txj("€{0}/año", (rider.salary || 0).toLocaleString())].join(" · ")}
-              </div>
-            )}
-            {confidence != null && (
-              <div className="flex items-center gap-2 mt-1.5 min-w-0" title={tx("Confianza con la moto")}>
-                <span className="text-[11px] flex-shrink-0" style={{ color: COLORS.muted }}>{tx("Confianza")}</span>
-                <span className="h-1.5 rounded-full flex-1 max-w-[120px]" style={{ background: "rgba(255,255,255,0.14)" }}>
-                  <span className="block h-1.5 rounded-full" style={{ width: `${Math.max(3, Math.min(100, confidence))}%`, background: confidenceColor(confidence) }} />
-                </span>
-                <span className="text-[11px] font-semibold truncate" style={{ color: confidenceColor(confidence) }}>{tx(confidenceLabel(confidence))}</span>
               </div>
             )}
             {injured && (
@@ -154,7 +143,7 @@ function SeasonTile({ icon: Icon, value, label, color }) {
  * rank/points) the moment the panel itself renders. Tapping anywhere
  * on a row opens that rider's full profile.
  */
-export function MyRidersPanel({ playerTeam, riderStandings, riderWins, riderPodiums, gpHistory, category, seasonNumber, round = null, accent, openProfile, motogpSeatTiers }) {
+export function MyRidersPanel({ playerTeam, riderStandings, riderWins, riderPodiums, gpHistory, category, seasonNumber, accent, openProfile, motogpSeatTiers }) {
   const teamName = teamDisplayName(playerTeam);
   return (
     <Panel
@@ -174,8 +163,6 @@ export function MyRidersPanel({ playerTeam, riderStandings, riderWins, riderPodi
             teamTier={playerTeam.tier}
             bikeTier={bikeTierForSeat(playerTeam, i, category, motogpSeatTiers)}
             seasonNumber={seasonNumber}
-            team={playerTeam}
-            round={round}
             points={riderStandings[r.id]?.points ?? 0}
             wins={riderWins?.[r.id] ?? 0}
             podiums={riderPodiums?.[r.id] ?? 0}
@@ -206,8 +193,6 @@ export function MyRidersPanel({ playerTeam, riderStandings, riderWins, riderPodi
               openProfile={openProfile}
               teamName={teamName}
               seasonNumber={seasonNumber}
-              team={playerTeam}
-              round={round}
               points={riderStandings[sub.id]?.points ?? 0}
               wins={riderWins?.[sub.id] ?? 0}
               podiums={riderPodiums?.[sub.id] ?? 0}
@@ -242,8 +227,6 @@ export function MyRidersPanel({ playerTeam, riderStandings, riderWins, riderPodi
                 teamName={teamName}
                 teamTier={playerTeam.tier}
                 seasonNumber={seasonNumber}
-                team={playerTeam}
-                round={round}
                 points={riderStandings[playerTeam.testRider.id]?.points ?? 0}
                 wins={riderWins?.[playerTeam.testRider.id] ?? 0}
                 podiums={riderPodiums?.[playerTeam.testRider.id] ?? 0}

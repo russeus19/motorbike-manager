@@ -2608,4 +2608,8 @@ export const EN = {
   "Encaje normal": "Average fit",
   "Mal encaje": "Poor fit",
   "Techo con esta moto: {0}": "Ceiling on this bike: {0}",
+  "Solo sabéis qué mueve la moral de vuestros propios pilotos.": "You only know what drives the morale of your own riders.",
+  "Ojead al piloto para conocer su moral.": "Scout the rider to learn his morale.",
+  "Confianza: {0}": "Confidence: {0}",
+  "Todavía no ha corrido con vosotros: tras su primer GP veréis qué mueve su moral.": "He hasn't raced for you yet: after his first GP you will see what drives his morale.",
 };

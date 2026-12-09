@@ -109,7 +109,28 @@ export function SectionTitle({ children, right, color = COLORS.gold }) {
   );
 }
 
-/** Moral: medidor de 5 niveles y, en tus pilotos, de qué depende. */
+/* Bloque plegable de la ficha: de primeras, el rótulo y la barra; al
+   pulsarlo, el detalle. */
+function CollapsibleMeter({ title, value, valueColor, bar, open, onToggle, children }) {
+  return (
+    <div className="mb-5">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="block w-full text-left">
+        <SectionTitle right={(
+          <span className="flex items-center gap-1 flex-shrink-0">
+            <span className="text-sm font-bold" style={{ ...DISPLAY, color: valueColor }}>{value}</span>
+            {open ? <ChevronUp size={16} style={{ color: COLORS.muted }} /> : <ChevronDown size={16} style={{ color: COLORS.muted }} />}
+          </span>
+        )}>
+          {title}
+        </SectionTitle>
+        {bar}
+      </button>
+      {open && <div className="mt-2.5">{children}</div>}
+    </div>
+  );
+}
+
+/** Moral: medidor de 5 niveles; desplegado, qué la está moviendo. */
 export function MoralePanel({ rider, knowsMorale, isOwnRider }) {
   const tiersLowToHigh = [...MORALE_TIERS].reverse();
   const current = moraleTierInfo(rider.moraleState?.tier);
@@ -117,26 +138,19 @@ export function MoralePanel({ rider, knowsMorale, isOwnRider }) {
   const parts = isOwnRider ? rider.moraleState?.parts : null;
   const last = (rider.recentResults || []).slice(-1)[0];
   const blame = isOwnRider ? [...new Set([...(last?.crashed && last.cause && last.cause !== "crash" ? ["mechanical"] : []), ...(last?.blame || [])])] : [];
-  // El desglose (de qué depende) va plegado: de primeras solo la barra
   const [open, setOpen] = useState(false);
+  const bar = (
+    <div className="grid grid-cols-5 gap-1">
+      {tiersLowToHigh.map((t, i) => (
+        <div key={t.key} className="h-2 rounded-sm" style={{ background: knowsMorale && i <= idx ? current.color : COLORS.rule, opacity: knowsMorale && i < idx ? 0.55 : 1 }} />
+      ))}
+    </div>
+  );
   return (
-    <div className="mb-5">
-      <SectionTitle right={<span className="text-sm font-bold" style={{ ...DISPLAY, color: knowsMorale ? current.color : COLORS.muted }}>{knowsMorale ? current.label : tx("Sin ojear")}</span>}>
-        {tx("Moral")}
-      </SectionTitle>
-      <div className="grid grid-cols-5 gap-1">
-        {tiersLowToHigh.map((t, i) => (
-          <div key={t.key} className="h-2 rounded-sm" style={{ background: knowsMorale && i <= idx ? current.color : COLORS.rule, opacity: knowsMorale && i < idx ? 0.55 : 1 }} />
-        ))}
-      </div>
-      {parts && (
-        <button type="button" onClick={() => setOpen((v) => !v)} className="flex items-center gap-1 text-xs mt-2" style={{ color: COLORS.muted }}>
-          {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          {open ? tx("Ocultar de qué depende") : tx("Ver de qué depende")}
-        </button>
-      )}
-      {parts && open && (
-        <div className="grid grid-cols-3 gap-1.5 mt-2">
+    <CollapsibleMeter title={tx("Moral")} value={knowsMorale ? current.label : tx("Sin ojear")} valueColor={knowsMorale ? current.color : COLORS.muted}
+      bar={bar} open={open} onToggle={() => setOpen((v) => !v)}>
+      {parts ? (
+        <div className="grid grid-cols-3 gap-1.5">
           {Object.entries(MORALE_PART_LABELS).map(([k, label]) => {
             const v = parts[k] ?? 0;
             const col = v > 0.02 ? GOOD : v < -0.02 ? BAD : COLORS.muted;
@@ -154,11 +168,17 @@ export function MoralePanel({ rider, knowsMorale, isOwnRider }) {
             );
           })}
         </div>
+      ) : (
+        <p className="text-[11px] leading-snug" style={{ color: COLORS.muted }}>{isOwnRider
+          ? tx("Todavía no ha corrido con vosotros: tras su primer GP veréis qué mueve su moral.")
+          : knowsMorale
+            ? tx("Solo sabéis qué mueve la moral de vuestros propios pilotos.")
+            : tx("Ojead al piloto para conocer su moral.")}</p>
       )}
-      {open && blame.length > 0 && (
+      {blame.length > 0 && (
         <div className="text-xs mt-2" style={{ color: BAD }}>{tx("Reprocha al muro:")} {blame.map((b) => BLAME_LABELS[b] ?? b).join(", ")}</div>
       )}
-    </div>
+    </CollapsibleMeter>
   );
 }
 
@@ -343,26 +363,27 @@ export function confidenceColor(v) {
 }
 
 export function BikeConfidencePanel({ rider, team, categoryKey, seasonNumber, round }) {
+  const [open, setOpen] = useState(false);
   const v = bikeConfidenceNow(rider, team, { categoryKey, seasonNumber, round });
   if (v == null) return null;
   const ceiling = confidenceCeiling(rider, team, categoryKey);
   const col = confidenceColor(v);
   const fit = fitLabel(rider, team, categoryKey);
   const fitCol = fit === "Buen encaje" ? GOOD : fit === "Mal encaje" ? BAD : COLORS.muted;
+  const bar = (
+    <div className="relative h-2 rounded-sm" style={{ background: COLORS.rule }}>
+      <div className="h-2 rounded-sm" style={{ width: `${Math.max(2, Math.min(100, v))}%`, background: col }} />
+      <div className="absolute -top-1 h-4 w-0.5 rounded" title={tx("Techo con esta moto")} style={{ left: `calc(${ceiling}% - 1px)`, background: COLORS.text, opacity: 0.7 }} />
+    </div>
+  );
   return (
-    <div className="mb-5">
-      <SectionTitle right={<span className="text-sm font-bold" style={{ ...DISPLAY, color: col }}>{Math.round(v)}</span>}>
-        {tx("Confianza con la moto")}
-      </SectionTitle>
-      <div className="relative h-2 rounded-sm" style={{ background: COLORS.rule }}>
-        <div className="h-2 rounded-sm" style={{ width: `${Math.max(2, Math.min(100, v))}%`, background: col }} />
-        <div className="absolute -top-1 h-4 w-0.5 rounded" title={tx("Techo con esta moto")} style={{ left: `calc(${ceiling}% - 1px)`, background: COLORS.text, opacity: 0.7 }} />
-      </div>
-      <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px]">
-        <span className="font-semibold" style={{ color: col }}>{tx(confidenceLabel(v))}</span>
+    <CollapsibleMeter title={tx("Confianza con la moto")} value={tx(confidenceLabel(v))} valueColor={col}
+      bar={bar} open={open} onToggle={() => setOpen((x) => !x)}>
+      <div className="flex items-center justify-between gap-2 text-[11px] mb-2">
+        <span className="font-semibold" style={{ color: col }}>{txj("Confianza: {0}", Math.round(v))}</span>
         <span style={{ color: COLORS.muted }}>{txj("Techo con esta moto: {0}", ceiling)}</span>
       </div>
-      <div className="grid grid-cols-3 gap-1.5 mt-2.5">
+      <div className="grid grid-cols-3 gap-1.5">
         {[[tx("Su estilo"), tx(styleLabel(rider)), COLORS.text], [team.manufacturer ? txj("Moto ({0})", team.manufacturer) : tx("Moto"), tx(bikeCharacterLabel(team, categoryKey)), COLORS.text], [tx("Encaje"), tx(fit), fitCol]].map(([label, value, color]) => (
           <div key={label} className="rounded-md px-2 py-1.5 min-w-0" style={{ background: COLORS.panel2 }}>
             <div className="text-[11px] truncate" style={{ color: COLORS.muted }}>{label}</div>
@@ -371,7 +392,6 @@ export function BikeConfidencePanel({ rider, team, categoryKey, seasonNumber, ro
         ))}
       </div>
       <p className="text-[11px] mt-2 leading-snug" style={{ color: COLORS.muted }}>{tx("Sube con las vueltas que da con ella, hasta el techo que marca el encaje. Baja con las caídas, las averías y al cambiar de equipo o de marca.")}</p>
-    </div>
+    </CollapsibleMeter>
   );
 }
-
