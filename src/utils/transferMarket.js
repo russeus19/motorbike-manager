@@ -179,13 +179,14 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           recentSevereInjury: !!(r.injury && (r.injury.severity === "grave" || r.injury.severity === "muyGrave")),
           seasonNumber,
         };
-        if (!lockedRiderIds.has(r.id) && shouldRetire(r, retireCtx)) {
+        if (!lockedRiderIds.has(r.id) && (r.retiring || shouldRetire(r, retireCtx))) {
           retiredIds?.add(r.id);
           retiredRiders.push({ ...r, retired: true, retiredSeasonNumber: seasonNumber, lastCategoryKey: ck, lastTeamName: teamDisplayName(t) });
           log[ck].push({ type: "retiro", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} se retira", r.name), category: CATEGORY_DATA[ck].label });
           return;
         }
-        riders.push(r);
+        // (quien lo anunció pero ya tenía algo firmado sigue: se borra el aviso)
+        riders.push(r.retiring ? { ...r, retiring: false } : r);
       });
       return { ...t, riders };
     });
@@ -1062,6 +1063,10 @@ export function releaseSubstitutesToPool(teams, freeAgentPool, log, categoryLabe
     const subs = Object.values(t.substitutes || {});
     if (!subs.length) return t;
     subs.forEach((sub) => {
+      // El probador del equipo que acababa el año sustituyendo a un titular
+      // sigue siendo su probador: no va al mercado (iba una copia, y otra
+      // fábrica podía ficharla: el mismo piloto de probador en dos equipos)
+      if (!sub || sub.id === t.testRider?.id) return;
       pool.push({ ...sub, contractYears: 0, isNewTeamThisSeason: false, seasonsUnsigned: 0 });
       if (log) log.push({ type: "salida", riderId: photoIdFor(sub), personId: sub.id, riderName: sub.name, text: tx("{0} finaliza su cesión temporal en {1} y vuelve a agentes libres", sub.name, teamDisplayName(t)), category: categoryLabel });
     });

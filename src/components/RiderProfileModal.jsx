@@ -235,7 +235,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   // Lo que se negocia en temporada es para la que viene: tiene que poder correrla
   const eligibleForOffer = marketForNextSeason ? isEligibleNextSeason(rider, category) : isFreeAgentEligibleForCategory(rider, category);
   const offerEligible = !existingNegotiation && (!blocksNewOffer || (canBreakPrecontract && breakFee <= (budget ?? 0))) && eligibleForOffer
-    && (isOwnRider ? !rider.releasedAtSeasonEnd && !renewalBlockedBySeats && !renewalBlockedByAge : canStartNewOffer);
+    && (isOwnRider ? !rider.releasedAtSeasonEnd && !rider.retiring && !renewalBlockedBySeats && !renewalBlockedByAge : canStartNewOffer);
   // Once both of next season's seats are already committed through firm
   // contracts (staying riders + confirmed incoming signings), undoing a
   // "designar para quedar libre" would over-commit the roster to 3
@@ -514,12 +514,12 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
               </div>
             )}
 
-            {renewalBlockedByAge && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
+            {renewalBlockedByAge && !rider.retiring && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
               <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
                 {gxj(rider, "No podéis renovarle: la temporada que viene supera la edad máxima de {0}.", "No podéis renovarla: la temporada que viene supera la edad máxima de {0}.", CATEGORY_DATA[category]?.label ?? category)}
               </div>
             )}
-            {!renewalBlockedByAge && renewalBlockedBySeats && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
+            {!renewalBlockedByAge && renewalBlockedBySeats && !rider.retiring && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
               <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
                 {gx(rider, "No podéis renovarle: ya tenéis todas las plazas cubiertas para la próxima temporada.", "No podéis renovarla: ya tenéis todas las plazas cubiertas para la próxima temporada.")}
               </div>
@@ -543,6 +543,11 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
                 style={{ background: accent, color: "#12151A", fontFamily: "Rajdhani, sans-serif" }}>{txj("Fichar por {0} — €{1}", teamDisplayName(playerTeam), signCost.toLocaleString())}</button>
             )}
 
+            {isOwnRider && rider.retiring && (
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
+                {tx("Se retira al acabar la temporada. Su plaza queda libre para el año que viene.")}
+              </div>
+            )}
             {isOwnRider && onMarkReleaseAtSeasonEnd && rider.releasedAtSeasonEnd && (
               <div className="mb-3 rounded-lg p-3 text-sm" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
                 <div className="flex items-center justify-between gap-2">
@@ -558,7 +563,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
 
             {isOwnRider && (onMarkReleaseAtSeasonEnd || onFireRider) && !confirmFire && (
               <div className="flex gap-2 mb-3">
-                {onMarkReleaseAtSeasonEnd && !rider.releasedAtSeasonEnd && (
+                {onMarkReleaseAtSeasonEnd && !rider.releasedAtSeasonEnd && !rider.retiring && (
                   <SecondaryAction color={COLORS.ice} onClick={() => onMarkReleaseAtSeasonEnd(rider.id, true)} disabled={releaseCost > budget}
                     label={tx("Dejar libre a final de año")} sub={releaseCost > 0 ? txj("Coste: €{0}", releaseCost.toLocaleString()) : tx("Sin coste")} />
                 )}

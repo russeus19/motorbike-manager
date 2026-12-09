@@ -119,7 +119,8 @@ import { factoryUpkeep, manufacturerSupport, organizerSupport, prizeForPosition,
 import { ensurePoolHasSportingStaff, SPORTING_STAFF_ROLES, staffImprovedSalary, staffStayChance, renewAllExpiringStaff, withStarterStaffContracts, evolveAiTeamStaff, evolvePlayerStaff, evolveStaffPool, findStaffAnywhere, fireStaffFromPlayer, hireStaffIntoPlayer, renewPlayerStaff, resolveStaffOffer, roleLabel, rollStaffPoachOffer, staffAccepts, staffAsk, staffGpSalaryCost, staffMarketFor, staffRenewAsk, teamAppeal, topUpStaffPool, allTeamsFlat, aiFillStaffVacancies } from "./utils/staff.js";
 import { WAREHOUSE_LABELS } from "./data/warehouseParts.js";
 import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
-import { applyPoolHistory, buildSeasonHistoryEntry, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
+import { applyPoolHistory, buildSeasonHistoryEntry, plansToRetire, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
+import { ownRiderPlansToRetire, retirementNoticesAfterGp } from "./utils/riderRetirement.js";
 import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { standingRow } from "./utils/raceLog.js";
@@ -1813,6 +1814,20 @@ export default function MotorbikeManager() {
     return { ...next, notifications: mergeNotificationItems(next.notifications, notes.map((text) => ({ type: "market", category: "motogp", text })), next.category) };
   }
 
+  // Retiradas: desde el ecuador de la temporada, el piloto tuyo que ha
+  // decidido dejarlo te lo comunica (utils/riderRetirement.js)
+  function retirementsAfterGp(g) {
+    const next = retirementNoticesAfterGp(g);
+    if (next === g) return g;
+    const { retireNotes = [], ...rest } = next;
+    return { ...rest, notifications: mergeNotificationItems(rest.notifications, retireNotes.map(({ rider, isTestRider }) => ({
+      type: "market", category: rest.category, riderId: photoIdFor(rider),
+      text: isTestRider
+        ? tx("{0}, vuestro piloto probador, os comunica que se retira al acabar la temporada.", rider.name)
+        : tx("{0} os comunica que se retira al acabar la temporada. Su plaza queda libre para el año que viene.", rider.name),
+    })), rest.category) };
+  }
+
   // Cesiones del GP: empiezan, terminan y peticiones de tus pilotos
   function loansAfterGp(g, events, requests) {
     const next = applyLoanEvents(g, events, requests);
@@ -2181,7 +2196,7 @@ export default function MotorbikeManager() {
     const teams = [playerTeam, ...(rivalTeams || [])].filter(Boolean);
     const { rank: bikeRank, field } = bikeRankOf(playerTeam, teams);
     const prestigeRank = [...teams].sort((a, b) => (b.prestige ?? 60) - (a.prestige ?? 60)).findIndex((t) => t.id === playerTeam.id) + 1;
-    const mates = playerTeam.riders.filter((r) => r.id !== rider.id && !r.releasedAtSeasonEnd);
+    const mates = playerTeam.riders.filter((r) => r.id !== rider.id && !r.releasedAtSeasonEnd && !r.retiring);
     const persuasion = game?.persuasion || {};
     const firstRiderTaken = playerTeam.riders.some((r) => r.id !== rider.id && (r.promises || []).some((p) => p.kind === "first_rider" && p.status === "open"))
       || Object.entries(persuasion).some(([id, st]) => id !== String(rider.id) && st.season === seasonNumber && (st.promises || []).includes("first_rider")
@@ -2223,7 +2238,7 @@ export default function MotorbikeManager() {
      contrato que no se marcha, o un fichaje de probador cerrado o en
      curso. Una sola plaza, un solo probador. */
   function testRiderSlotTaken() {
-    if (playerTeam?.testRider && !playerTeam.testRider.releasedAtSeasonEnd) return true;
+    if (playerTeam?.testRider && !playerTeam.testRider.releasedAtSeasonEnd && !playerTeam.testRider.retiring) return true;
     return (marketNegotiations || []).some((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.riderTerms?.role === "probador"
       && !["failed", "withdrawn", "applied"].includes(n.status));
   }
@@ -2575,6 +2590,14 @@ export default function MotorbikeManager() {
     // exempt since it doesn't add a new body to the roster at all.
     const sellingTeam = findTeamOwningRider(rider.id, categoryKey);
     const isRenewal = sellingTeam?.id === "player";
+    // Quien ha decidido retirarse a final de año no negocia su futuro (en
+    // "Completar plantilla" sí: se ficha para la temporada que empieza)
+    if (phase !== "complete-roster" && (isRenewal ? ownRiderPlansToRetire(rider, seasonNumber) : plansToRetire(rider, seasonNumber))) {
+      pushNotifications([{ type: "market", category, text: rider.retiring
+        ? tx("{0} se retira al acabar la temporada: no hay nada que negociar.", rider.name)
+        : tx("{0} está pensando en retirarse al acabar la temporada y no quiere comprometerse con nadie.", rider.name) }]);
+      return;
+    }
     if (!isRenewal && phase !== "complete-roster" && agesOutNextSeason(rider, category)) {
       pushNotifications([{ type: "market", category, text: tx("{0} no podrá correr en {1} la temporada que viene: supera la edad máxima.", rider.name, CATEGORY_DATA[category]?.label ?? category) }]);
       return;
@@ -4165,7 +4188,7 @@ export default function MotorbikeManager() {
     } : g));
     // Personal técnico: ofertas de rivales a los tuyos (las que dejaste
     // sin contestar un GP las decide la persona) y, a veces, una nueva
-    setGame((g) => (g ? satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests)))) : g));
+    setGame((g) => (g ? retirementsAfterGp(satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests))))) : g));
 
     setPhase(strat?.skipLive ? "result" : "live-race");
   }
@@ -4567,14 +4590,28 @@ export default function MotorbikeManager() {
     // de colocarlos, para que ningún fichaje se quede sin sitio)
     const incomingSignings = (ctxMarketNegotiations || []).filter((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.status === "confirmed" && n.riderTerms?.role !== "probador").length;
     const outgoingIds = new Set((ctxMarketNegotiations || []).filter((n) => n.fromTeamId === "player" && n.status === "confirmed").map((n) => n.riderId));
-    const stayingNow = resolvedPlayerRiders.filter((r) => !r.releasedAtSeasonEnd && !outgoingIds.has(r.id));
+    const stayingNow = resolvedPlayerRiders.filter((r) => !r.releasedAtSeasonEnd && !r.retiring && !outgoingIds.has(r.id));
     let overflow = stayingNow.length + incomingSignings - 2;
     if (overflow > 0) {
       const expiring = stayingNow.filter((r) => (r.contractYears ?? 0) <= 1).sort((a, b) => overallRating(a) - overallRating(b));
       const outIds = new Set(expiring.slice(0, overflow).map((r) => r.id));
       resolvedPlayerRiders = resolvedPlayerRiders.map((r) => (outIds.has(r.id) ? { ...r, releasedAtSeasonEnd: true } : r));
     }
-    const playerTeamBeforeMarket = { ...ctxPlayerTeam, riders: resolvedPlayerRiders };
+    // Los que anunciaron su retirada (utils/riderRetirement.js) cuelgan el
+    // casco aquí, tengan o no contrato: dejan su plaza antes de colocar los
+    // fichajes, igual que los que quedan libres, pero no van al mercado
+    const ownTeamNameNow = teamDisplayName(ctxPlayerTeam);
+    const ownRetired = [...resolvedPlayerRiders.filter((r) => r.retiring), ...(ctxPlayerTeam.testRider?.retiring ? [ctxPlayerTeam.testRider] : [])]
+      .map((r) => ({
+        ...finalizePlayerDepartureHistory({ ...r, retiring: false, releasedAtSeasonEnd: false }, ownTeamNameNow, ctxRiderStandings, ctxCategory, seasonNumber),
+        retired: true, retiredSeasonNumber: seasonNumber, lastCategoryKey: ctxCategory, lastTeamName: ownTeamNameNow,
+      }));
+    ownRetired.forEach((r) => retiredIds.add(r.id));
+    const playerTeamBeforeMarket = {
+      ...ctxPlayerTeam,
+      riders: resolvedPlayerRiders.filter((r) => !r.retiring),
+      testRider: ctxPlayerTeam.testRider?.retiring ? null : ctxPlayerTeam.testRider,
+    };
     const { released: releasedAtEnd } = applyReleasedAtSeasonEnd(playerTeamBeforeMarket);
     const playerTeamAfterReleases = {
       ...playerTeamBeforeMarket,
@@ -4761,7 +4798,9 @@ export default function MotorbikeManager() {
     const finalTestRider = ownTestRiderExpired ? null : evolvedOwnTestRider;
 
     // Substitutes never carry a real contract into a new season either.
-    const playerSubstitutes = Object.values(ctxPlayerTeam.substitutes || {});
+    // (tu probador, si acababa el año sustituyendo a un titular, sigue en su
+    // puesto de probador: no va además al mercado)
+    const playerSubstitutes = Object.values(ctxPlayerTeam.substitutes || {}).filter((sub) => sub && sub.id !== ctxPlayerTeam.testRider?.id);
     if (playerSubstitutes.length) {
       poolFreeAgents = [...poolFreeAgents, ...playerSubstitutes.map((sub) => ({ ...sub, contractYears: 0, isNewTeamThisSeason: false, seasonsUnsigned: 0 }))];
     }
@@ -4826,10 +4865,22 @@ export default function MotorbikeManager() {
     const lockedDeals = (ctxMarketNegotiations || [])
       .filter((n) => ["confirmed", "applied"].includes(n.status) && n.toTeamId !== "player" && n.riderTerms?.role !== "probador")
       .map((n) => ({ riderId: n.riderId, toTeamId: n.toTeamId, categoryKey: n.categoryKey, kind: n.kind, years: n.riderTerms?.years, salary: n.riderTerms?.salary }));
+    // Tus pilotos que se retiran, en el resumen del mercado; y los que lo
+    // anunciaron y acabaron en la bolsa (despedidos después) tampoco siguen
+    ownRetired.forEach((r) => marketLog[ctxCategory].push({ type: "retiro", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} se retira", r.name), category: CATEGORY_DATA[ctxCategory].label }));
+    const poolRetired = poolFreeAgents.filter((r) => r.retiring).map((r) => {
+      const last = (r.history || [])[(r.history || []).length - 1];
+      return { ...r, retiring: false, retired: true, retiredSeasonNumber: seasonNumber, lastCategoryKey: last?.category || r._fromCategoryKey || ctxCategory, lastTeamName: last?.teamName || "Agente libre" };
+    });
+    if (poolRetired.length) {
+      poolRetired.forEach((r) => retiredIds.add(r.id));
+      poolFreeAgents = poolFreeAgents.filter((r) => !r.retiring);
+    }
     const marketResult = resolveSeasonMarketAcrossCategories(categoriesForMarket, poolFreeAgents, retiredIds, marketLog, seasonNumber, lockedDeals);
     CATEGORY_ORDER.forEach((ck) => { catTeams[ck] = marketResult.teamsByCategory[ck]; });
     poolFreeAgents = marketResult.pool;
-    if (marketResult.retiredRiders?.length) setRetiredRiders([...retiredRiders, ...marketResult.retiredRiders]);
+    const newlyRetired = [...ownRetired, ...poolRetired, ...(marketResult.retiredRiders || [])];
+    if (newlyRetired.length) setRetiredRiders([...retiredRiders, ...newlyRetired]);
     // Las fábricas de MotoGP sin probador fichan a uno de los que quedan libres
     if (catTeams.motogp) {
       const filled = aiSignTestRiders(catTeams.motogp, poolFreeAgents, CATEGORY_DATA.motogp.scale, retiredIds, marketLog.motogp, CATEGORY_DATA.motogp.label);

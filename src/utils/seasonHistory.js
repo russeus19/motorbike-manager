@@ -257,9 +257,10 @@ function retirementRoll(rider, seasonNumber) {
    ficha por nadie durante la temporada. Sin esto, los acuerdos cerrados
    durante el año (que nunca se rompen) le libraban de retirarse: bastaba
    con que su equipo le renovase cada verano para verle correr con 44. */
-export function plansToRetire(rider, seasonNumber) {
+export function plansToRetire(rider, seasonNumber, fromAge = 39) {
+  if (rider?.retiring) return true; // ya lo ha anunciado
   const age = (rider?.age ?? 0) + 1; // la edad con la que correría el año que viene
-  if (age < 39) return false;
+  if (age < fromAge) return false;
   return retirementRoll(rider, seasonNumber) < retirementChance({ ...rider, age }, {});
 }
 

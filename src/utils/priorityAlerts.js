@@ -83,7 +83,7 @@ export function buildPriorityAlerts({ playerTeam, marketNegotiations, lowStockLa
   // renovación en curso o ya firmada, o un fichaje por otro equipo ya
   // acordado), sin importar la dirección de esa negociación.
   (playerTeam?.riders || []).forEach((r) => {
-    if ((r.contractYears ?? 0) !== 1 || r.releasedAtSeasonEnd) return;
+    if ((r.contractYears ?? 0) !== 1 || r.releasedAtSeasonEnd || r.retiring) return;
     const isHandled = negotiations.some((n) => n.riderId === r.id && !["failed", "withdrawn"].includes(n.status));
     if (isHandled) return;
     alerts.push({

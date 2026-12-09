@@ -90,10 +90,25 @@ export function validateGlobalRiderIntegrity({ playerTeam, rivalTeams, otherCate
     return changed ? { ...t, substitutes: kept } : t;
   };
 
+  // Un probador es de un solo equipo y no es titular de ninguno: si el
+  // mismo piloto aparece otra vez, la plaza de probador repetida queda libre
+  const testerSeen = new Set();
+  const cleanTester = (t) => {
+    const tr = t.testRider;
+    if (!tr) return t;
+    if (rosterIds.has(tr.id) || testerSeen.has(tr.id)) {
+      issues.push(tx("Piloto duplicado detectado: {0} ({1}) ya estaba en {2}, también encontrado en {3} — se ha eliminado la copia duplicada.", tr.name, tr.id, tx("otro equipo"), t.name));
+      return { ...t, testRider: null };
+    }
+    testerSeen.add(tr.id);
+    return t;
+  };
+  const clean = (t) => cleanSubs(cleanTester(t));
+
   return {
-    playerTeam: cleanSubs(cleanedPlayerTeam),
-    rivalTeams: cleanedRivalTeams.map(cleanSubs),
-    otherCategories: Object.fromEntries(Object.entries(cleanedOtherCategories).map(([k, c]) => [k, { ...c, teams: c.teams.map(cleanSubs) }])),
+    playerTeam: clean(cleanedPlayerTeam),
+    rivalTeams: cleanedRivalTeams.map(clean),
+    otherCategories: Object.fromEntries(Object.entries(cleanedOtherCategories).map(([k, c]) => [k, { ...c, teams: c.teams.map(clean) }])),
     freeAgents: cleanedFreeAgents,
     issues,
   };

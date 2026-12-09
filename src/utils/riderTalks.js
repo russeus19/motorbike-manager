@@ -363,7 +363,7 @@ export function generatePressConference({ playerTeam, standings, season, round, 
 
     const negotiating = (marketNegotiations || []).some((ng) => ng.riderId === r.id && ng.fromTeamId === "player" && ng.kind !== "renewal"
       && !["failed", "withdrawn", "applied"].includes(ng.status));
-    if ((r.contractYears ?? 0) <= 1 && !r.releasedAtSeasonEnd && (negotiating || round >= 4)) add({
+    if ((r.contractYears ?? 0) <= 1 && !r.releasedAtSeasonEnd && !r.retiring && (negotiating || round >= 4)) add({
       topic: `future:${r.id}`, priority: negotiating ? 3 : 2, riderIds: [r.id],
       text: negotiating
         ? pickOne([tx("Se dice que {0} negocia con otros equipos. ¿Seguirá con vosotros?", n), tx("¿Le preocupa que otros equipos llamen a {0}?", n)])

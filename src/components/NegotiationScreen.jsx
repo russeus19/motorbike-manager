@@ -98,7 +98,7 @@ export function NegotiationScreen({
   // when the team doesn't already have a probador on the books, since
   // there's only ever one test rider seat to fill.
   const isMotoGpFactory = effectivePlayerCategoryKey === "motogp" && !isRestrictedMotoGpSatellite(playerTeam, effectivePlayerCategoryKey, motogpSeatTiers);
-  const canOfferTestRiderRole = isMotoGpFactory && !isRenewal && (!playerTeam.testRider || playerTeam.testRider.releasedAtSeasonEnd) && playerTeam.riders.length >= 2;
+  const canOfferTestRiderRole = isMotoGpFactory && !isRenewal && (!playerTeam.testRider || playerTeam.testRider.releasedAtSeasonEnd || playerTeam.testRider.retiring) && playerTeam.riders.length >= 2;
   const [offeredRole, setOfferedRole] = useState("titular");
 
   const [result, setResult] = useState(null); // { kind: "sent" | "favorable" | "dudoso" | "frio", line }

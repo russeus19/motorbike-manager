@@ -94,6 +94,10 @@ export function RiderRow({ rider, isSubstitute, ownerName, substituteFor, points
               <div className="text-xs mt-1 flex items-center gap-1.5" style={{ color: COLORS.gold }}>
                 <ArrowLeftRight size={11} className="flex-shrink-0" /> {txj("Sustituto de {0}", substituteFor)}</div>
             )}
+            {rider.retiring && (
+              <div className="text-xs mt-1 flex items-center gap-1.5" style={{ color: COLORS.muted }}>
+                <Flag size={11} className="flex-shrink-0" /> <span className="truncate">{tx("Se retira al acabar la temporada")}</span></div>
+            )}
             {rider.onLoan && (
               <div className="text-xs mt-1 flex items-center gap-1.5" style={{ color: COLORS.gold }}>
                 <ArrowLeftRight size={11} className="flex-shrink-0" /> <span className="truncate">{txj("Cedido a {0} (sustituye a {1})", rider.onLoan.toTeamName, rider.onLoan.ownerName || "—")}</span></div>

@@ -11,6 +11,7 @@ import { thermometerZone } from "./negotiationDialogue.js";
 import { teamDisplayName } from "./teamNaming.js";
 import { buildSeasonHistoryEntry, plansToRetire, teamExpectationTier } from "./seasonHistory.js";
 import { evaluateSeasonVsExpectation } from "./teamExpectations.js";
+import { ownRiderPlansToRetire } from "./riderRetirement.js";
 import { tx } from "../i18n/index.js";
 
 /**
@@ -1030,7 +1031,7 @@ export function maybeGenerateIncomingOffer(playerTeam, rivalTeams, category, rou
     const candidateCats = CATEGORY_ORDER.filter((ck) => ck !== category && (otherCategories[ck]?.teams || []).length);
     const eligibleByCategory = {};
     candidateCats.forEach((ck) => {
-      const candidates = playerTeam.riders.filter((r) => (r.contractYears ?? 0) > 0 && !(r.injury && r.injury.sidelined)
+      const candidates = playerTeam.riders.filter((r) => (r.contractYears ?? 0) > 0 && !(r.injury && r.injury.sidelined) && !ownRiderPlansToRetire(r, seasonNumber)
         && !(marketNegotiations || []).some((n) => n.riderId === r.id && n.kind !== "renewal" && n.status === "confirmed")
         && isPlausibleCrossoverSuitor(r, category, ck, seasonNumber)
         && !(marketNegotiations || []).some((n) => n.riderId === r.id && n.categoryKey === ck && !["failed", "withdrawn"].includes(n.status)));
@@ -1075,7 +1076,7 @@ export function maybeGenerateIncomingOffer(playerTeam, rivalTeams, category, rou
   const weakest = plan.freeSeats > 0 ? -Infinity : Math.min(...plan.softKept.map((r) => scoreCandidateForTeam(r, suitor, { categoryKey: category, teamBudget: suitor.budget })));
   const signedAway = new Set((marketNegotiations || []).filter((n) => n.kind !== "renewal" && n.status === "confirmed").map((n) => n.riderId));
   const gridHere = [playerTeam, ...rivalTeams].reduce((n, t) => n + t.riders.length, 0);
-  const candidates = playerTeam.riders.filter((r) => (r.contractYears ?? 0) > 0 && !(r.injury && r.injury.sidelined) && !signedAway.has(r.id)
+  const candidates = playerTeam.riders.filter((r) => (r.contractYears ?? 0) > 0 && !(r.injury && r.injury.sidelined) && !signedAway.has(r.id) && !ownRiderPlansToRetire(r, seasonNumber)
     // (un veterano de 33 o más en plena temporada horrible no recibe ofertas)
     && !(r.age >= 33 && isBadSeason(posById[r.id], gridHere) && !isPromisingYoung(r))
     && !(marketNegotiations || []).some((n) => n.riderId === r.id && n.toTeamId === suitor.id && n.kind !== "renewal" && !["failed", "withdrawn"].includes(n.status))
@@ -2099,7 +2100,7 @@ export function nextSeasonCommittedRiderCount(team, marketNegotiations, teamId =
   // con otros pilotos sin tener que designarle para quedar libre)
   const renewingIds = new Set(negs.filter((n) => n.kind === "renewal" && n.toTeamId === teamId && active(n)).map((n) => n.riderId));
   const committedIds = new Set(
-    (team.riders || []).filter((r) => !r.releasedAtSeasonEnd && !leavingIds.has(r.id) && !(categoryKey && agesOutNextSeason(r, categoryKey)) && ((r.contractYears ?? 0) > 1 || renewingIds.has(r.id))).map((r) => r.id)
+    (team.riders || []).filter((r) => !r.releasedAtSeasonEnd && !r.retiring && !leavingIds.has(r.id) && !(categoryKey && agesOutNextSeason(r, categoryKey)) && ((r.contractYears ?? 0) > 1 || renewingIds.has(r.id))).map((r) => r.id)
   );
   // Fichajes cerrados y los que están en negociación (no se puede
   // prometer la misma plaza a dos pilotos)

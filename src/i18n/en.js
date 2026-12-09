@@ -2571,4 +2571,10 @@ export const EN = {
   "{0} es {1}º en el campeonato, lejos de lo que se esperaba. ¿Sigue confiando en él?": "{0} is P{1} in the championship, far from expectations. Do you still trust him?",
   "{0} es {1}º en el campeonato. ¿Puede ser campeón?": "{0} is P{1} in the championship. Can he be champion?",
   "{0} va por delante de {1} en el campeonato. ¿Es ya el primer piloto del equipo?": "{0} is ahead of {1} in the championship. Is he now the team's lead rider?",
+  "{0}, vuestro piloto probador, os comunica que se retira al acabar la temporada.": "{0}, your test rider, is retiring at the end of the season.",
+  "{0} os comunica que se retira al acabar la temporada. Su plaza queda libre para el año que viene.": "{0} is retiring at the end of the season. The seat is free for next year.",
+  "{0} se retira al acabar la temporada: no hay nada que negociar.": "{0} is retiring at the end of the season: there is nothing to negotiate.",
+  "{0} está pensando en retirarse al acabar la temporada y no quiere comprometerse con nadie.": "{0} is thinking about retiring at the end of the season and will not commit to anyone.",
+  "Se retira al acabar la temporada. Su plaza queda libre para el año que viene.": "Retiring at the end of the season. The seat is free for next year.",
+  "Se retira al acabar la temporada": "Retiring at the end of the season",
 };

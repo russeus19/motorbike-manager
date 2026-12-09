@@ -65,9 +65,9 @@ const EVENTS = [
   },
   {
     id: "rider_salida", type: "pilotos",
-    when: (c) => c.riders.some((r) => (r.morale ?? r.moraleState?.score ?? 50) < 45 && !r.releasedAtSeasonEnd && (r.contractYears ?? 1) > 1),
+    when: (c) => c.riders.some((r) => (r.morale ?? r.moraleState?.score ?? 50) < 45 && !r.releasedAtSeasonEnd && !r.retiring && (r.contractYears ?? 1) > 1),
     build: (c) => {
-      const r = c.riders.find((x) => (x.morale ?? x.moraleState?.score ?? 50) < 45 && !x.releasedAtSeasonEnd && (x.contractYears ?? 1) > 1);
+      const r = c.riders.find((x) => (x.morale ?? x.moraleState?.score ?? 50) < 45 && !x.releasedAtSeasonEnd && !x.retiring && (x.contractYears ?? 1) > 1);
       return {
         title: tx("Un piloto quiere irse"),
         text: tx("{0} está descontento y su representante habla de salir a final de año aunque tenga contrato.", r.name),
