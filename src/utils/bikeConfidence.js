@@ -100,8 +100,10 @@ export function bikeConfidenceNow(rider, team, ctx = {}) {
   const key = teamKey(team, categoryKey);
   const winter = isPreseason(categoryKey, round);
   if (!rec) {
-    // Partidas nuevas o pilotos sin registro: asentados si ya estaban en el equipo
-    return rider.isNewTeamThisSeason ? Math.min(ceiling, freshStart(rider, winter)) : ceiling - CONFIDENCE_ESTABLISHED_GAP;
+    // Partidas nuevas o pilotos sin registro: asentados si ya estaban en el
+    // equipo. El probador conoce la moto aunque salga a sustituir a alguien
+    // (un sustituto de fuera empieza de cero)
+    return rider.isNewTeamThisSeason && rider.role !== "probador" ? Math.min(ceiling, freshStart(rider, winter)) : ceiling - CONFIDENCE_ESTABLISHED_GAP;
   }
   const sameBike = rec.key === key && rec.brand === team.manufacturer;
   if (sameBike) {

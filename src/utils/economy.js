@@ -89,8 +89,16 @@ const TIER_SUPPORT_FACTOR = {
 // (el recorte es de los de arriba); con ×1,2 el mediano vuelve a donde estaba.
 const CATEGORY_SUPPORT_FACTOR = { supersport: 1.6, superbikes: 1.3, sportbike: 1.25, worldwcr: 2.4, moto2: 1.2, moto3: 1.2, moto3junior: 1.4, moto2ech: 1.4, moto4ec: 1.5, r3cup: 1.8, stockech: 1.4 };
 
+// MotoGP: los equipos satélite e independientes viven sobre todo de lo
+// que les paga el organizador (unos 6,5-7 M€ por equipo y temporada en
+// 2023, según Crash.net), mucho más que en el resto de categorías. Con la
+// ayuda normal todos los satélites perdían dinero cada año (Pramac, LCR o
+// Trackhouse acababan casi sin presupuesto en dos o tres temporadas).
+const MOTOGP_INDEPENDENT_SUPPORT_FACTOR = 1.9;
+
 export function organizerSupport(scale, tier, categoryKey = null) {
-  return Math.round(BASE_ORGANIZER_SUPPORT * (scale || 0) * (TIER_SUPPORT_FACTOR[tier] ?? 0.8) * (CATEGORY_SUPPORT_FACTOR[categoryKey] ?? 1));
+  const motogpIndependent = categoryKey === "motogp" && tier !== "Fábrica" ? MOTOGP_INDEPENDENT_SUPPORT_FACTOR : 1;
+  return Math.round(BASE_ORGANIZER_SUPPORT * (scale || 0) * (TIER_SUPPORT_FACTOR[tier] ?? 0.8) * (CATEGORY_SUPPORT_FACTOR[categoryKey] ?? 1) * motogpIndependent);
 }
 
 /* Aportación de la marca: un equipo de fábrica no vive de la ayuda del
