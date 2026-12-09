@@ -2,6 +2,7 @@ import { ATTRS } from "../data/attributes.js";
 import { PERSONALITIES } from "../data/personalities.js";
 import { clamp, pick, randInt, weightedPick } from "./random.js";
 import { tx } from "../i18n/index.js";
+import { realCareerOf } from "../data/realCareers.js";
 
 /** Plazas de un equipo: 2 en todas las categorías salvo los equipos de
  * Moto3 Junior, que llevan las suyas reales (de 1 a 3), en `seats`. */
@@ -638,18 +639,57 @@ export function computeMarketValue(rider, scale) {
 /** Lo mínimo que cobra un piloto: el sueldo de un debutante de cantera. */
 export const MIN_RIDER_SALARY = 8000;
 
+/* Cuánto pesa un título o un buen año según el campeonato: ser campeón
+   de MotoGP no es lo mismo que serlo de Moto3 o de una copa nacional. */
+const CHAMPIONSHIP_LEVEL = {
+  motogp: 1, superbikes: 0.6, moto2: 0.5, moto3: 0.35, "Mundial de 125 cc": 0.35, "Mundial de 250 cc": 0.5,
+  supersport: 0.3, MotoE: 0.2, moto2ech: 0.2, moto3junior: 0.2, sportbike: 0.15,
+};
+
+/** Cartel de un piloto (0 … 1,2): títulos y buenos años en campeonatos de
+ * nivel, su trayectoria real hasta 2025 y lo que lleve hecho en la
+ * partida. Una estrella cobra hasta algo más del doble que un piloto
+ * igual de rápido sin palmarés. */
+const realSeasonsCache = new Map();
+function realSeasons(rider) {
+  const key = rider?.name || "";
+  if (!realSeasonsCache.has(key)) realSeasonsCache.set(key, realCareerOf(rider).map(([year, cat, pos]) => ({ order: year, cat, pos: typeof pos === "number" ? pos : null })));
+  return realSeasonsCache.get(key);
+}
+
+export function riderPedigree(rider) {
+  const seasons = [
+    ...realSeasons(rider),
+    ...(rider?.history || []).map((h) => ({ order: 3000 + (h.season || 0), cat: h.category, pos: h.position ?? null })),
+  ].filter((s) => s.pos != null);
+  let stars = 0;
+  seasons.forEach((s) => {
+    const level = CHAMPIONSHIP_LEVEL[s.cat] ?? 0.1;
+    if (s.pos === 1) stars += 0.25 * level;
+    else if (s.pos <= 3) stars += 0.07 * level;
+  });
+  // El último año pesa más: lo que vende es la forma reciente
+  const last = seasons.filter((s) => (CHAMPIONSHIP_LEVEL[s.cat] ?? 0) >= 0.3).sort((a, b) => b.order - a.order)[0];
+  if (last) {
+    const lvl = CHAMPIONSHIP_LEVEL[last.cat];
+    stars += lvl * (last.pos === 1 ? 0.35 : last.pos === 2 ? 0.25 : last.pos === 3 ? 0.2 : last.pos <= 5 ? 0.12 : last.pos <= 10 ? 0.05 : 0);
+  }
+  // Victorias y podios en la partida (aún sin título)
+  stars += clamp(careerTotal(rider?.careerWins) * 0.01 + careerTotal(rider?.careerPodiums) * 0.004, 0, 0.25);
+  return clamp(stars, 0, 1.2);
+}
+
+/* Revisado (sueldos): antes salía casi solo de la media de atributos, con
+   un abanico muy estrecho (el mejor de MotoGP cobraba el doble que el
+   peor) y sin tener en cuenta el palmarés real: Marc Márquez cobraba lo
+   mismo que cualquiera igual de rápido. Ahora la curva es más empinada y
+   el cartel (riderPedigree) multiplica: los campeones cobran mucho más y
+   los que llegan, menos. */
 export function computeSalary(rider, scale) {
   const ca = clamp(overallRating(rider), 1, 99);
-  const wins = careerTotal(rider.careerWins);
-  const podiums = careerTotal(rider.careerPodiums);
-  const seasons = (rider.history || []).length;
-
-  const prestigeFactor = 1 + clamp(wins * 0.02 + podiums * 0.008, 0, 0.6);
-  const experienceFactor = 1 + clamp(seasons * 0.015, 0, 0.25);
   const ageFactor = rider.age <= 20 ? 0.88 : rider.age <= 34 ? 1 : rider.age <= 38 ? 0.92 : 0.82;
-
-  const caValue = Math.pow(ca / 100, 2.6) * 1_500_000;
-  return Math.max(MIN_RIDER_SALARY, Math.round(caValue * prestigeFactor * experienceFactor * ageFactor * scale));
+  const caValue = Math.pow(ca / 100, 3.4) * 1_300_000;
+  return Math.max(MIN_RIDER_SALARY, Math.round(caValue * (1 + riderPedigree(rider)) * ageFactor * scale));
 }
 
 /* Firing someone is never cheap: it scales with how good/valuable they

@@ -87,18 +87,29 @@ const TIER_SUPPORT_FACTOR = {
 // Moto2 y Moto3: con los premios más planos se reparte un 22-23 % menos
 // por GP. Devolverlo entero dejaba al equipo mediano más rico que antes
 // (el recorte es de los de arriba); con ×1,2 el mediano vuelve a donde estaba.
-const CATEGORY_SUPPORT_FACTOR = { supersport: 1.6, superbikes: 1.3, sportbike: 1.25, worldwcr: 2.4, moto2: 1.2, moto3: 1.2, moto3junior: 1.4, moto2ech: 1.4, moto4ec: 1.5, r3cup: 1.8, stockech: 1.4 };
+// Revisado (economía de los equipos pequeños): en las copas y la familia
+// JuniorGP (6-7 fines de semana) el personal técnico se paga todo el año
+// con muy pocos GP; con la ayuda de antes la mayoría de equipos de Moto2
+// ECh, Moto3 Junior, Moto4 o la R3 perdían dinero cada temporada hasta
+// quedarse a cero. Los independientes de WorldSBK, igual.
+// (con los sueldos revisados, los pilotos de las categorías pequeñas cobran
+// menos y Moto3 o WorldWCR necesitan algo menos de ayuda)
+const CATEGORY_SUPPORT_FACTOR = { supersport: 1.6, superbikes: 1.45, sportbike: 1.25, worldwcr: 2.1, moto2: 1.2, moto3: 1.05, moto3junior: 1.5, moto2ech: 1.9, moto4ec: 1.75, r3cup: 2.2, stockech: 1.45 };
+// En las copas y JuniorGP un equipo puntero no tiene detrás a una marca que
+// le pague: recibe casi lo mismo que los demás
+const CUP_CATEGORIES = new Set(["moto3junior", "moto2ech", "moto4ec", "r3cup", "stockech", "sportbike", "worldwcr"]);
 
 // MotoGP: los equipos satélite e independientes viven sobre todo de lo
 // que les paga el organizador (unos 6,5-7 M€ por equipo y temporada en
 // 2023, según Crash.net), mucho más que en el resto de categorías. Con la
 // ayuda normal todos los satélites perdían dinero cada año (Pramac, LCR o
 // Trackhouse acababan casi sin presupuesto en dos o tres temporadas).
-const MOTOGP_INDEPENDENT_SUPPORT_FACTOR = 1.9;
+const MOTOGP_INDEPENDENT_SUPPORT_FACTOR = 1.6;
 
 export function organizerSupport(scale, tier, categoryKey = null) {
   const motogpIndependent = categoryKey === "motogp" && tier !== "Fábrica" ? MOTOGP_INDEPENDENT_SUPPORT_FACTOR : 1;
-  return Math.round(BASE_ORGANIZER_SUPPORT * (scale || 0) * (TIER_SUPPORT_FACTOR[tier] ?? 0.8) * (CATEGORY_SUPPORT_FACTOR[categoryKey] ?? 1) * motogpIndependent);
+  const tierFactor = CUP_CATEGORIES.has(categoryKey) && tier === "Puntero" ? 0.85 : (TIER_SUPPORT_FACTOR[tier] ?? 0.8);
+  return Math.round(BASE_ORGANIZER_SUPPORT * (scale || 0) * tierFactor * (CATEGORY_SUPPORT_FACTOR[categoryKey] ?? 1) * motogpIndependent);
 }
 
 /* Aportación de la marca: un equipo de fábrica no vive de la ayuda del
@@ -112,11 +123,14 @@ const BASE_BRAND_TARGET = 170000;
 const BRAND_MIN_SHARE = 0.25;
 const CATEGORY_BRAND_FACTOR = { superbikes: 1.2, supersport: 0.6 };
 
-export function manufacturerSupport(scale, tier, categoryKey = null, sponsorFlatPerGp = 0, concessions = false) {
+export function manufacturerSupport(scale, tier, categoryKey = null, sponsorFlatPerGp = 0, concessions = false, riderPayrollPerGp = 0) {
   if (tier !== "Fábrica") return 0;
   // Una marca con concesiones (recién llegada a MotoGP) pone un 50 % más
   const target = BASE_BRAND_TARGET * (scale || 0) * (CATEGORY_BRAND_FACTOR[categoryKey] ?? 1) * (concessions ? 1.5 : 1);
-  return Math.round(Math.max(target * BRAND_MIN_SHARE, target - (sponsorFlatPerGp || 0)));
+  // La marca paga la mitad de lo que cuesten sus estrellas por encima de
+  // un sueldo normal (Ducati con Marc Márquez, por ejemplo)
+  const stars = Math.max(0, (riderPayrollPerGp || 0) - 90000 * (scale || 0)) * 0.5;
+  return Math.round(Math.max(target * BRAND_MIN_SHARE, target - (sponsorFlatPerGp || 0)) + stars);
 }
 
 /** How much a single rider's result is worth this GP. Positions 1-15
@@ -197,7 +211,10 @@ export function aiSpendingReserve(team, scale, categoryKey = null) {
   const minimum = (teamRunningCost(scale, team.tier, categoryKey) + factoryUpkeep(team, scale)) * 6 + (salaries + staffSalaries) * 0.35;
   // Como un equipo real: mantiene su presupuesto de partida y solo
   // invierte lo que gana por encima de él
-  return Math.round(Math.max(minimum, (team.budgetTarget || 0) * 0.95));
+  // (bug corregido: antes de su primera carrera el equipo aún no tenía
+  // presupuesto de referencia y se lo podía gastar casi todo en I+D en las
+  // semanas sin GP; un equipo de Moto2 ECh se quedaba sin el 80 %)
+  return Math.round(Math.max(minimum, (team.budgetTarget || team.baseBudget || team.budget || 0) * 0.95));
 }
 
 // WorldWCR solo corre 6 de los 12 fines de semana de Superbike: sus

@@ -4211,7 +4211,7 @@ export default function MotorbikeManager() {
     const upkeepCost = factoryUpkeep(playerTeamAfterSponsors, scale);
     const sponsorBreakCompensation = brokenSponsorSlots.reduce((s, b) => s + (b.compensation || 0), 0);
     // La marca completa lo que no cubre el fijo de los patrocinadores
-    const brandSupport = manufacturerSupport(scale, playerTeam.tier, category, sponsorGpIncome(playerTeamAfterRenewals, 0), (playerTeam.concessions?.seasonsLeft ?? 0) > 0);
+    const brandSupport = manufacturerSupport(scale, playerTeam.tier, category, sponsorGpIncome(playerTeamAfterRenewals, 0), (playerTeam.concessions?.seasonsLeft ?? 0) > 0, teamSalaryCost(playerTeamAfterRenewals, category));
     const netThisGp = prize + support + brandSupport + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost - staffSalaryCost - upkeepCost;
     const sponsorFlat = sponsorGpIncome(playerTeamAfterRenewals, 0);
     const lastEconomySummary = {

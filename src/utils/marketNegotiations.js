@@ -691,7 +691,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       const teamOfferAmount = needsComp ? Math.round(marketValue * (0.85 + Math.random() * 0.35)) : null;
       // Lo que gana ahora es el punto de partida (nadie cambia de equipo
       // para cobrar menos); para quien sube de categoría manda su valor arriba
-      const fairSalary = Math.max(computeSalary(rider, catScale), fromCat && fromCat !== categoryKey ? 0 : (rider.salary || 0));
+      // (lo que cobra hoy cuenta hasta un 40 % por encima de su valor: un
+      // sueldo inflado no se arrastra de equipo en equipo)
+      const fairSalary = Math.max(computeSalary(rider, catScale), fromCat && fromCat !== categoryKey ? 0 : Math.min(rider.salary || 0, computeSalary(rider, catScale) * 1.4));
       const riderTerms = {
         salary: Math.round(fairSalary * (0.95 + Math.random() * 0.25)),
         years: proposedContractYears(rider),
@@ -987,10 +989,15 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
         if (others + signed >= rosterSize(t)) return;
       }
 
-      const fairSalary = Math.max(computeSalary(r, scale), r.salary || 0);
+      // Al renovar no siempre se cobra más: quien ha bajado acepta un
+      // recorte (hasta un 20 %); antes el sueldo solo podía subir
+      const fairSalary = Math.max(computeSalary(r, scale), (r.salary || 0) * 0.8);
       const lastSalary = lastTry?.riderTerms?.salary ?? 0;
       const riderTerms = {
-        salary: Math.max(Math.round(fairSalary * (1 + Math.random() * 0.15)), Math.round(lastSalary * 1.1)),
+        // (cada intento mejora un 10 %, pero con techo: antes se encadenaban
+        // subidas sobre contraofertas ya infladas y un piloto podía acabar
+        // cobrando el doble de su valor)
+        salary: Math.min(Math.max(Math.round(fairSalary * (1 + Math.random() * 0.15)), Math.round(lastSalary * 1.1)), Math.round(Math.max(computeSalary(r, scale) * 1.3, r.salary || 0))),
         years: proposedContractYears(r),
         winBonus: 0,
         titleBonus: 0,
@@ -1259,7 +1266,10 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
       ...rider,
       role: neg.riderTerms?.role === "probador" ? "probador" : "titular",
       contractYears: neg.riderTerms?.years ?? 2,
-      salary: neg.riderTerms?.salary ?? rider.salary,
+      // Un equipo de la IA nunca firma más del 60 % por encima del valor
+      // del piloto (contraofertas encadenadas inflaban los sueldos)
+      salary: neg.toTeamId === "player" ? (neg.riderTerms?.salary ?? rider.salary)
+        : Math.min(neg.riderTerms?.salary ?? rider.salary, Math.round(computeSalary(rider, CATEGORY_DATA[destCat]?.scale ?? 1) * 1.6)),
       isNewTeamThisSeason: true,
       // The season-history entry recorded right after this (see
       // utils/seasonHistory.js's recordSeasonHistory) must credit the
@@ -1477,8 +1487,11 @@ export function applyRenewalsToTeam(team, renewals) {
     // roster would never see the extra contract years, exactly the
     // "Contrato tab says renewed, but years never went up" symptom this
     // is meant to close off.
-    const renewal = renewals.find((rn) => rn.teamId === team.id && (rn.riderId === r.id || rn.riderName === r.name));
-    if (!renewal) return r;
+    const renewal0 = renewals.find((rn) => rn.teamId === team.id && (rn.riderId === r.id || rn.riderName === r.name));
+    if (!renewal0) return r;
+    // (mismo techo para las renovaciones de la IA; las tuyas, lo que firmes)
+    const renewal = team.id === "player" ? renewal0
+      : { ...renewal0, salary: Math.min(renewal0.salary, Math.max(Math.round(computeSalary(r, CATEGORY_DATA[team.categoryKey]?.scale ?? 1) * 1.6), r.salary || 0)) };
     return { ...r, contractYears: (r.contractYears ?? 0) + renewal.years, salary: renewal.salary, releasedAtSeasonEnd: false };
   });
   // Bug fixed (feature): this used to only ever check team.riders — a
@@ -1672,9 +1685,9 @@ function aiEvaluateRiderCounter(rider, buyerTeam, counterTerms, scale, roundsUse
   const ratio = fairSalary > 0 ? counterTerms.salary / fairSalary : 1;
   const budgetOk = !buyerTeam.budget || counterTerms.salary <= buyerTeam.budget * 0.35;
   const forced = roundsUsed >= MAX_NEGOTIATION_ROUNDS;
-  if (budgetOk && (ratio <= 1.3 || (forced && ratio <= 1.6))) return { decision: "accept" };
+  if (budgetOk && (ratio <= 1.3 || (forced && ratio <= 1.45))) return { decision: "accept" };
   if (!forced && budgetOk && ratio <= 1.7) {
-    return { decision: "counter", newTerms: { ...counterTerms, salary: Math.round(fairSalary * clamp(1 + (ratio - 1) * 0.5, 1, 1.6)) } };
+    return { decision: "counter", newTerms: { ...counterTerms, salary: Math.round(fairSalary * clamp(1 + (ratio - 1) * 0.5, 1, 1.4)) } };
   }
   return { decision: "withdraw" };
 }

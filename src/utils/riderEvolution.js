@@ -175,7 +175,11 @@ export function evolveRider(r, ctx) {
   next.crashesThisSeason = 0;
   next.contractYears = Math.max(0, (r.contractYears ?? 1) - 1);
   next.marketValue = computeMarketValue(next, ctx.scale ?? 1);
-  next.salary = computeSalary(next, ctx.scale ?? 1);
+  // Bug corregido: el sueldo se recalculaba cada invierno aunque el piloto
+  // siguiera con contrato, así que lo negociado solo duraba un año. Ahora
+  // se respeta mientras dure el contrato; al acabar, su valor de mercado
+  // es el punto de partida de la renovación.
+  next.salary = next.contractYears > 0 && r.salary > 0 ? r.salary : computeSalary(next, ctx.scale ?? 1);
 
   return { rider: next, events };
 }
