@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { StaffPhoto } from "./StaffPhoto.jsx";
 import { TeamLogo } from "./TeamLogo.jsx";
@@ -171,7 +172,10 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
     </div>
   );
 
-  return (
+  // Siempre a pantalla completa, como las fichas de pilotos y equipos: se
+  // abre desde el cajón de Staff y, pintada dentro de él, salía encogida,
+  // desplazada y sin tapar la barra de abajo
+  return createPortal(
     <ProfileShell onClose={onClose} zIndex={75} hero={hero} tabs={[["datos", tx("Datos")], ["contrato", mode === "own" ? tx("Contrato") : tx("Fichaje")]]} tab={tab} onTab={setTab}>
           {tab === "datos" && (
             <>
@@ -267,6 +271,7 @@ export function StaffProfileModal({ member, team, categoryKey, rider, mode = "ow
               )}
             </>
           )}
-    </ProfileShell>
+    </ProfileShell>,
+    document.body,
   );
 }
