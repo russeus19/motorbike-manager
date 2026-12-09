@@ -1060,16 +1060,12 @@ export default function MotorbikeManager() {
       playerTeam: withStarterStaffContracts({ ...chosenTeam, id: "player" }),
       rivalTeams: rivals,
       otherCategories: initOther,
-      // Bug fixed: generateRookieClass only ever ran inside
-      // runSeasonTransition, at the END of a season — meaning the
-      // very first season of any new game never got a class at all,
-      // since there's no PRECEDING transition to generate one from.
-      // The Sporting Director panel correctly showed the section, just
-      // permanently empty for the whole first season, then correctly
-      // populated from season 2 onward. Seeding one right here at
-      // game creation, tagged for season 1 specifically, closes that
-      // gap — every season, including the first, now has its own class.
-      freeAgents: [...seededLegends, ...generateRookieClass(1, { teamsByCategory: { ...Object.fromEntries(Object.entries(initOther).map(([k, v]) => [k, v.teams])), [CAREER_START_CATEGORY]: [chosenTeam, ...rivals] }, freeAgents: seededLegends })],
+      // Sin hornada de debutantes al crear la partida: la bolsa ya arranca
+      // con más de cien pilotos reales sin equipo (46 solo de Moto4 EC) y
+      // todas las parrillas llenas. La primera hornada generada llega al
+      // acabar la temporada 1 (runSeasonTransition), cuando hace falta
+      // relevo; el panel del director deportivo lo explica ese primer año.
+      freeAgents: seededLegends,
       round: 0,
       seasonNumber: 1,
       // Empezar desde abajo: el equipo arranca con el presupuesto justo
@@ -1424,16 +1420,12 @@ export default function MotorbikeManager() {
       playerTeam: withStarterStaffContracts({ ...finalChosen, id: "player" }),
       rivalTeams: finalRivals,
       otherCategories: initOther,
-      // Bug fixed: generateRookieClass only ever ran inside
-      // runSeasonTransition, at the END of a season — meaning the
-      // very first season of any new game never got a class at all,
-      // since there's no PRECEDING transition to generate one from.
-      // The Sporting Director panel correctly showed the section, just
-      // permanently empty for the whole first season, then correctly
-      // populated from season 2 onward. Seeding one right here at
-      // game creation, tagged for season 1 specifically, closes that
-      // gap — every season, including the first, now has its own class.
-      freeAgents: [...seededLegends, ...generateRookieClass(1, { teamsByCategory: { ...Object.fromEntries(Object.entries(initOther).map(([k, v]) => [k, v.teams])), [draftCategory]: [finalChosen, ...finalRivals] }, freeAgents: seededLegends })],
+      // Sin hornada de debutantes al crear la partida: la bolsa ya arranca
+      // con más de cien pilotos reales sin equipo (46 solo de Moto4 EC) y
+      // todas las parrillas llenas. La primera hornada generada llega al
+      // acabar la temporada 1 (runSeasonTransition), cuando hace falta
+      // relevo; el panel del director deportivo lo explica ese primer año.
+      freeAgents: seededLegends,
       round: 0,
       seasonNumber: 1,
       budget: chosen.budget,

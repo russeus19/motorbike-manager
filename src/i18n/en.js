@@ -2577,4 +2577,6 @@ export const EN = {
   "{0} está pensando en retirarse al acabar la temporada y no quiere comprometerse con nadie.": "{0} is thinking about retiring at the end of the season and will not commit to anyone.",
   "Se retira al acabar la temporada. Su plaza queda libre para el año que viene.": "Retiring at the end of the season. The seat is free for next year.",
   "Se retira al acabar la temporada": "Retiring at the end of the season",
+  "Nueva hornada de rookies": "New rookie class",
+  "Este año no hay hornada nueva: los pilotos sin equipo ya están en el mercado de libres. La próxima llegará al acabar la temporada.": "There is no new class this year: the riders without a team are already in the free-agent market. The next one arrives at the end of the season.",
 };

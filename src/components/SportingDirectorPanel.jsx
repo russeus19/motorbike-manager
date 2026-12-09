@@ -117,7 +117,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, r
                 { label: tx("En misión"), value: `${missions.length}/${scouts.length}`, color: missions.length ? accent : COLORS.text },
                 { label: tx("Informes"), value: scoutedEntries.length },
                 ROOKIE_CLASS_CATEGORIES.includes(categoryKey)
-                  ? { label: tx("Rookies detectados"), value: `${rookieClass.length}/${rookieClassTotal}` }
+                  ? { label: tx("Rookies detectados"), value: rookieClassTotal ? `${rookieClass.length}/${rookieClassTotal}` : "—" }
                   : { label: tx("Plazas de ojeador"), value: `${scouts.length}/${MAX_SCOUTS}` },
               ]} />
               <InfoNote>{tx("El nivel sale de tu director deportivo y tus ojeadores: el director afina todos los informes, detecta a los novatos y calcula lo que pedirá cada piloto; cada ojeador lleva una misión a la vez y, en su región, trabaja más rápido y más fino.")}</InfoNote>
@@ -157,7 +157,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, r
             <StatChip icon={Users} value={`${missions.length}/${scouts.length}`} label={tx("En misión")} />
             <StatChip icon={FileText} value={scoutedEntries.length} label={tx("Informes")} />
             {ROOKIE_CLASS_CATEGORIES.includes(categoryKey)
-              ? <StatChip icon={Sparkles} value={`${rookieClass.length}/${rookieClassTotal}`} label={tx("Rookies")} />
+              ? <StatChip icon={Sparkles} value={rookieClassTotal ? `${rookieClass.length}/${rookieClassTotal}` : "—"} label={tx("Rookies")} />
               : <StatChip icon={TrendingUp} value={`${level}/99`} label={tx("Nivel")} />}
           </div>}
 
@@ -217,12 +217,14 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, r
 
       {ROOKIE_CLASS_CATEGORIES.includes(categoryKey) && (
         <div>
-          <SectionLabel>{txj("Nueva hornada de rookies ({0}/{1} detectados)", rookieClass.length, rookieClassTotal)}</SectionLabel>
-          {categoryKey !== "worldwcr" && (
+          <SectionLabel>{rookieClassTotal ? txj("Nueva hornada de rookies ({0}/{1} detectados)", rookieClass.length, rookieClassTotal) : tx("Nueva hornada de rookies")}</SectionLabel>
+          {categoryKey !== "worldwcr" && rookieClassTotal > 0 && (
             <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{tx("Fondo común con Moto3, WorldSSP y WorldSPB — cada piloto puede acabar fichando por cualquiera de las tres.")}</p>
           )}
           {rookieClass.length === 0 ? (
-            <p className="text-xs" style={{ color: COLORS.muted }}>{tx("Con la red de contactos de tu director deportivo todavía no detectáis a ningún debutante de la nueva hornada.")}</p>
+            <p className="text-xs" style={{ color: COLORS.muted }}>{rookieClassTotal
+              ? tx("Con la red de contactos de tu director deportivo todavía no detectáis a ningún debutante de la nueva hornada.")
+              : tx("Este año no hay hornada nueva: los pilotos sin equipo ya están en el mercado de libres. La próxima llegará al acabar la temporada.")}</p>
           ) : (
             <div className="flex gap-2.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "thin" }}>
               {rookieClass.map(({ rider, ca, potentialRange }) => (
@@ -242,7 +244,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, r
               ))}
             </div>
           )}
-          <p className="text-xs mt-2" style={{ color: COLORS.muted }}>{tx("Libres para fichar por cualquier equipo de cara a la próxima temporada. Si nadie los ficha, pasarán a agentes libres normales.")}</p>
+          {rookieClassTotal > 0 && <p className="text-xs mt-2" style={{ color: COLORS.muted }}>{tx("Libres para fichar por cualquier equipo de cara a la próxima temporada. Si nadie los ficha, pasarán a agentes libres normales.")}</p>}
         </div>
       )}
         </div>
