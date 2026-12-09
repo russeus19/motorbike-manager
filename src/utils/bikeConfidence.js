@@ -62,7 +62,9 @@ export function bikeCharacter(team, categoryKey) {
   const brand = team.manufacturer;
   const base = CATEGORY_BRAND_CHARACTER[categoryKey]?.[brand] ?? BRAND_CHARACTER[brand] ?? 0;
   const b = team.bike;
-  const dev = b ? clamp((((b.motor ?? 0) + (b.freno ?? 0)) - ((b.chasis ?? 0) + (b.aero ?? 0))) / 2 * 0.15, -0.6, 0.6) : 0;
+  // Lo desarrollado hacia un lado se queda en la moto: si se hizo a medida
+  // de un piloto, el que llegue con otro estilo lo notará
+  const dev = b ? clamp((((b.motor ?? 0) + (b.freno ?? 0)) - ((b.chasis ?? 0) + (b.aero ?? 0))) / 2 * 0.15, -1, 1) : 0;
   return base + dev;
 }
 

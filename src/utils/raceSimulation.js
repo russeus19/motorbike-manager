@@ -1,6 +1,6 @@
 import { INJURY_LABELS, INJURY_NAMES } from "../data/injuries.js";
 import { POINTS } from "../data/pointsSystem.js";
-import { bikeAvg } from "./bikeDevelopment.js";
+import { availableTestRider, bikeAvg } from "./bikeDevelopment.js";
 import { crewChiefForRider, crewPaceMod } from "./staff.js";
 import { circuitBikeFit, circuitRiderFit } from "./circuitFit.js";
 import { clamp, pick, randInt, weightedPick } from "./random.js";
@@ -76,7 +76,9 @@ export function raceLineup(team) {
       }
       return r;
     })
-    .filter(Boolean);
+    .filter(Boolean)
+    // Wildcard del probador (MotoGP, utils/bikeDevelopment.js)
+    .concat(team.wildcardNext && availableTestRider(team) ? [{ ...team.testRider, wildcard: true }] : []);
 }
 
 

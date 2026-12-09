@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Award, Hammer, Info, Lock, PackageCheck, Scale, Timer, TrendingDown, TrendingUp, Zap } from "lucide-react";
+import { AlertTriangle, Award, Flag, Hammer, Info, Lock, PackageCheck, Scale, Timer, TrendingDown, TrendingUp, Wrench, Zap } from "lucide-react";
 import { projectBlockReason, regulationSummary, regulationsFor } from "../utils/bikeRegulations.js";
 import { RAJ, SCANLINES, withAlpha } from "./Broadcast.jsx";
 import { SponsorLogo } from "./SponsorLogo.jsx";
@@ -10,7 +10,8 @@ import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
 import { WAREHOUSE_ICONS, WAREHOUSE_LABELS, WAREHOUSE_PARTS } from "../data/warehouseParts.js";
 import { isSideCalendarCategory, raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
-import { canStartFacilityUpgrade, canStartProject, computeTechCapacity, ensureRD, factoryDowngradeSpec, factoryUpgradeSpec, projectSpec, usedCapacity } from "../utils/bikeDevelopment.js";
+import { availableTestRider, canEnterWildcard, canStartFacilityUpgrade, canStartProject, computeTechCapacity, devFeedback, ensureRD, factoryDowngradeSpec, factoryUpgradeSpec, projectSpec, riderFeedbackQuality, testRiderQuality, usedCapacity, WILDCARDS_PER_SEASON } from "../utils/bikeDevelopment.js";
+import { styleLabel } from "../utils/bikeConfidence.js";
 import { ensureSponsors } from "../utils/sponsors.js";
 import { initWarehouse, warehouseCost } from "../utils/warehouseEngine.js";
 import { factoryUpkeep } from "../utils/economy.js";
@@ -149,7 +150,66 @@ function ProjectSlot({ area, kind, team, budget, scale, accent, onStart, categor
   );
 }
 
-export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTiers, startProject, onOpenPackageReview }) {
+/* Pilotos en el desarrollo: qué aporta el probador (y sus wildcards en
+   MotoGP) y cada titular. Ver utils/bikeDevelopment.js#devFeedback. */
+function RidersDevSection({ team, category, accent, onToggleWildcard }) {
+  const tester = team.testRider;
+  const fb = devFeedback(team);
+  const available = availableTestRider(team);
+  const qt = tester ? testRiderQuality(tester) : 0;
+  const faster = Math.round((1 - 1 / (1 + fb.speedChance)) * 100);
+  const isMotoGp = category === "motogp";
+  const used = team.wildcardsUsed || 0;
+  const left = Math.max(0, WILDCARDS_PER_SEASON - used);
+  const riderRow = (r) => {
+    const q = riderFeedbackQuality(r, team);
+    const note = q >= 0.72 ? tx("Encamina muy bien las piezas") : q >= 0.6 ? tx("Aporta lo normal") : tx("Aún aporta poco: le falta experiencia con esta moto");
+    return (
+      <div key={r.id} className="flex items-center gap-2.5 py-1.5" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-semibold truncate" style={{ color: COLORS.text }}>{r.name}</span>
+          <span className="block text-xs truncate" style={{ color: COLORS.muted }}>{tx(styleLabel(r))} · {note}</span>
+        </span>
+        <span className="text-xs font-bold tabular-nums flex-shrink-0" style={{ color: q >= 0.72 ? GOOD : q >= 0.6 ? COLORS.muted : COLORS.gold }}>{Math.round(q * 100)}</span>
+      </div>
+    );
+  };
+  return (
+    <>
+      <DrawerTitle color={accent}>{tx("Pilotos en el desarrollo")}</DrawerTitle>
+      <div className="rounded-xl p-3 mb-4" style={{ background: DARK, border: `1px solid ${COLORS.rule}` }}>
+        {tester ? (
+          <div className="flex items-start gap-2.5 pb-2">
+            <Wrench size={16} className="flex-shrink-0 mt-0.5" style={{ color: available ? accent : COLORS.muted }} />
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-semibold" style={{ color: COLORS.text }}>{txj("Probador: {0}", tester.name)} <span className="font-bold tabular-nums ml-1" style={{ color: qt >= 0.7 ? GOOD : COLORS.muted }}>{Math.round(qt * 100)}</span></span>
+              <span className="block text-xs mt-0.5 leading-snug" style={{ color: COLORS.muted }}>
+                {available
+                  ? txj("Sus kilómetros acortan los proyectos (un {0} % de media) y bajan su riesgo; con él, las pruebas de pretemporada leen mejor los prototipos.", faster)
+                  : tx("Ahora no prueba (lesionado o sustituyendo a un titular): los proyectos van a su ritmo normal.")}
+              </span>
+            </span>
+          </div>
+        ) : (
+          <p className="text-xs pb-2 leading-snug" style={{ color: COLORS.muted }}>{isMotoGp ? tx("Sin piloto probador: los proyectos van a su ritmo normal y las pruebas de pretemporada son menos fiables.") : tx("En esta categoría no hay pilotos probadores: el desarrollo depende del equipo técnico y de tus titulares.")}</p>
+        )}
+        {(team.riders || []).filter((r) => !r.onLoan).map(riderRow)}
+        <p className="text-[11px] mt-2 leading-snug" style={{ color: COLORS.muted }}>{tx("Un piloto técnico y con años en la marca saca algo más de cada pieza y reduce su riesgo. Motor y frenos hacen la moto más agresiva; chasis y aerodinámica, más de paso por curva: cada pieza le gustará más a uno u otro según su estilo.")}</p>
+      </div>
+      {isMotoGp && tester && onToggleWildcard && (
+        <div className="mb-4">
+          <ActionCard className="w-full" color={team.wildcardNext ? GOOD : accent} tone={team.wildcardNext ? "solid" : "ghost"}
+            disabled={!team.wildcardNext && !canEnterWildcard(team, category)} onClick={onToggleWildcard}
+            title={team.wildcardNext ? txj("{0} correrá el próximo GP como wildcard", tester.name) : txj("Inscribir a {0} como wildcard", tester.name)}
+            sub={team.wildcardNext ? tx("Pulsa para anularlo") : txj("Adelanta los proyectos · quedan {0} de {1}", left, WILDCARDS_PER_SEASON)}
+            right={<Flag size={18} style={{ color: team.wildcardNext ? GOOD : accent }} className="flex-shrink-0" />} />
+        </div>
+      )}
+    </>
+  );
+}
+
+export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTiers, startProject, onOpenPackageReview, onToggleWildcard }) {
   const cap = computeTechCapacity(team, budget);
   const used = usedCapacity(team);
   const active = (team.activeProjects || []).length;
@@ -190,6 +250,8 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
           </div>
         </>
       )}
+
+      <RidersDevSection team={team} category={category} accent={accent} onToggleWildcard={onToggleWildcard} />
 
       {!regulationsFor(category).singleMake && <>
       <DrawerTitle color={accent}>{tx("Proyectos por área")}</DrawerTitle>

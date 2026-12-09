@@ -2,7 +2,7 @@ import { ArrowRight, Hammer, PackageCheck, TrendingDown, TrendingUp, X } from "l
 import { COLORS } from "../data/colors.js";
 import { BIKE_LABELS } from "../data/bikeAreas.js";
 import { WAREHOUSE_LABELS } from "../data/warehouseParts.js";
-import { AREA_TO_WAREHOUSE_PART } from "../utils/bikeDevelopment.js";
+import { AREA_TO_WAREHOUSE_PART, partFeelDelta } from "../utils/bikeDevelopment.js";
 import { BroadcastAlert, BroadcastModal, RAJ, SlantButton, SlantTag, withAlpha } from "./Broadcast.jsx";
 import { tx, txj } from "../i18n/index.js";
 
@@ -75,6 +75,12 @@ export function BikePackageModal({ pkg, playerTeam, accent, onClose, onAccept, o
       ) : (
         <div className="mb-2"><BroadcastAlert color={GOOD} Icon={TrendingUp}><span style={{ color: COLORS.text }}>{tx("Paquete limpio: no ha traído ninguna contrapartida a otras áreas.")}</span></BroadcastAlert></div>
       )}
+      {(playerTeam.riders || []).filter((r) => !r.onLoan).map((r) => {
+        const d = partFeelDelta(r, pkg.area, pkg.gain);
+        const tone = d >= 2 ? GOOD : d <= -2 ? COLORS.danger : COLORS.muted;
+        const text = d >= 2 ? txj("A {0} le gustará: encaja con su estilo.", r.name) : d <= -2 ? txj("A {0} no le convence: aleja la moto de su estilo.", r.name) : txj("A {0} le da igual.", r.name);
+        return <p key={r.id} className="text-xs mt-1.5 flex items-center gap-1.5" style={{ color: tone }}>{d >= 2 ? <TrendingUp size={12} /> : d <= -2 ? <TrendingDown size={12} /> : <ArrowRight size={12} />}{text}</p>;
+      })}
       <p className="text-xs mt-3" style={{ color: COLORS.muted }}>
         {readyToInstall
           ? tx("Hay piezas de {0} suficientes en el almacén para instalarlo en las dos motos ahora mismo.", WAREHOUSE_LABELS[part])

@@ -1,4 +1,4 @@
-import { advanceFacilityUpgrades, advanceTeamProjects, aiConsiderFacilityDowngrade, aiConsiderFacilityUpgrade, aiConsiderProject, aiDecidePendingPackages, processApprovedPackages } from "./bikeDevelopment.js";
+import { advanceFacilityUpgrades, advanceTeamProjects, aiConsiderFacilityDowngrade, aiConsiderFacilityUpgrade, aiConsiderProject, aiConsiderWildcard, aiDecidePendingPackages, processApprovedPackages } from "./bikeDevelopment.js";
 import { updateBikeConfidenceAfterRace } from "./bikeConfidence.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
 import { factoryUpkeep, manufacturerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, organizerSupport } from "./economy.js";
@@ -64,13 +64,13 @@ export function processTeamWeeklyProgress(team, categoryKey, ctx, notifQueue) {
     midTeam = { ...midTeam, warehouse: managed.warehouse, budget: Math.max(0, managed.budget) };
   }
 
-  const { team: afterProjects, arrivals: projectArrivals } = advanceTeamProjects(midTeam);
+  const { team: afterProjects, arrivals: projectArrivals } = advanceTeamProjects(midTeam, { wildcard: !!ctx.wildcardRan });
   const afterPackages = ctx.isPlayer ? processApprovedPackages(afterProjects) : aiDecidePendingPackages(afterProjects, notifQueue, categoryKey, ctx.scale);
   const { team: afterFacilities, arrivals: facilityArrivals } = advanceFacilityUpgrades(afterPackages);
 
   if (ctx.isPlayer) return { team: afterFacilities, projectArrivals, facilityArrivals };
 
-  const afterRD = aiConsiderProject(afterFacilities, { ...ctx, categoryKey, isMotoGpSatellite: isRestrictedMotoGpSatellite(afterFacilities, categoryKey) });
+  const afterRD = aiConsiderWildcard(aiConsiderProject(afterFacilities, { ...ctx, categoryKey, isMotoGpSatellite: isRestrictedMotoGpSatellite(afterFacilities, categoryKey) }), { ...ctx, categoryKey });
   const afterDistressCheck = aiConsiderFacilityDowngrade(afterRD, ctx.scale, notifQueue, categoryKey);
   const afterFacilityInvestment = aiConsiderFacilityUpgrade(afterDistressCheck, ctx.scale, categoryKey);
   return { team: { ...afterFacilityInvestment, budget: Math.max(0, afterFacilityInvestment.budget) }, projectArrivals, facilityArrivals };
@@ -199,6 +199,18 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     return { sub: { ...free, isNewTeamThisSeason: true }, loan: false };
   };
   const loanNote = (sub, ownerName) => tx("{0} llega cedido por {1} ({2}) para sustituir a {3} en {4}.", sub.name, sub.loan.fromTeamName, catLabel(sub.loan.fromCat), ownerName, teamDisplayName(team));
+  // Wildcard del probador: su resultado, su confianza y, si se cae, su
+  // lesión (antes de decidir sustitutos: lesionado no puede sustituir)
+  const wildcardResult = afterAI.testRider ? teamResults.find((x) => x.wildcard && x.id === afterAI.testRider.id) : null;
+  if (wildcardResult) {
+    let tr = bumpCareerStats(afterAI.testRider, categoryKey, wildcardResult.position, wildcardResult.crashed, wildcardResult.points, false, wildcardResult);
+    tr = withConfidence(tr, wildcardResult);
+    if (wildcardResult.injuryResult) {
+      tr = { ...tr, injury: wildcardResult.injuryResult };
+      notifQueue.push({ type: "injury", category: categoryKey, riderId: photoIdFor(tr), text: tx("{0} (probador, wildcard) sufre una caída y se diagnostica {1} (lesión {2}).", tr.name, wildcardResult.injuryResult.name.toLowerCase(), wildcardResult.injuryResult.severityLabel) });
+    }
+    testRiderBack = tr;
+  }
   Object.entries({ ...substitutes }).forEach(([ownerId, subOriginal]) => {
     const subResult = teamResults.find((x) => x.seatOwnerId === ownerId);
     let sub = subOriginal;
@@ -358,8 +370,20 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     return next;
   });
 
+  // La lesión del probador también se cura cuando no está sustituyendo
+  // (antes solo contaba mientras sustituía)
+  if (!wildcardResult?.injuryResult) {
+    const tr = testRiderBack || afterAI.testRider;
+    if (tr?.injury?.gpRemaining > 0 && !Object.values(substitutes).some((s) => s?.id === tr.id)) {
+      const gpRemaining = tr.injury.gpRemaining - 1;
+      testRiderBack = { ...tr, injury: gpRemaining > 0 ? { ...tr.injury, gpRemaining } : null };
+    }
+  }
+
   let finalBudget = ctx.isPlayer ? afterAI.budget : budgetAfterSubs;
-  let midTeam = { ...afterAI, riders, substitutes, warehouse, budget: finalBudget, ...(testRiderBack ? { testRider: testRiderBack } : {}) };
+  let midTeam = { ...afterAI, riders, substitutes, warehouse, budget: finalBudget, ...(testRiderBack ? { testRider: testRiderBack } : {}),
+    // la wildcard ya se ha corrido (y solo cuenta si de verdad corrió)
+    wildcardNext: false, wildcardsUsed: (afterAI.wildcardsUsed || 0) + (wildcardResult ? 1 : 0) };
   if (!ctx.isPlayer) midTeam = aiMaybeFireRider(midTeam, categoryKey, ctx, poolRef, notifQueue);
 
   // Everything from here on — warehouse production, R&D, facilities,
@@ -368,7 +392,7 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   // week-by-week upkeep processTeamWeeklyProgress runs for a rest week
   // too. Delegating here instead of duplicating it keeps the two
   // paths from ever drifting out of sync with each other again.
-  const weekly = processTeamWeeklyProgress(midTeam, categoryKey, ctx, notifQueue);
+  const weekly = processTeamWeeklyProgress(midTeam, categoryKey, { ...ctx, wildcardRan: !!wildcardResult }, notifQueue);
   // AI callers throughout the codebase all expect a bare team object
   // back from this function, exactly like before this refactor — only
   // the player path (surfaced through runRace, which needs to show the

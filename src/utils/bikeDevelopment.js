@@ -2,7 +2,7 @@ import { aiSpendingReserve } from "./economy.js";
 import { managerProjectCostFactor, managerProjectRiskDelta } from "./managerProfile.js";
 import { AREA_BASE, AREA_PRIMARY_PAIR, AREA_SECONDARY_PAIR, AREA_WEIGHT, BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { projectBlockReason, projectGainMult, rolloverScale, specAreas, teamCategoryKey } from "./bikeRegulations.js";
-import { brandCharacter } from "./bikeConfidence.js";
+import { bikeConfidenceNow, brandCharacter, confidenceCeiling, ridingStyle } from "./bikeConfidence.js";
 import { WAREHOUSE_BASE_COST } from "../data/warehouseParts.js";
 import { clamp, pick, randInt } from "./random.js";
 import { urgentWarehouseProduction, warehouseCost } from "./warehouseEngine.js";
@@ -121,12 +121,117 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   const gain = Math.max(1, Math.round(gainBase * clamp(1 + (people.quality - 55) * 0.008, 0.75, 1.35) * (concessions ? 1.35 : 1) * (team ? projectGainMult(team) : 1)));
 
   const prestige = team?.facilitiesRating ?? 60;
+  // Lo que aportan los pilotos (probador y titulares), ver devFeedback
+  const fb = team ? devFeedback(team) : null;
   const failChance = clamp(
-    0.05 + difficulty * 0.35 - people.safety * 0.0022 - factory.level * 0.0012 - clamp((prestige - 60) * 0.001, -0.05, 0.05) + managerProjectRiskDelta(team?.managerAttrs),
+    0.05 + difficulty * 0.35 - people.safety * 0.0022 - factory.level * 0.0012 - clamp((prestige - 60) * 0.001, -0.05, 0.05) + managerProjectRiskDelta(team?.managerAttrs) + (fb?.riskDelta ?? 0),
     0.03, 0.5
   );
 
-  return { money, gp, capacity, gain, failChance };
+  return { money, gp, capacity, gain: fb ? Math.max(1, Math.round(gain * fb.gainMult)) : gain, failChance };
+}
+
+/* ======================================================================
+   PILOTOS EN EL DESARROLLO
+   ======================================================================
+   - El probador (solo los equipos de fábrica de MotoGP): sus kilómetros
+     acortan los proyectos y bajan el riesgo de que salgan mal, y con él
+     las pruebas de pretemporada leen mejor los prototipos. Cuanto más
+     técnico y más experto, más aporta. Lesionado o sustituyendo a un
+     titular, no prueba.
+   - Los titulares: uno técnico y con años en la marca encamina mejor
+     las piezas (algo más de ganancia y menos riesgo); un novato o
+     recién llegado, peor.
+   - Cada pieza tiene su carácter: motor y frenada hacen la moto más
+     agresiva; chasis y aerodinámica, más de paso por curva. Al montarla,
+     al piloto que le va ese estilo le gusta y al otro no tanto. */
+export function availableTestRider(team) {
+  const tr = team?.testRider;
+  if (!tr) return null;
+  if (tr.injury && tr.injury.sidelined && tr.injury.gpRemaining > 0) return null;
+  if (Object.values(team.substitutes || {}).some((s) => s?.id === tr.id)) return null;
+  return tr;
+}
+
+const veteran = (r) => clamp(((r?.age ?? 25) - 20) * 5, 0, 100);
+
+/** Calidad de un piloto como probador, 0-1. */
+export function testRiderQuality(r) {
+  if (!r) return 0;
+  return clamp(((r.tecnica ?? 60) * 0.35 + (r.mental ?? 60) * 0.25 + (r.adaptabilidad ?? 60) * 0.15 + veteran(r) * 0.25) / 100, 0, 1);
+}
+
+/** Lo que aporta un titular al desarrollo, 0-1 (0.65 es lo normal). */
+export function riderFeedbackQuality(r, team) {
+  if (!r) return 0.65;
+  const knowsBrand = r.bikeConf?.brand && r.bikeConf.brand === team?.manufacturer ? clamp(r.bikeConf.v ?? 60, 0, 100) : 30;
+  return clamp(((r.tecnica ?? 60) * 0.35 + (r.mental ?? 60) * 0.25 + knowsBrand * 0.25 + veteran(r) * 0.15) / 100, 0, 1);
+}
+
+export function devFeedback(team) {
+  const tester = availableTestRider(team);
+  const qt = tester ? testRiderQuality(tester) : 0;
+  const riders = (team?.riders || []).filter((r) => !r.onLoan);
+  const qr = riders.length ? riders.reduce((s, r) => s + riderFeedbackQuality(r, team), 0) / riders.length : 0.65;
+  return {
+    tester, testerQuality: qt, ridersQuality: qr,
+    // probabilidad de que un proyecto avance una semana extra
+    speedChance: tester ? 0.1 + qt * 0.3 : 0,
+    riskDelta: (tester ? -(0.02 + qt * 0.05) : 0) - clamp((qr - 0.65) * 0.12, -0.02, 0.02),
+    gainMult: clamp(1 + (qr - 0.65) * 0.4, 0.92, 1.08),
+    // error de las pruebas de pretemporada
+    noiseMult: (tester ? 1 - qt * 0.45 : 1) * clamp(1.15 - qr * 0.25, 0.9, 1.05),
+  };
+}
+
+/** Carácter de una pieza: +1 la hace más agresiva (motor, frenada),
+ * -1 más de paso por curva (chasis, aerodinámica), 0 la electrónica. */
+export function partCharacter(area) {
+  if (area === "motor" || area === "freno") return 1;
+  if (area === "chasis" || area === "aero") return -1;
+  return 0;
+}
+
+/** Cuánta confianza gana o pierde un piloto al montar la pieza (±5). */
+export function partFeelDelta(rider, area, gain) {
+  const c = partCharacter(area) * Math.sign(gain || 0);
+  if (!c || !rider) return 0;
+  return clamp(Math.round(c * ridingStyle(rider) * (1 + Math.min(Math.abs(gain), 6) * 0.25)), -5, 5);
+}
+
+function applyPartFeel(team, pkg) {
+  const categoryKey = team.categoryKey;
+  if (!categoryKey) return team;
+  const riders = (team.riders || []).map((r) => {
+    const d = partFeelDelta(r, pkg.area, pkg.gain);
+    if (!d) return r;
+    const now = bikeConfidenceNow(r, team, { categoryKey });
+    if (now == null) return r;
+    const prev = r.bikeConf;
+    const key = `${categoryKey}|${team.logoId || team.name || team.id}`;
+    const same = prev && prev.key === key;
+    return { ...r, bikeConf: { v: Math.round(clamp(now + d, 5, 100) * 10) / 10, key, brand: team.manufacturer ?? null, cat: categoryKey, season: same ? prev.season ?? null : null, ceiling: same && Number.isFinite(prev.ceiling) ? prev.ceiling : confidenceCeiling(r, team, categoryKey) } };
+  });
+  return { ...team, riders };
+}
+
+/* Wildcards del probador (MotoGP): hasta 3 por temporada. Corre un GP
+   con la moto del equipo, puntúa como cualquiera y esa semana los
+   proyectos en marcha avanzan una semana más. */
+export const WILDCARDS_PER_SEASON = 3;
+
+export function canEnterWildcard(team, categoryKey) {
+  return categoryKey === "motogp" && !!availableTestRider(team) && (team.wildcardsUsed || 0) < WILDCARDS_PER_SEASON;
+}
+
+/** La IA decide si su probador corre el próximo GP: lo reparte en la
+ * temporada y lo prefiere con proyectos en marcha. */
+export function aiConsiderWildcard(team, ctx) {
+  if (team.wildcardNext || !canEnterWildcard(team, ctx.categoryKey)) return team;
+  const left = WILDCARDS_PER_SEASON - (team.wildcardsUsed || 0);
+  const roundsLeft = Math.max(1, (ctx.totalRounds ?? 20) - (ctx.roundIndex ?? 0) - 1);
+  const busy = (team.activeProjects || []).length > 0 ? 1.3 : 0.6;
+  return Math.random() < Math.min(1, (left / roundsLeft) * busy) ? { ...team, wildcardNext: true } : team;
 }
 
 /* How much of the expected gain actually lands: acierto (x2), completo
@@ -224,15 +329,17 @@ export function rollPackageDownside(area, gain, project, team) {
        knowledge behind.
      - Research never touches the current bike; it goes straight into the
        Base Tecnológica, preparing next season's bike. */
-export function advanceTeamProjects(team) {
+export function advanceTeamProjects(team, { wildcard = false } = {}) {
   const { techBase: baseTechBase } = ensureRD(team);
+  const { speedChance } = devFeedback(team);
   const arrivals = [];
   const remaining = [];
   const techBase = { ...baseTechBase };
   const pendingPackages = [...(team.pendingPackages || [])];
   const pendingPrototypes = [...(team.pendingPrototypes || [])];
   (team.activeProjects || []).forEach((p) => {
-    const rem = p.remaining - 1;
+    // Los kilómetros del probador (y una wildcard) adelantan trabajo
+    const rem = p.remaining - 1 - (Math.random() < speedChance ? 1 : 0) - (wildcard ? 1 : 0);
     if (rem > 0) { remaining.push({ ...p, remaining: rem }); return; }
     const { gain: actualGain, tier } = resolveProjectOutcome(p.gain, p.failChance);
     if (p.kind === "dev") {
@@ -338,7 +445,8 @@ export function installPendingPackage(team, packageId) {
   const pendingPackages = (team.pendingPackages || []).filter((p) => p.id !== packageId);
   // La actualización aerodinámica del año (reglamento de MotoGP)
   const aeroUpdatesUsed = (team.aeroUpdatesUsed || 0) + (pkg.area === "aero" ? 1 : 0);
-  return { ...team, bike, warehouse: newWarehouse, budget: (team.budget || 0) + refund, pendingPackages, aeroUpdatesUsed };
+  // A cada piloto le gusta más o menos según su estilo
+  return applyPartFeel({ ...team, bike, warehouse: newWarehouse, budget: (team.budget || 0) + refund, pendingPackages, aeroUpdatesUsed }, pkg);
 }
 
 /** Discards a pending package with no changes to the bike at all — the
@@ -725,7 +833,8 @@ export function aiConsiderFacilityDowngrade(team, scale, notifQueue, categoryKey
 export function testPrototype(prototype, team) {
   const { factory, staff } = ensureRD(team);
   const infra = (factory.level + staff.level) / 2;
-  const noiseMagnitude = clamp(6 - infra * 0.045, 1, 6);
+  // Con probador (y titulares que saben leer la moto) la prueba es más fiable
+  const noiseMagnitude = clamp(6 - infra * 0.045, 1, 6) * devFeedback(team).noiseMult;
   const noise = (Math.random() * 2 - 1) * noiseMagnitude;
   return Math.max(0, Math.round(prototype.trueGain + noise));
 }
@@ -885,6 +994,8 @@ export function rolloverBike(team, categoryKey, devScaleOverride, gridRank) {
     bike: newBike,
     newBikeConcept: concept,
     devFund: null, // fondo de I+D nuevo con la temporada nueva
+    wildcardsUsed: 0,
+    wildcardNext: false,
     techBase,
     factory: { ...factory, level: clamp(factory.level - factoryAging, 1, 99) },
     staff,

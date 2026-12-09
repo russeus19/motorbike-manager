@@ -88,7 +88,7 @@ import { RosterCompletionScreen } from "./pages/RosterCompletion.jsx";
 import { applyPlayerClauseSigning, contractedCandidates, preseasonClauseFor } from "./utils/preseasonClause.js";
 import { SeasonScreen } from "./pages/SeasonHub.jsx";
 import { MarketSummaryScreen } from "./pages/TransferSummary.jsx";
-import { acceptPendingPackage, aiResolvePrototypes, gridRankMap, applyFacilityDowngrade, applyPrototype, bikeAvg, canStartFacilityDowngrade, canStartFacilityUpgrade, canStartProject, categoryBikeBaseline, completeAllPendingResearchAndFacilities, discardPendingPackage, normalizeCategoryBikes, discardPrototype, riderPrototypeOpinion, rolloverBike, startFacilityUpgrade, startProjectOnTeam, testPrototype } from "./utils/bikeDevelopment.js";
+import { acceptPendingPackage, aiResolvePrototypes, availableTestRider, canEnterWildcard, gridRankMap, applyFacilityDowngrade, applyPrototype, bikeAvg, canStartFacilityDowngrade, canStartFacilityUpgrade, canStartProject, categoryBikeBaseline, completeAllPendingResearchAndFacilities, discardPendingPackage, normalizeCategoryBikes, discardPrototype, riderPrototypeOpinion, rolloverBike, startFacilityUpgrade, startProjectOnTeam, testPrototype } from "./utils/bikeDevelopment.js";
 import { BikePackageModal } from "./components/BikePackageModal.jsx";
 import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderIntegrity } from "./utils/careerValidation.js";
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
@@ -1806,6 +1806,11 @@ export default function MotorbikeManager() {
     setGame((g) => bumpManagerActivity(g, "projects"));
   }
 
+  // Wildcard del probador en el próximo GP (MotoGP)
+  function toggleWildcard() {
+    setPlayerTeam((t) => (t.wildcardNext ? { ...t, wildcardNext: false } : canEnterWildcard(t, category) ? { ...t, wildcardNext: true } : t));
+  }
+
   function acceptPackage(packageId) {
     setPlayerTeam((t) => acceptPendingPackage(t, packageId, queueWarehouseProduction));
     setOpenPackageId(null);
@@ -3215,13 +3220,13 @@ export default function MotorbikeManager() {
         const race1Outcome = simulateSprintForTeams(teams, catCircuitProfile, isWet, q.gridPositionById, key, notifQueue, POINTS, 1, false, catRoundsLeft, null, tx("la Race 1"));
         raceTeams = race1Outcome.teams;
         race1Outcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "A", round); });
-        race1Outcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+        race1Outcome.results.forEach((r) => { if (!r.wildcard) tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       }
       if (key === "superbikes") {
         const superpoleOutcome = simulateSprintForTeams(raceTeams, catCircuitProfile, isWet, q.gridPositionById, key, notifQueue, SPRINT_POINTS, 0.6, true, catRoundsLeft, null, tx("la Superpole Race"));
         raceTeams = superpoleOutcome.teams;
         superpoleOutcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "S", round); });
-        superpoleOutcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+        superpoleOutcome.results.forEach((r) => { if (!r.wildcard) tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
         superpoleOutcome.results.forEach((r) => { if (r.position === 1 && !r.crashed) sW[r.id] = (sW[r.id] || 0) + 1; });
         superpoleOutcome.results.forEach((r) => { if (r.position <= 3 && !r.crashed) sP[r.id] = (sP[r.id] || 0) + 1; });
       }
@@ -3230,7 +3235,7 @@ export default function MotorbikeManager() {
         const sprintOutcome = simulateSprintForTeams(teams, circuitProfile, isWet, q.gridPositionById, key, notifQueue);
         raceTeams = sprintOutcome.teams;
         sprintOutcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "S", round); });
-        sprintOutcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+        sprintOutcome.results.forEach((r) => { if (!r.wildcard) tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
         sprintOutcome.results.forEach((r) => { if (r.position === 1 && !r.crashed) sW[r.id] = (sW[r.id] || 0) + 1; });
         sprintOutcome.results.forEach((r) => { if (r.position <= 3 && !r.crashed) sP[r.id] = (sP[r.id] || 0) + 1; });
       }
@@ -3238,7 +3243,7 @@ export default function MotorbikeManager() {
       const preRaceSnapshot = { ...tS };
       const { results: catResults } = simulateFullGridRound(raceTeams, catCircuitProfile, isWet, catRoundsLeft, q.gridPositionById, undefined, undefined, false, null, confCtx(key));
       catResults.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "R", round); });
-      catResults.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+      catResults.forEach((r) => { if (!r.wildcard) tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       const rW = { ...catState.riderWins };
       catResults.forEach((r) => { if (r.position === 1 && !r.crashed) rW[r.id] = (rW[r.id] || 0) + 1; });
       const rP = { ...catState.riderPodiums };
@@ -3739,7 +3744,7 @@ export default function MotorbikeManager() {
     const riderStandingsNext = { ...riderStandings };
     sprintResults.forEach((r) => { riderStandingsNext[r.id] = standingRow(riderStandingsNext[r.id], r, "S", round); });
     const teamStandingsNext = { ...teamStandings };
-    sprintResults.forEach((r) => { teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
+    sprintResults.forEach((r) => { if (!r.wildcard) teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
     const sprintWinsNext = { ...sprintWins };
     sprintResults.forEach((r) => { if (r.position === 1 && !r.crashed) sprintWinsNext[r.id] = (sprintWinsNext[r.id] || 0) + 1; });
     const sprintPodiumsNext = { ...sprintPodiums };
@@ -3834,7 +3839,7 @@ export default function MotorbikeManager() {
     const riderStandingsNext = { ...riderStandings };
     raceResults.forEach((r) => { riderStandingsNext[r.id] = standingRow(riderStandingsNext[r.id], r, "A", round); });
     const teamStandingsNext = { ...teamStandings };
-    raceResults.forEach((r) => { teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
+    raceResults.forEach((r) => { if (!r.wildcard) teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
     const riderWinsNext = { ...riderWins };
     raceResults.forEach((r) => { if (r.position === 1 && !r.crashed) riderWinsNext[r.id] = (riderWinsNext[r.id] || 0) + 1; });
     const riderPodiumsNext = { ...riderPodiums };
@@ -3894,7 +3899,7 @@ export default function MotorbikeManager() {
     const riderStandingsNext = { ...riderStandings };
     sprintResults.forEach((r) => { riderStandingsNext[r.id] = standingRow(riderStandingsNext[r.id], r, "S", round); });
     const teamStandingsNext = { ...teamStandings };
-    sprintResults.forEach((r) => { teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
+    sprintResults.forEach((r) => { if (!r.wildcard) teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
     const sprintWinsNext = { ...sprintWins };
     sprintResults.forEach((r) => { if (r.position === 1 && !r.crashed) sprintWinsNext[r.id] = (sprintWinsNext[r.id] || 0) + 1; });
     const sprintPodiumsNext = { ...sprintPodiums };
@@ -3988,7 +3993,7 @@ export default function MotorbikeManager() {
     const riderPodiumsNext = { ...riderPodiums };
     results.forEach((r) => { if (r.position <= 3 && !r.crashed) riderPodiumsNext[r.id] = (riderPodiumsNext[r.id] || 0) + 1; });
     const teamStandingsNext = { ...teamStandings };
-    results.forEach((r) => { teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
+    results.forEach((r) => { if (!r.wildcard) teamStandingsNext[r.teamId] = (teamStandingsNext[r.teamId] || 0) + r.points; });
 
     const [playerWithMoraleRaw, ...rivalsWithMorale] = applyMoraleToCategoryTeams(
       [playerAfterScouting, ...rivalsProcessed], riderStandingsNext, teamStandingsNext, riderWinsNext, riderPodiumsNext, scale
@@ -4050,7 +4055,7 @@ export default function MotorbikeManager() {
         raceTeams = sprintOutcome.teams;
         motogpSprintResultsForHistory = sprintOutcome.results;
         sprintOutcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "S", round); });
-        sprintOutcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+        sprintOutcome.results.forEach((r) => { if (!r.wildcard) tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
         sprintOutcome.results.forEach((r) => { if (r.position === 1 && !r.crashed) sW[r.id] = (sW[r.id] || 0) + 1; });
         sprintOutcome.results.forEach((r) => { if (r.position <= 3 && !r.crashed) sP[r.id] = (sP[r.id] || 0) + 1; });
       }
@@ -4069,7 +4074,7 @@ export default function MotorbikeManager() {
         raceTeams = race1Outcome.teams;
         otherRace1ByCat[key] = race1Outcome.results;
         race1Outcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "A", round); });
-        race1Outcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+        race1Outcome.results.forEach((r) => { if (!r.wildcard) tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       }
 
       if (key === "superbikes") {
@@ -4077,7 +4082,7 @@ export default function MotorbikeManager() {
         raceTeams = superpoleOutcome.teams;
         otherSuperpoleByCat[key] = superpoleOutcome.results;
         superpoleOutcome.results.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "S", round); });
-        superpoleOutcome.results.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+        superpoleOutcome.results.forEach((r) => { if (!r.wildcard) tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
         superpoleOutcome.results.forEach((r) => { if (r.position === 1 && !r.crashed) sW[r.id] = (sW[r.id] || 0) + 1; });
         superpoleOutcome.results.forEach((r) => { if (r.position <= 3 && !r.crashed) sP[r.id] = (sP[r.id] || 0) + 1; });
       }
@@ -4088,7 +4093,7 @@ export default function MotorbikeManager() {
       otherResultsByCat[key] = catResults;
       otherFastestLapByCat[key] = catFastestLapRiderId;
       catResults.forEach((r) => { rS[r.id] = standingRow(rS[r.id], r, "R", round); });
-      catResults.forEach((r) => { tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
+      catResults.forEach((r) => { if (!r.wildcard) tS[r.teamId] = (tS[r.teamId] || 0) + r.points; });
       const rW = { ...catState.riderWins };
       catResults.forEach((r) => { if (r.position === 1 && !r.crashed) rW[r.id] = (rW[r.id] || 0) + 1; });
       const rP = { ...catState.riderPodiums };
@@ -4417,7 +4422,8 @@ export default function MotorbikeManager() {
     if (!proto) return;
     const perceived = testPrototype(proto, playerTeam);
     const areaLabel = BIKE_LABELS[proto.area];
-    const riderOpinions = playerTeam.riders.map((r) => {
+    const preseasonTester = availableTestRider(playerTeam);
+    const riderOpinions = [...playerTeam.riders, ...(preseasonTester ? [preseasonTester] : [])].map((r) => {
       const tone = riderPrototypeOpinion(r, proto);
       const templates = tone === "favorable" ? PRESEASON_FAVORABLE_TEMPLATES : tone === "desfavorable" ? PRESEASON_UNFAVORABLE_TEMPLATES : PRESEASON_NEUTRAL_TEMPLATES;
       return { rider: r, tone, text: pick(templates)(r.name, areaLabel) };
@@ -5537,7 +5543,7 @@ export default function MotorbikeManager() {
         <SeasonScreen
           initialTab={resumeTab}
           onChangeLanguage={changeLanguage}
-          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory: findRiderForStandings, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], loanRequests: (game?.loanRequests || []).filter((q) => q.round === round - 1), onAnswerLoan: answerLoanRequest, satellites: game ? buildSatelliteView(game) : [], onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
+          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, onToggleWildcard: toggleWildcard, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory: findRiderForStandings, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], loanRequests: (game?.loanRequests || []).filter((q) => q.round === round - 1), onAnswerLoan: answerLoanRequest, satellites: game ? buildSatelliteView(game) : [], onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
           notifCount={sameGroupCategories(category).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
           onOpenSaveModal={() => openSaveModal(false)}
