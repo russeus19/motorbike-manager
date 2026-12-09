@@ -743,7 +743,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
 }
 
 /** Campeonatos reales sin categoría en el juego cuyo título cuenta en el palmarés (del Mundial). */
-const REAL_WORLD_TITLES = new Set(["Mundial de 125 cc", "Mundial de 250 cc", "MotoE", "Mundial de Resistencia (EWC)"]);
+const REAL_WORLD_TITLES = new Set(["Mundial de 125 cc", "Mundial de 250 cc", "MotoE", "Mundial de Resistencia (EWC)", "WorldSSP300"]);
 
 /** Cifra grande centrada con su etiqueta debajo (Contrato y Trayectoria). */
 export function ContractTile({ label, value, sub, color, title }) {
