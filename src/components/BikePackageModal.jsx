@@ -67,8 +67,10 @@ export function BikePackageModal({ pkg, playerTeam, accent, onClose, onAccept, o
 
   return (
     <BroadcastModal onClose={onClose} header={header} footer={footer} color={color} maxWidth="max-w-md" zIndex={70} maxHeight="85vh">
-      <BeforeAfterRow label={BIKE_LABELS[pkg.area]} before={gainAreaBefore} after={gainAreaAfter} positive />
-      {hasDownside ? (
+      <BeforeAfterRow label={BIKE_LABELS[pkg.area]} before={gainAreaBefore} after={gainAreaAfter} positive={pkg.gain >= 0} />
+      {pkg.gain < 0 ? (
+        <div className="mb-2"><BroadcastAlert color={COLORS.danger} Icon={TrendingDown}><span style={{ color: COLORS.text }}>{tx("Paso atrás: en los test la pieza nueva va peor que la que llevas. Lo normal es descartarla.")}</span></BroadcastAlert></div>
+      ) : hasDownside ? (
         <BeforeAfterRow label={BIKE_LABELS[pkg.downsideArea]} before={downsideAreaBefore} after={downsideAreaAfter} positive={false} />
       ) : (
         <div className="mb-2"><BroadcastAlert color={GOOD} Icon={TrendingUp}><span style={{ color: COLORS.text }}>{tx("Paquete limpio: no ha traído ninguna contrapartida a otras áreas.")}</span></BroadcastAlert></div>

@@ -129,18 +129,20 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   return { money, gp, capacity, gain, failChance };
 }
 
-/* A project's risk never produces a negative result — only how much of
-   the expected gain actually lands: completo (100%), parcial (~80%),
-   limitado (~50%), or fallo técnico (~12%, but never 0). */
+/* How much of the expected gain actually lands: acierto (x2), completo
+   (100%), parcial (~80%), limitado (~50%), fallo técnico (~12%) or, now
+   and then, paso atrás: the new part is worse than the old one (-1 to
+   -3). Whoever tests it can still choose not to fit it. */
 function resolveProjectOutcome(expectedGain, riskChance) {
   // De vez en cuando, un acierto: la pieza da el doble de lo previsto. Más
   // probable cuanto más arriesgado era el proyecto
   if (Math.random() < 0.05 + riskChance * 0.25) return { gain: expectedGain * 2, tier: "acierto" };
   if (Math.random() >= riskChance) return { gain: expectedGain, tier: "completo" };
   const roll = Math.random();
-  if (roll < 0.5) return { gain: Math.max(1, Math.round(expectedGain * 0.8)), tier: "parcial" };
-  if (roll < 0.85) return { gain: Math.max(1, Math.round(expectedGain * 0.5)), tier: "limitado" };
-  return { gain: Math.max(1, Math.round(expectedGain * 0.12)), tier: "fallo técnico" };
+  if (roll < 0.45) return { gain: Math.max(1, Math.round(expectedGain * 0.8)), tier: "parcial" };
+  if (roll < 0.75) return { gain: Math.max(1, Math.round(expectedGain * 0.5)), tier: "limitado" };
+  if (roll < 0.87) return { gain: Math.max(1, Math.round(expectedGain * 0.12)), tier: "fallo técnico" };
+  return { gain: -randInt(1, 3), tier: "paso atrás" };
 }
 
 /* Can `team` afford and fit a new project of `kind` in `area` right now?
@@ -237,9 +239,10 @@ export function advanceTeamProjects(team) {
       // Permanent knowledge is always banked, whether this specific
       // package ends up installed or discarded later — developing is
       // never wasted effort.
-      const permanentGain = Math.round(actualGain * (0.20 + Math.random() * 0.05));
+      const permanentGain = Math.max(0, Math.round(actualGain * (0.20 + Math.random() * 0.05)));
       techBase[p.area] = clamp(techBase[p.area] + permanentGain, 0, 99);
-      const downside = rollPackageDownside(p.area, actualGain, p, team);
+      // Un paso atrás ya es en sí la contrapartida
+      const downside = actualGain > 0 ? rollPackageDownside(p.area, actualGain, p, team) : null;
       pendingPackages.push({
         id: `pkg-${p.area}-${Date.now()}-${Math.round(Math.random() * 100000)}`,
         area: p.area, gain: actualGain, tier,
@@ -252,7 +255,7 @@ export function advanceTeamProjects(team) {
       // (utils/bikeDevelopment.js's testPrototype/applyPrototype below)
       // before it's trusted with next year's bike. Can carry its own
       // downside too, exactly like a development package can.
-      const downside = rollPackageDownside(p.area, actualGain, p, team);
+      const downside = actualGain > 0 ? rollPackageDownside(p.area, actualGain, p, team) : null;
       pendingPrototypes.push({
         id: `proto-${p.area}-${Date.now()}-${Math.round(Math.random() * 100000)}`,
         area: p.area, trueGain: actualGain, tier,
@@ -291,7 +294,7 @@ export function completeAllPendingResearchAndFacilities(team) {
   (team.activeProjects || []).forEach((p) => {
     if (p.kind !== "research" || p.remaining <= 0) { remaining.push(p); return; }
     const { gain: actualGain, tier } = resolveProjectOutcome(p.gain, p.failChance);
-    const downside = rollPackageDownside(p.area, actualGain, p, team);
+    const downside = actualGain > 0 ? rollPackageDownside(p.area, actualGain, p, team) : null;
     pendingPrototypes.push({
       id: `proto-${p.area}-${Date.now()}-${Math.round(Math.random() * 100000)}`,
       area: p.area, trueGain: actualGain, tier,
@@ -391,9 +394,14 @@ export function processApprovedPackages(team) {
 export function aiDecidePendingPackages(team, notifQueue, categoryKey, scale) {
   let current = team;
   const tolerance = DEV_PROFILES[devProfileOf(team)]?.pkgTolerance ?? 0;
+  const { factory, staff } = ensureRD(team);
+  // Una pieza que va hacia atrás no siempre se detecta: con peor fábrica
+  // y personal, más fácil que el equipo la monte creyendo que funciona
+  const misreadChance = clamp(0.4 - ((factory.level + staff.level) / 2) * 0.004, 0.08, 0.4);
   (current.pendingPackages || []).slice().forEach((pkg) => {
     const netValue = pkg.gain - (pkg.downsideAmount || 0) * 1.15;
-    if (netValue + tolerance <= 0) {
+    const misread = pkg.gain < 0 && Math.random() < misreadChance;
+    if (!misread && netValue + tolerance <= 0) {
       current = discardPendingPackage(current, pkg.id);
       return;
     }
@@ -822,17 +830,30 @@ export function riderPrototypeOpinion(rider, prototype) {
        los rivales. */
 const CONCEPT_CHANCE = { agresivo: 0.16, equilibrado: 0.12, conservador: 0.08 };
 
-/** Acierto o fiasco del concepto de la moto nueva (0 si sale normal). */
-export function winterConceptRoll(team, devScale) {
+/** Puesto de cada moto en su parrilla, de 0 (la mejor) a 1 (la peor). */
+export function gridRankMap(teams) {
+  const sorted = (teams || []).filter((t) => t?.bike).slice().sort((a, b) => bikeAvg(b.bike) - bikeAvg(a.bike));
+  const n = Math.max(1, sorted.length - 1);
+  return new Map(sorted.map((t, i) => [t.id, i / n]));
+}
+
+/** Acierto o fiasco del concepto de la moto nueva (0 si sale normal).
+ * Cuanto mejor es la moto, más difícil dar otro paso y más fácil que el
+ * concepto nuevo salga mal; las de abajo aciertan más a menudo.
+ * gridRank: 0 la mejor de la parrilla, 1 la peor (0.5 si no se sabe). */
+export function winterConceptRoll(team, devScale, gridRank = 0.5) {
   if (!(devScale > 0)) return 0;
   const chance = CONCEPT_CHANCE[team?.id === "player" ? "equilibrado" : devProfileOf(team)] ?? 0.12;
+  const rank = clamp(gridRank ?? 0.5, 0, 1);
+  const hit = chance * (0.5 + 1.25 * rank);   // mejor 0.5x · peor 1.75x
+  const miss = chance * (2 - 1.5 * rank);     // mejor 2x · peor 0.5x
   const r = Math.random();
-  const sign = r < chance ? 1 : r < chance * 2 ? -1 : 0;
+  const sign = r < hit ? 1 : r < hit + miss ? -1 : 0;
   if (!sign) return 0;
   return sign * Math.max(1, Math.round(randInt(3, 5) * devScale));
 }
 
-export function rolloverBike(team, categoryKey, devScaleOverride) {
+export function rolloverBike(team, categoryKey, devScaleOverride, gridRank) {
   const { techBase, factory, staff } = ensureRD(team);
   // WorldWCR es monomarca (misma Yamaha R7 para todos): un margen
   // pequeño por buena gestión, nunca diferencias de MotoGP. Un satélite
@@ -853,7 +874,7 @@ export function rolloverBike(team, categoryKey, devScaleOverride) {
   });
   // Concepto de la moto nueva: algunos inviernos sale redonda y otros
   // nace torcida (±3-5 en todo). Pasa más a quien arriesga más.
-  const concept = winterConceptRoll(team, devScale);
+  const concept = winterConceptRoll(team, devScale, gridRank);
   if (concept) BIKE_AREA_KEYS.forEach((k) => { newBike[k] = Math.round(clamp(newBike[k] + concept, 1, 99)); });
   // Las instalaciones envejecen: mantenerse arriba exige seguir invirtiendo
   const factoryAging = factory.level > 80 ? 2 : factory.level > 60 ? 1 : 0;

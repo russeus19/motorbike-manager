@@ -2634,4 +2634,6 @@ export const EN = {
   "Pretemporada: el concepto de la moto nueva no funciona. Los primeros test muestran un paso atrás en todas las áreas ({0}).": "Pre-season: the new bike's concept isn't working. The first tests show a step backwards in every area ({0}).",
   "Pretemporada: {0} estrena una moto que ha nacido bien; en los test va más rápida que el año pasado.": "Pre-season: {0} debut a bike that was born right; in testing it is faster than last year's.",
   "Pretemporada: la moto nueva de {0} no convence; en los test va más lenta de lo esperado.": "Pre-season: {0}'s new bike isn't convincing; in testing it is slower than expected.",
+  "paso atrás": "step backwards",
+  "Paso atrás: en los test la pieza nueva va peor que la que llevas. Lo normal es descartarla.": "Step backwards: in testing the new part is worse than the one you have. You would normally discard it.",
 };

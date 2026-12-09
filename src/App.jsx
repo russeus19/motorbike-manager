@@ -88,7 +88,7 @@ import { RosterCompletionScreen } from "./pages/RosterCompletion.jsx";
 import { applyPlayerClauseSigning, contractedCandidates, preseasonClauseFor } from "./utils/preseasonClause.js";
 import { SeasonScreen } from "./pages/SeasonHub.jsx";
 import { MarketSummaryScreen } from "./pages/TransferSummary.jsx";
-import { acceptPendingPackage, aiResolvePrototypes, applyFacilityDowngrade, applyPrototype, bikeAvg, canStartFacilityDowngrade, canStartFacilityUpgrade, canStartProject, categoryBikeBaseline, completeAllPendingResearchAndFacilities, discardPendingPackage, normalizeCategoryBikes, discardPrototype, riderPrototypeOpinion, rolloverBike, startFacilityUpgrade, startProjectOnTeam, testPrototype } from "./utils/bikeDevelopment.js";
+import { acceptPendingPackage, aiResolvePrototypes, gridRankMap, applyFacilityDowngrade, applyPrototype, bikeAvg, canStartFacilityDowngrade, canStartFacilityUpgrade, canStartProject, categoryBikeBaseline, completeAllPendingResearchAndFacilities, discardPendingPackage, normalizeCategoryBikes, discardPrototype, riderPrototypeOpinion, rolloverBike, startFacilityUpgrade, startProjectOnTeam, testPrototype } from "./utils/bikeDevelopment.js";
 import { BikePackageModal } from "./components/BikePackageModal.jsx";
 import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderIntegrity } from "./utils/careerValidation.js";
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
@@ -5083,7 +5083,10 @@ export default function MotorbikeManager() {
     // llegar a ser prototipo (ni el aviso salía). Ahora primero se termina
     // (prototipo para la pretemporada) y después se hace la moto nueva.
     const { team: playerResearchDone, arrivals: playerCaughtUpArrivals } = completeAllPendingResearchAndFacilities(playerAfterSponsorSeasonEnd);
-    let rolledPlayerTeam = rolloverBike(playerResearchDone, ctxCategory, motoGpDevScaleFor(playerResearchDone, ctxCategory, motogpSeatTiers));
+    // Puesto de cada moto en su parrilla antes del invierno (el concepto
+    // nuevo sale mal más a menudo a las de arriba)
+    const playedGridRank = gridRankMap([playerResearchDone, ...evolvedRivals]);
+    let rolledPlayerTeam = rolloverBike(playerResearchDone, ctxCategory, motoGpDevScaleFor(playerResearchDone, ctxCategory, motogpSeatTiers), playedGridRank.get(playerResearchDone.id));
     // Bug fixed (feature, really): Investigación (kind: "research")
     // and Factory/Staff upgrades that were still counting down purely
     // because the season ran out of Grands Prix used to just sit there
@@ -5105,13 +5108,14 @@ export default function MotorbikeManager() {
     // después prueba sus prototipos en pretemporada, igual que el jugador
     // (antes los probaba un año tarde, sobre la moto vieja, y perdía la
     // investigación que tenía a medias)
-    const aiNewSeasonBike = (t, key) => {
+    const aiNewSeasonBike = (t, key, ranks) => {
       const done = completeAllPendingResearchAndFacilities(t).team;
-      return aiResolvePrototypes(rolloverBike(done, key, motoGpDevScaleFor(done, key, motogpSeatTiers)));
+      return aiResolvePrototypes(rolloverBike(done, key, motoGpDevScaleFor(done, key, motogpSeatTiers), ranks.get(t.id)));
     };
-    evolvedRivals = evolvedRivals.map((t) => aiNewSeasonBike(t, ctxCategory));
+    evolvedRivals = evolvedRivals.map((t) => aiNewSeasonBike(t, ctxCategory, playedGridRank));
     Object.keys(nextOther).forEach((key) => {
-      nextOther[key] = { ...nextOther[key], teams: nextOther[key].teams.map((t) => aiNewSeasonBike(t, key)) };
+      const ranks = gridRankMap(nextOther[key].teams);
+      nextOther[key] = { ...nextOther[key], teams: nextOther[key].teams.map((t) => aiNewSeasonBike(t, key, ranks)) };
     });
 
     // --- El resto de la parrilla también avanza: cada categoría se
