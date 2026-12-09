@@ -1,7 +1,7 @@
 import { clamp, randInt } from "./random.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PERSONALITIES } from "../data/personalities.js";
-import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, categoryRankDelta, computeMarketValue, computeSalary, overallRating } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, categoryRankDelta, computeMarketValue, computeSalary, overallRating, canteraYearsOver } from "./riders.js";
 import { evaluateRiderSeason } from "./seasonHistory.js";
 import { bikeFitMarketBonus } from "./bikeConfidence.js";
 
@@ -125,6 +125,8 @@ export function computeContinuityScore(rider, team, ctx) {
   if (rider.age >= 30) score -= 3;
   if (rider.age >= 33) score -= 8;
   if (rider.age >= 37) score -= 10;
+  // En las canteras, quien se pasa de edad sin haber subido deja sitio
+  score -= Math.min(42, canteraYearsOver({ age: rider.age + (ctx.ageAhead || 0) }, ctx.categoryKey) * 14);
 
   // Evolución durante la temporada — aproximada por el margen de mejora
   // que todavía le queda (un piloto que ya toca su techo aporta menos
@@ -250,6 +252,8 @@ export function scoreCandidateForTeam(rider, team, ctx) {
   else if (rider.age >= 36) score -= 10;
   // Con 40 o más, ni con un buen resultado reciente (p. ej. una sustitución) es un fichaje normal
   if (rider.age >= 40) score -= 22;
+  // Un equipo de cantera busca chavales, no a quien ya se ha pasado de edad
+  score -= Math.min(30, canteraYearsOver(rider, ctx.categoryKey) * 10);
 
   score += ((rider.morale ?? 60) - 50) * 0.08;
   if (Number.isFinite(rider.salary) && teamBudget) {

@@ -1,7 +1,7 @@
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { managerRiderOfferBonus, repRiderOfferBonus } from "./managerProfile.js";
 import { clamp, pick, randInt } from "./random.js";
-import { DROP_PAIRS, DROP_ROUTE, isNaturalDrop, agesOutNextSeason, isEligibleNextSeason, rosterSize, teammatePointsOf, categoryRankDelta, computeMarketValue, isPoorSeason, computeSalary, isFreeAgentEligibleForCategory, isPlausibleCrossoverSuitor, overallRating, passesCrossoverGate, photoIdFor } from "./riders.js";
+import { DROP_PAIRS, DROP_ROUTE, isNaturalDrop, agesOutNextSeason, isEligibleNextSeason, rosterSize, teammatePointsOf, categoryRankDelta, computeMarketValue, isPoorSeason, computeSalary, isFreeAgentEligibleForCategory, isPlausibleCrossoverSuitor, overallRating, passesCrossoverGate, photoIdFor, canteraYearsOver } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { moraleTierInfo } from "./riderMorale.js";
@@ -764,7 +764,7 @@ function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
   // A uno de los 5 primeros del Mundial no se le deja escapar (salvo que
   // ya esté al final de su carrera)
   const isTestRider = t.testRider && r.id === t.testRider.id;
-  if (!isTestRider && (posById[r.id] ?? 99) <= 5 && r.age < 35) return true;
+  if (!isTestRider && (posById[r.id] ?? 99) <= 5 && r.age < 35 && !canteraYearsOver({ age: r.age + 1 }, t.categoryKey)) return true;
   const tier = teamExpectationTier(t);
   const isTest = t.testRider && r.id === t.testRider.id;
   const teammatePts = isTest ? 0 : (teammatePointsOf(t.riders, r.id, riderStandings) ?? 0);
@@ -775,6 +775,7 @@ function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
   const continuity = computeContinuityScore(r, t, {
     points, teammatePoints: teammatePts, tier, riderExpectationVerdict, teamExpectationVerdict: null,
     crashes: r.crashesThisSeason || 0, injuriesThisSeason: r.injuriesThisSeason || 0,
+    categoryKey: t.categoryKey, ageAhead: 1,
   });
   return stableRoll(r.id, t.id, seasonNumber) <= continuityToRenewalProbability(continuity, false);
 }

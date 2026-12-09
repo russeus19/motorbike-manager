@@ -59,6 +59,19 @@ export function potentialOf(rider, fallback = 0) {
   return rider?.pa ?? rider?.potential ?? fallback;
 }
 
+/* Las canteras son para crecer: en la vida real quien no ha dado el salto
+   a los 17-19 (Moto4, Moto3 Junior, R3) o a los 22-24 (Stock, Moto2 ECh,
+   WorldSPB) deja su sitio a un chaval más joven. Sin esto los pilotos se
+   quedaban años en la misma categoría y su nivel medio subía sin parar.
+   Edad máxima "natural" para correr la temporada siguiente. */
+export const CANTERA_AGE_HORIZON = { moto4ec: 16, moto3junior: 19, r3cup: 19, stockech: 23, moto2ech: 24, sportbike: 25 };
+
+/** Años que un piloto pasa de la edad natural de una cantera (0 si no). */
+export function canteraYearsOver(rider, categoryKey) {
+  const h = CANTERA_AGE_HORIZON[categoryKey];
+  return h ? Math.max(0, (rider?.age ?? 0) - h) : 0;
+}
+
 export function isRegenRider(rider) {
   const m = /^r(\d+)$/.exec(rider?.id || "");
   return !!m && parseInt(m[1], 10) >= 5000;

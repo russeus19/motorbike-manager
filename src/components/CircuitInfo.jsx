@@ -78,9 +78,9 @@ export function CircuitFitStrip({ circuitProfile, bike, accent }) {
   const sign = pace >= 0.05 ? "+" : "";
   return (
     <div className="rounded-xl px-3.5 py-2.5 mt-2" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-3">
         <span className="text-[11px] uppercase tracking-wider font-bold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Tu moto en este circuito")}</span>
-        <span className="text-sm font-bold italic tabular-nums flex-shrink-0" style={{ fontFamily: RAJ, color: fit.color || COLORS.text }}>{tx(fit.label)} · {txj("{0}{1} de ritmo", sign, pace.toFixed(1).replace(".", ","))}</span>
+        <span className="text-sm font-bold italic tabular-nums sm:flex-shrink-0" style={{ fontFamily: RAJ, color: fit.color || COLORS.text }}>{tx(fit.label)} · {txj("{0}{1} de ritmo", sign, pace.toFixed(1).replace(".", ","))}</span>
       </div>
       <p className="text-xs mt-1 leading-snug" style={{ color: COLORS.muted }}>{txj("Aquí pesan sobre todo {0}; tu moto destaca en {1}.", names(byDemand.slice(0, 2)), names(strong.slice(0, 2)))}</p>
     </div>

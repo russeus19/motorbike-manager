@@ -465,7 +465,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         : null;
       const continuity = computeContinuityScore(r, t, {
         points, teammatePoints: teammatePts, tier, riderExpectationVerdict, teamExpectationVerdict,
-        crashes, injuriesThisSeason: r.injuriesThisSeason || 0,
+        crashes, injuriesThisSeason: r.injuriesThisSeason || 0, categoryKey: ck,
       });
       const teamWantsToRenew = Math.random() < continuityToRenewalProbability(continuity);
       // An ambitious rider only settles for staying a fraction as often

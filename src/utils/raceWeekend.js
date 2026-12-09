@@ -192,7 +192,12 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
   // piden y mientras tanto corre el libre. Devuelve { sub, loan } o null.
   const hireAiSub = (ownerRider) => {
     const free = pickBestFreeAgentSub(poolRef.pool, categoryKey, budgetAfterSubs, ctx.scale, team, ctx.marketNegotiations);
-    const loan = ctx.loans?.best(categoryKey, team, budgetAfterSubs, ctx.scale);
+    // Una cesión solo compensa para una baja de varios GP (para uno solo se
+    // tira de un libre o se corre con un piloto), y en MotoGP los equipos
+    // del Superbike rara vez sueltan a su piloto: tienen su propio calendario
+    const gpsOut = ownerRider.injury?.gpRemaining ?? 0;
+    const lenderAgrees = categoryKey !== "motogp" || Math.random() < 0.35;
+    const loan = gpsOut >= 2 && lenderAgrees ? ctx.loans?.best(categoryKey, team, budgetAfterSubs, ctx.scale) : null;
     const freeScore = free ? overallRating(free) + ((free.age ?? 0) >= 27 ? 3 : 0) : -Infinity;
     // Se trae al cedido si es claramente mejor que el libre (o no hay libre);
     // si andan parejos, unas veces sí y otras no: los libres siguen fichándose
