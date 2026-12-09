@@ -4980,7 +4980,6 @@ export default function MotorbikeManager() {
     CATEGORY_ORDER.forEach((ck) => { catTeams[ck] = marketResult.teamsByCategory[ck]; });
     poolFreeAgents = marketResult.pool;
     const newlyRetired = [...ownRetired, ...poolRetired, ...(marketResult.retiredRiders || [])];
-    if (newlyRetired.length) setRetiredRiders([...retiredRiders, ...newlyRetired]);
     // Las fábricas de MotoGP sin probador fichan a uno de los que quedan libres
     if (catTeams.motogp) {
       const filled = aiSignTestRiders(catTeams.motogp, poolFreeAgents, CATEGORY_DATA.motogp.scale, retiredIds, marketLog.motogp, CATEGORY_DATA.motogp.label);
@@ -4993,6 +4992,15 @@ export default function MotorbikeManager() {
     // much more slowly than an active racer, but never fully frozen.
     const freeAgentNotifs = [];
     const nextFreeAgents = [];
+    // Bug corregido: los libres que se retiraban aquí (muchas veces un
+    // sustituto que ya había acabado su suplencia) desaparecían sin dejar
+    // rastro: en las clasificaciones, la trayectoria o los informes de
+    // ojeo salía solo su nombre, sin foto ni ficha. Ahora quedan en el
+    // archivo de retirados, como los demás.
+    const archiveIdle = (r) => {
+      const last = (r.history || [])[(r.history || []).length - 1];
+      newlyRetired.push({ ...r, retiring: false, retired: true, retiredSeasonNumber: seasonNumber, lastCategoryKey: last?.category || r._fromCategoryKey || ctxCategory, lastTeamName: last?.teamName || "Agente libre" });
+    };
     poolFreeAgents.forEach((r) => {
       const bumped = { ...r, seasonsUnsigned: (r.seasonsUnsigned || 0) + 1 };
       const retireCtx = {
@@ -5003,7 +5011,7 @@ export default function MotorbikeManager() {
       };
       // Un chaval que debutó en la bolsa y lleva dos temporadas sin
       // encontrar equipo lo deja (sin anuncio: nunca llegó a correr)
-      if (isUnprovenRegen(bumped) && bumped.seasonsUnsigned >= 2) return;
+      if (isUnprovenRegen(bumped) && bumped.seasonsUnsigned >= 2) { archiveIdle(bumped); return; }
       // Y un piloto joven (regen o real) que ya ha corrido, tras tres
       // temporadas en blanco, cuelga el casco (si no, la bolsa se llena de
       // pilotos sin futuro que nunca se retiran: shouldRetire solo mira
@@ -5011,6 +5019,7 @@ export default function MotorbikeManager() {
       const youngGivesUp = (bumped.age ?? 30) < 35 && bumped.seasonsUnsigned >= 3;
       if (youngGivesUp || shouldRetire(bumped, retireCtx)) {
         retiredIds.add(bumped.id);
+        archiveIdle(bumped);
         const lastCat = (bumped.history || [])[(bumped.history || []).length - 1]?.category || ctxCategory;
         freeAgentNotifs.push({ type: "market", category: lastCat, riderId: photoIdFor(bumped), text: tx("{0} anuncia su retirada tras no encontrar equipo.", bumped.name) });
         return;
@@ -5056,6 +5065,7 @@ export default function MotorbikeManager() {
     // on (maybeGenerateAIInitiatedNegotiations), not an instant sweep
     // or a phantom season of aging in the same breath they're born.
     nextFreeAgents.push(...generateRookieClass(seasonNumber + 1, { teamsByCategory: catTeams, freeAgents: nextFreeAgents }));
+    if (newlyRetired.length) setRetiredRiders([...retiredRiders, ...newlyRetired]);
 
     // This used to be five separate hardcoded `if (ctxCategory === "x")
     // evolvedRivals = catTeams.x;` lines — one per category that
