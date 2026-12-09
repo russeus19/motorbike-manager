@@ -16,7 +16,7 @@ import { pickRegenFacePhotoId } from "../data/regenFaceRegions.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { nextId, nextRegenId } from "./idGenerator.js";
 import { clamp, randInt } from "./random.js";
-import { finalizeRiderEconomics, initRiderPotentialFields, assignUniqueNumber, dedupeRiderNumbers, rosterSize, agesOutNextSeason, isUnprovenRegen, isFreeAgentEligibleForCategory } from "./riders.js";
+import { finalizeRiderEconomics, initRiderPotentialFields, assignUniqueNumber, dedupeRiderNumbers, rosterSize, agesOutNextSeason, isFreeAgentEligibleForCategory } from "./riders.js";
 import { initialRiderPrestige, initialTeamPrestige } from "./prestige.js";
 import { initWarehouse } from "./warehouseEngine.js";
 import { generateTeamStaff } from "./staff.js";
@@ -207,10 +207,12 @@ export function makeRookie(scale, categoryKey, gender = "M", opts = {}) {
  * Moto4 → Junior → Moto3 → Moto2 → MotoGP y R3 → WorldSPB → WorldSSP →
  * WorldSBK; ver PROMOTION_PAIRS en transferMarket.js).
  *
- * El tamaño de cada clase depende de las plazas que se van a liberar
- * en su categoría (quien sale por edad + la rotación normal de
- * ascensos y bajas), descontando a los debutantes de años anteriores
- * que siguen esperando sitio. En la escalera mixta, ~8% son chicas.
+ * El tamaño de cada clase es el relevo que va a hacer falta en su
+ * categoría (quien sale por edad + la rotación normal de ascensos y
+ * bajas) MENOS el relevo que ya espera en la bolsa (entryBenchFor): los
+ * debutantes de años anteriores y también los pilotos reales sin equipo.
+ * Mientras haya fondo de sobra no se genera a nadie; los regens van
+ * entrando a medida que ese fondo se agota. En la escalera mixta, ~8% son chicas.
  * Como mucho un fenómeno (potencial 83-94) por clase, y no todos los
  * años.
  *
@@ -225,6 +227,35 @@ const ENTRY_CLASSES = {
 const MIXED_LADDER_FEMALE_SHARE = 0.08;
 const PHENOM_CHANCE_PER_CLASS = 0.5;
 
+/** Relevo que ya espera en la bolsa para una cantera: pilotos libres que
+ * el año que viene aún podrán correr en ella. Cada piloto cuenta para una
+ * sola cantera: la de su hornada si aún no ha debutado; si no, la última
+ * en la que corrió (o de la que viene).
+ *   - Los que aún no han corrido (debutantes de hornadas anteriores y
+ *     pilotos reales sin equipo) cuentan enteros, hasta que pasan dos
+ *     mercados sin que nadie los fiche: ya no son relevo para nadie.
+ *   - Los que ya corrieron y se quedaron sin equipo también: los equipos
+ *     vuelven a tirar de ellos antes que de un debutante. En las canteras
+ *     con límite de edad salen solos de la cuenta al cumplir años; en
+ *     WorldWCR, que no lo tiene, solo cuentan (la mitad) el año en que se
+ *     quedan libres, para que siga llegando alguna cara nueva. */
+const AGE_CAPPED_ENTRY = new Set(["moto4ec", "moto3junior", "r3cup"]);
+export function entryBenchFor(categoryKey, freeAgents) {
+  let bench = 0;
+  (freeAgents || []).forEach((r) => {
+    if (r.retired) return;
+    const hist = r.history || [];
+    const fresh = !hist.length && !Object.values(r.careerRaces || {}).some((n) => n > 0);
+    const home = fresh ? ((r._rookieClassSharedCategories || [])[0] || r._fromCategoryKey) : (hist.length ? hist[hist.length - 1].category : r._fromCategoryKey);
+    if (home !== categoryKey || !isFreeAgentEligibleForCategory({ ...r, age: (r.age ?? 0) + 1 }, categoryKey)) return;
+    const unsigned = r.seasonsUnsigned || 0;
+    if (fresh) bench += unsigned < 2 ? 1 : 0;
+    else if (AGE_CAPPED_ENTRY.has(categoryKey)) bench += 1;
+    else if (unsigned <= 1) bench += 0.5;
+  });
+  return bench;
+}
+
 function rookieClassSize(categoryKey, cfg, ctx) {
   const teams = ctx?.teamsByCategory?.[categoryKey];
   if (!teams?.length) return clamp(cfg.fallback + randInt(-1, 1), cfg.min, cfg.max);
@@ -232,20 +263,19 @@ function rookieClassSize(categoryKey, cfg, ctx) {
   const riders = teams.flatMap((t) => t.riders || []);
   const emptySeats = Math.max(0, seats - riders.length);
   const agingOut = riders.filter((r) => agesOutNextSeason(r, categoryKey)).length;
-  // Debutantes de años anteriores de esta misma cantera que siguen
-  // esperando sitio (y que el año que viene aún podrán correr en ella)
-  const waiting = (ctx.freeAgents || []).filter((r) => isUnprovenRegen(r)
-    && (r._rookieClassSharedCategories || []).includes(categoryKey)
-    && isFreeAgentEligibleForCategory({ ...r, age: (r.age ?? 0) + 1 }, categoryKey)).length;
+  const waiting = entryBenchFor(categoryKey, ctx.freeAgents);
   const expected = (emptySeats + agingOut + seats * cfg.turnover) * (0.85 + Math.random() * 0.3);
-  return clamp(Math.round(expected - waiting * 0.5), cfg.min, cfg.max);
+  // (antes solo se descontaba la mitad de los regens en espera y nunca a
+  // los reales, con un mínimo fijo por cantera: se generaban 23-30 al año
+  // con decenas de pilotos sin equipo en la bolsa)
+  return clamp(Math.round(expected - waiting), 0, cfg.max);
 }
 
 export function generateRookieClass(seasonNumber, ctx = null) {
   const sizes = {};
   Object.entries(ENTRY_CLASSES).forEach(([ck, cfg]) => { sizes[ck] = rookieClassSize(ck, cfg, ctx); });
   const total = Object.values(sizes).reduce((a, n) => a + n, 0);
-  const phenomAt = Math.random() < PHENOM_CHANCE_PER_CLASS ? randInt(0, total - 1) : -1;
+  const phenomAt = total > 0 && Math.random() < PHENOM_CHANCE_PER_CLASS ? randInt(0, total - 1) : -1;
   const rookies = [];
   Object.entries(sizes).forEach(([ck, n]) => {
     for (let i = 0; i < n; i++) {

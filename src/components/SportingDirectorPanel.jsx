@@ -224,7 +224,7 @@ export function SportingDirectorPanel({ playerTeam, categoryKey, seasonNumber, r
           {rookieClass.length === 0 ? (
             <p className="text-xs" style={{ color: COLORS.muted }}>{rookieClassTotal
               ? tx("Con la red de contactos de tu director deportivo todavía no detectáis a ningún debutante de la nueva hornada.")
-              : tx("Este año no hay hornada nueva: los pilotos sin equipo ya están en el mercado de libres. La próxima llegará al acabar la temporada.")}</p>
+              : tx("Este año no hay hornada nueva en vuestra categoría: en el mercado de libres ya hay pilotos de sobra esperando sitio.")}</p>
           ) : (
             <div className="flex gap-2.5 overflow-x-auto pb-1" style={{ scrollbarWidth: "thin" }}>
               {rookieClass.map(({ rider, ca, potentialRange }) => (

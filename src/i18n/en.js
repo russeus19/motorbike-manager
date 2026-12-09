@@ -2578,5 +2578,5 @@ export const EN = {
   "Se retira al acabar la temporada. Su plaza queda libre para el año que viene.": "Retiring at the end of the season. The seat is free for next year.",
   "Se retira al acabar la temporada": "Retiring at the end of the season",
   "Nueva hornada de rookies": "New rookie class",
-  "Este año no hay hornada nueva: los pilotos sin equipo ya están en el mercado de libres. La próxima llegará al acabar la temporada.": "There is no new class this year: the riders without a team are already in the free-agent market. The next one arrives at the end of the season.",
+  "Este año no hay hornada nueva en vuestra categoría: en el mercado de libres ya hay pilotos de sobra esperando sitio.": "There is no new class in your category this year: the free-agent market already has plenty of riders waiting for a seat.",
 };
