@@ -83,8 +83,12 @@ function isPreseason(categoryKey, round) {
 }
 
 /** Con qué confianza llega a una moto nueva (otra marca u otra categoría). */
+/* La adaptabilidad decide lo rápido que un piloto se hace a una moto
+   nueva: con qué confianza llega y cuánto recupera en cada GP. Uno muy
+   adaptable (90) está cómodo en unos 3 GP; uno poco adaptable (30), en
+   unos 8. */
 function freshStart(rider, winter) {
-  return Math.round(30 + (rider?.adaptabilidad ?? 60) * 0.2 + (winter ? WINTER_TEST_BONUS : 0));
+  return Math.round(25 + (rider?.adaptabilidad ?? 60) * 0.3 + (winter ? WINTER_TEST_BONUS : 0));
 }
 
 /**
@@ -136,7 +140,7 @@ export function updateBikeConfidenceAfterRace(rider, team, result, ctx = {}) {
   const adapt = rider.adaptabilidad ?? 60;
   const lapsDone = result ? (result.laps ?? 0) : 0;
   const frac = result ? 0.35 + 0.65 * clamp(totalLaps ? lapsDone / totalLaps : 1, 0, 1) : 0.35;
-  let v = before + (ceiling - before) * (0.14 + adapt * 0.0015) * frac;
+  let v = before + (ceiling - before) * (0.08 + adapt * 0.0025) * frac;
   const crashed = result?.crashed && (!result.dnfCause || result.dnfCause === "crash");
   const broke = result?.crashed && (result.dnfCause === "mechanical" || result.dnfCause === "electrical");
   if (crashed) v -= 4 + (100 - (rider.mental ?? 60)) * 0.06 + (result.injuryResult ? 4 : 0);
