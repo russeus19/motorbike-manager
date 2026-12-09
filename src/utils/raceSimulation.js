@@ -244,7 +244,7 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
     if (circuit) {
       const bikeFit = circuitBikeFit(r.bike || { motor: r.bikeAvgVal, chasis: r.bikeAvgVal, aero: r.bikeAvgVal, freno: r.bikeAvgVal, electronica: r.bikeAvgVal }, circuit.tech);
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
-      circuitMod = clamp(bikeFit * 0.55, -8, 8) + clamp(riderFit * 0.55, -8, 8);
+      circuitMod = clamp(bikeFit * 1.1, -8, 8) + clamp(riderFit * 0.55, -8, 8);
     }
     const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + Math.random() * 12;
 
@@ -364,7 +364,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     if (circuit) {
       const bikeFit = circuitBikeFit(r.bike || { motor: r.bikeAvgVal, chasis: r.bikeAvgVal, aero: r.bikeAvgVal, freno: r.bikeAvgVal, electronica: r.bikeAvgVal }, circuit.tech);
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
-      circuitMod = clamp(bikeFit * 0.55, -8, 8) + clamp(riderFit * 0.55, -8, 8);
+      circuitMod = clamp(bikeFit * 1.1, -8, 8) + clamp(riderFit * 0.55, -8, 8);
       if (circuit.tags?.includes("Alto desgaste de neumáticos")) {
         const wearResist = (r.ritmo * 0.6 + r.fisico * 0.4);
         circuitMod -= clamp((68 - wearResist) / 12, -1, 3.5);

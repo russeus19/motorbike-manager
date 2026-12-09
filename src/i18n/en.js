@@ -2629,4 +2629,9 @@ export const EN = {
   "Equilibrado de prestaciones: el motor de cada marca se ajusta según sus resultados a lo largo del año.": "Balance of performance: each brand's engine is adjusted according to its results during the year.",
   "Reglamento técnico de la categoría": "Category technical regulations",
   "Ocultar reglamento": "Hide regulations",
+  "acierto": "breakthrough",
+  "Pretemporada: la moto nueva ha nacido bien. Los primeros test confirman un paso adelante en todas las áreas (+{0}).": "Pre-season: the new bike was born right. The first tests confirm a step forward in every area (+{0}).",
+  "Pretemporada: el concepto de la moto nueva no funciona. Los primeros test muestran un paso atrás en todas las áreas ({0}).": "Pre-season: the new bike's concept isn't working. The first tests show a step backwards in every area ({0}).",
+  "Pretemporada: {0} estrena una moto que ha nacido bien; en los test va más rápida que el año pasado.": "Pre-season: {0} debut a bike that was born right; in testing it is faster than last year's.",
+  "Pretemporada: la moto nueva de {0} no convence; en los test va más lenta de lo esperado.": "Pre-season: {0}'s new bike isn't convincing; in testing it is slower than expected.",
 };

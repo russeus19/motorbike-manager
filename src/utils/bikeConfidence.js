@@ -51,6 +51,12 @@ export function ridingStyle(rider) {
 }
 
 /** Carácter de la moto que lleva un equipo (-1,8 … +1,8). */
+/** Carácter de la marca de un equipo, sin lo que haya desarrollado. */
+export function brandCharacter(team, categoryKey) {
+  if (!team || SINGLE_MAKE.has(categoryKey)) return 0;
+  return CATEGORY_BRAND_CHARACTER[categoryKey]?.[team.manufacturer] ?? BRAND_CHARACTER[team.manufacturer] ?? 0;
+}
+
 export function bikeCharacter(team, categoryKey) {
   if (!team || SINGLE_MAKE.has(categoryKey)) return 0;
   const brand = team.manufacturer;

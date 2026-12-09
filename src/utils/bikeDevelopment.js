@@ -2,6 +2,7 @@ import { aiSpendingReserve } from "./economy.js";
 import { managerProjectCostFactor, managerProjectRiskDelta } from "./managerProfile.js";
 import { AREA_BASE, AREA_PRIMARY_PAIR, AREA_SECONDARY_PAIR, AREA_WEIGHT, BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { projectBlockReason, projectGainMult, rolloverScale, specAreas, teamCategoryKey } from "./bikeRegulations.js";
+import { brandCharacter } from "./bikeConfidence.js";
 import { WAREHOUSE_BASE_COST } from "../data/warehouseParts.js";
 import { clamp, pick, randInt } from "./random.js";
 import { urgentWarehouseProduction, warehouseCost } from "./warehouseEngine.js";
@@ -93,7 +94,9 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   // cuánto sale, lo rápido que sale y lo fiable que es
   const people = team ? rdStaffFactors(team, area) : { quality: 40, speed: 40, safety: 40 };
 
-  const moneyMult = 1 + difficulty * 11;
+  // (más suave que antes, 1 + d×11: arriba del todo cada proyecto costaba
+  // casi diez veces más y la parrilla apenas se movía en una temporada)
+  const moneyMult = 1 + difficulty * 7;
   // Concesiones de una marca recién llegada a MotoGP (utils/manufacturerEntries.js):
   // más rendimiento y algo más baratos los proyectos hasta que alcanza al resto
   const concessions = (team?.concessions?.seasonsLeft ?? 0) > 0;
@@ -108,9 +111,12 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   // La investigación ya cuenta de verdad para la moto del año siguiente
   // (rolloverBike parte de la Base Tecnológica), así que rinde parecido
   // al desarrollo: más lenta de aprovechar, pero entera y permanente
+  // Rendimientos decrecientes, pero sin hundirse cerca del techo: a 90 una
+  // pieza da +3 (antes +2) y a 75, +4. Un equipo que invierte bien puede
+  // ganar 3-6 puntos de moto en una temporada
   const gainBase = kind === "dev"
-    ? clamp(Math.round(7 * (1 - difficulty)) + 1, 1, 8)
-    : clamp(Math.round(6 * (1 - difficulty)) + 1, 1, 7);
+    ? clamp(Math.round(5 * (1 - difficulty * 0.7)) + 1, 1, 7)
+    : clamp(Math.round(4.5 * (1 - difficulty * 0.7)) + 1, 1, 6);
   // (reglamento: en las motos de calle homologadas el desarrollo rinde la mitad)
   const gain = Math.max(1, Math.round(gainBase * clamp(1 + (people.quality - 55) * 0.008, 0.75, 1.35) * (concessions ? 1.35 : 1) * (team ? projectGainMult(team) : 1)));
 
@@ -127,6 +133,9 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
    the expected gain actually lands: completo (100%), parcial (~80%),
    limitado (~50%), or fallo técnico (~12%, but never 0). */
 function resolveProjectOutcome(expectedGain, riskChance) {
+  // De vez en cuando, un acierto: la pieza da el doble de lo previsto. Más
+  // probable cuanto más arriesgado era el proyecto
+  if (Math.random() < 0.05 + riskChance * 0.25) return { gain: expectedGain * 2, tier: "acierto" };
   if (Math.random() >= riskChance) return { gain: expectedGain, tier: "completo" };
   const roll = Math.random();
   if (roll < 0.5) return { gain: Math.max(1, Math.round(expectedGain * 0.8)), tier: "parcial" };
@@ -236,7 +245,7 @@ export function advanceTeamProjects(team) {
         area: p.area, gain: actualGain, tier,
         downsideArea: downside?.area ?? null, downsideAmount: downside?.amount ?? 0,
       });
-      arrivals.push({ area: p.area, kind: "dev", success: tier === "completo", tier, gain: actualGain, pending: true });
+      arrivals.push({ area: p.area, kind: "dev", success: tier === "completo" || tier === "acierto", tier, gain: actualGain, pending: true });
     } else {
       // Research no longer banks straight into the Base Tecnológica —
       // it becomes a prototype waiting to be tested in preseason
@@ -249,7 +258,7 @@ export function advanceTeamProjects(team) {
         area: p.area, trueGain: actualGain, tier,
         downsideArea: downside?.area ?? null, downsideAmount: downside?.amount ?? 0,
       });
-      arrivals.push({ area: p.area, kind: "research", success: tier === "completo", tier, gain: actualGain, pending: true });
+      arrivals.push({ area: p.area, kind: "research", success: tier === "completo" || tier === "acierto", tier, gain: actualGain, pending: true });
     }
   });
   return { team: { ...team, techBase, activeProjects: remaining, pendingPackages, pendingPrototypes }, arrivals };
@@ -288,7 +297,7 @@ export function completeAllPendingResearchAndFacilities(team) {
       area: p.area, trueGain: actualGain, tier,
       downsideArea: downside ? downside.area : null, downsideAmount: downside ? downside.amount : 0,
     });
-    arrivals.push({ area: p.area, kind: "research", success: tier === "completo", tier, gain: actualGain, pending: true, caughtUpAtSeasonEnd: true });
+    arrivals.push({ area: p.area, kind: "research", success: tier === "completo" || tier === "acierto", tier, gain: actualGain, pending: true, caughtUpAtSeasonEnd: true });
   });
 
   function completeFacility(facility, kind) {
@@ -381,9 +390,10 @@ export function processApprovedPackages(team) {
  */
 export function aiDecidePendingPackages(team, notifQueue, categoryKey, scale) {
   let current = team;
+  const tolerance = DEV_PROFILES[devProfileOf(team)]?.pkgTolerance ?? 0;
   (current.pendingPackages || []).slice().forEach((pkg) => {
     const netValue = pkg.gain - (pkg.downsideAmount || 0) * 1.15;
-    if (netValue <= 0) {
+    if (netValue + tolerance <= 0) {
       current = discardPendingPackage(current, pkg.id);
       return;
     }
@@ -405,57 +415,114 @@ export function aiDecidePendingPackages(team, notifQueue, categoryKey, scale) {
   return current;
 }
 
-/* AI R&D strategy: title contenders push development early, then pivot hard
-   to research once the title looks safe; teams with no realistic chance
-   gradually give up on this season and invest in next year instead; small
-   teams without a shot at contention keep chasing short-term development. */
+/* ======================================================================
+   ESTRATEGIA DE I+D DE LA IA
+   ======================================================================
+   Cada equipo tiene un perfil fijo (sale de su nombre, no cambia):
+     - agresivo: actúa casi cada GP, investiga más y se arriesga más;
+     - equilibrado;
+     - conservador: va a lo seguro y gasta poco.
+   Los equipos de fábrica tiran más a agresivos.
+
+   Fondo de desarrollo: antes la IA solo invertía lo que ganaba por
+   encima de su presupuesto de partida, así que casi nunca desarrollaba
+   (1-3 proyectos a la vez como mucho) y la parrilla no se movía en años.
+   Ahora cada temporada tiene un fondo para I+D, una parte de su
+   presupuesto según su perfil (el dinero que pone la marca o el
+   patrocinador para desarrollar), que no sale del presupuesto de
+   funcionamiento. Agotado el fondo, solo invierte sus ganancias, como
+   antes.
+
+   Hacia dónde desarrolla: hacia el carácter de su marca (Ducati o KTM,
+   motor y frenada; Yamaha, chasis y aerodinámica) además de tapar sus
+   áreas más flojas, así que las motos dejan de ser todas iguales. */
+const DEV_PROFILES = {
+  agresivo: { act: 0.85, starts: 2, research: 0.1, fund: 0.4, pkgTolerance: 0.5 },
+  equilibrado: { act: 0.65, starts: 1, research: 0, fund: 0.28, pkgTolerance: 0 },
+  conservador: { act: 0.45, starts: 1, research: -0.1, fund: 0.16, pkgTolerance: -0.5 },
+};
+
+function hashString(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12;
+  return (h >>> 0) / 4294967296;
+}
+
+export function devProfileOf(team) {
+  const roll = hashString(`${team?.logoId || team?.name || team?.id}|perfil-id`);
+  const factory = team?.tier === "Fábrica" || team?.tier === "Puntero";
+  if (factory) return roll < 0.5 ? "agresivo" : roll < 0.9 ? "equilibrado" : "conservador";
+  return roll < 0.25 ? "agresivo" : roll < 0.7 ? "equilibrado" : "conservador";
+}
+
+export const DEV_PROFILE_LABELS = { agresivo: "Agresivo", equilibrado: "Equilibrado", conservador: "Conservador" };
+
+/** Fondo de I+D de una temporada para un equipo de la IA. */
+export function seasonDevFund(team, isRestrictedSatellite = false) {
+  const p = DEV_PROFILES[devProfileOf(team)];
+  const base = team.budgetTarget || team.baseBudget || team.budget || 0;
+  return Math.round(base * p.fund * (isRestrictedSatellite ? 0.5 : 1));
+}
+
+// Preferencia de cada área según el carácter de la marca
+function brandAreaBias(area, character) {
+  if (area === "motor" || area === "freno") return character;
+  if (area === "chasis" || area === "aero") return -character;
+  return 0;
+}
+
 export function aiConsiderProject(team, ctx) {
   const { techBase } = ensureRD(team);
   const cap = computeTechCapacity(team, team.budget);
-  const free = cap - usedCapacity(team);
-  if (free < 8) return { ...team, techBase };
-  if (Math.random() > 0.35) return { ...team, techBase }; // don't act every single race
+  const profileKey = devProfileOf(team);
+  const profile = DEV_PROFILES[profileKey];
+  if (Math.random() > profile.act) return { ...team, techBase }; // no todos los GP
 
-  // Bug fixed (feature): a MotoGP satellite (customerTop/previous —
-  // no factory seat at all, see data/motogpBikeTiers.js) used to
-  // research exactly like any other team, quietly building up its own
-  // hidden Base Tecnológica toward a next-season bike of its own —
-  // except that team never actually gets its own bike next season,
-  // its seat's spec is decided entirely by the manufacturer (factory's
-  // own research, delivered 2 GP late) and, separately, by
-  // reassignCustomerTopSeats at each season's close. That
-  // investigación was real money and technical capacity spent on
-  // something the satellite could never keep. ctx.isMotoGpSatellite
-  // (computed by the caller — see utils/raceWeekend.js — to avoid a
-  // circular import between this file and data/motogpBikeTiers.js)
-  // forces "dev" every time for exactly these teams instead: their own
-  // Desarrollo e Investigación becomes entirely about adapting the
-  // spec they're given to their own riders THIS season, nothing more.
-  const kind = ctx.isMotoGpSatellite ? "dev" : (() => {
-    const contending = ctx.position <= Math.max(2, Math.ceil(ctx.totalTeams / 3));
-    const secondHalf = ctx.roundIndex >= ctx.totalRounds / 2;
-    let researchChance;
-    if (contending && !secondHalf) researchChance = 0.15;
-    else if (contending && secondHalf) researchChance = 0.7;
-    else if (!contending && secondHalf) researchChance = 0.55;
-    else researchChance = 0.25;
-    return Math.random() < researchChance ? "research" : "dev";
-  })();
+  // Fondo de la temporada (se crea la primera vez y se repone cada invierno)
+  let current = team.devFund == null ? { ...team, devFund: seasonDevFund(team, ctx.isMotoGpSatellite) } : team;
+  current = { ...current, techBase };
+  const character = brandCharacter(team, ctx.categoryKey);
 
-  const areas = BIKE_AREA_KEYS
-    .filter((a) => !(team.activeProjects || []).some((p) => p.area === a && p.kind === kind))
-    .filter((a) => !projectBlockReason(team, a, kind, ctx.categoryKey))
-    .sort((a, b) => (kind === "dev" ? team.bike[a] - team.bike[b] : techBase[a] - techBase[b]));
-
-  for (const area of areas) {
-    const currentLevel = kind === "dev" ? team.bike[area] : techBase[area];
-    const spec = projectSpec(area, currentLevel, kind, ctx.scale, team);
-    if (spec.capacity <= free && spec.money <= (team.budget || 0) - aiSpendingReserve(team, ctx.scale, ctx.categoryKey)) {
-      const started = startProjectOnTeam({ ...team, techBase }, area, kind, spec);
-      return { ...started, budget: (team.budget || 0) - spec.money };
+  for (let n = 0; n < profile.starts; n++) {
+    const free = cap - usedCapacity(current);
+    if (free < 8) break;
+    // Un satélite de MotoGP solo adapta la moto que le dan (sin investigación)
+    const kind = ctx.isMotoGpSatellite ? "dev" : (() => {
+      const contending = ctx.position <= Math.max(2, Math.ceil(ctx.totalTeams / 3));
+      const secondHalf = ctx.roundIndex >= ctx.totalRounds / 2;
+      let researchChance;
+      if (contending && !secondHalf) researchChance = 0.15;
+      else if (contending && secondHalf) researchChance = 0.6;
+      else if (!contending && secondHalf) researchChance = 0.55;
+      else researchChance = 0.3;
+      return Math.random() < clamp(researchChance + profile.research, 0.05, 0.9) ? "research" : "dev";
+    })();
+    const levelOf = (a) => (kind === "dev" ? current.bike[a] : techBase[a]);
+    const top = Math.max(...BIKE_AREA_KEYS.map(levelOf));
+    const areas = BIKE_AREA_KEYS
+      .filter((a) => !(current.activeProjects || []).some((p) => p.area === a && p.kind === kind))
+      .filter((a) => !projectBlockReason(current, a, kind, ctx.categoryKey))
+      .map((a) => ({ a, score: (top - levelOf(a)) + brandAreaBias(a, character) * 6 + Math.random() * 3 }))
+      .sort((x, y) => y.score - x.score)
+      .map((x) => x.a);
+    let started = false;
+    for (const area of areas) {
+      const spec = projectSpec(area, levelOf(area), kind, ctx.scale, current);
+      if (spec.capacity > free) continue;
+      const fund = current.devFund || 0;
+      const surplus = (current.budget || 0) - aiSpendingReserve(current, ctx.scale, ctx.categoryKey);
+      if (spec.money <= fund) {
+        current = { ...startProjectOnTeam(current, area, kind, spec), devFund: fund - spec.money };
+      } else if (spec.money <= surplus) {
+        current = { ...startProjectOnTeam(current, area, kind, spec), budget: (current.budget || 0) - spec.money };
+      } else continue;
+      started = true;
+      break;
     }
+    if (!started) break;
   }
-  return { ...team, techBase };
+  return current;
 }
 
 /* ======================================================================
@@ -753,6 +820,18 @@ export function riderPrototypeOpinion(rider, prototype) {
      - Después, normalizeCategoryBikes reajusta toda la parrilla: el
        resto también avanza, así que lo que cuenta es mejorar MÁS que
        los rivales. */
+const CONCEPT_CHANCE = { agresivo: 0.16, equilibrado: 0.12, conservador: 0.08 };
+
+/** Acierto o fiasco del concepto de la moto nueva (0 si sale normal). */
+export function winterConceptRoll(team, devScale) {
+  if (!(devScale > 0)) return 0;
+  const chance = CONCEPT_CHANCE[team?.id === "player" ? "equilibrado" : devProfileOf(team)] ?? 0.12;
+  const r = Math.random();
+  const sign = r < chance ? 1 : r < chance * 2 ? -1 : 0;
+  if (!sign) return 0;
+  return sign * Math.max(1, Math.round(randInt(3, 5) * devScale));
+}
+
 export function rolloverBike(team, categoryKey, devScaleOverride) {
   const { techBase, factory, staff } = ensureRD(team);
   // WorldWCR es monomarca (misma Yamaha R7 para todos): un margen
@@ -772,11 +851,17 @@ export function rolloverBike(team, categoryKey, devScaleOverride) {
     const delta = (rawNewValue - current) * devScale;
     newBike[k] = Math.round(clamp(current + delta, 1, 99));
   });
+  // Concepto de la moto nueva: algunos inviernos sale redonda y otros
+  // nace torcida (±3-5 en todo). Pasa más a quien arriesga más.
+  const concept = winterConceptRoll(team, devScale);
+  if (concept) BIKE_AREA_KEYS.forEach((k) => { newBike[k] = Math.round(clamp(newBike[k] + concept, 1, 99)); });
   // Las instalaciones envejecen: mantenerse arriba exige seguir invirtiendo
   const factoryAging = factory.level > 80 ? 2 : factory.level > 60 ? 1 : 0;
   return {
     ...team,
     bike: newBike,
+    newBikeConcept: concept,
+    devFund: null, // fondo de I+D nuevo con la temporada nueva
     techBase,
     factory: { ...factory, level: clamp(factory.level - factoryAging, 1, 99) },
     staff,

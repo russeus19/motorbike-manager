@@ -5128,6 +5128,22 @@ export default function MotorbikeManager() {
         nextOther[key] = { ...nextOther[key], teams: equalizeRegulatedBikes(normalizeCategoryBikes(nextOther[key].teams, categoryBikeBaseline(CATEGORY_DATA[key].teams)), key) };
       });
     }
+    // Pretemporada: motos que nacen bien o mal (tu equipo y los rivales
+    // de tu categoría)
+    {
+      const conceptNotes = [];
+      if (rolledPlayerTeam.newBikeConcept > 0) conceptNotes.push(tx("Pretemporada: la moto nueva ha nacido bien. Los primeros test confirman un paso adelante en todas las áreas (+{0}).", rolledPlayerTeam.newBikeConcept));
+      else if (rolledPlayerTeam.newBikeConcept < 0) conceptNotes.push(tx("Pretemporada: el concepto de la moto nueva no funciona. Los primeros test muestran un paso atrás en todas las áreas ({0}).", rolledPlayerTeam.newBikeConcept));
+      const seen = new Set();
+      evolvedRivals.forEach((t) => {
+        if (!t.newBikeConcept || seen.has(t.manufacturer + (t.newBikeConcept > 0))) return;
+        seen.add(t.manufacturer + (t.newBikeConcept > 0));
+        conceptNotes.push(t.newBikeConcept > 0
+          ? tx("Pretemporada: {0} estrena una moto que ha nacido bien; en los test va más rápida que el año pasado.", t.name)
+          : tx("Pretemporada: la moto nueva de {0} no convence; en los test va más lenta de lo esperado.", t.name));
+      });
+      if (conceptNotes.length) pushNotifications(conceptNotes.map((text) => ({ type: "dev", category: ctxCategory, text })));
+    }
 
     // --- Personal técnico: un año más para todos, contratos, retiradas
     // y vacantes. En tu equipo no se decide por ti: quien acaba contrato
