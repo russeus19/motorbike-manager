@@ -1,4 +1,5 @@
 import { useContext, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, ChevronUp, UserPlus, Users, X } from "lucide-react";
 import { Panel, OverallBadge, PanelBareContext } from "./UIPrimitives.jsx";
 import { RAJ, SCANLINES, withAlpha } from "./Broadcast.jsx";
@@ -279,7 +280,12 @@ export function StaffMarketModal({ role, slot, rider, current, candidates, accen
     .slice(0, 60), [candidates, filter, role]);
   const sel = selected && candidates.find((c) => c.member.id === selected);
 
-  return (
+  // Bug corregido: la ficha del candidato se pintaba DENTRO de la ventana
+  // del mercado (una capa fija dentro de otra con su propio scroll) y en
+  // Safari de iPhone la lista se colaba por encima de la ficha y partes de
+  // ella no se pintaban. Ahora las dos van directamente al <body>, una
+  // junto a la otra.
+  return createPortal(<>
     <div className="fixed inset-0 flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.65)", zIndex: 70 }} onClick={onClose}>
       <div className="w-full max-w-lg rounded-2xl border" style={{ background: COLORS.panel, borderColor: COLORS.rule, maxHeight: "85vh", display: "flex", flexDirection: "column", boxShadow: "0 20px 50px rgba(0,0,0,0.45)" }} onClick={(e) => e.stopPropagation()}>
         <div className="flex-shrink-0 rounded-t-2xl" style={{ borderBottom: `1px solid ${COLORS.rule}`, background: `linear-gradient(120deg, ${COLORS.panel2} 0%, ${COLORS.panel} 75%)` }}>
@@ -327,6 +333,7 @@ export function StaffMarketModal({ role, slot, rider, current, candidates, accen
           {!list.length && <p className="text-sm" style={{ color: COLORS.muted }}>{tx("No hay nadie disponible con este filtro.")}</p>}
         </div>
       </div>
+    </div>
 
       {sel && (
         <div onClick={(e) => e.stopPropagation()}>
@@ -344,6 +351,5 @@ export function StaffMarketModal({ role, slot, rider, current, candidates, accen
           />
         </div>
       )}
-    </div>
-  );
+  </>, document.body);
 }
