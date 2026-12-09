@@ -63,6 +63,13 @@ export function findInTeamRoster(team, id) {
 }
 
 
+/* Cuánto pesa que la moto destaque justo en lo que pide el circuito.
+   Medido con motos ya desarrolladas (tres temporadas): una moto normal
+   gana o pierde hasta 1,5-2 puntos de ritmo según el trazado y la más
+   especializada de la parrilla, unos 3 (antes, con 1,1, la mitad; con las
+   motos de partida, casi iguales en todas sus áreas, apenas se nota). */
+const BIKE_CIRCUIT_FIT_WEIGHT = 2.2;
+
 export function raceLineup(team) {
   return team.riders
     .map((r) => {
@@ -246,7 +253,7 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
     if (circuit) {
       const bikeFit = circuitBikeFit(r.bike || { motor: r.bikeAvgVal, chasis: r.bikeAvgVal, aero: r.bikeAvgVal, freno: r.bikeAvgVal, electronica: r.bikeAvgVal }, circuit.tech);
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
-      circuitMod = clamp(bikeFit * 1.1, -8, 8) + clamp(riderFit * 0.55, -8, 8);
+      circuitMod = clamp(bikeFit * BIKE_CIRCUIT_FIT_WEIGHT, -5, 5) + clamp(riderFit * 0.55, -8, 8);
     }
     const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + Math.random() * 12;
 
@@ -366,7 +373,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     if (circuit) {
       const bikeFit = circuitBikeFit(r.bike || { motor: r.bikeAvgVal, chasis: r.bikeAvgVal, aero: r.bikeAvgVal, freno: r.bikeAvgVal, electronica: r.bikeAvgVal }, circuit.tech);
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
-      circuitMod = clamp(bikeFit * 1.1, -8, 8) + clamp(riderFit * 0.55, -8, 8);
+      circuitMod = clamp(bikeFit * BIKE_CIRCUIT_FIT_WEIGHT, -5, 5) + clamp(riderFit * 0.55, -8, 8);
       if (circuit.tags?.includes("Alto desgaste de neumáticos")) {
         const wearResist = (r.ritmo * 0.6 + r.fisico * 0.4);
         circuitMod -= clamp((68 - wearResist) / 12, -1, 3.5);

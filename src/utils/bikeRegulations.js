@@ -98,11 +98,14 @@ export function setupBonus(team) {
  * la parrilla (en las monomarca, toda la moto, más su puesta a punto). Se
  * aplica al crear la partida, al cargarla y en cada cambio de temporada.
  */
-export function equalizeRegulatedBikes(teams, categoryKey) {
+export function equalizeRegulatedBikes(teams, categoryKey, referenceTeams = null) {
   const areas = specAreas(categoryKey);
   if (!areas.length || !teams?.length) return teams;
   const single = regulationsFor(categoryKey).singleMake;
-  const withBike = teams.filter((t) => t.bike);
+  // Con equipos de referencia (los datos de partida de la categoría), la
+  // pieza única vuelve siempre a su nivel de origen: no deriva con los años
+  const ref = (referenceTeams || []).filter((t) => t.bike);
+  const withBike = ref.length ? ref : teams.filter((t) => t.bike);
   if (!withBike.length) return teams;
   const mean = {};
   areas.forEach((k) => { mean[k] = Math.round(withBike.reduce((s, t) => s + (t.bike[k] ?? 60), 0) / withBike.length); });

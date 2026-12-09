@@ -165,10 +165,15 @@ export function testRiderQuality(r) {
   return clamp(((r.tecnica ?? 60) * 0.35 + (r.mental ?? 60) * 0.25 + (r.adaptabilidad ?? 60) * 0.15 + veteran(r) * 0.25) / 100, 0, 1);
 }
 
-/** Lo que aporta un titular al desarrollo, 0-1 (0.65 es lo normal). */
+/** Lo que aporta un titular al desarrollo, 0-1 (0.75 es lo normal en un
+ * piloto asentado en su equipo). */
 export function riderFeedbackQuality(r, team) {
-  if (!r) return 0.65;
-  const knowsBrand = r.bikeConf?.brand && r.bikeConf.brand === team?.manufacturer ? clamp(r.bikeConf.v ?? 60, 0, 100) : 30;
+  if (!r) return 0.75;
+  // Sin registro de confianza todavía (antes de su primera carrera con el
+  // equipo): quien ya estaba en él conoce la moto; el recién llegado, no.
+  // (antes todos contaban como recién llegados hasta el primer GP)
+  const rec = r.bikeConf;
+  const knowsBrand = rec ? (rec.brand && rec.brand === team?.manufacturer ? clamp(rec.v ?? 60, 0, 100) : 30) : (r.isNewTeamThisSeason ? 30 : 85);
   return clamp(((r.tecnica ?? 60) * 0.35 + (r.mental ?? 60) * 0.25 + knowsBrand * 0.25 + veteran(r) * 0.15) / 100, 0, 1);
 }
 
@@ -176,15 +181,15 @@ export function devFeedback(team) {
   const tester = availableTestRider(team);
   const qt = tester ? testRiderQuality(tester) : 0;
   const riders = (team?.riders || []).filter((r) => !r.onLoan);
-  const qr = riders.length ? riders.reduce((s, r) => s + riderFeedbackQuality(r, team), 0) / riders.length : 0.65;
+  const qr = riders.length ? riders.reduce((s, r) => s + riderFeedbackQuality(r, team), 0) / riders.length : 0.75;
   return {
     tester, testerQuality: qt, ridersQuality: qr,
     // probabilidad de que un proyecto avance una semana extra
     speedChance: tester ? 0.1 + qt * 0.3 : 0,
-    riskDelta: (tester ? -(0.02 + qt * 0.05) : 0) - clamp((qr - 0.65) * 0.12, -0.02, 0.02),
-    gainMult: clamp(1 + (qr - 0.65) * 0.4, 0.92, 1.08),
+    riskDelta: (tester ? -(0.02 + qt * 0.05) : 0) - clamp((qr - 0.75) * 0.12, -0.02, 0.02),
+    gainMult: clamp(1 + (qr - 0.75) * 0.4, 0.92, 1.08),
     // error de las pruebas de pretemporada
-    noiseMult: (tester ? 1 - qt * 0.45 : 1) * clamp(1.15 - qr * 0.25, 0.9, 1.05),
+    noiseMult: (tester ? 1 - qt * 0.45 : 1) * clamp(1.19 - qr * 0.25, 0.9, 1.08),
   };
 }
 
@@ -268,7 +273,8 @@ export function canStartProject(team, area, kind, budgetAvailable, scale) {
   const cap = computeTechCapacity(team, budgetAvailable);
   const free = cap - usedCapacity(team);
   if (spec.capacity > free) return null;
-  if (spec.money > budgetAvailable) return null;
+  // Los proyectos se pagan primero del fondo de I+D y el resto, del presupuesto
+  if (spec.money > budgetAvailable + playerDevFund(team)) return null;
   return spec;
 }
 
@@ -579,11 +585,19 @@ export function devProfileOf(team) {
 
 export const DEV_PROFILE_LABELS = { agresivo: "Agresivo", equilibrado: "Equilibrado", conservador: "Conservador" };
 
-/** Fondo de I+D de una temporada para un equipo de la IA. */
-export function seasonDevFund(team, isRestrictedSatellite = false) {
-  const p = DEV_PROFILES[devProfileOf(team)];
-  const base = team.budgetTarget || team.baseBudget || team.budget || 0;
+/** Fondo de I+D de una temporada: lo que ponen la marca y los
+ * patrocinadores solo para desarrollar. Lo tienen los equipos de la IA
+ * (según su perfil) y también el tuyo, como un equipo equilibrado: antes
+ * solo lo tenía la IA y tú pagabas todo el desarrollo de tu presupuesto. */
+export function seasonDevFund(team, isRestrictedSatellite = false, fallbackBase = 0) {
+  const p = DEV_PROFILES[team?.id === "player" ? "equilibrado" : devProfileOf(team)];
+  const base = team.budgetTarget || team.baseBudget || team.budget || fallbackBase || 0;
   return Math.round(base * p.fund * (isRestrictedSatellite ? 0.5 : 1));
+}
+
+/** Lo que te queda del fondo de I+D de este año (solo tu equipo). */
+export function playerDevFund(team) {
+  return team?.id === "player" ? Math.max(0, team.devFund || 0) : 0;
 }
 
 // Preferencia de cada área según el carácter de la marca
@@ -624,7 +638,10 @@ export function aiConsiderProject(team, ctx) {
     const areas = BIKE_AREA_KEYS
       .filter((a) => !(current.activeProjects || []).some((p) => p.area === a && p.kind === kind))
       .filter((a) => !projectBlockReason(current, a, kind, ctx.categoryKey))
-      .map((a) => ({ a, score: (top - levelOf(a)) + brandAreaBias(a, character) * 6 + Math.random() * 3 }))
+      // (lo que el reglamento no deja desarrollar durante el año —el motor
+      // congelado de MotoGP— solo mejora investigando: se prioriza, o esa
+      // área se queda muy atrás)
+      .map((a) => ({ a, score: (top - levelOf(a)) + brandAreaBias(a, character) * 6 + Math.random() * 3 + (kind === "research" && projectBlockReason(current, a, "dev", ctx.categoryKey) ? 6 : 0) }))
       .sort((x, y) => y.score - x.score)
       .map((x) => x.a);
     let started = false;
@@ -1026,16 +1043,26 @@ export function categoryBikeBaseline(staticTeams) {
  * número de la moto significa "cómo de buena es frente a sus rivales":
  * quien mejora más que la media sube, quien mejora menos baja, aunque
  * en términos absolutos haya mejorado. */
-export function normalizeCategoryBikes(teams, baseline) {
+export function normalizeCategoryBikes(teams, baseline, categoryKey = null) {
   if (!Number.isFinite(baseline) || !teams?.length) return teams;
   const mean = teams.reduce((s, t) => s + bikeAvg(t.bike), 0) / teams.length;
-  const shift = mean - baseline;
-  if (Math.abs(shift) < 0.05) return teams;
+  const meanShift = mean - baseline;
+  if (Math.abs(meanShift) < 0.05) return teams;
+  // Bug corregido: el reajuste bajaba todas las áreas por igual, también
+  // las piezas únicas (motor y electrónica de Moto2, electrónica de
+  // Moto3), que nadie puede desarrollar: cada invierno caían un poco más
+  // (la electrónica de Moto3, de 76 a 61 en tres años) mientras el resto
+  // se iba al 99. Ahora las piezas únicas no se tocan y el reajuste recae
+  // en las áreas que sí se desarrollan.
+  const spec = categoryKey ? specAreas(categoryKey) : [];
+  const free = spec.length && spec.length < BIKE_AREA_KEYS.length ? BIKE_AREA_KEYS.filter((k) => !spec.includes(k)) : BIKE_AREA_KEYS;
+  const freeWeight = free.reduce((s, k) => s + (AREA_WEIGHT[k] ?? 0.2), 0) / BIKE_AREA_KEYS.reduce((s, k) => s + (AREA_WEIGHT[k] ?? 0.2), 0);
+  const shift = meanShift / (freeWeight || 1);
   return teams.map((t) => {
     const bike = { ...t.bike };
-    BIKE_AREA_KEYS.forEach((k) => { bike[k] = Math.round(clamp((bike[k] ?? 60) - shift, 1, 99)); });
+    free.forEach((k) => { bike[k] = Math.round(clamp((bike[k] ?? 60) - shift, 1, 99)); });
     const techBase = t.techBase ? { ...t.techBase } : null;
-    if (techBase) BIKE_AREA_KEYS.forEach((k) => { if (techBase[k] != null) techBase[k] = Math.round(clamp(techBase[k] - shift, 0, 99)); });
+    if (techBase) free.forEach((k) => { if (techBase[k] != null) techBase[k] = Math.round(clamp(techBase[k] - shift, 0, 99)); });
     return { ...t, bike, ...(techBase ? { techBase } : {}) };
   });
 }

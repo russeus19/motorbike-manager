@@ -10,7 +10,7 @@ import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
 import { WAREHOUSE_ICONS, WAREHOUSE_LABELS, WAREHOUSE_PARTS } from "../data/warehouseParts.js";
 import { isSideCalendarCategory, raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
-import { availableTestRider, canEnterWildcard, canStartFacilityUpgrade, canStartProject, computeTechCapacity, devFeedback, ensureRD, factoryDowngradeSpec, factoryUpgradeSpec, projectSpec, riderFeedbackQuality, testRiderQuality, usedCapacity, WILDCARDS_PER_SEASON } from "../utils/bikeDevelopment.js";
+import { availableTestRider, canEnterWildcard, playerDevFund, canStartFacilityUpgrade, canStartProject, computeTechCapacity, devFeedback, ensureRD, factoryDowngradeSpec, factoryUpgradeSpec, projectSpec, riderFeedbackQuality, testRiderQuality, usedCapacity, WILDCARDS_PER_SEASON } from "../utils/bikeDevelopment.js";
 import { styleLabel } from "../utils/bikeConfidence.js";
 import { ensureSponsors } from "../utils/sponsors.js";
 import { initWarehouse, warehouseCost } from "../utils/warehouseEngine.js";
@@ -142,6 +142,9 @@ function ProjectSlot({ area, kind, team, budget, scale, accent, onStart, categor
         <span className="truncate">{when}</span>
         <span className="flex-shrink-0 font-semibold" style={{ color: COLORS.text }}>{compactMoneyHub(spec.money)} · {spec.gp} GP</span>
       </div>
+      {playerDevFund(team) > 0 && (
+        <div className="text-[11px] mt-0.5 text-right" style={{ color: GOOD }}>{playerDevFund(team) >= spec.money ? tx("lo paga el fondo de I+D") : txj("{0} del fondo de I+D", compactMoneyHub(playerDevFund(team)))}</div>
+      )}
       <div className="flex items-center justify-between gap-2 text-[11px] mt-0.5" style={{ color: COLORS.muted }}>
         <span>{txj("{0} pts de capacidad", spec.capacity)}</span>
         <span className="flex-shrink-0" style={{ color: spec.failChance >= 0.25 ? BAD : spec.failChance >= 0.12 ? COLORS.gold : COLORS.muted }}>{txj("riesgo {0}%", Math.round(spec.failChance * 100))}</span>
@@ -163,14 +166,14 @@ function RidersDevSection({ team, category, accent, onToggleWildcard }) {
   const left = Math.max(0, WILDCARDS_PER_SEASON - used);
   const riderRow = (r) => {
     const q = riderFeedbackQuality(r, team);
-    const note = q >= 0.72 ? tx("Encamina muy bien las piezas") : q >= 0.6 ? tx("Aporta lo normal") : tx("Aún aporta poco: le falta experiencia con esta moto");
+    const note = q >= 0.82 ? tx("Encamina muy bien las piezas") : q >= 0.68 ? tx("Aporta lo normal") : tx("Aún aporta poco: le falta experiencia con esta moto");
     return (
       <div key={r.id} className="flex items-center gap-2.5 py-1.5" style={{ borderTop: `1px solid ${COLORS.rule}` }}>
         <span className="flex-1 min-w-0">
           <span className="block text-sm font-semibold truncate" style={{ color: COLORS.text }}>{r.name}</span>
           <span className="block text-xs truncate" style={{ color: COLORS.muted }}>{tx(styleLabel(r))} · {note}</span>
         </span>
-        <span className="text-xs font-bold tabular-nums flex-shrink-0" style={{ color: q >= 0.72 ? GOOD : q >= 0.6 ? COLORS.muted : COLORS.gold }}>{Math.round(q * 100)}</span>
+        <span className="text-xs font-bold tabular-nums flex-shrink-0" style={{ color: q >= 0.82 ? GOOD : q >= 0.68 ? COLORS.muted : COLORS.gold }}>{Math.round(q * 100)}</span>
       </div>
     );
   };
@@ -231,9 +234,10 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
         { label: tx("Capacidad técnica"), value: `${used}/${cap}`, color: used >= cap ? BAD : COLORS.text },
         { label: tx("Proyectos en marcha"), value: active },
         { label: tx("Paquetes por revisar"), value: pkgs.length, color: pkgs.length ? COLORS.gold : COLORS.text },
+        { label: tx("Fondo de I+D del año"), value: compactMoneyHub(playerDevFund(team)), color: playerDevFund(team) > 0 ? GOOD : COLORS.muted },
       ]} />
       <div className="mb-4"><Bar value={used} max={cap} color={used >= cap ? BAD : accent} h={8} /></div>
-      <InfoNote>{tx("Desarrollo mejora la moto de esta temporada; Investigación prepara la base de la del año que viene. Los dos comparten la misma capacidad técnica: cuanto más ocupes en uno, menos te queda para el otro.")}</InfoNote>
+      <InfoNote>{tx("Desarrollo mejora la moto de esta temporada; Investigación prepara la base de la del año que viene. Los dos comparten la misma capacidad técnica: cuanto más ocupes en uno, menos te queda para el otro.")} {tx("La marca y los patrocinadores ponen cada año un fondo solo para I+D: los proyectos se pagan primero de ahí y, cuando se acaba, de tu presupuesto. Lo que no gastes no se guarda para el año siguiente.")}</InfoNote>
       {isSatellite && <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("Como equipo cliente de la fábrica, solo puedes adaptar la moto que te ceden a tus propios pilotos esta temporada — la investigación de cara al año que viene la decide la fábrica, no vosotros.")}</p>}
 
       {regulationSummary(category) && <InfoNote Icon={Scale} label={tx("Reglamento técnico de la categoría")} hideLabel={tx("Ocultar reglamento")}>{regulationSummary(category)}</InfoNote>}

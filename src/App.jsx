@@ -88,7 +88,7 @@ import { RosterCompletionScreen } from "./pages/RosterCompletion.jsx";
 import { applyPlayerClauseSigning, contractedCandidates, preseasonClauseFor } from "./utils/preseasonClause.js";
 import { SeasonScreen } from "./pages/SeasonHub.jsx";
 import { MarketSummaryScreen } from "./pages/TransferSummary.jsx";
-import { acceptPendingPackage, aiResolvePrototypes, availableTestRider, canEnterWildcard, gridRankMap, applyFacilityDowngrade, applyPrototype, bikeAvg, canStartFacilityDowngrade, canStartFacilityUpgrade, canStartProject, categoryBikeBaseline, completeAllPendingResearchAndFacilities, discardPendingPackage, normalizeCategoryBikes, discardPrototype, riderPrototypeOpinion, rolloverBike, startFacilityUpgrade, startProjectOnTeam, testPrototype } from "./utils/bikeDevelopment.js";
+import { acceptPendingPackage, aiResolvePrototypes, availableTestRider, canEnterWildcard, gridRankMap, playerDevFund, seasonDevFund, applyFacilityDowngrade, applyPrototype, bikeAvg, canStartFacilityDowngrade, canStartFacilityUpgrade, canStartProject, categoryBikeBaseline, completeAllPendingResearchAndFacilities, discardPendingPackage, normalizeCategoryBikes, discardPrototype, riderPrototypeOpinion, rolloverBike, startFacilityUpgrade, startProjectOnTeam, testPrototype } from "./utils/bikeDevelopment.js";
 import { BikePackageModal } from "./components/BikePackageModal.jsx";
 import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderIntegrity } from "./utils/careerValidation.js";
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
@@ -122,7 +122,7 @@ import { staticTeamDataFor, teamDisplayName } from "./utils/teamNaming.js";
 import { applyPoolHistory, buildSeasonHistoryEntry, plansToRetire, recordSeasonHistory, shouldRetire } from "./utils/seasonHistory.js";
 import { ownRiderPlansToRetire, retirementNoticesAfterGp } from "./utils/riderRetirement.js";
 import { seedInitialBikeConfidence } from "./utils/bikeConfidence.js";
-import { balanceOfPerformanceAfterGp, equalizeRegulatedBikes } from "./utils/bikeRegulations.js";
+import { balanceOfPerformanceAfterGp, equalizeRegulatedBikes, regulationsFor } from "./utils/bikeRegulations.js";
 import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { standingRow } from "./utils/raceLog.js";
@@ -416,6 +416,20 @@ export default function MotorbikeManager() {
      Moto2 or Moto3 news, and switching tabs never touches the others'
      history. Events are only ever appended when something actually
      happens (a race, a market resolution), never recomputed on render. */
+  // Fondo de I+D de tu equipo para la temporada: se crea al empezar la
+  // partida (o al cargar una anterior) y se repone cada invierno, cuando
+  // la moto nueva lo deja en blanco (rolloverBike)
+  useEffect(() => {
+    if (!game?.playerTeam || game.playerTeam.devFund != null) return;
+    setGame((g) => {
+      if (!g?.playerTeam || g.playerTeam.devFund != null) return g;
+      const cat = g.category;
+      const fund = regulationsFor(cat).singleMake ? 0
+        : seasonDevFund(g.playerTeam, isRestrictedMotoGpSatellite(g.playerTeam, cat, g.motogpSeatTiers ?? DEFAULT_MOTOGP_BIKE_TIERS), g.budget || 0);
+      return { ...g, playerTeam: { ...g.playerTeam, devFund: fund } };
+    });
+  }, [game?.playerTeam?.devFund, game?.playerTeam?.id, game?.category]);
+
   // Bolsa de personal técnico libre: se crea la primera vez (partida
   // nueva o guardada antes de que existiera)
   useEffect(() => {
@@ -1801,8 +1815,10 @@ export default function MotorbikeManager() {
   function startProject(area, kind) {
     const spec = canStartProject(playerTeam, area, kind, budget, scale);
     if (!spec) return;
-    logMoneyMovement(tx("Proyecto de I+D ({0})", area), -spec.money);
-    setPlayerTeam((t) => startProjectOnTeam(t, area, kind, spec));
+    // Primero el fondo de I+D del año; lo que falte, del presupuesto
+    const fromFund = Math.min(playerDevFund(playerTeam), spec.money);
+    if (spec.money - fromFund > 0) logMoneyMovement(tx("Proyecto de I+D ({0})", area), -(spec.money - fromFund));
+    setPlayerTeam((t) => ({ ...startProjectOnTeam(t, area, kind, spec), devFund: Math.max(0, (t.devFund || 0) - fromFund) }));
     setGame((g) => bumpManagerActivity(g, "projects"));
   }
 
@@ -5141,11 +5157,11 @@ export default function MotorbikeManager() {
     {
       // (y el reglamento: piezas únicas iguales para todos y, en las copas
       // monomarca, la misma moto con su puesta a punto)
-      const played = equalizeRegulatedBikes(normalizeCategoryBikes([rolledPlayerTeam, ...evolvedRivals], categoryBikeBaseline(CATEGORY_DATA[ctxCategory].teams)), ctxCategory);
+      const played = normalizeCategoryBikes(equalizeRegulatedBikes([rolledPlayerTeam, ...evolvedRivals], ctxCategory, CATEGORY_DATA[ctxCategory].teams), categoryBikeBaseline(CATEGORY_DATA[ctxCategory].teams), ctxCategory);
       rolledPlayerTeam = played[0];
       evolvedRivals = played.slice(1);
       Object.keys(nextOther).forEach((key) => {
-        nextOther[key] = { ...nextOther[key], teams: equalizeRegulatedBikes(normalizeCategoryBikes(nextOther[key].teams, categoryBikeBaseline(CATEGORY_DATA[key].teams)), key) };
+        nextOther[key] = { ...nextOther[key], teams: normalizeCategoryBikes(equalizeRegulatedBikes(nextOther[key].teams, key, CATEGORY_DATA[key].teams), categoryBikeBaseline(CATEGORY_DATA[key].teams), key) };
       });
     }
     // Pretemporada: motos que nacen bien o mal (tu equipo y los rivales

@@ -2654,4 +2654,8 @@ export const EN = {
   "Pulsa para anularlo": "Tap to cancel",
   "Adelanta los proyectos · quedan {0} de {1}": "Speeds up projects · {0} of {1} left",
   "{0} (probador, wildcard) sufre una caída y se diagnostica {1} (lesión {2}).": "{0} (test rider, wildcard) crashes and is diagnosed with {1} ({2} injury).",
+  "Fondo de I+D del año": "R&D fund this year",
+  "La marca y los patrocinadores ponen cada año un fondo solo para I+D: los proyectos se pagan primero de ahí y, cuando se acaba, de tu presupuesto. Lo que no gastes no se guarda para el año siguiente.": "Each year the manufacturer and the sponsors put up a fund for R&D only: projects are paid from it first and, once it runs out, from your budget. Whatever you don't spend is not carried over to next year.",
+  "lo paga el fondo de I+D": "paid by the R&D fund",
+  "{0} del fondo de I+D": "{0} from the R&D fund",
 };

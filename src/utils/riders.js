@@ -603,9 +603,10 @@ export function computeMarketValue(rider, scale) {
   const ageFactorForCA = rider.age <= 24 ? 1.15 : rider.age <= 28 ? 1.0 : rider.age <= 31 ? 0.85
     : rider.age <= 34 ? 0.65 : rider.age <= 37 ? 0.45 : 0.3;
 
-  const wins = careerTotal(rider.careerWins);
-  const podiums = careerTotal(rider.careerPodiums);
-  const prestigeFactor = 1 + clamp(wins * 0.015 + podiums * 0.006, 0, 0.3);
+  // Cartel (títulos y buenos años, reales y de la partida), igual que en
+  // el sueldo: antes solo contaban victorias y podios de la partida y un
+  // campeón valía en el mercado menos de la mitad de lo que cobraba al año
+  const prestigeFactor = 1 + riderPedigree(rider) * 0.8;
   const experienceFactor = 1 + clamp((rider.history || []).length * 0.01, 0, 0.15);
   const moraleFactor = 0.85 + (rider.morale / 100) * 0.3;
 
