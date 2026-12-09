@@ -12,6 +12,20 @@ export function ageBandRate(age, kind) {
   return kind === "physical" ? -1.5 : -0.5;
 }
 
+/* Puntos que pierde cada atributo por temporada a partir de los 34. El
+   físico y el ritmo caen antes y más deprisa que lo que da la experiencia
+   (técnica, cabeza, adaptación), y la caída se acelera con los años: a los
+   34-36 un campeón sigue arriba, a los 37-39 ya no es el mismo y pasados
+   los 40 se queda sin nivel para la parrilla. */
+export function ageDeclineRate(age, kind) {
+  const physical = kind === "physical";
+  if (age <= 33) return 0;
+  if (age <= 36) return physical ? 1.5 : 0.5;
+  if (age <= 39) return physical ? 2.5 : 1;
+  if (age <= 42) return physical ? 3.5 : 2;
+  return physical ? 4.5 : 3;
+}
+
 
 export function profileMultiplier(profile, age) {
   switch (profile) {
@@ -138,6 +152,17 @@ export function evolveRider(r, ctx) {
     // just much more slowly — never fully frozen, never at full pace either.
     let delta = Math.round(baseRate * profMult * gapFactor * moraleMult * envMult * idleMultiplier) + randInt(-1, 1);
     if (idleMultiplier < 1 && next.age >= 32 && delta >= 0 && gapFactor <= 0) delta = -randInt(0, 1);
+    // Bug corregido: a partir de los 34 la tasa por edad es negativa, y al
+    // multiplicarla por la distancia al techo (también negativa en casi
+    // todos los veteranos, que están por encima de su potencial) salía
+    // positiva: los pilotos MEJORABAN cada año desde los 34 (Bautista
+    // llegaba a los 45 con más nivel que a los 41). Ahora la edad resta
+    // siempre, corra o no, y cada vez más.
+    if (next.age >= 34) {
+      const rate = ageDeclineRate(next.age, kind);
+      const whole = Math.floor(rate);
+      delta = -(whole + (Math.random() < rate - whole ? 1 : 0)) + randInt(-1, 1);
+    }
     if (attr.key === "fisico") delta -= fisicoHit;
     if (attr.key === "ritmo") delta -= ritmoHit;
     next[attr.key] = clamp(r[attr.key] + delta, 20, 99);

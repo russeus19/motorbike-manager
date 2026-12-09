@@ -203,18 +203,19 @@ export function evaluateRiderSeason(rider, points, teammatePoints, tier, crashes
 
 /* Retirement is never a hard cutoff — from 35 onward each rider rolls a
    probability that climbs with age and is shaped by their career: a
-   still-competitive, in-demand rider can race on past 40 as a genuine
-   exception; an ageing rider adrift without a seat, out of form, or fresh
-   off a bad injury is far more likely to call it a day. */
+   still-competitive, in-demand rider can race on to 40-42 as a genuine
+   exception (Rossi, Biaggi, Checa, Bautista); an ageing rider adrift
+   without a seat, out of form, or fresh off a bad injury is far more
+   likely to call it a day. Nobody races at the top level at 44-45. */
 
 
 export function retirementChance(rider, ctx = {}) {
-  if (rider.age < 35) return 0;
-  let chance = 0.03 + (rider.age - 35) * 0.055;
-  // A partir de los 43 la curva se empina de verdad: en el Mundial nadie
-  // sigue a los 45 (antes un piloto con resultados, o con contrato largo,
-  // podía llegar a correr MotoGP o WorldSBK con 44-45 años)
-  if (rider.age >= 43) chance += (rider.age - 42) * 0.15;
+  const age = rider.age;
+  if (age < 35) return 0;
+  let chance = 0.03 + (age - 35) * 0.055;
+  // Desde los 39 la curva se empina: un piloto del montón ya no llega a
+  // los 42, y a los 44 no queda prácticamente nadie
+  if (age >= 39) chance += (age - 38) * 0.075;
 
   // Factors that push a rider toward retirement
   if (ctx.lostSeat) chance += 0.05;
@@ -224,21 +225,49 @@ export function retirementChance(rider, ctx = {}) {
   if (overallRating(rider) < 65) chance += 0.06;
   if (ctx.recentSevereInjury) chance += 0.12;
 
-  // Factors that keep a rider on the grid
-  if (ctx.seasonRating === "Excelente") chance -= 0.12;
-  else if (ctx.seasonRating === "Buena") chance -= 0.07;
-  if (ctx.isOfficial) chance -= 0.05;
-  if ((ctx.wins || 0) >= 1) chance -= 0.06;
-  if ((ctx.podiums || 0) >= 2) chance -= 0.03;
-  if (rider.morale >= 70) chance -= 0.04;
+  // Factors that keep a rider on the grid. Pesan cada vez menos con la
+  // edad: a los 38 un piloto que gana sigue sin dudarlo; a los 43 ni las
+  // victorias le convencen (antes una estrella tenía más de un 50% de
+  // opciones de seguir corriendo con 44).
+  let keep = 0;
+  if (ctx.seasonRating === "Excelente") keep += 0.12;
+  else if (ctx.seasonRating === "Buena") keep += 0.07;
+  if (ctx.isOfficial) keep += 0.05;
+  if ((ctx.wins || 0) >= 1) keep += 0.06;
+  if ((ctx.podiums || 0) >= 2) keep += 0.03;
+  if (rider.morale >= 70) keep += 0.04;
+  chance -= keep * clamp(1 - (age - 38) * 0.16, 0.2, 1);
 
-  return clamp(chance, 0.01, rider.age >= 45 ? 0.97 : 0.85);
+  return clamp(chance, 0.01, age >= 43 ? 0.99 : 0.85);
+}
+
+
+/* Número 0-1 fijo para cada piloto y temporada: la decisión de retirarse
+   es una sola por año, la misma a mitad de temporada (cuando decide si
+   escucha ofertas) que al acabarla. */
+function retirementRoll(rider, seasonNumber) {
+  let h = 2166136261;
+  const str = `${rider.id}|retiro|${seasonNumber}`;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/* Un veterano que ya tiene decidido dejarlo a final de año no renueva ni
+   ficha por nadie durante la temporada. Sin esto, los acuerdos cerrados
+   durante el año (que nunca se rompen) le libraban de retirarse: bastaba
+   con que su equipo le renovase cada verano para verle correr con 44. */
+export function plansToRetire(rider, seasonNumber) {
+  const age = (rider?.age ?? 0) + 1; // la edad con la que correría el año que viene
+  if (age < 39) return false;
+  return retirementRoll(rider, seasonNumber) < retirementChance({ ...rider, age }, {});
 }
 
 
 export function shouldRetire(rider, ctx = {}) {
   if (rider.age < 35) return false;
-  return Math.random() < retirementChance(rider, ctx);
+  const roll = rider.age >= 39 && ctx.seasonNumber != null ? retirementRoll(rider, ctx.seasonNumber) : Math.random();
+  return roll < retirementChance(rider, ctx);
 }
 
 /* Whether an AI team renews an out-of-contract rider: young, high-upside

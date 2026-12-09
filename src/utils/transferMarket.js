@@ -177,6 +177,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           seasonRating: evalLabelForRetire,
           isOfficial: t.tier === "Fábrica" || t.tier === "Puntero",
           recentSevereInjury: !!(r.injury && (r.injury.severity === "grave" || r.injury.severity === "muyGrave")),
+          seasonNumber,
         };
         if (!lockedRiderIds.has(r.id) && shouldRetire(r, retireCtx)) {
           retiredIds?.add(r.id);

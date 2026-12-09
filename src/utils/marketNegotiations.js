@@ -9,7 +9,7 @@ import { riderPrestigeInterest, teamPrestigeAppeal } from "./prestige.js";
 import { computeContinuityScore, computeJoinScore, continuityToRenewalProbability, isPromisingYoung, proposedContractYears, scoreCandidateForTeam } from "./marketAI.js";
 import { thermometerZone } from "./negotiationDialogue.js";
 import { teamDisplayName } from "./teamNaming.js";
-import { buildSeasonHistoryEntry, teamExpectationTier } from "./seasonHistory.js";
+import { buildSeasonHistoryEntry, plansToRetire, teamExpectationTier } from "./seasonHistory.js";
 import { evaluateSeasonVsExpectation } from "./teamExpectations.js";
 import { tx } from "../i18n/index.js";
 
@@ -663,6 +663,8 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         .filter((row) => !(row.r.age >= 33 && badSeasonPenalty(row) > 0))
         // (quien ya le ha dicho que no este año no vuelve a ser su objetivo)
         .filter((row) => !refusedThisSeason.has(row.r.id))
+        // (ni el veterano que ya ha decidido retirarse a final de año)
+        .filter((row) => !plansToRetire(row.r, seasonNumber))
         .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) - badSeasonPenalty(row) }))
         .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || ((cat === lowerKey || cat === crossKey || extraFeeders.includes(cat)) && s > weakestBadScore + 4));
       if (!candidates.length) return;
@@ -963,6 +965,8 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
 
       // El año que viene supera la edad de la categoría: no se le renueva
       if (!isThisTestRider && agesOutNextSeason(r, categoryKey)) return;
+      // Ya ha decidido retirarse a final de año: no hay nada que renovar
+      if (plansToRetire(r, seasonNumber)) return;
       if (!aiRenewalIntent(t, r, riderStandings, riderPosById, seasonNumber)) return;
       // Temporada horrible y punteros de abajo esperando subir: el equipo
       // no le renueva todavía, se guarda la plaza para el ascenso
