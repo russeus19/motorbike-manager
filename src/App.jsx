@@ -94,7 +94,7 @@ import { validateAndRepairTeam, validateAndRepairTeams, validateGlobalRiderInteg
 import { emptyNotifications, mergeNotificationItems, markAllNotificationsRead, countUnread } from "./utils/notifications.js";
 import { annotateTeammates, buildClassificationDisplay, buildEntries, bumpCareerStats, findInTeamRoster, rollInjury, simulateFullGridRound, simulateQualifying, simulateRound, estimateLaps } from "./utils/raceSimulation.js";
 import { buildGpHistoryEntry } from "./utils/raceHistory.js";
-import { acceptCounterOffer, appendRumors, applyConfirmedNegotiations, applyReleasedAtSeasonEnd, applyRenewalsToTeam, buildMarketSummaryByCategory, createNegotiation, modifyOffer, needsTeamCompensation, nextSeasonCommittedRiderCount, resolvePendingNegotiations, tickMarket, withdrawOffer, joinSignedFreeAgentsNow } from "./utils/marketNegotiations.js";
+import { acceptCounterOffer, appendRumors, applyConfirmedNegotiations, applyReleasedAtSeasonEnd, applyRenewalsToTeam, buildMarketSummaryByCategory, createNegotiation, modifyOffer, needsTeamCompensation, nextSeasonCommittedRiderCount, resolvePendingNegotiations, tickMarket, withdrawOffer, joinSignedFreeAgentsNow, immediateSigningYearsCap } from "./utils/marketNegotiations.js";
 import { processTeamAfterRace, processTeamWeeklyProgress } from "./utils/raceWeekend.js";
 import {
   advanceScoutMissions, advanceSportingDirectorUpgrade, canStartScoutMission, canStartSportingDirectorUpgrade,
@@ -2173,7 +2173,9 @@ export default function MotorbikeManager() {
     const cost = Math.round(overallRating(rider) * 5000);
     if (cost > budget) return;
     logMoneyMovement(tx("Fichaje de {0} (agente libre)", rider.name), -cost);
-    setPlayerTeam((t) => ({ ...t, riders: [...t.riders, { ...rider, contractYears: 2, isNewTeamThisSeason: true }] }));
+    // (si la plaza del año que viene ya está comprometida, solo hasta final de temporada)
+    const years = immediateSigningYearsCap(game, rider.id) ?? 2;
+    setPlayerTeam((t) => ({ ...t, riders: [...t.riders, { ...rider, contractYears: years, isNewTeamThisSeason: true }] }));
     setFreeAgents((prev) => prev.filter((r) => r.id !== rider.id));
     setProfileTarget(null);
   }
@@ -2357,8 +2359,12 @@ export default function MotorbikeManager() {
      building a second, parallel one. Returns the zone the offer
      landed in, so the screen knows which of the three reactions to
      show. */
-  function sendNegotiationOffer(rider, categoryKey, teamOfferAmount, riderTerms) {
+  function sendNegotiationOffer(rider, categoryKey, teamOfferAmount, offeredTerms) {
     if (!playerTeam) return "frio";
+    // Quien llega ahora a una plaza que el año que viene ya es de otro solo
+    // firma hasta final de temporada (immediateSigningYearsCap)
+    const yearsCap = phase === "complete-roster" ? immediateSigningYearsCap(game, rider.id) : null;
+    const riderTerms = yearsCap ? { ...offeredTerms, years: Math.min(offeredTerms.years ?? 1, yearsCap) } : offeredTerms;
     const fromTeam = findTeamOwningRider(rider.id, categoryKey);
     const isRenewal = fromTeam?.id === "player";
     const isUnemployed = !fromTeam;
@@ -2962,7 +2968,8 @@ export default function MotorbikeManager() {
     const clauseDone = {};
     pass.negotiations.forEach((n) => {
       if (!n.preseasonClause || n.status !== "confirmed" || n.toTeamId !== "player") return;
-      const applied = applyPlayerClauseSigning(clauseGame || g, { riderId: n.riderId, fromCk: n.categoryKey, riderTerms: n.riderTerms });
+      const clauseCap = immediateSigningYearsCap({ ...(clauseGame || g), marketNegotiations: pass.negotiations }, n.riderId);
+      const applied = applyPlayerClauseSigning(clauseGame || g, { riderId: n.riderId, fromCk: n.categoryKey, riderTerms: clauseCap ? { ...n.riderTerms, years: Math.min(n.riderTerms.years, clauseCap) } : n.riderTerms });
       clauseDone[n.id] = applied ? "applied" : "failed";
       if (applied) clauseGame = applied;
     });
@@ -2975,7 +2982,8 @@ export default function MotorbikeManager() {
       if (n.status === "confirmed" && n.toTeamId === "player" && !n.fromTeamId && nextPlayerTeam.riders.length < rosterSize(nextPlayerTeam)) {
         const rider = nextFreeAgents.find((r) => r.id === n.riderId);
         if (rider) {
-          nextPlayerTeam = { ...nextPlayerTeam, riders: [...nextPlayerTeam.riders, { ...rider, contractYears: n.riderTerms.years, salary: n.riderTerms.salary, isNewTeamThisSeason: true }] };
+          const cap = immediateSigningYearsCap({ ...g, playerTeam: nextPlayerTeam, marketNegotiations: pass.negotiations }, rider.id);
+          nextPlayerTeam = { ...nextPlayerTeam, riders: [...nextPlayerTeam.riders, { ...rider, contractYears: cap ? Math.min(n.riderTerms.years, cap) : n.riderTerms.years, salary: n.riderTerms.salary, isNewTeamThisSeason: true }] };
           nextFreeAgents = nextFreeAgents.filter((r) => r.id !== rider.id);
           return { ...n, status: "applied" };
         }
@@ -5700,6 +5708,7 @@ export default function MotorbikeManager() {
             currentTeamBikeAvg={fromTeam ? bikeAvg(fromTeam.bike) : playerBikeAvgVal}
             releaseFee={0}
             preseasonClause={negotiationTarget.preseasonClause ?? null}
+            maxYears={phase === "complete-roster" ? immediateSigningYearsCap(game, rider.id) : null}
             scale={catScale}
             motogpSeatTiers={motogpSeatTiers}
             manufacturerPreviousBikes={manufacturerPreviousBikes}

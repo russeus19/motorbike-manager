@@ -36,7 +36,7 @@ export function NegotiationScreen({
   playerBikeAvg, currentTeamBikeAvg, releaseFee, scale, onSendOffer, onClose,
   motogpSeatTiers, manufacturerPreviousBikes, playerCategoryKey, breakDeal = null,
   persuasion = null, persuasionLocks = {}, onPersuade = null, waitingCallUp = false, marketPressure = 0,
-  preseasonClause = null,
+  preseasonClause = null, maxYears = null,
 }) {
   const personality = riderPersonality(rider);
   const narrow = useNarrow();
@@ -143,7 +143,9 @@ export function NegotiationScreen({
   const interestZone = brief.interest === "muy_interesado" ? "favorable" : brief.interest === "no_interesado" ? "frio" : "dudoso";
   const [openingLine] = useState(() => pickNegotiationLine(personality, interestZone, []));
   // Por defecto, los años que prefiere
-  useEffect(() => { setYears(brief.years); }, [brief.years]);
+  // (sin pasar del tope: si la plaza del año que viene ya es de otro, 1)
+  const yearsLimit = maxYears ?? 4;
+  useEffect(() => { setYears(Math.min(brief.years, yearsLimit)); }, [brief.years, yearsLimit]);
 
   function handleSend() {
     if (result) return;
@@ -301,10 +303,13 @@ export function NegotiationScreen({
           )}
           <div className="grid grid-cols-2 gap-2.5">
             <NegField label={tx("Sueldo anual (€)")} value={salary} onChange={setSalary} disabled={ended} color={offerVsAsk ? offerColor : COLORS.text} />
-            <NegField label={tx("Años de contrato")} value={years} min={1} max={4} onChange={(v) => setYears(clampInt(v, 1, 4))} disabled={ended} />
+            <NegField label={tx("Años de contrato")} value={years} min={1} max={yearsLimit} onChange={(v) => setYears(clampInt(v, 1, yearsLimit))} disabled={ended || yearsLimit === 1} />
             <NegField label={tx("Bonus por victoria (€)")} value={winBonus} onChange={setWinBonus} disabled={ended} />
             <NegField label={tx("Bonus por título (€)")} value={titleBonus} onChange={setTitleBonus} disabled={ended} />
           </div>
+          {maxYears === 1 && (
+            <p className="text-xs mt-2 leading-snug" style={{ color: COLORS.muted }}>{tx("La plaza del año que viene ya está comprometida con otro piloto: solo puede firmar hasta final de temporada.")}</p>
+          )}
         </div>
       </div>
     </NegotiationModal>

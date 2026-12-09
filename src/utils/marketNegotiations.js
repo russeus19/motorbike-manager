@@ -2111,6 +2111,21 @@ export function nextSeasonCommittedRiderCount(team, marketNegotiations, teamId =
 }
 
 /**
+ * Años que puede firmar quien llega AHORA a ocupar una plaza vacía del
+ * jugador (en "Completar plantilla" o fichado en el acto): si las plazas
+ * de la temporada que viene ya están comprometidas con otros (pilotos con
+ * contrato más allá de este año, renovaciones, fichajes ya cerrados), solo
+ * puede firmar hasta final de esta: 1. Si no, null (sin límite).
+ */
+export function immediateSigningYearsCap(g, riderId) {
+  const team = g?.playerTeam;
+  if (!team) return null;
+  const firm = (g.marketNegotiations || []).filter((n) => n.riderId !== riderId && (n.status === "confirmed" || n.kind === "renewal"));
+  const others = { ...team, riders: (team.riders || []).filter((r) => r.id !== riderId) };
+  return nextSeasonCommittedRiderCount(others, firm, "player", g.category) >= rosterSize(team) ? 1 : null;
+}
+
+/**
  * Un agente libre que ya ha firmado por el equipo del jugador se incorpora
  * en el acto si hay una plaza vacía AHORA, en vez de esperar al cambio de
  * temporada como los fichajes de pilotos con contrato (que no pueden dejar
@@ -2139,7 +2154,8 @@ export function joinSignedFreeAgentsNow(g) {
     if (riders.length >= seats) return n;
     const rider = freeAgents.find((r) => r.id === n.riderId);
     if (!rider || !isFreeAgentEligibleForCategory(rider, g.category)) return n;
-    const years = Math.max(1, n.riderTerms?.years ?? 1) + (pastHalf ? 1 : 0);
+    const cap = immediateSigningYearsCap({ ...g, playerTeam: { ...team, riders } }, rider.id);
+    const years = cap ?? (Math.max(1, n.riderTerms?.years ?? 1) + (pastHalf ? 1 : 0));
     const signed = { ...rider, contractYears: years, salary: n.riderTerms?.salary ?? rider.salary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
     if (n.riderTerms?.bikeTier && g.category === "motogp") {
       const row = [...((seatTiers || {})[team.name] || [])];

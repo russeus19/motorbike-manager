@@ -2580,4 +2580,5 @@ export const EN = {
   "Nueva hornada de rookies": "New rookie class",
   "Este año no hay hornada nueva en vuestra categoría: en el mercado de libres ya hay pilotos de sobra esperando sitio.": "There is no new class in your category this year: the free-agent market already has plenty of riders waiting for a seat.",
   "{0} se incorpora ya al equipo: teníais una plaza libre.": "{0} joins the team right away: you had a free seat.",
+  "La plaza del año que viene ya está comprometida con otro piloto: solo puede firmar hasta final de temporada.": "Next year's seat is already promised to another rider: this contract can only run until the end of the season.",
 };
