@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertTriangle, Award, Flag, Hammer, Info, Lock, PackageCheck, Scale, Timer, TrendingDown, TrendingUp, Wrench, Zap } from "lucide-react";
 import { projectBlockReason, regulationSummary, regulationsFor } from "../utils/bikeRegulations.js";
+import { concessionRulesFor, concessionSummary } from "../utils/motogpConcessions.js";
 import { RAJ, SCANLINES, withAlpha } from "./Broadcast.jsx";
 import { SponsorLogo } from "./SponsorLogo.jsx";
 import { compactMoneyHub } from "./EscTile.jsx";
@@ -10,7 +11,7 @@ import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
 import { WAREHOUSE_ICONS, WAREHOUSE_LABELS, WAREHOUSE_PARTS } from "../data/warehouseParts.js";
 import { isSideCalendarCategory, raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
-import { availableTestRider, canEnterWildcard, playerDevFund, canStartFacilityUpgrade, canStartProject, computeTechCapacity, devFeedback, ensureRD, factoryDowngradeSpec, factoryUpgradeSpec, projectSpec, riderFeedbackQuality, testRiderQuality, usedCapacity, WILDCARDS_PER_SEASON } from "../utils/bikeDevelopment.js";
+import { availableTestRider, canEnterWildcard, playerDevFund, canStartFacilityUpgrade, canStartProject, computeTechCapacity, devFeedback, ensureRD, factoryDowngradeSpec, factoryUpgradeSpec, projectSpec, riderFeedbackQuality, testRiderQuality, usedCapacity, wildcardsAllowed } from "../utils/bikeDevelopment.js";
 import { styleLabel } from "../utils/bikeConfidence.js";
 import { ensureSponsors } from "../utils/sponsors.js";
 import { initWarehouse, warehouseCost } from "../utils/warehouseEngine.js";
@@ -166,7 +167,8 @@ function RidersDevSection({ team, category, accent, scale, onToggleWildcard }) {
   const faster = Math.round((1 - 1 / (1 + fb.speedChance)) * 100);
   const isMotoGp = category === "motogp";
   const used = team.wildcardsUsed || 0;
-  const left = Math.max(0, WILDCARDS_PER_SEASON - used);
+  const allowed = wildcardsAllowed(team, category);
+  const left = Math.max(0, allowed - used);
   const riderRow = (r) => {
     const q = riderFeedbackQuality(r, team);
     const note = q >= 0.82 ? tx("Encamina muy bien las piezas") : q >= 0.68 ? tx("Aporta lo normal") : tx("Aún aporta poco: le falta experiencia con esta moto");
@@ -202,12 +204,15 @@ function RidersDevSection({ team, category, accent, scale, onToggleWildcard }) {
         {(team.riders || []).filter((r) => !r.onLoan).map(riderRow)}
         <p className="text-[11px] mt-2 leading-snug" style={{ color: COLORS.muted }}>{tx("Un piloto técnico y con años en la marca saca algo más de cada pieza y reduce su riesgo. Motor y frenos hacen la moto más agresiva; chasis y aerodinámica, más de paso por curva: cada pieza le gustará más a uno u otro según su estilo.")}</p>
       </div>
-      {isMotoGp && tester && onToggleWildcard && (
+      {isMotoGp && tester && onToggleWildcard && allowed === 0 && (
+        <p className="text-xs mb-4 leading-snug" style={{ color: COLORS.muted }}>{tx("Sin wildcards: las concesiones de rango A no permiten que tu probador corra ningún GP este año.")}</p>
+      )}
+      {isMotoGp && tester && onToggleWildcard && allowed > 0 && (
         <div className="mb-4">
           <ActionCard className="w-full" color={team.wildcardNext ? GOOD : accent} tone={team.wildcardNext ? "solid" : "ghost"}
             disabled={!team.wildcardNext && !canEnterWildcard(team, category)} onClick={onToggleWildcard}
             title={team.wildcardNext ? txj("{0} correrá el próximo GP como wildcard", tester.name) : txj("Inscribir a {0} como wildcard", tester.name)}
-            sub={team.wildcardNext ? tx("Pulsa para anularlo") : txj("Adelanta los proyectos · {0} · quedan {1} de {2}", compactMoneyHub(wildcardEntryCost(scale, team.tier, category)), left, WILDCARDS_PER_SEASON)}
+            sub={team.wildcardNext ? tx("Pulsa para anularlo") : txj("Adelanta los proyectos · {0} · quedan {1} de {2}", compactMoneyHub(wildcardEntryCost(scale, team.tier, category)), left, allowed)}
             right={<Flag size={18} style={{ color: team.wildcardNext ? GOOD : accent }} className="flex-shrink-0" />} />
         </div>
       )}
@@ -243,7 +248,7 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
       <InfoNote>{tx("Desarrollo mejora la moto de esta temporada; Investigación prepara la base de la del año que viene. Los dos comparten la misma capacidad técnica: cuanto más ocupes en uno, menos te queda para el otro.")} {tx("La marca y los patrocinadores ponen cada año un fondo solo para I+D: los proyectos se pagan primero de ahí y, cuando se acaba, de tu presupuesto. Lo que no gastes no se guarda para el año siguiente.")} {tx("El riesgo es la probabilidad de que la pieza no dé lo prometido: puede rendir menos, no mejorar nada o incluso ir peor que la que llevas. Lo baja sobre todo tu personal técnico, y también la fábrica, el probador y unos pilotos que sepan leer la moto.")}</InfoNote>
       {isSatellite && <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("Como equipo cliente de la fábrica, solo puedes adaptar la moto que te ceden a tus propios pilotos esta temporada — la investigación de cara al año que viene la decide la fábrica, no vosotros.")}</p>}
 
-      {regulationSummary(category) && <InfoNote Icon={Scale} label={tx("Reglamento técnico de la categoría")} hideLabel={tx("Ocultar reglamento")}>{regulationSummary(category)}</InfoNote>}
+      {regulationSummary(category) && <InfoNote Icon={Scale} label={tx("Reglamento técnico de la categoría")} hideLabel={tx("Ocultar reglamento")}>{regulationSummary(category)}{concessionRulesFor(team, category) ? ` ${txj("Concesiones: tu marca está en el rango {0} ({1}). Se revisan a mitad y al final de la temporada según los puntos de los últimos 12 meses: A desde el 85 % de los posibles, B desde el 60 %, C desde el 35 % y D por debajo.", concessionRulesFor(team, category).rank, concessionSummary(concessionRulesFor(team, category).rank))}` : ""}</InfoNote>}
 
       {pkgs.length > 0 && onOpenPackageReview && (
         <>

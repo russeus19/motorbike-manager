@@ -12,6 +12,7 @@ import { CIRCUITS, CIRCUIT_PROFILES, dateForRound } from "../data/circuits.js";
 import { calendarKindOf, circuitListFor, circuitProfileListFor, dateForCategoryWeek, hasRace1Session, isSideCalendarCategory, raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { COLORS } from "../data/colors.js";
 import { findGpHistoryEntry } from "../utils/raceHistory.js";
+import { bikeCircuitPace, circuitFitLabel } from "../utils/circuitFit.js";
 import { tx, txj } from "../i18n/index.js";
 
 const SHORT_MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -52,6 +53,36 @@ export function CircuitDetailContent({ circuitProfile, accent }) {
       <div className="grid sm:grid-cols-2 gap-x-5 gap-y-2.5">
         {ATTRS.map((a) => <ValueBar key={a.key} label={a.label} value={c.riderWeight[a.key]} color={accent} />)}
       </div>
+    </div>
+  );
+}
+
+/* Cómo le va tu moto al circuito del próximo GP: ya cuenta en la carrera
+   (utils/circuitFit.js), así que se enseña antes de correr. */
+const FIT_TEXT = {
+  great: { label: "Le va muy bien", color: "#3FB950" },
+  good: { label: "Le va bien", color: "#7FC97F" },
+  neutral: { label: "Ni le favorece ni le perjudica", color: null },
+  bad: { label: "Le cuesta", color: "#E3A33B" },
+  awful: { label: "Le cuesta mucho", color: "#E5534B" },
+};
+
+export function CircuitFitStrip({ circuitProfile, bike, accent }) {
+  if (!circuitProfile?.tech || !bike) return null;
+  const pace = bikeCircuitPace(bike, circuitProfile.tech);
+  const fit = FIT_TEXT[circuitFitLabel(pace)];
+  const byDemand = [...BIKE_AREA_KEYS].sort((a, b) => circuitProfile.tech[b] - circuitProfile.tech[a]);
+  const plain = BIKE_AREA_KEYS.reduce((s, k) => s + (bike[k] ?? 0), 0) / BIKE_AREA_KEYS.length;
+  const strong = [...BIKE_AREA_KEYS].sort((a, b) => (bike[b] - plain) - (bike[a] - plain));
+  const names = (ks) => ks.map((k) => BIKE_LABELS[k].toLowerCase()).join(tx(" y "));
+  const sign = pace >= 0.05 ? "+" : "";
+  return (
+    <div className="rounded-xl px-3.5 py-2.5 mt-2" style={{ background: COLORS.panel, border: `1px solid ${COLORS.rule}` }}>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-[11px] uppercase tracking-wider font-bold" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Tu moto en este circuito")}</span>
+        <span className="text-sm font-bold italic tabular-nums flex-shrink-0" style={{ fontFamily: RAJ, color: fit.color || COLORS.text }}>{tx(fit.label)} · {txj("{0}{1} de ritmo", sign, pace.toFixed(1).replace(".", ","))}</span>
+      </div>
+      <p className="text-xs mt-1 leading-snug" style={{ color: COLORS.muted }}>{txj("Aquí pesan sobre todo {0}; tu moto destaca en {1}.", names(byDemand.slice(0, 2)), names(strong.slice(0, 2)))}</p>
     </div>
   );
 }

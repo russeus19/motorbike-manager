@@ -399,6 +399,36 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         .map((p) => ({ p, score: scoreCandidateForTeam(perceivedRiderForAI(p, t), t, { categoryKey: ck, teamBudget: t.budget }) }))
         .sort((a, b) => b.score - a.score)[0];
 
+      // Ascensos aunque tengan contrato: el equipo de arriba también mira a
+      // los cinco mejores de la categoría de abajo (en la realidad sus
+      // contratos suelen tener cláusula para subir). Antes solo podía subir
+      // quien acababa contrato, así que abajo se acumulaban pilotos mejores
+      // que los últimos de la categoría de arriba (en Moto2, pilotos de 88
+      // mientras en MotoGP renovaban otros de 64) y el nivel de las
+      // categorías inferiores no paraba de subir.
+      const promo = PROMOTION_PAIRS.filter((pp) => pp.higher === ck).flatMap(({ lower: lk }) => {
+        const ranks = riderPosByIdByCategory[lk] || {};
+        return (teamsByCategory[lk] || []).filter((lt) => lt.id !== categoriesData[lk]?.excludeTeamId)
+          .flatMap((lt) => lt.riders.map((x) => ({ x, lk, fromTeamId: lt.id })))
+          .filter(({ x }) => (ranks[x.id] || 99) <= 5 && !lockedRiderIds.has(x.id) && !x.isNewTeamThisSeason && isFreeAgentEligibleForCategory(x, ck));
+      }).map((c) => ({ ...c, score: scoreCandidateForTeam(perceivedRiderForAI(c.x, t), t, { categoryKey: ck, teamBudget: t.budget }) + seasonAdj(c.x, ck) }))
+        .sort((a, b) => b.score - a.score)[0];
+      if (promo && promo.score > ownScore + MARKET_SWAP_MARGIN && (!bestOutside || promo.score >= bestOutside.score)) {
+        const offeredSalary = Math.round(computeSalary(promo.x, CATEGORY_DATA[ck].scale) * (1.15 + Math.random() * 0.25));
+        if (offeredSalary <= t.budget && wouldRiderJoin(promo.x, t, ck, offeredSalary, {
+          fromCategoryKey: promo.lk, bikeAvgOffered: bikeAvgOf(t), currentBikeAvg: bikeAvgOf(findTeam(teamsByCategory, promo.lk, promo.fromTeamId)),
+        })) {
+          teamsByCategory[promo.lk] = teamsByCategory[promo.lk].map((lt) => (lt.id === promo.fromTeamId ? { ...lt, riders: lt.riders.filter((x) => x.id !== promo.x.id) } : lt));
+          pool.push({ ...r, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(t) });
+          const { _awaitingPromotion, ...cleanPromo } = promo.x;
+          const newRider = { ...cleanPromo, contractYears: proposedContractYears(promo.x), salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
+          kept.push(newRider);
+          log[ck].push({ type: "ascenso", riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text: tx("{0} asciende de {1} a {2} ({3})", newRider.name, CATEGORY_DATA[promo.lk].label, CATEGORY_DATA[ck].label, teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
+          log[ck].push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} deja {1}: el equipo apuesta por {2}, que sube de {3}", r.name, teamDisplayName(t), newRider.name, CATEGORY_DATA[promo.lk].label), category: CATEGORY_DATA[ck].label });
+          return;
+        }
+      }
+
       if (bestOutside && bestOutside.score > ownScore + MARKET_SWAP_MARGIN) {
         const bikeAvgOffered = bikeAvgOf(t);
         const offeredSalary = Math.round(computeSalary(bestOutside.p, CATEGORY_DATA[ck].scale) * (1.1 + Math.random() * 0.2));

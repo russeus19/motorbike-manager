@@ -79,8 +79,16 @@ export const DEFAULT_MOTOGP_BIKE_TIERS = {
  * manufacturers that actually have a "previous" tier in play need an
  * entry here. */
 const STARTING_PREVIOUS_TIER_AVG = {
-  Ducati: 84,
+  Ducati: 87,
 };
+
+/* Lo que le falta a la moto del año pasado frente a la oficial al empezar
+   la temporada: lo que la marca mejoró en invierno. Después no recibe
+   mejoras, así que la diferencia crece a lo largo del año (a final de
+   temporada, unos 6-7 puntos). Antes se le quitaba un 10 % fijo (unos 9
+   puntos de golpe), demasiado: en 2025 Álex Márquez fue subcampeón con
+   la Ducati del año anterior. */
+export const PREVIOUS_TIER_GAP = 3;
 
 /** This rider's seat tier within their MotoGP team, or null for a
  * team/category this system doesn't apply to. riderIndex is the
@@ -123,7 +131,7 @@ export function bikeForSeat(team, riderIndex, categoryKey, previousBikes, tiersM
     // amber — so a flat 10% comes off every attribute here, every
     // season, not just at the very first one.
     const out = {};
-    Object.entries(snapshot).forEach(([k, v]) => { out[k] = Math.max(1, Math.round(v * 0.9)); });
+    Object.entries(snapshot).forEach(([k, v]) => { out[k] = Math.max(1, Math.round(v - PREVIOUS_TIER_GAP)); });
     return out;
   }
   const startingAvg = STARTING_PREVIOUS_TIER_AVG[team.manufacturer] ?? 70;

@@ -1,5 +1,6 @@
 import { ATTRS } from "../data/attributes.js";
 import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
+import { clamp } from "./random.js";
 
 export function circuitBikeFit(bike, tech) {
   let weightedSum = 0;
@@ -17,6 +18,32 @@ export function circuitBikeFit(bike, tech) {
 }
 
 /* Same idea for the rider's 6 attributes against what the circuit favors. */
+
+/* Cuánto pesa en la carrera que la moto o el piloto destaquen justo en lo
+   que pide el circuito (puntos de ritmo). Medido con motos ya
+   desarrolladas: una moto normal gana o pierde hasta 1,5-2 puntos según
+   el trazado y la más especializada, unos 3. */
+export const BIKE_CIRCUIT_FIT_WEIGHT = 2.2;
+export const RIDER_CIRCUIT_FIT_WEIGHT = 0.55;
+
+/** Ventaja o desventaja de ritmo de una moto en un circuito. */
+export function bikeCircuitPace(bike, tech) {
+  return clamp(circuitBikeFit(bike, tech) * BIKE_CIRCUIT_FIT_WEIGHT, -5, 5);
+}
+
+/** Ventaja o desventaja de ritmo de un piloto en un circuito. */
+export function riderCircuitPace(rider, weights) {
+  return clamp(circuitRiderFit(rider, weights) * RIDER_CIRCUIT_FIT_WEIGHT, -8, 8);
+}
+
+/** Etiqueta para enseñarlo: de «le va muy bien» a «le cuesta mucho». */
+export function circuitFitLabel(pace) {
+  if (pace >= 1.5) return "great";
+  if (pace >= 0.5) return "good";
+  if (pace > -0.5) return "neutral";
+  if (pace > -1.5) return "bad";
+  return "awful";
+}
 
 
 export function circuitRiderFit(rider, weights) {

@@ -1,7 +1,7 @@
 import { clamp } from "./random.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { seasonRoundCount } from "./economy.js";
-import { brandOfferToSatellite, ensureManufacturerContract, objectivePerformance, MANUFACTURER_CONTRACT_YEARS } from "./manufacturerNegotiation.js";
+import { brandOfferToSatellite, ensureManufacturerContract, objectivePerformance, satelliteOfferValue, MANUFACTURER_CONTRACT_YEARS } from "./manufacturerNegotiation.js";
 import { DEFAULT_MOTOGP_BIKE_TIERS } from "../data/motogpBikeTiers.js";
 import { teamDisplayName } from "./teamNaming.js";
 import { tx } from "../i18n/index.js";
@@ -87,14 +87,20 @@ export function satelliteMoodTarget(g, team, rel, satellites) {
   const parts = [];
   const add = (key, label, value) => { if (Math.round(value)) parts.push({ key, label, value: Math.round(value) }); };
 
-  add("bikes", prev ? tx("Motos del año pasado") : tx("Motos cliente-top"), cT * 6 - prev * 10);
-  if (satellites.some((o) => o.name !== team.name && count(satTiers(g, o), "customerTop") > cT)) add("rival", tx("El otro satélite tiene mejores motos"), -6);
-
   // La moto de la marca frente a la mejor moto oficial de la parrilla
   const tiersMap = g.motogpSeatTiers || DEFAULT_MOTOGP_BIKE_TIERS;
   const works = [g.playerTeam, ...(g.rivalTeams || [])].filter((t) => tiersMap[t.name]?.every((x) => x === "factory"));
   const best = Math.max(...works.map((t) => bikeAvg(t.bike)));
   const own = bikeAvg(g.playerTeam.bike);
+
+  // Una moto del año pasado molesta menos si la marca es la mejor de la
+  // parrilla (Gresini y VR46 llevan años con la Ducati del año anterior,
+  // y contentos): de -5 con la mejor moto a -10 si la marca va 3 o más
+  // puntos por detrás. Antes siempre -10, y un satélite de la mejor marca
+  // acababa dando un ultimátum aunque no le faltara nada.
+  const prevPenalty = 5 + clamp(best - own, 0, 3) * (5 / 3);
+  add("bikes", prev ? tx("Motos del año pasado") : tx("Motos cliente-top"), cT * 6 - prev * prevPenalty);
+  if (satellites.some((o) => o.name !== team.name && count(satTiers(g, o), "customerTop") > cT)) add("rival", tx("El otro satélite tiene mejores motos"), -6);
   add("bike", tx("Nivel de la moto"), -clamp((best - own) * 2, 0, 14) + (best - own < 0.5 ? 4 : 0));
 
   // Resultados frente a los demás satélites de la parrilla
@@ -236,7 +242,7 @@ export function satellitesAfterGp(g, rand = Math.random) {
     // Petición sin respuesta
     if (rel.request && round >= rel.request.expiresRound) {
       rel.request = null;
-      rel.grievance = Math.min(40, rel.grievance + 12);
+      rel.grievance = Math.min(40, rel.grievance + 8);
       rel.cooldownUntil = round + COOLDOWN_GPS;
       notes.push(tx("{0} se queja de que la marca ni siquiera ha contestado a su petición.", name));
     }
@@ -254,7 +260,11 @@ export function satellitesAfterGp(g, rand = Math.random) {
           const offer = brandOfferToSatellite(brand, team, allTeams, g.riderStandings || {}, g.motogpSeatTiers || DEFAULT_MOTOGP_BIKE_TIERS, 0.05);
           if (offer && (!best || offer.value > best.value)) best = offer;
         });
-        if (best) {
+        // Solo se va si de verdad gana algo: antes se iba a cualquier marca
+        // que le hiciera una oferta, aunque fuera con una moto peor (un
+        // satélite de Ducati acabó en Yamaha)
+        const stayValue = satelliteOfferValue(team.manufacturer, satTiers(g, team), allTeams);
+        if (best && best.value > stayValue + 0.5) {
           rivalTeams = rivalTeams.map((t) => (t.name === team.name ? { ...t, pendingManufacturerSwitch: best.brand, pendingManufacturerOffer: best.tiers } : t));
           allTeams = [g.playerTeam, ...rivalTeams];
           rel.leaving = best.brand;

@@ -139,7 +139,22 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     // Personal técnico y mantenimiento de la Fábrica (antes iban dentro del coste de estructura)
     const staffCost = staffGpSalaryCost(team, seasonRoundCount(categoryKey));
     const upkeep = factoryUpkeep(team, ctx.scale);
-    runningBudget = Math.max(0, runningBudget + prize + support + sponsorIncome + sponsorBreakCompensation - runningCost - salaryCost - staffCost - upkeep);
+    // Un equipo de la IA se gasta lo que le sobra y se aprieta el cinturón
+    // cuando va justo (antes los que iban bien acumulaban dinero año tras
+    // año, hasta el doble o el triple de su presupuesto, y algún pequeño
+    // se quedaba a cero):
+    //  - por encima del 120 % de su presupuesto de referencia, cada GP
+    //    gasta un 8 % de lo que le sobra (más personal, viajes, hospitality);
+    //  - por debajo del 50 %, recorta gastos de estructura un 30 %;
+    //  - y si aun así baja del 25 %, el propietario pone lo que falte
+    //    hasta ese mínimo (así sigue un equipo pequeño en la vida real).
+    const target = team.budgetTarget ?? team.budget ?? 0;
+    const austerity = target > 0 && runningBudget < target * 0.5 ? 0.7 : 1;
+    runningBudget = Math.max(0, runningBudget + prize + support + sponsorIncome + sponsorBreakCompensation - runningCost * austerity - salaryCost - staffCost - upkeep);
+    if (target > 0) {
+      if (runningBudget > target * 1.2) runningBudget -= Math.round((runningBudget - target * 1.2) * 0.08);
+      if (runningBudget < target * 0.25) runningBudget = Math.round(target * 0.25);
+    }
   }
 
   // Presupuesto de referencia de cada equipo de la IA (con el que empezó):

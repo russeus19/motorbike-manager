@@ -1,13 +1,14 @@
 import { INJURY_LABELS, INJURY_NAMES } from "../data/injuries.js";
 import { POINTS } from "../data/pointsSystem.js";
-import { availableTestRider, bikeAvg, WILDCARDS_PER_GP, WILDCARDS_PER_SEASON } from "./bikeDevelopment.js";
+import { availableTestRider, bikeAvg, wildcardsAllowed, WILDCARDS_PER_GP } from "./bikeDevelopment.js";
 import { crewChiefForRider, crewPaceMod } from "./staff.js";
-import { circuitBikeFit, circuitRiderFit } from "./circuitFit.js";
+import { BIKE_CIRCUIT_FIT_WEIGHT, RIDER_CIRCUIT_FIT_WEIGHT, circuitBikeFit, circuitRiderFit } from "./circuitFit.js";
 import { clamp, pick, randInt, weightedPick } from "./random.js";
 import { moraleSkillMultiplier } from "./riderMorale.js";
 import { riderSkill, wetRiderSkill } from "./riders.js";
 import { teamDisplayName } from "./teamNaming.js";
 import { bikeConfidenceNow, confidencePaceMod } from "./bikeConfidence.js";
+import { bikeForSeat } from "../data/motogpBikeTiers.js";
 import { tx } from "../i18n/index.js";
 
 /** "Al límite mental" special-skill tag: a rider who thrives on nerve
@@ -63,12 +64,6 @@ export function findInTeamRoster(team, id) {
 }
 
 
-/* Cuánto pesa que la moto destaque justo en lo que pide el circuito.
-   Medido con motos ya desarrolladas (tres temporadas): una moto normal
-   gana o pierde hasta 1,5-2 puntos de ritmo según el trazado y la más
-   especializada de la parrilla, unos 3 (antes, con 1,1, la mitad; con las
-   motos de partida, casi iguales en todas sus áreas, apenas se nota). */
-const BIKE_CIRCUIT_FIT_WEIGHT = 2.2;
 
 export function raceLineup(team) {
   return team.riders
@@ -85,7 +80,7 @@ export function raceLineup(team) {
     })
     .filter(Boolean)
     // Wildcard del probador (MotoGP, utils/bikeDevelopment.js)
-    .concat(team.wildcardNext && (team.wildcardsUsed || 0) < WILDCARDS_PER_SEASON && availableTestRider(team) ? [{ ...team.testRider, wildcard: true }] : []);
+    .concat(team.wildcardNext && (team.wildcardsUsed || 0) < wildcardsAllowed(team) && availableTestRider(team) ? [{ ...team.testRider, wildcard: true }] : []);
 }
 
 
@@ -100,15 +95,23 @@ export function buildEntries(teamsList, ctx = null) {
   const wildcardTeams = teamsList.filter((t) => raceLineup(t).some((r) => r.wildcard));
   const allowedWildcards = new Set([...wildcardTeams.filter((t) => t.id === "player"), ...wildcardTeams.filter((t) => t.id !== "player")].slice(0, WILDCARDS_PER_GP).map((t) => t.id));
   teamsList.forEach((t) => {
-    const bAvg = bikeAvg(t.bike);
+    const teamAvg = bikeAvg(t.bike);
     raceLineup(t).forEach((r) => {
       if (r.wildcard && !allowedWildcards.has(t.id)) return;
       if (seen.has(r.id)) return;
       seen.add(r.id);
+      // MotoGP: cada asiento corre con su moto (bug corregido: un satélite
+      // con la moto del año pasado corría con la del equipo, la cliente-top
+      // o la oficial; el asiento solo cambiaba lo que se veía en pantalla)
+      const seatIndex = (t.riders || []).findIndex((x) => x.id === (r.seatOwnerId || r.id));
+      const seatBike = ctx?.seatTiers && !r.wildcard && seatIndex >= 0
+        ? bikeForSeat(t, seatIndex, ctx.categoryKey, ctx.previousBikes, ctx.seatTiers)
+        : t.bike;
+      const bAvg = seatBike === t.bike ? teamAvg : bikeAvg(seatBike);
       // Su jefe de mecánicos (el del puesto: un sustituto hereda el del titular)
       const crew = crewChiefForRider(t, r.seatOwnerId || r.id);
       const conf = ctx ? bikeConfidenceNow(r, t, ctx) : (r.bikeConf?.v ?? null);
-      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: t.bike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf) });
+      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: seatBike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf) });
     });
   });
   return entries;
@@ -258,7 +261,7 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
     if (circuit) {
       const bikeFit = circuitBikeFit(r.bike || { motor: r.bikeAvgVal, chasis: r.bikeAvgVal, aero: r.bikeAvgVal, freno: r.bikeAvgVal, electronica: r.bikeAvgVal }, circuit.tech);
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
-      circuitMod = clamp(bikeFit * BIKE_CIRCUIT_FIT_WEIGHT, -5, 5) + clamp(riderFit * 0.55, -8, 8);
+      circuitMod = clamp(bikeFit * BIKE_CIRCUIT_FIT_WEIGHT, -5, 5) + clamp(riderFit * RIDER_CIRCUIT_FIT_WEIGHT, -8, 8);
     }
     const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + Math.random() * 12;
 
@@ -378,7 +381,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     if (circuit) {
       const bikeFit = circuitBikeFit(r.bike || { motor: r.bikeAvgVal, chasis: r.bikeAvgVal, aero: r.bikeAvgVal, freno: r.bikeAvgVal, electronica: r.bikeAvgVal }, circuit.tech);
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
-      circuitMod = clamp(bikeFit * BIKE_CIRCUIT_FIT_WEIGHT, -5, 5) + clamp(riderFit * 0.55, -8, 8);
+      circuitMod = clamp(bikeFit * BIKE_CIRCUIT_FIT_WEIGHT, -5, 5) + clamp(riderFit * RIDER_CIRCUIT_FIT_WEIGHT, -8, 8);
       if (circuit.tags?.includes("Alto desgaste de neumáticos")) {
         const wearResist = (r.ritmo * 0.6 + r.fisico * 0.4);
         circuitMod -= clamp((68 - wearResist) / 12, -1, 3.5);

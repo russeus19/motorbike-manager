@@ -3,6 +3,7 @@ import { raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { clamp } from "./random.js";
 import { staffLevelOf } from "./staff.js";
 import { tx } from "../i18n/index.js";
+import { concessionRulesFor } from "./motogpConcessions.js";
 
 /* ======================================================================
    REGLAMENTO TÉCNICO POR CATEGORÍA
@@ -64,12 +65,16 @@ export function projectBlockReason(team, area, kind, categoryKey = teamCategoryK
     return tx("Pieza única para toda la parrilla");
   }
   if (kind !== "dev" || hasConcessions(team)) return null;
-  if ((r.frozenInSeason || []).includes(area)) return tx("Motor congelado durante la temporada: investiga el del año que viene");
-  if (area === "aero" && r.aeroUpdatesPerSeason != null) {
+  // Concesiones de MotoGP (utils/motogpConcessions.js): en el rango D el
+  // motor no se congela y hay dos actualizaciones aerodinámicas
+  const conc = categoryKey === "motogp" ? concessionRulesFor(team, categoryKey) : null;
+  if ((r.frozenInSeason || []).includes(area) && !conc?.freeEngine) return tx("Motor congelado durante la temporada: investiga el del año que viene");
+  const aeroLimit = conc?.aeroUpdates ?? r.aeroUpdatesPerSeason;
+  if (area === "aero" && aeroLimit != null) {
     const used = (team.aeroUpdatesUsed || 0)
       + (team.activeProjects || []).filter((p) => p.area === "aero" && p.kind === "dev").length
       + (team.pendingPackages || []).filter((p) => p.area === "aero").length;
-    if (used >= r.aeroUpdatesPerSeason) return tx("Ya habéis usado la actualización aerodinámica de este año");
+    if (used >= aeroLimit) return aeroLimit > 1 ? tx("Ya habéis usado las {0} actualizaciones aerodinámicas de este año", aeroLimit) : tx("Ya habéis usado la actualización aerodinámica de este año");
   }
   return null;
 }

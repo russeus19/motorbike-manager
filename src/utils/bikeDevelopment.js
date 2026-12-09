@@ -3,6 +3,7 @@ import { managerProjectCostFactor, managerProjectRiskDelta } from "./managerProf
 import { AREA_BASE, AREA_PRIMARY_PAIR, AREA_SECONDARY_PAIR, AREA_WEIGHT, BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { projectBlockReason, projectGainMult, rolloverScale, specAreas, teamCategoryKey } from "./bikeRegulations.js";
 import { bikeConfidenceNow, brandCharacter, confidenceCeiling, ridingStyle } from "./bikeConfidence.js";
+import { concessionRulesFor } from "./motogpConcessions.js";
 import { WAREHOUSE_BASE_COST } from "../data/warehouseParts.js";
 import { clamp, pick, randInt } from "./random.js";
 import { urgentWarehouseProduction, warehouseCost } from "./warehouseEngine.js";
@@ -189,14 +190,18 @@ export function devFeedback(team) {
   const qt = tester ? testRiderQuality(tester) : 0;
   const riders = (team?.riders || []).filter((r) => !r.onLoan);
   const qr = riders.length ? riders.reduce((s, r) => s + riderFeedbackQuality(r, team), 0) / riders.length : 0.75;
+  // Concesiones de MotoGP: cuántos neumáticos de test tiene la marca y si
+  // puede probar con sus titulares (rango D)
+  const conc = concessionRulesFor(team);
+  const testSpeed = conc?.testSpeed ?? 1;
   return {
     tester, testerQuality: qt, ridersQuality: qr,
     // probabilidad de que un proyecto avance una semana extra
-    speedChance: tester ? 0.1 + qt * 0.3 : 0,
+    speedChance: clamp((tester ? (0.1 + qt * 0.3) * testSpeed : 0) + (conc?.raceRiderTests ? 0.12 : 0), 0, 0.6),
     riskDelta: (tester ? -(0.02 + qt * 0.05) : 0) - clamp((qr - 0.75) * 0.12, -0.02, 0.02),
     gainMult: clamp(1 + (qr - 0.75) * 0.4, 0.92, 1.08),
     // error de las pruebas de pretemporada
-    noiseMult: (tester ? 1 - qt * 0.45 : 1) * clamp(1.19 - qr * 0.25, 0.9, 1.08),
+    noiseMult: (tester ? 1 - qt * 0.45 : 1) * clamp(1.19 - qr * 0.25, 0.9, 1.08) * (conc?.raceRiderTests ? 0.85 : 1),
   };
 }
 
@@ -231,25 +236,30 @@ function applyPartFeel(team, pkg) {
   return { ...team, riders };
 }
 
-/* Wildcards del probador (MotoGP): hasta 3 por temporada y como mucho 2
-   en un mismo GP (si se apuntan más, corren los dos primeros y los demás
-   conservan la suya). Corre un GP con la moto del equipo y suma puntos
+/* Wildcards del probador (MotoGP): las que permita el rango de
+   concesiones de la marca (A ninguna, B 3, C y D 6; ver
+   utils/motogpConcessions.js) y como mucho 2 en un mismo GP (si se
+   apuntan más, corren los dos primeros y los demás conservan la suya). Corre un GP con la moto del equipo y suma puntos
    para él, pero no para el equipo ni para sus premios o patrocinadores;
    llevar la tercera moto cuesta medio fin de semana de estructura
    (utils/economy.js#wildcardEntryCost) y esa semana los proyectos en
    marcha avanzan una semana más. */
-export const WILDCARDS_PER_SEASON = 3;
 export const WILDCARDS_PER_GP = 2;
 
+/** Wildcards que permite el reglamento a este equipo esta temporada. */
+export function wildcardsAllowed(team, categoryKey = "motogp") {
+  return concessionRulesFor(team, categoryKey)?.wildcards ?? 3;
+}
+
 export function canEnterWildcard(team, categoryKey) {
-  return categoryKey === "motogp" && !!availableTestRider(team) && (team.wildcardsUsed || 0) < WILDCARDS_PER_SEASON;
+  return categoryKey === "motogp" && !!availableTestRider(team) && (team.wildcardsUsed || 0) < wildcardsAllowed(team, categoryKey);
 }
 
 /** La IA decide si su probador corre el próximo GP: lo reparte en la
  * temporada y lo prefiere con proyectos en marcha. */
 export function aiConsiderWildcard(team, ctx) {
   if (team.wildcardNext || !canEnterWildcard(team, ctx.categoryKey)) return team;
-  const left = WILDCARDS_PER_SEASON - (team.wildcardsUsed || 0);
+  const left = wildcardsAllowed(team, ctx.categoryKey) - (team.wildcardsUsed || 0);
   const roundsLeft = Math.max(1, (ctx.totalRounds ?? 20) - (ctx.roundIndex ?? 0) - 1);
   const busy = (team.activeProjects || []).length > 0 ? 1.3 : 0.6;
   return Math.random() < Math.min(1, (left / roundsLeft) * busy) ? { ...team, wildcardNext: true } : team;
@@ -595,7 +605,22 @@ function hashString(str) {
   return (h >>> 0) / 4294967296;
 }
 
+/* MotoGP: el carácter de cada equipo, a mano (al azar salían los seis
+   satélites equilibrados y ningún conservador):
+   - Ducati y Aprilia, agresivas: llevan años arriesgando en aerodinámica
+     y en conceptos nuevos;
+   - Yamaha, agresiva: se juega el cambio al motor V4;
+   - Honda, equilibrada: invierte fuerte pero sin bandazos;
+   - KTM, conservadora: viene de la reestructuración económica de 2025;
+   - Trackhouse, agresivo; Gresini, VR46 y Pramac, equilibrados; Tech3 y
+     LCR, conservadores (menos presupuesto, van a lo seguro). */
+const MOTOGP_DEV_PROFILES = {
+  ducati_lenovo: "agresivo", aprilia_racing: "agresivo", monster_yamaha: "agresivo", honda_hrc: "equilibrado", redbull_ktm_factory: "conservador",
+  trackhouse: "agresivo", gresini: "equilibrado", vr46: "equilibrado", pramac_yamaha: "equilibrado", redbull_ktm_tech3: "conservador", honda_lcr: "conservador",
+};
+
 export function devProfileOf(team) {
+  if (MOTOGP_DEV_PROFILES[team?.logoId]) return MOTOGP_DEV_PROFILES[team.logoId];
   const roll = hashString(`${team?.logoId || team?.name || team?.id}|perfil-id`);
   const factory = team?.tier === "Fábrica" || team?.tier === "Puntero";
   if (factory) return roll < 0.5 ? "agresivo" : roll < 0.9 ? "equilibrado" : "conservador";

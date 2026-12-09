@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Award, Bell, Bike, Box, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Eye, Factory, Flag, Handshake, LogOut, Save, Star, Users, Wallet, Wrench, Gauge } from "lucide-react";
+import { AlertTriangle, Award, Bell, Bike, Box, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, Eye, Factory, Flag, Handshake, LogOut, Save, Star, Users, Wallet, Wrench, Gauge } from "lucide-react";
 import { clamp } from "../utils/random.js";
 import { BottomNavBar } from "../components/BottomNavBar.jsx";
 import { PlayerCareerPanel } from "../components/PlayerCareerPanel.jsx";
@@ -7,7 +7,7 @@ import { ManagerProfilePanel } from "../components/ManagerProfileCard.jsx";
 import { CareerBoardPanel, CareerHistoryPanel } from "../components/CareerBoardPanel.jsx";
 import { LanguageSelector } from "../components/LanguageSelector.jsx";
 import { HallOfFamePanel } from "../components/HallOfFamePanel.jsx";
-import { CalendarPanel, CircuitInfoPanel } from "../components/CircuitInfo.jsx";
+import { CalendarPanel, CircuitFitStrip, CircuitInfoPanel } from "../components/CircuitInfo.jsx";
 import { ManufacturerLogo } from "../components/ManufacturerLogo.jsx";
 import { brandHasRecentExperience } from "../utils/manufacturerEntries.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
@@ -26,7 +26,7 @@ import { DetailedStandingsPanel, SeasonArchivePanel, StandingsPanel } from "../c
 import { TeamLogo } from "../components/TeamLogo.jsx";
 import { HeroStat, TeamHeroBand } from "../components/TeamHeroBand.jsx";
 import { ChampionshipLogo } from "../components/ChampionshipLogo.jsx";
-import { RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
+import { BroadcastModal, RAJ, SCANLINES, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
 import { TabKicker } from "../components/TabKit.jsx";
 import { useNarrow } from "../components/ProfileShell.jsx";
 import { textOnColor } from "../components/Broadcast.jsx";
@@ -177,6 +177,15 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   const dismissedIds = new Set((dismissedAlerts || []).filter((d) => d.season === seasonNumber).map((d) => d.id));
   const activeItems = despachoItems.filter((it) => !dismissedIds.has(it.id));
   const dismissedItems = despachoItems.filter((it) => dismissedIds.has(it.id));
+  // Antes de simular: avisa si hay algo del Despacho que se pierde con este
+  // GP (ofertas, peticiones, eventos...). Lo que no caduca (el almacén, el
+  // ultimátum de la directiva) no cuenta; lo que descartaste, tampoco.
+  const expiringItems = activeItems.filter((it) => it.deadline?.key === "gp" && !["missing-parts", "ultimatum", "warehouse-low-stock"].includes(it.id));
+  const [startGuard, setStartGuard] = useState(null);
+  const startGp = (managed) => {
+    if (expiringItems.length) setStartGuard({ managed });
+    else onStartQualifying(managed);
+  };
 
   function handleAlertClick(alert) {
     if (alert.target === "package") {
@@ -219,14 +228,14 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   const renderSimularButton = (fullWidth) => (
     <div className={`flex items-stretch gap-2 flex-shrink-0 ${fullWidth ? "w-full" : ""}`}>
       {!isRestWeek && (
-        <button onClick={() => onStartQualifying(true)} disabled={!canRace}
+        <button onClick={() => startGp(true)} disabled={!canRace}
           title={tx("Elige la estrategia de neumáticos antes de cada carrera")}
           className={`py-2.5 px-3 sm:px-4 text-sm sm:text-base rounded-md font-bold uppercase italic sm:tracking-wide whitespace-nowrap flex min-w-0 items-center justify-center gap-2 disabled:opacity-40 hover:brightness-125 transition ${fullWidth ? "flex-1" : ""}`}
           style={{ background: "rgba(11,13,17,0.6)", color: COLORS.text, border: `1.5px solid ${accent}`, fontFamily: "Rajdhani, sans-serif" }}>
           <Gauge size={18} style={{ color: accent }} /> {tx("Gestionar GP")}
         </button>
       )}
-      <button onClick={() => onStartQualifying(false)} disabled={!canRace}
+      <button onClick={() => startGp(false)} disabled={!canRace}
         className={`py-2.5 px-3 sm:px-5 text-sm sm:text-base rounded-md font-bold uppercase italic sm:tracking-wide whitespace-nowrap flex min-w-0 items-center justify-center gap-2 disabled:opacity-40 hover:brightness-110 transition ${fullWidth ? "flex-1" : ""}`}
         style={{ background: `linear-gradient(115deg, ${accent}, ${withAlpha(accent, 0.8)})`, color: textOnColor(accent), fontFamily: "Rajdhani, sans-serif", boxShadow: "0 4px 12px rgba(0,0,0,0.35)" }}>
         <Flag size={18} /> {isRestWeek ? tx("Semana sin GP — Continuar") : tx("Simular GP")}
@@ -248,6 +257,28 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
 
   return (
     <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6" style={{ paddingBottom: 96 }}>
+      {startGuard && (
+        <BroadcastModal color={COLORS.gold} zIndex={80} onClose={() => setStartGuard(null)}
+          header={<div className="px-4 sm:px-5 py-3.5 flex items-center gap-2.5"><Clock size={18} style={{ color: COLORS.gold }} /><span className="text-lg font-bold italic uppercase" style={{ fontFamily: RAJ, color: COLORS.text }}>{tx("Tienes asuntos sin decidir")}</span></div>}
+          footer={
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button className="flex-1 py-2.5 rounded-md font-bold uppercase italic text-sm" style={{ fontFamily: RAJ, background: COLORS.gold, color: "#12151A" }}
+                onClick={() => { setStartGuard(null); goManager("despacho"); }}>{tx("Ir al Despacho")}</button>
+              <button className="flex-1 py-2.5 rounded-md font-bold uppercase italic text-sm" style={{ fontFamily: RAJ, background: "transparent", color: COLORS.text, border: `1px solid ${COLORS.rule}` }}
+                onClick={() => { const m = startGuard.managed; setStartGuard(null); onStartQualifying(m); }}>{isRestWeek ? tx("Continuar igualmente") : startGuard.managed ? tx("Gestionar igualmente") : tx("Simular igualmente")}</button>
+            </div>
+          }>
+          <p className="text-sm mb-3" style={{ color: COLORS.muted }}>{isRestWeek ? tx("Si continúas ahora, esto se resuelve sin tu respuesta:") : tx("Si corres este GP ahora, esto se resuelve sin tu respuesta:")}</p>
+          <div className="space-y-2">
+            {expiringItems.map((it) => (
+              <div key={it.id} className="rounded-lg px-3 py-2" style={{ background: "rgba(11,13,17,0.45)", border: `1px solid ${COLORS.rule}` }}>
+                <div className="text-[11px] uppercase tracking-wider font-bold" style={{ color: COLORS.gold, fontFamily: RAJ }}>{it.kind}</div>
+                <div className="text-sm" style={{ color: COLORS.text }}>{it.title}</div>
+              </div>
+            ))}
+          </div>
+        </BroadcastModal>
+      )}
       {loanOpen && (() => {
         const q = (loanRequests || []).find((x) => x.id === loanOpen);
         return q ? <LoanRequestModal request={q} rider={playerTeam.riders.find((r) => r.id === q.riderId)} accent={accent} onAnswer={onAnswerLoan} onClose={() => setLoanOpen(null)} /> : null;
@@ -301,6 +332,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
                 laps={lapRecordFor(circuitProfile, category)?.laps}
                 daysLabel={daysUntilNextRace != null ? (daysUntilNextRace <= 0 ? tx("Esta semana") : daysUntilNextRace === 1 ? tx("Mañana") : tx("Quedan {0} días", daysUntilNextRace)) : null}
               />
+              <CircuitFitStrip circuitProfile={circuitProfile} bike={playerTeam.bike} accent={accent} />
             </div>
           )}
         </>

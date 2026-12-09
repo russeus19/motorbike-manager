@@ -123,6 +123,7 @@ import { applyPoolHistory, buildSeasonHistoryEntry, plansToRetire, recordSeasonH
 import { ownRiderPlansToRetire, retirementNoticesAfterGp } from "./utils/riderRetirement.js";
 import { seedInitialBikeConfidence } from "./utils/bikeConfidence.js";
 import { balanceOfPerformanceAfterGp, equalizeRegulatedBikes, regulationsFor } from "./utils/bikeRegulations.js";
+import { concessionsAfterGp } from "./utils/motogpConcessions.js";
 import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { standingRow } from "./utils/raceLog.js";
@@ -622,7 +623,9 @@ export default function MotorbikeManager() {
   // Contexto para la confianza con la moto (utils/bikeConfidence.js): con
   // él, cada piloto corre con la de la moto que lleva ahora
   function confCtx(categoryKey) {
-    return { categoryKey, seasonNumber, round };
+    return categoryKey === "motogp"
+      ? { categoryKey, seasonNumber, round, seatTiers: motogpSeatTiers, previousBikes: manufacturerPreviousBikes }
+      : { categoryKey, seasonNumber, round };
   }
 
   /* Para las clasificaciones: quien puntuó en una categoría puede no estar
@@ -1901,6 +1904,16 @@ export default function MotorbikeManager() {
         ? tx("{0}, vuestro piloto probador, os comunica que se retira al acabar la temporada.", rider.name)
         : tx("{0} os comunica que se retira al acabar la temporada. Su plaza queda libre para el año que viene.", rider.name),
     })), rest.category) };
+  }
+
+  // Concesiones de MotoGP (utils/motogpConcessions.js): suma los puntos de
+  // constructores del GP y, a mitad y al final del año, revisa los rangos
+  function concessionsAfterGpFor(g) {
+    const next = concessionsAfterGp(g, seasonRoundCount("motogp"));
+    if (next === g) return g;
+    const { concessionNotes = [], ...rest } = next;
+    if (!concessionNotes.length) return rest;
+    return { ...rest, notifications: mergeNotificationItems(rest.notifications, concessionNotes.map((text) => ({ type: "dev", category: "motogp", text })), "motogp") };
   }
 
   // Equilibrado de prestaciones de los mundiales de motos de calle
@@ -4306,7 +4319,7 @@ export default function MotorbikeManager() {
     } : g));
     // Personal técnico: ofertas de rivales a los tuyos (las que dejaste
     // sin contestar un GP las decide la persona) y, a veces, una nueva
-    setGame((g) => (g ? bopAfterGp(retirementsAfterGp(satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests)))))) : g));
+    setGame((g) => (g ? concessionsAfterGpFor(bopAfterGp(retirementsAfterGp(satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests))))))) : g));
 
     setPhase(strat?.skipLive ? "result" : "live-race");
   }
