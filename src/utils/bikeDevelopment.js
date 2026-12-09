@@ -118,7 +118,11 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
     ? clamp(Math.round(5 * (1 - difficulty * 0.7)) + 1, 1, 7)
     : clamp(Math.round(4.5 * (1 - difficulty * 0.7)) + 1, 1, 6);
   // (reglamento: en las motos de calle homologadas el desarrollo rinde la mitad)
-  const gain = Math.max(1, Math.round(gainBase * clamp(1 + (people.quality - 55) * 0.008, 0.75, 1.35) * (concessions ? 1.35 : 1) * (team ? projectGainMult(team) : 1)));
+  // Lo fácil se saca primero: cada paquete ya montado esta temporada en
+  // esa área hace que el siguiente rinda menos (antes una moto muy atrasada
+  // ganaba 10-11 puntos en un año a base de encadenar piezas baratas)
+  const installedHere = kind === "dev" ? (team?.seasonPackages?.[area] || 0) : 0;
+  const gain = Math.max(1, Math.round(gainBase * clamp(1 + (people.quality - 55) * 0.008, 0.75, 1.35) * (concessions ? 1.35 : 1) * (team ? projectGainMult(team) : 1) / (1 + installedHere * 0.35)));
 
   const prestige = team?.facilitiesRating ?? 60;
   // Lo que aportan los pilotos (probador y titulares), ver devFeedback
@@ -445,8 +449,9 @@ export function installPendingPackage(team, packageId) {
   const pendingPackages = (team.pendingPackages || []).filter((p) => p.id !== packageId);
   // La actualización aerodinámica del año (reglamento de MotoGP)
   const aeroUpdatesUsed = (team.aeroUpdatesUsed || 0) + (pkg.area === "aero" ? 1 : 0);
+  const seasonPackages = { ...(team.seasonPackages || {}), [pkg.area]: ((team.seasonPackages || {})[pkg.area] || 0) + (pkg.gain > 0 ? 1 : 0) };
   // A cada piloto le gusta más o menos según su estilo
-  return applyPartFeel({ ...team, bike, warehouse: newWarehouse, budget: (team.budget || 0) + refund, pendingPackages, aeroUpdatesUsed }, pkg);
+  return applyPartFeel({ ...team, bike, warehouse: newWarehouse, budget: (team.budget || 0) + refund, pendingPackages, aeroUpdatesUsed, seasonPackages }, pkg);
 }
 
 /** Discards a pending package with no changes to the bike at all — the
@@ -996,6 +1001,7 @@ export function rolloverBike(team, categoryKey, devScaleOverride, gridRank) {
     devFund: null, // fondo de I+D nuevo con la temporada nueva
     wildcardsUsed: 0,
     wildcardNext: false,
+    seasonPackages: {},
     techBase,
     factory: { ...factory, level: clamp(factory.level - factoryAging, 1, 99) },
     staff,
