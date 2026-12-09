@@ -150,7 +150,7 @@ function ProjectSlot({ area, kind, team, budget, scale, accent, onStart, categor
       )}
       <div className="flex items-center justify-between gap-2 text-[11px] mt-0.5" style={{ color: COLORS.muted }}>
         <span>{txj("{0} pts de capacidad", spec.capacity)}</span>
-        <span className="flex-shrink-0" style={{ color: spec.failChance >= 0.25 ? BAD : spec.failChance >= 0.12 ? COLORS.gold : COLORS.muted }}>{txj("riesgo {0}%", Math.round(spec.failChance * 100))}</span>
+        <span className="flex-shrink-0" style={{ color: spec.failChance >= 0.3 ? BAD : spec.failChance >= 0.2 ? COLORS.gold : COLORS.muted }}>{txj("riesgo {0}%", Math.round(spec.failChance * 100))}</span>
       </div>
     </button>
   );
@@ -240,7 +240,7 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
         { label: tx("Fondo de I+D del año"), value: compactMoneyHub(playerDevFund(team)), color: playerDevFund(team) > 0 ? GOOD : COLORS.muted },
       ]} />
       <div className="mb-4"><Bar value={used} max={cap} color={used >= cap ? BAD : accent} h={8} /></div>
-      <InfoNote>{tx("Desarrollo mejora la moto de esta temporada; Investigación prepara la base de la del año que viene. Los dos comparten la misma capacidad técnica: cuanto más ocupes en uno, menos te queda para el otro.")} {tx("La marca y los patrocinadores ponen cada año un fondo solo para I+D: los proyectos se pagan primero de ahí y, cuando se acaba, de tu presupuesto. Lo que no gastes no se guarda para el año siguiente.")}</InfoNote>
+      <InfoNote>{tx("Desarrollo mejora la moto de esta temporada; Investigación prepara la base de la del año que viene. Los dos comparten la misma capacidad técnica: cuanto más ocupes en uno, menos te queda para el otro.")} {tx("La marca y los patrocinadores ponen cada año un fondo solo para I+D: los proyectos se pagan primero de ahí y, cuando se acaba, de tu presupuesto. Lo que no gastes no se guarda para el año siguiente.")} {tx("El riesgo es la probabilidad de que la pieza no dé lo prometido: puede rendir menos, no mejorar nada o incluso ir peor que la que llevas. Lo baja sobre todo tu personal técnico, y también la fábrica, el probador y unos pilotos que sepan leer la moto.")}</InfoNote>
       {isSatellite && <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("Como equipo cliente de la fábrica, solo puedes adaptar la moto que te ceden a tus propios pilotos esta temporada — la investigación de cara al año que viene la decide la fábrica, no vosotros.")}</p>}
 
       {regulationSummary(category) && <InfoNote Icon={Scale} label={tx("Reglamento técnico de la categoría")} hideLabel={tx("Ocultar reglamento")}>{regulationSummary(category)}</InfoNote>}

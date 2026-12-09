@@ -127,9 +127,16 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
   const prestige = team?.facilitiesRating ?? 60;
   // Lo que aportan los pilotos (probador y titulares), ver devFeedback
   const fb = team ? devFeedback(team) : null;
+  // Riesgo: la probabilidad de que la pieza no dé lo prometido. Revisado:
+  // antes salía entre el 3 y el 12 % para todo el mundo (en las categorías
+  // pequeñas, siempre el mínimo) y el mejor equipo tenía MÁS riesgo que el
+  // peor, porque casi solo contaba el nivel de la moto. Ahora manda la
+  // gente: con un personal de primera ronda el 10 %; con uno normal, el
+  // 20 %; con uno flojo, el 30 % o más. Apurar una moto ya muy buena sigue
+  // siendo más difícil, y el probador y los pilotos lo bajan.
   const failChance = clamp(
-    0.05 + difficulty * 0.35 - people.safety * 0.0022 - factory.level * 0.0012 - clamp((prestige - 60) * 0.001, -0.05, 0.05) + managerProjectRiskDelta(team?.managerAttrs) + (fb?.riskDelta ?? 0),
-    0.03, 0.5
+    0.40 + difficulty * 0.40 - people.safety * 0.006 - factory.level * 0.001 - clamp((prestige - 60) * 0.001, -0.05, 0.05) + managerProjectRiskDelta(team?.managerAttrs) + (fb?.riskDelta ?? 0),
+    0.06, 0.55
   );
 
   return { money, gp, capacity, gain: fb ? Math.max(1, Math.round(gain * fb.gainMult)) : gain, failChance };
@@ -248,10 +255,15 @@ export function aiConsiderWildcard(team, ctx) {
   return Math.random() < Math.min(1, (left / roundsLeft) * busy) ? { ...team, wildcardNext: true } : team;
 }
 
-/* How much of the expected gain actually lands: acierto (+50 %, +3 at most), completo
-   (100%), parcial (~80%), limitado (~50%), fallo técnico (~12%) or, now
-   and then, paso atrás: the new part is worse than the old one (-1 to
-   -3). Whoever tests it can still choose not to fit it. */
+/* Qué sale de un proyecto. Con probabilidad `riskChance` la pieza no da
+   lo prometido, y entonces (de cada 20 veces):
+     - 7, parcial: rinde un 70 %;
+     - 5, limitado: rinde un 40 %;
+     - 4, fallo técnico: no mejora nada;
+     - 4, paso atrás: va peor que la que había (-1 a -3).
+   Antes casi todo lo que fallaba era «parcial» y un paso atrás salía una
+   vez de cada cien proyectos. Quien la prueba decide si la monta. Y de
+   vez en cuando, un acierto: +50 % (hasta +3). */
 function resolveProjectOutcome(expectedGain, riskChance) {
   // De vez en cuando, un acierto: la pieza da la mitad más de lo previsto
   // (entre +1 y +3; antes era el doble y una sola pieza podía dar +10 o
@@ -259,9 +271,9 @@ function resolveProjectOutcome(expectedGain, riskChance) {
   if (Math.random() < 0.05 + riskChance * 0.25) return { gain: expectedGain + clamp(Math.round(expectedGain * 0.5), 1, 3), tier: "acierto" };
   if (Math.random() >= riskChance) return { gain: expectedGain, tier: "completo" };
   const roll = Math.random();
-  if (roll < 0.45) return { gain: Math.max(1, Math.round(expectedGain * 0.8)), tier: "parcial" };
-  if (roll < 0.75) return { gain: Math.max(1, Math.round(expectedGain * 0.5)), tier: "limitado" };
-  if (roll < 0.87) return { gain: Math.max(1, Math.round(expectedGain * 0.12)), tier: "fallo técnico" };
+  if (roll < 0.35) return { gain: Math.max(1, Math.round(expectedGain * 0.7)), tier: "parcial" };
+  if (roll < 0.60) return { gain: Math.max(1, Math.round(expectedGain * 0.4)), tier: "limitado" };
+  if (roll < 0.80) return { gain: 0, tier: "fallo técnico" };
   return { gain: -randInt(1, 3), tier: "paso atrás" };
 }
 
@@ -526,7 +538,8 @@ export function aiDecidePendingPackages(team, notifQueue, categoryKey, scale) {
   (current.pendingPackages || []).slice().forEach((pkg) => {
     const netValue = pkg.gain - (pkg.downsideAmount || 0) * 1.15;
     const misread = pkg.gain < 0 && Math.random() < misreadChance;
-    if (!misread && netValue + tolerance <= 0) {
+    // (una pieza que no mejora nada no se monta, por arriesgado que sea el equipo)
+    if (!misread && (pkg.gain <= 0 || netValue + tolerance <= 0)) {
       current = discardPendingPackage(current, pkg.id);
       return;
     }

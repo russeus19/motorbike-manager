@@ -2659,4 +2659,6 @@ export const EN = {
   "La marca y los patrocinadores ponen cada año un fondo solo para I+D: los proyectos se pagan primero de ahí y, cuando se acaba, de tu presupuesto. Lo que no gastes no se guarda para el año siguiente.": "Each year the manufacturer and the sponsors put up a fund for R&D only: projects are paid from it first and, once it runs out, from your budget. Whatever you don't spend is not carried over to next year.",
   "lo paga el fondo de I+D": "paid by the R&D fund",
   "{0} del fondo de I+D": "{0} from the R&D fund",
+  "El riesgo es la probabilidad de que la pieza no dé lo prometido: puede rendir menos, no mejorar nada o incluso ir peor que la que llevas. Lo baja sobre todo tu personal técnico, y también la fábrica, el probador y unos pilotos que sepan leer la moto.": "Risk is the chance the part won't deliver what was promised: it may yield less, bring no gain at all or even be worse than the one you have. Your technical staff lowers it most, and so do the factory, the test rider and riders who can read the bike.",
+  "La pieza no funciona: en los test no mejora a la que llevas. No merece la pena fabricarla.": "The part doesn't work: in testing it is no better than the one you have. Not worth building.",
 };
