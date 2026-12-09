@@ -5084,7 +5084,7 @@ export default function MotorbikeManager() {
     // (prototipo para la pretemporada) y después se hace la moto nueva.
     const { team: playerResearchDone, arrivals: playerCaughtUpArrivals } = completeAllPendingResearchAndFacilities(playerAfterSponsorSeasonEnd);
     // Puesto de cada moto en su parrilla antes del invierno (el concepto
-    // nuevo sale mal más a menudo a las de arriba)
+    // nuevo sale mal algo más a menudo a las de arriba)
     const playedGridRank = gridRankMap([playerResearchDone, ...evolvedRivals]);
     let rolledPlayerTeam = rolloverBike(playerResearchDone, ctxCategory, motoGpDevScaleFor(playerResearchDone, ctxCategory, motogpSeatTiers), playedGridRank.get(playerResearchDone.id));
     // Bug fixed (feature, really): Investigación (kind: "research")

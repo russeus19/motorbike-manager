@@ -838,15 +838,17 @@ export function gridRankMap(teams) {
 }
 
 /** Acierto o fiasco del concepto de la moto nueva (0 si sale normal).
- * Cuanto mejor es la moto, más difícil dar otro paso y más fácil que el
- * concepto nuevo salga mal; las de abajo aciertan más a menudo.
+ * La moto puntera falla algo más a menudo que la media (le queda menos
+ * margen y cualquier cambio arriesga lo que ya funciona), pero no mucho:
+ * en la realidad un dominador suele seguir delante varios años. Acertar
+ * es igual de probable para todos: nadie remonta por suerte.
  * gridRank: 0 la mejor de la parrilla, 1 la peor (0.5 si no se sabe). */
 export function winterConceptRoll(team, devScale, gridRank = 0.5) {
   if (!(devScale > 0)) return 0;
   const chance = CONCEPT_CHANCE[team?.id === "player" ? "equilibrado" : devProfileOf(team)] ?? 0.12;
   const rank = clamp(gridRank ?? 0.5, 0, 1);
-  const hit = chance * (0.5 + 1.25 * rank);   // mejor 0.5x · peor 1.75x
-  const miss = chance * (2 - 1.5 * rank);     // mejor 2x · peor 0.5x
+  const hit = chance;
+  const miss = chance * (1.25 - 0.5 * rank); // mejor 1.25x · media 1x · peor 0.75x
   const r = Math.random();
   const sign = r < hit ? 1 : r < hit + miss ? -1 : 0;
   if (!sign) return 0;
