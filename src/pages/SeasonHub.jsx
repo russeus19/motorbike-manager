@@ -7,7 +7,7 @@ import { ManagerProfilePanel } from "../components/ManagerProfileCard.jsx";
 import { CareerBoardPanel, CareerHistoryPanel } from "../components/CareerBoardPanel.jsx";
 import { LanguageSelector } from "../components/LanguageSelector.jsx";
 import { HallOfFamePanel } from "../components/HallOfFamePanel.jsx";
-import { CalendarPanel, CircuitFitStrip, CircuitInfoPanel } from "../components/CircuitInfo.jsx";
+import { CalendarPanel, CircuitInfoPanel } from "../components/CircuitInfo.jsx";
 import { ManufacturerLogo } from "../components/ManufacturerLogo.jsx";
 import { brandHasRecentExperience } from "../utils/manufacturerEntries.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
@@ -331,8 +331,8 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
                 accent={accent}
                 laps={lapRecordFor(circuitProfile, category)?.laps}
                 daysLabel={daysUntilNextRace != null ? (daysUntilNextRace <= 0 ? tx("Esta semana") : daysUntilNextRace === 1 ? tx("Mañana") : tx("Quedan {0} días", daysUntilNextRace)) : null}
+                bike={playerTeam.bike}
               />
-              <CircuitFitStrip circuitProfile={circuitProfile} bike={playerTeam.bike} accent={accent} />
             </div>
           )}
         </>

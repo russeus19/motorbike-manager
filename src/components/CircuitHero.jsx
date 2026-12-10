@@ -3,7 +3,7 @@ import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { ChevronDown, ChevronUp, MapPin } from "lucide-react";
 import { CountryFlag } from "./CountryFlag.jsx";
 import { RAJ, SlantTag } from "./Broadcast.jsx";
-import { CircuitDetailContent } from "./CircuitInfo.jsx";
+import { CircuitDetailContent, CircuitFitStrip } from "./CircuitInfo.jsx";
 import { COLORS } from "../data/colors.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { tx, txj } from "../i18n/index.js";
@@ -87,7 +87,7 @@ function CircuitOutlineOverlay({ fullCircuitName, accent }) {
  * and outline live in (see the two components above); `laps` is
  * optional since not every caller may have looked up the category's
  * lap count. */
-export function CircuitHero({ gpName, circuitName, fullCircuitName, circuitProfile, ladder, assetIndex, accent, laps, daysLabel }) {
+export function CircuitHero({ gpName, circuitName, fullCircuitName, circuitProfile, ladder, assetIndex, accent, laps, daysLabel, bike }) {
   const c = circuitProfile;
   const [showDetails, setShowDetails] = useState(false);
   return (
@@ -136,6 +136,7 @@ export function CircuitHero({ gpName, circuitName, fullCircuitName, circuitProfi
       {showDetails && (
         <div className="px-4 py-3" style={{ background: COLORS.panel }}>
           <CircuitDetailContent circuitProfile={c} accent={accent} />
+          <CircuitFitStrip circuitProfile={c} bike={bike} accent={accent} />
         </div>
       )}
     </div>
