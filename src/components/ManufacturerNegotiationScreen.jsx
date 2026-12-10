@@ -11,6 +11,7 @@ import {
 } from "../utils/manufacturerNegotiation.js";
 import { MOTOGP_BIKE_TIER_LABELS, committedCustomerTopCount, MOTOGP_CUSTOMER_TOP_CAPACITY } from "../data/motogpBikeTiers.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
+import { factoryCooldownLeft, factoryTrustBonus } from "../utils/factoryRelation.js";
 import { tx, txj } from "../i18n/index.js";
 
 const ZONE_LABEL = { frio: tx("Frío"), dudoso: tx("Dudoso"), favorable: tx("Favorable") };
@@ -45,7 +46,7 @@ function pickLine(zone, usedLines) {
  * real consequences (see utils/manufacturerNegotiation.js's own
  * applyManufacturerRequestSuccess) for a "favorable" outcome.
  */
-export function ManufacturerNegotiationScreen({ team, categoryKey, riderStandings, motogpSeatTiers, allMotoGpTeams, accent, onResolve, onClose }) {
+export function ManufacturerNegotiationScreen({ team, categoryKey, riderStandings, motogpSeatTiers, allMotoGpTeams, accent, onResolve, onClose, factoryRelation = null, round = 0 }) {
   const contract = ensureManufacturerContract(team, categoryKey);
   const requestTypes = availableManufacturerRequests(team, categoryKey, motogpSeatTiers);
 
@@ -55,6 +56,8 @@ export function ManufacturerNegotiationScreen({ team, categoryKey, riderStanding
   const [reaction, setReaction] = useState(null);
 
   const isSwitch = requestType === "switchManufacturer";
+  // Después de pedirle algo a tu marca, unos GP sin poder volver a pedir
+  const cooldown = factoryCooldownLeft(factoryRelation, round);
   // Waiting on a manufacturer pick before there's anything to score at
   // all — the picker screen below handles this case on its own.
   const awaitingTargetPick = isSwitch && !targetManufacturer;
@@ -62,7 +65,8 @@ export function ManufacturerNegotiationScreen({ team, categoryKey, riderStanding
   function computeScore() {
     return isSwitch
       ? computeOtherManufacturerInterest(team, riderStandings, targetManufacturer, allMotoGpTeams, motogpSeatTiers)
-      : computeManufacturerRequestScore(requestType, team, riderStandings, categoryKey, allMotoGpTeams);
+      // Lo que la marca confía en vosotros pesa en todo lo que le pedís
+      : Math.min(0.95, Math.max(0.03, computeManufacturerRequestScore(requestType, team, riderStandings, categoryKey, allMotoGpTeams) + factoryTrustBonus(factoryRelation)));
   }
 
   // Bug fixed: this used to call computeScore() directly in the render
@@ -105,7 +109,7 @@ export function ManufacturerNegotiationScreen({ team, categoryKey, riderStanding
     const line = pickLine(zone, usedLines);
     setUsedLines((prev) => [...prev.slice(-3), line]);
     setReaction({ zone, line, outcome });
-    onResolve(requestType, outcome, isSwitch ? targetManufacturer : undefined, isSwitch ? manufacturerBikeOffer(score, remainingCapacity) : undefined);
+    onResolve(requestType, outcome, isSwitch ? targetManufacturer : undefined, isSwitch ? manufacturerBikeOffer(score, remainingCapacity) : undefined, zone);
   }
 
   function handleClose() {
@@ -145,11 +149,14 @@ export function ManufacturerNegotiationScreen({ team, categoryKey, riderStanding
         <div>
           <SectionBar>{tx("¿Qué queréis plantearle a la fábrica?")}</SectionBar>
           <div className="space-y-2">
-            {requestTypes.map((key) => (
+            {requestTypes.filter((key) => key === "switchManufacturer" || !cooldown).map((key) => (
               <NegChoice key={key} onClick={() => setRequestType(key)} color={accent || COLORS.gold}
                 title={MANUFACTURER_REQUEST_TYPES[key].label} sub={MANUFACTURER_REQUEST_TYPES[key].description} />
             ))}
           </div>
+          {cooldown > 0 && (
+            <p className="text-xs mt-2.5" style={{ color: COLORS.muted }}>{txj("Le acabáis de pedir algo a {0}: podréis volver a pedirle en {1} GP.", team.manufacturer, cooldown)}</p>
+          )}
         </div>
       ) : awaitingTargetPick ? (
         <div>
@@ -196,7 +203,7 @@ export function ManufacturerNegotiationScreen({ team, categoryKey, riderStanding
             <div className="text-xs font-semibold" style={{ color: zoneColor }}>
               {reaction.outcome
                 ? (isSwitch ? tx("{0} os acepta como su nuevo equipo cliente — el cambio se hará efectivo la próxima temporada.", targetManufacturer) : tx("Petición concedida."))
-                : tx("No han accedido esta vez — podéis volver a intentarlo más adelante, si la situación cambia.")}
+                : isSwitch ? tx("No han accedido esta vez — podéis volver a intentarlo más adelante, si la situación cambia.") : tx("No han accedido, y no les ha gustado que se lo pidáis: la confianza de la marca se resiente.")}
             </div>
           )}
         </>

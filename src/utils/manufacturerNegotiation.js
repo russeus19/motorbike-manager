@@ -33,7 +33,7 @@ export const MANUFACTURER_REQUEST_TYPES = {
   },
   pressure: {
     label: tx("Presionar por mejoras"),
-    description: tx("Exigir que la fábrica se tome más en serio vuestro rendimiento — más atención en los paquetes que os llegan."),
+    description: tx("Exigir que la fábrica os adelante sus paquetes de mejoras durante unos GP. Apretar tiene su coste: aunque acepte, le sienta un poco mal."),
   },
   customerTop: {
     label: tx("Pedir la moto cliente-top"),
@@ -52,9 +52,12 @@ export const MANUFACTURER_REQUEST_TYPES = {
  * see data/motogpBikeTiers.js's own tier-count comment), the rest are
  * always on the table for any MotoGP satellite. */
 export function availableManufacturerRequests(team, categoryKey, tiersMap) {
-  const types = ["renew", "pressure", "switchManufacturer"];
   const tiers = tiersMap?.[team.name];
-  if (tiers?.includes("previous")) types.splice(2, 0, "customerTop");
+  const types = ["renew"];
+  // Presionar adelanta los paquetes de mejoras: solo los recibe la cliente-top
+  if (tiers?.includes("customerTop")) types.push("pressure");
+  if (tiers?.includes("previous")) types.push("customerTop");
+  types.push("switchManufacturer");
   return types;
 }
 
@@ -525,11 +528,10 @@ export function applyManufacturerRequestSuccess(requestType, team, motogpSeatTie
     };
   }
 
-  if (requestType === "pressure") {
-    const bumped = { ...team.bike };
-    Object.keys(bumped).forEach((k) => { bumped[k] = clamp(bumped[k] + 2, 1, 99); });
-    return { team: { ...team, bike: bumped }, motogpSeatTiers };
-  }
+  // Presionar ya no mejora la moto de golpe (+2 a todo, y se podía
+  // repetir cada GP): si sale bien, la marca os adelanta sus paquetes de
+  // mejoras unos GP (utils/factoryRelation.js, pressureUntil)
+  if (requestType === "pressure") return { team, motogpSeatTiers };
 
   if (requestType === "customerTop") {
     return { team: { ...team, manufacturerFavorNextSeason: true }, motogpSeatTiers };

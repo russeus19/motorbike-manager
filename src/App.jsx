@@ -13,6 +13,7 @@ import { ManufacturerNegotiationScreen } from "./components/ManufacturerNegotiat
 import { applyManufacturerRequestSuccess, tickManufacturerContract, applyPendingManufacturerSwitch, aiConsiderManufacturerSwitch } from "./utils/manufacturerNegotiation.js";
 import { SeatSelectionScreen } from "./components/SeatSelectionScreen.jsx";
 import { SatelliteNegotiationScreen } from "./components/SatelliteNegotiationScreen.jsx";
+import { acceptFactoryRenewal, afterFactoryRequest, buildFactoryView, factoryPackageOffset, factoryRelationAfterGp, playerIsMotoGpSatellite, rejectFactoryRequest, resolvePlayerFactoryExit } from "./utils/factoryRelation.js";
 import { applySatelliteOffer, buildSatelliteView, priorityTeamNames, rejectSatelliteRequest, resolvePlayerSatelliteContracts, revokeSatellitePriority, satelliteOfferChance, satellitesAfterGp, withSatelliteData } from "./utils/satelliteRelations.js";
 import { SeasonBikeRevealScreen } from "./components/SeasonBikeRevealScreen.jsx";
 import { snapshotFactoryBikes, advanceMotoGpCustomerQueue, DEFAULT_MOTOGP_BIKE_TIERS, reassignCustomerTopSeats, candidateSeatsByManufacturer, motoGpDevScaleFor, bikeForSeat, isRestrictedMotoGpSatellite } from "./data/motogpBikeTiers.js";
@@ -507,7 +508,13 @@ export default function MotorbikeManager() {
      for the seat-tier side of things is already built into
      reassignCustomerTopSeats, but the manufacturer-conversation UI
      itself is a player-facing tool only, for now). */
-  function resolveManufacturerRequest(requestType, outcome, targetManufacturer, offeredBikes) {
+  function resolveManufacturerRequest(requestType, outcome, targetManufacturer, offeredBikes, zone) {
+    // La confianza de tu fábrica: apretarla, que te diga que no o que se
+    // entere de que hablas con otras marcas tiene su coste
+    if (game?.factoryRelation) {
+      const { rel, note } = afterFactoryRequest(game.factoryRelation, requestType, zone || (outcome ? "favorable" : "frio"), round, seasonNumber);
+      setGame((g) => (g ? { ...g, factoryRelation: rel, notifications: note ? mergeNotificationItems(g.notifications, [{ type: "market", category: "motogp", text: note }], g.category) : g.notifications } : g));
+    }
     if (!outcome) return;
     const { team, motogpSeatTiers: nextTiers } = applyManufacturerRequestSuccess(requestType, playerTeam, motogpSeatTiers, category, targetManufacturer, offeredBikes);
     setPlayerTeam(() => team);
@@ -1993,6 +2000,25 @@ export default function MotorbikeManager() {
     else setPhase("season");
   }
 
+  // Paquetes de mejoras de MotoGP: a quién le llegan antes o después.
+  // Si llevas el oficial, a tus satélites con prioridad; si llevas un
+  // satélite, según la confianza de tu fábrica (utils/factoryRelation.js)
+  function packageOffsets(g, gpRound) {
+    const priority = priorityTeamNames(g);
+    if (priority) return priority;
+    if (!g?.factoryRelation || !playerIsMotoGpSatellite(g)) return null;
+    const offset = factoryPackageOffset(g.factoryRelation, gpRound);
+    return offset ? new Map([[g.playerTeam.name, offset]]) : null;
+  }
+
+  // Satélite de MotoGP: cómo está la relación con tu fábrica tras el GP
+  function factoryRelationAfterGpFor(g) {
+    const next = factoryRelationAfterGp(g);
+    const { factoryNotes = [], ...rest } = next;
+    if (!factoryNotes.length) return rest;
+    return { ...rest, notifications: mergeNotificationItems(rest.notifications, factoryNotes.map((text) => ({ type: "market", category: "motogp", text })), rest.category) };
+  }
+
   // Equipo oficial de MotoGP: cómo están sus satélites tras el GP
   // (satisfacción, peticiones, ultimátums, alquiler de motos)
   function satelliteRelationsAfterGp(g) {
@@ -3367,7 +3393,7 @@ export default function MotorbikeManager() {
     // pass — see advanceMotoGpCustomerQueue's own comment. Runs
     // regardless of which category is actually played; it finds
     // MotoGP's teams itself wherever they currently live.
-    const queueResult = advanceMotoGpCustomerQueue(playerAfterRenewals, rivalsAfterRenewals, nextOtherAfterRenewals, category, round, manufacturerCustomerQueue, motogpSeatTiers, notifQueue, priorityTeamNames(game));
+    const queueResult = advanceMotoGpCustomerQueue(playerAfterRenewals, rivalsAfterRenewals, nextOtherAfterRenewals, category, round, manufacturerCustomerQueue, motogpSeatTiers, notifQueue, packageOffsets(game, round));
     setGame((g) => (g ? {
       ...g,
       playerTeam: queueResult.playerTeam,
@@ -4281,7 +4307,7 @@ export default function MotorbikeManager() {
     // the rest-week path above — a race week is still a week, this
     // still needs to happen regardless of whether MotoGP itself is
     // the one racing right now.
-    const queueResult = advanceMotoGpCustomerQueue(playerTeamAfterSponsors, rivalsAfterRenewals, nextOtherCategoriesAfterRenewals, category, round, manufacturerCustomerQueue, motogpSeatTiers, notifQueue, priorityTeamNames(game));
+    const queueResult = advanceMotoGpCustomerQueue(playerTeamAfterSponsors, rivalsAfterRenewals, nextOtherCategoriesAfterRenewals, category, round, manufacturerCustomerQueue, motogpSeatTiers, notifQueue, packageOffsets(game, round));
 
     setGame((g) => (g ? {
       ...g,
@@ -4319,7 +4345,7 @@ export default function MotorbikeManager() {
     } : g));
     // Personal técnico: ofertas de rivales a los tuyos (las que dejaste
     // sin contestar un GP las decide la persona) y, a veces, una nueva
-    setGame((g) => (g ? concessionsAfterGpFor(bopAfterGp(retirementsAfterGp(satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests))))))) : g));
+    setGame((g) => (g ? concessionsAfterGpFor(bopAfterGp(retirementsAfterGp(factoryRelationAfterGpFor(satelliteRelationsAfterGp(brandRumorAfterGp(staffOffersAfterGp(loansAfterGp(g, poolRef.loanEvents, poolRef.loanRequests)))))))) : g));
 
     setPhase(strat?.skipLive ? "result" : "live-race");
   }
@@ -5390,7 +5416,12 @@ export default function MotorbikeManager() {
       // contentos que estén — ver utils/satelliteRelations.js
       const own = resolvePlayerSatelliteContracts(motogpTeamsForAiSwitch, finalPlayerTeamWithExpectation, game?.satelliteRelations, motogpStandingsForMarket, motogpTiersAfterBrands);
       if (own.notes.length) pushNotifications(own.notes.map((text) => ({ type: "market", category: "motogp", text })));
-      const resolved = resolveAiSatelliteMarket(own.teams, motogpStandingsForMarket, motogpTiersAfterBrands);
+      // Si llevas un satélite y tu fábrica decidió no renovarte, te vas
+      // con la marca que más te ofrezca (utils/factoryRelation.js)
+      const exit = resolvePlayerFactoryExit(own.teams, finalPlayerTeamWithExpectation, game?.factoryRelation, motogpStandingsForMarket, motogpTiersAfterBrands);
+      if (exit.note) pushNotifications([{ type: "market", category: "motogp", text: exit.note }]);
+      finalPlayerTeamWithExpectation = exit.teams.find((t) => t.id === finalPlayerTeamWithExpectation.id) || finalPlayerTeamWithExpectation;
+      const resolved = resolveAiSatelliteMarket(exit.teams, motogpStandingsForMarket, motogpTiersAfterBrands);
       evolvedRivals = resolved.filter((t) => t.id !== finalPlayerTeamWithExpectation.id);
     } else if (finalOther.motogp) {
       finalOther.motogp = { ...finalOther.motogp, teams: resolveAiSatelliteMarket(motogpTeamsForAiSwitch, motogpStandingsForMarket, motogpTiersAfterBrands) };
@@ -5432,7 +5463,8 @@ export default function MotorbikeManager() {
     // not yet reset to the fresh zeros a few lines below, so
     // performance is still judged on who actually raced this season.
     const motogpTeamsForReassignment = ctxCategory === "motogp"
-      ? [finalPlayerTeamWithExpectation, ...evolvedRivals]
+      // La confianza de tu fábrica (si llevas un satélite) cuenta al repartir la cliente-top
+      ? [game?.factoryRelation && game.factoryRelation.brand === finalPlayerTeamWithExpectation.manufacturer ? { ...finalPlayerTeamWithExpectation, factoryTrust: game.factoryRelation.mood } : finalPlayerTeamWithExpectation, ...evolvedRivals]
       : finalOther.motogp?.teams || [];
     if (motogpTeamsForReassignment.length) {
       // Always applied first, as the default — this is what an
@@ -5595,7 +5627,7 @@ export default function MotorbikeManager() {
         <SeasonScreen
           initialTab={resumeTab}
           onChangeLanguage={changeLanguage}
-          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, onToggleWildcard: toggleWildcard, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory: findRiderForStandings, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], loanRequests: (game?.loanRequests || []).filter((q) => q.round === round - 1), onAnswerLoan: answerLoanRequest, satellites: game ? buildSatelliteView(game) : [], onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
+          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, onToggleWildcard: toggleWildcard, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory: findRiderForStandings, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], loanRequests: (game?.loanRequests || []).filter((q) => q.round === round - 1), onAnswerLoan: answerLoanRequest, satellites: game ? buildSatelliteView(game) : [], factoryView: game ? buildFactoryView(game) : null, onFactoryRenew: () => setGame((g) => (g ? acceptFactoryRenewal(g) : g)), onFactoryReject: () => setGame((g) => (g ? rejectFactoryRequest(g) : g)), onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
           notifCount={sameGroupCategories(category).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
           onOpenSaveModal={() => openSaveModal(false)}
@@ -5763,6 +5795,8 @@ export default function MotorbikeManager() {
           allMotoGpTeams={category === "motogp" ? [playerTeam, ...rivalTeams] : (otherCategories.motogp?.teams || [])}
           accent={playerTeam.color}
           onResolve={resolveManufacturerRequest}
+          factoryRelation={game?.factoryRelation || null}
+          round={round}
           onClose={() => setManufacturerNegotiationOpen(false)}
         />
       )}

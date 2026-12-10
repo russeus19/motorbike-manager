@@ -318,14 +318,17 @@ export function advanceMotoGpCustomerQueue(playerTeam, rivalTeams, otherCategori
   // antes que al resto. Cada entrada recuerda a quién se ha entregado ya.
   const deliveries = {};
   Object.entries(queue).forEach(([mfr, entries]) => {
-    const dueFor = (e, team) => (priorityTeams?.has(team.name) ? e.dueRound - 1 : e.dueRound);
+    // priorityTeams: un Set (prioridad, un GP antes) o un Map nombre → GP de
+    // adelanto o retraso (la confianza de la fábrica en el jugador satélite)
+    const dueFor = (e, team) => e.dueRound + (priorityTeams instanceof Map ? (priorityTeams.get(team.name) ?? 0) : (priorityTeams?.has(team.name) ? -1 : 0));
     const customers = teams.filter((team) => team.manufacturer === mfr && tiersMap[team.name]?.includes("customerTop"));
     const touched = entries.filter((e) => customers.some((team) => dueFor(e, team) <= round && !(e.deliveredTo || []).includes(team.id)) || e.dueRound <= round);
     if (!touched.length) return;
     queue[mfr] = entries.map((e) => {
       const fresh = customers.filter((team) => dueFor(e, team) <= round && !(e.deliveredTo || []).includes(team.id));
       return fresh.length ? { ...e, deliveredTo: [...(e.deliveredTo || []), ...fresh.map((t) => t.id)] } : e;
-    }).filter((e) => e.dueRound > round);
+    // Se quita en cuanto le ha llegado a todos (con la confianza baja, un GP más tarde)
+    }).filter((e) => e.dueRound > round || customers.some((team) => !(e.deliveredTo || []).includes(team.id)));
     customers.forEach((team) => {
       const due = entries.filter((e) => dueFor(e, team) <= round && !(e.deliveredTo || []).includes(team.id));
       due.forEach((e) => {
@@ -580,6 +583,9 @@ export function candidateSeatsByManufacturer(tiersMap, allTeams, riderStandings)
       // nowhere", scaled by how much team prestige they actually
       // brought with them.
       if (teamObj?.justSwitchedManufacturer) score += clamp((teamObj.prestige ?? 0) * 0.4, 0, 90);
+      // El jugador satélite: lo que la marca confía en él (0-100) pesa al
+      // decidir quién se lleva la cliente-top (±90 con la confianza en los extremos)
+      if (Number.isFinite(teamObj?.factoryTrust)) score += (teamObj.factoryTrust - 55) * 2;
       return { ...s, score, customerTopSlots, guaranteed, promised };
     });
     scored.sort((a, b) => {

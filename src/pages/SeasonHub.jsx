@@ -31,6 +31,7 @@ import { TabKicker } from "../components/TabKit.jsx";
 import { useNarrow } from "../components/ProfileShell.jsx";
 import { textOnColor } from "../components/Broadcast.jsx";
 import { CircuitHero } from "../components/CircuitHero.jsx";
+import { FactoryRelationCard, factoryAsk } from "../components/FactoryRelation.jsx";
 import { Panel } from "../components/UIPrimitives.jsx";
 import { compactMoneyHub } from "../components/EscTile.jsx";
 import { EscuderiaBox } from "../components/EscuderiaBox.jsx";
@@ -58,7 +59,7 @@ import { overallRating } from "../utils/riders.js";
 import { initWarehouse } from "../utils/warehouseEngine.js";
 import { tx, txj } from "../i18n/index.js";
 
-export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [], dismissedAlerts = [], onDismissAlert, onRestoreAlert, satellites = [], onOpenSatellite, onRevokeSatellitePriority, loanRequests = [], onAnswerLoan, onToggleWildcard }) {
+export function SeasonScreen({ factoryView = null, onFactoryRenew, onFactoryReject, initialTab, onChangeLanguage, playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, runRace, onStartQualifying, saving, scale, openProfile, findRiderInCategory, notifCount, onOpenNotifications, freeAgents, onOpenSaveModal, onExitGame, onStartWarehouseProduction, onStartUrgentWarehouseProduction, onOpenTeamProfile, onStartFactoryUpgrade, onStartStaffUpgrade, onStartFactoryDowngrade, onStartStaffDowngrade, staffOffers, staffMarket, onHireStaff, onFireStaff, onRenewStaff, onRenewAllStaff, onRespondStaffOffer, onStartSportingDirectorUpgrade, onCancelScout, onChooseSponsorOffer, onSearchSponsor, onCancelSearchSponsor, onCancelSponsorContract, lastEconomySummary, seasonEconomyTotals, economyLog, gpHistory, marketRumors, marketNegotiations, onRespondToIncomingOffer, onOpenNegotiation, onOpenRiderProfileById, onOpenTeamProfileById, onOpenManufacturerProfile, manufacturerPreviousBikes, motogpSeatTiers, onContactManufacturer, onOpenPackageReview, seasonArchive, brandOffer = null, onRespondBrandOffer, satelliteOffers = [], onAcceptSatelliteOffer, onDeclineSatelliteOffers, manager = null, careerBoard = null, marketCallUps = [], dismissedAlerts = [], onDismissAlert, onRestoreAlert, satellites = [], onOpenSatellite, onRevokeSatellitePriority, loanRequests = [], onAnswerLoan, onToggleWildcard }) {
   const accent = playerTeam.color;
   const narrow = useNarrow();
   // Escudería: cuadro de mando con una tarjeta por área; la sección
@@ -160,6 +161,31 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
       action: { label: tx("Responder"), onClick: () => onOpenSatellite?.(v.name) },
     };
   });
+  // Satélite de MotoGP: lo que te pide tu fábrica y sus avisos (utils/factoryRelation.js)
+  const goFactory = () => { setSeasonTab("escuderia"); setTimeout(() => document.getElementById("factory-relation")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); };
+  const factoryItems = [];
+  if (factoryView && !factoryView.leaving) {
+    const w = factoryView.rel.warning;
+    const req = factoryView.rel.request;
+    if (w) {
+      const left = gpsLeft(w.deadlineRound, round);
+      factoryItems.push({
+        id: `factory-warn-${w.season}-${w.deadlineRound}`, target: "brand", urgency: "alta", Icon: Handshake, kind: factoryView.brand,
+        title: txj("{0} amenaza con no renovaros si la relación no mejora.", factoryView.brand),
+        deadline: { key: left <= 1 ? "gp" : null, text: left <= 1 ? tx("Antes del próximo GP") : txj("Plazo: {0} GP", left) },
+        action: { label: tx("Ver relación"), onClick: goFactory },
+      });
+    }
+    if (req) {
+      const left = gpsLeft(req.deadlineRound, round);
+      factoryItems.push({
+        id: `factory-req-${req.season}-${req.type}-${req.createdRound}`, target: "brand", urgency: "media", Icon: Handshake, kind: factoryView.brand,
+        title: factoryAsk(factoryView),
+        deadline: { key: left <= 1 && req.type !== "results" ? "gp" : null, text: left <= 1 ? tx("Antes del próximo GP") : txj("Plazo: {0} GP", left) },
+        action: { label: tx("Responder"), onClick: goFactory },
+      });
+    }
+  }
   // Peticiones de cesión de tus pilotos (utils/riderLoans.js)
   const [loanOpen, setLoanOpen] = useState(null);
   const loanItems = (loanRequests || []).map((q) => ({
@@ -171,7 +197,7 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
   const despachoItems = buildDespachoItems({
     priorityAlerts, career, missingParts, partLabel: (p) => WAREHOUSE_LABELS[p].toLowerCase(), seasonNumber,
     onAlert: (a) => handleAlertClick(a), onEvent: () => setEventForce(true), onBoard: () => goManager("career-board"),
-    extraItems: [...satelliteDespachoItems, ...loanItems],
+    extraItems: [...satelliteDespachoItems, ...factoryItems, ...loanItems],
   });
   // Descartados: no se recuerdan en Inicio ni cuentan en la pestaña durante esta temporada
   const dismissedIds = new Set((dismissedAlerts || []).filter((d) => d.season === seasonNumber).map((d) => d.id));
@@ -420,7 +446,12 @@ export function SeasonScreen({ initialTab, onChangeLanguage, playerTeam, rivalTe
 
           {(isRestrictedMotoGpSatellite(playerTeam, category) && onContactManufacturer) || (playerTeam.concessions?.seasonsLeft ?? 0) > 0 || (brandOffer && onRespondBrandOffer) || (satelliteOffers.length > 0 && onAcceptSatelliteOffer) ? (
           <div className="-mt-4">
-            {isRestrictedMotoGpSatellite(playerTeam, category) && onContactManufacturer && (
+            {factoryView && onContactManufacturer && (
+              <div className="mt-4">
+                <FactoryRelationCard view={factoryView} accent={accent} onContact={onContactManufacturer} onRenew={onFactoryRenew} onReject={onFactoryReject} onOpenRider={onOpenRiderProfileById} />
+              </div>
+            )}
+            {!factoryView && isRestrictedMotoGpSatellite(playerTeam, category) && onContactManufacturer && (
               <button onClick={onContactManufacturer}
                 className="w-full mt-4 flex items-center gap-3 rounded-lg px-3.5 py-3 text-left"
                 style={{ background: `${accent}1F`, border: `1px solid ${accent}55` }}>
