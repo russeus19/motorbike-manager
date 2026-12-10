@@ -9,55 +9,76 @@ import { rollInjury } from "./raceSimulation.js";
 import { clamp, pick, randInt } from "./random.js";
 
 /* ======================================================================
-   TEST DE MOTOGP
+   TEST DE MOTOGP: EL BOX
    ======================================================================
-   El calendario real de 2026 (motogp.com, enero de 2026):
+   Calendario real de 2026 (motogp.com, enero de 2026):
      - Shakedown de Sepang (3 días): probadores, novatos y marcas en rango
-       D. El probador filtra lo que ha traído la fábrica y se decide qué
-       viaja a Sepang (como mucho 3 cosas).
-     - Test de Sepang (3 días): los titulares comparan las piezas nuevas
-       con las de ahora. Al acabar se homologan aerodinámica y motor y se
-       deciden los prototipos.
-     - Test de Buriram (2 días), en el circuito de la primera carrera:
-       preparar el arranque. Al acabar se elige la base de puesta a punto
-       de cada piloto (frenada, equilibrada o paso por curva).
-     - En temporada: test oficiales de un día tras el GP de España (Jerez)
-       y el de Cataluña (Barcelona); lunes no oficiales tras Brno y Austria
-       (solo probadores, o titulares de una marca en rango D).
-     - Valencia, tras la última carrera: primer contacto con la moto del
-       año siguiente y hacia dónde llevarla.
+       D. Se filtra lo que ha traído la fábrica y se decide qué viaja a
+       Sepang (como mucho 2 piezas nuevas).
+     - Test de Sepang (3 días): se comparan las piezas nuevas y al acabar
+       se homologan aerodinámica y motor y se deciden los prototipos.
+     - Test de Buriram (2 días), en el circuito de la primera carrera: se
+       busca la puesta a punto con la que empezar la temporada.
+     - En temporada: un día tras el GP de España (Jerez) y el de Cataluña
+       (Barcelona); lunes no oficiales tras Brno y Austria (solo
+       probadores, o titulares de una marca en rango D).
+     - Valencia, tras la última carrera: la moto del año siguiente.
    Fuera de esos días solo rueda el probador (test privados), con los
    neumáticos de test que dé el rango de concesiones (A 170, B 190, C 220,
    D 260) y nunca en el parón de verano.
 
-   Cada día se decide un programa para el equipo; el probador, mientras,
-   sigue con lo que menos se conoce. Lo que da una pieza se ve en tiempo
-   por vuelta (SEC_PER_PACE) con una horquilla que se estrecha al rodarla.
-   La lluvia resta (y en mojado no hay simulación) y cada día tiene riesgo
-   de caída, con lesión posible.
-
-   Lo que no se dedique a la puesta a punto o a la simulación lo paga el
-   equipo en las primeras carreras frente a un programa de referencia, que
-   es lo que hacen los rivales (la IA no tiene pantalla de test). */
+   Cada día tiene dos tandas (mañana y tarde). En cada una se monta la moto
+   de cada piloto pieza a pieza (versión actual o nueva de motor, carenado,
+   chasis, frenos y electrónica), con su mapa de electrónica, su base de
+   suspensión y el neumático, y se elige tanda corta (buscar tiempo) o
+   larga (ritmo de carrera). Cada vuelta sale de:
+     - lo que da de verdad cada pieza montada (oculto);
+     - el equilibrio de la moto: cada pieza nueva la desplaza hacia la
+       frenada o hacia el paso por curva (oculto), la suspensión lo
+       corrige, y lo que pide cada piloto en ese circuito depende de su
+       estilo. Una pieza buena con la suspensión de antes puede ir peor;
+     - el mapa de electrónica frente al estilo del piloto;
+     - el neumático (blando, medio, duro: agarre y caída), la gasolina en
+       las tandas largas, la pista que mejora con las tandas, la confianza
+       del piloto y un poco de azar (y algún error).
+   Al volver, el piloto dice qué nota. Lo que se elige al final es lo que
+   corre: piezas homologadas y, para los primeros GP, la base de
+   suspensión y el mapa de cada piloto (frente a una puesta a punto normal,
+   que es lo que llevan los rivales: la IA no tiene box). */
 
 export const MOTOGP_TESTS = {
-  shakedown: { circuit: 18, days: 3, who: "shakedown", phase: "pre", next: "sepang", rain: 0.25 },
-  sepang: { circuit: 18, days: 3, who: "all", phase: "pre", next: "buriram", rain: 0.25 },
-  buriram: { circuit: 0, days: 2, who: "all", phase: "pre", next: null, rain: 0.12 },
+  shakedown: { circuit: 18, days: 3, who: "shakedown", phase: "pre", next: "sepang", rain: 0.22 },
+  sepang: { circuit: 18, days: 3, who: "all", phase: "pre", next: "buriram", rain: 0.22 },
+  buriram: { circuit: 0, days: 2, who: "all", phase: "pre", next: null, rain: 0.1 },
   jerez: { circuit: 3, days: 1, who: "all", phase: "in", afterRound: 3, rain: 0.08 },
   barcelona: { circuit: 5, days: 1, who: "all", phase: "in", afterRound: 5, rain: 0.1 },
-  brno: { circuit: 8, days: 1, who: "tester", phase: "in", afterRound: 8, rain: 0.2, unofficial: true },
-  austria: { circuit: 14, days: 1, who: "tester", phase: "in", afterRound: 14, rain: 0.25, unofficial: true },
-  valencia: { circuit: 21, days: 1, who: "all", phase: "post", afterRound: 21, rain: 0.15 },
-  private: { circuit: 13, days: 1, who: "tester", phase: "in", rain: 0.15, unofficial: true },
+  brno: { circuit: 8, days: 1, who: "tester", phase: "in", afterRound: 8, rain: 0.18, unofficial: true },
+  austria: { circuit: 14, days: 1, who: "tester", phase: "in", afterRound: 14, rain: 0.22, unofficial: true },
+  valencia: { circuit: 21, days: 1, who: "all", phase: "post", afterRound: 21, rain: 0.12 },
+  private: { circuit: 13, days: 1, who: "tester", phase: "in", rain: 0.12, unofficial: true },
 };
 
+export const RUNS_PER_DAY = 2;
 export const SHORTLIST_MAX = 2;
-// Ritmo del juego → segundos por vuelta (solo para enseñarlo): un punto de
-// un área de la moto son unas 3-4 centésimas
+// Ritmo del juego ↔ segundos por vuelta: un punto de un área de la moto
+// son unas 3-4 centésimas
 export const SEC_PER_PACE = 0.5;
-const PACE_PER_AREA_POINT = 0.07; // 0,35 de peso de la moto entre 5 áreas
-const SETUP_BASE_GPS = 4;
+const SEC_PER_AREA_POINT = 0.035;
+export const SHORT_LAPS = 4;
+export const LONG_LAPS = 10;
+
+export const SLOTS = ["motor", "aero", "chasis", "freno", "electronica"];
+const SLOT_BAL_WEIGHT = { motor: 0.5, aero: 1, chasis: 1, freno: 0.6, electronica: 0.3, moto: 1 };
+export const MAPS = ["suave", "normal", "agresivo"];
+export const SUSPS = ["frenada", "equilibrada", "curva"];
+export const TYRES = ["blando", "medio", "duro"];
+const SUSP_SHIFT = { frenada: 0.5, equilibrada: 0, curva: -0.5 };
+const TYRE = {
+  blando: { grip: -0.3, from: 2, deg: 0.1 },
+  medio: { grip: -0.12, from: 4, deg: 0.05 },
+  duro: { grip: 0, from: 7, deg: 0.025 },
+};
+const MAP_DEG = { suave: 0.8, normal: 1, agresivo: 1.3 };
 
 export function testName(eventId) {
   return {
@@ -70,14 +91,14 @@ export function testName(eventId) {
 /** Para qué sirve cada test (lo que se enseña arriba). */
 export function testObjective(eventId, nextYear) {
   return {
-    shakedown: tx("El probador filtra lo que ha traído la fábrica. Al acabar elegís qué viaja a Sepang: como mucho {0} cosas.", SHORTLIST_MAX),
-    sepang: tx("Los titulares comparan las piezas nuevas con las de ahora. Al acabar se homologan la aerodinámica y el motor, y se deciden los prototipos."),
-    buriram: tx("Se prepara la primera carrera en su propio circuito. Al acabar elegís la base de puesta a punto de cada piloto para los primeros GP."),
-    jerez: tx("Un día para probar las piezas nuevas o seguir afinando la moto."),
-    barcelona: tx("Un día para probar las piezas nuevas o seguir afinando la moto."),
-    brno: tx("Solo rueda el probador: un día para adelantar trabajo."),
-    austria: tx("Solo rueda el probador: un día para adelantar trabajo."),
-    valencia: tx("Primer contacto con la moto de {0}. Al acabar decidís hacia dónde llevarla.", nextYear),
+    shakedown: tx("Rueda el probador (y los novatos): primera criba de lo que ha traído la fábrica. Si son más de {0} piezas nuevas, al acabar elegís cuáles viajan a Sepang.", SHORTLIST_MAX),
+    sepang: tx("Montad la moto pieza a pieza y comparad. Al acabar se homologan el motor y el carenado, y se deciden los prototipos."),
+    buriram: tx("Circuito de la primera carrera: buscad la suspensión y el mapa de cada piloto. Con lo que elijáis empieza la temporada."),
+    jerez: tx("Un día para probar lo que ha llegado y afinar la moto para los dos GP siguientes."),
+    barcelona: tx("Un día para probar lo que ha llegado y afinar la moto para los dos GP siguientes."),
+    brno: tx("Solo rueda el probador: un día para probar lo que ha llegado."),
+    austria: tx("Solo rueda el probador: un día para probar lo que ha llegado."),
+    valencia: tx("Primer contacto con la moto de {0}: comparadla con la actual. Al acabar decidís hacia dónde llevarla.", nextYear),
   }[eventId] || "";
 }
 
@@ -119,15 +140,14 @@ export function testParticipants(team, eventId, { stayingIds = null, incoming = 
 const SPEC_DOWNSIDES = { motor: ["electronica", "chasis"], aero: ["freno", "motor"] };
 const SPEC_FIELD = { motor: "engineSpec", aero: "aeroSpec" };
 
-/** La versión nueva que lleva la marca a la pretemporada: más rendimiento
- * en esa área, con una contrapartida posible. */
+/** La versión nueva que lleva la marca a la pretemporada. */
 export function makeSpec(team, season, area) {
   const { factory } = ensureRD(team);
   const gain = randInt(1, 3) + (factory.level >= 75 ? 1 : 0);
   const hasDown = Math.random() < 0.6;
   const downsideArea = hasDown ? pick(SPEC_DOWNSIDES[area]) : null;
   const downsideAmount = hasDown ? randInt(1, 2) + (gain >= 4 ? 1 : 0) : 0;
-  return { season, homologated: null, b: { area, gain, downsideArea, downsideAmount, est: makeEstimate(gain, benchWidth(team)) } };
+  return { season, homologated: null, b: { area, gain, downsideArea, downsideAmount, est: makeEstimate(gain, benchWidth(team)), bal: randomBalance(area) } };
 }
 export const makeEngineSpec = (team, season) => makeSpec(team, season, "motor");
 
@@ -150,7 +170,6 @@ export function homologateSpec(team, area, choice) {
 }
 export const homologateEngine = (team, choice) => homologateSpec(team, "motor", choice);
 
-/** La IA homologa también las suyas: lectura imperfecta y su perfil. */
 function aiHomologate(team, season, area) {
   const spec = makeSpec(team, season, area);
   const b = spec.b;
@@ -180,26 +199,43 @@ export function aiEnginesForGrid(teams, season, tiers) {
   return out;
 }
 
-/** Sigue abierta a pruebas: hasta homologarla (el motor, todo el año en
- * rango D). */
 export function specOpen(team, season, area) {
   const spec = team?.[SPEC_FIELD[area]];
   return !!spec && spec.season === season && !spec.homologated;
 }
 export const engineOpen = (team, season) => specOpen(team, season, "motor");
 
-/* ---------- Lo que se puede probar ---------- */
+/* ---------- Las piezas ---------- */
 
-/** Todas las piezas con horquilla: [{ key, kind, area, label, obj, trueGain }]. */
+/** Hacia dónde desplaza el equilibrio una pieza nueva (+ frenada, − curva). */
+function randomBalance(area) {
+  const scale = area === "aero" || area === "chasis" ? 0.55 : 0.35;
+  return Math.round((Math.random() * 2 - 1) * scale * 100) / 100;
+}
+
+/** Las piezas nuevas que aún no tienen su equilibrio oculto lo reciben. */
+export function withHiddenBalance(team) {
+  const fix = (p) => (Number.isFinite(p.bal) ? p : { ...p, bal: randomBalance(p.area) });
+  const specFix = (spec) => (spec?.b && !Number.isFinite(spec.b.bal) ? { ...spec, b: { ...spec.b, bal: randomBalance(spec.b.area || "motor") } } : spec);
+  return {
+    ...team,
+    pendingPackages: (team.pendingPackages || []).map(fix),
+    pendingPrototypes: (team.pendingPrototypes || []).map(fix),
+    ...(team.engineSpec ? { engineSpec: specFix(team.engineSpec) } : {}),
+    ...(team.aeroSpec ? { aeroSpec: specFix(team.aeroSpec) } : {}),
+  };
+}
+
+/** Todas las piezas con horquilla: [{ key, kind, area, label, short, phrase, obj, trueGain }]. */
 export function testableItems(team, session) {
   const valencia = session?.eventId === "valencia";
   const out = [];
   if (!valencia) {
-    (team.pendingPackages || []).filter((p) => p.est).forEach((p) => out.push({ key: `pkg:${p.id}`, kind: "pkg", area: p.area, label: tx("Paquete de {0}", BIKE_LABELS[p.area]), phrase: tx("el paquete de {0}", BIKE_LABELS[p.area].toLowerCase()), obj: p, trueGain: p.gain }));
-    if (specOpen(team, session?.season, "aero")) out.push({ key: "aero", kind: "aero", area: "aero", label: tx("Carenado nuevo"), phrase: tx("el carenado nuevo"), obj: team.aeroSpec.b, trueGain: team.aeroSpec.b.gain });
-    if (specOpen(team, session?.season, "motor")) out.push({ key: "engine", kind: "engine", area: "motor", label: tx("Motor nuevo"), phrase: tx("el motor nuevo"), obj: team.engineSpec.b, trueGain: team.engineSpec.b.gain });
+    (team.pendingPackages || []).filter((p) => p.est).forEach((p) => out.push({ key: `pkg:${p.id}`, kind: "pkg", area: p.area, label: tx("Paquete de {0}", BIKE_LABELS[p.area]), short: tx("Paquete"), phrase: tx("el paquete de {0}", BIKE_LABELS[p.area].toLowerCase()), obj: p, trueGain: p.gain }));
+    if (specOpen(team, session?.season, "aero")) out.push({ key: "aero", kind: "aero", area: "aero", label: tx("Carenado nuevo"), short: tx("Nuevo"), phrase: tx("el carenado nuevo"), obj: team.aeroSpec.b, trueGain: team.aeroSpec.b.gain });
+    if (specOpen(team, session?.season, "motor")) out.push({ key: "engine", kind: "engine", area: "motor", label: tx("Motor nuevo"), short: tx("Nuevo"), phrase: tx("el motor nuevo"), obj: team.engineSpec.b, trueGain: team.engineSpec.b.gain });
   }
-  (team.pendingPrototypes || []).filter((p) => p.est).forEach((p) => out.push({ key: `proto:${p.id}`, kind: "proto", area: p.area, label: tx("Prototipo de {0}", BIKE_LABELS[p.area]), phrase: tx("el prototipo de {0}", BIKE_LABELS[p.area].toLowerCase()), obj: p, trueGain: p.trueGain }));
+  (team.pendingPrototypes || []).filter((p) => p.est).forEach((p) => out.push({ key: `proto:${p.id}`, kind: "proto", area: p.area, label: tx("Prototipo de {0}", BIKE_LABELS[p.area]), short: tx("Prototipo"), phrase: tx("el prototipo de {0}", BIKE_LABELS[p.area].toLowerCase()), obj: p, trueGain: p.trueGain }));
   return out;
 }
 
@@ -207,48 +243,73 @@ export function itemByKey(team, key, session = null) {
   return testableItems(team, session || { season: team?.engineSpec?.season ?? team?.aeroSpec?.season }).find((i) => i.key === key) || null;
 }
 
-/** Los programas que se pueden elegir hoy. */
-export function dayOptions(team, session) {
-  const ev = session.eventId;
+export const SLOT_LABEL = { motor: () => tx("Motor"), aero: () => tx("Carenado"), chasis: () => tx("Chasis"), freno: () => tx("Frenos"), electronica: () => tx("Electrónica"), moto: () => tx("Moto") };
+
+/** Las piezas que se pueden montar en este test, por hueco:
+ * [{ slot, versions: [{ key: "base" | itemKey, label }] }]. */
+export function boxSlots(team, session) {
   let items = testableItems(team, session);
-  if (ev === "sepang" && session.shortlist) items = items.filter((i) => session.shortlist.includes(i.key));
-  if (ev === "buriram") items = items.filter((i) => i.kind === "pkg");
-  const hasKm = (team.activeProjects || []).some((p) => p.kind === "dev" && p.remaining > 1);
-  const hasTitular = session.participants.some((p) => p.role === "titular");
-  const opts = [];
-  const tryLabel = MOTOGP_TESTS[ev]?.who === "all" ? (i) => tx("Comparar: {0}", i.label) : (i) => tx("Probar: {0}", i.label);
-  if (ev === "valencia") {
-    if (session.nextBike) opts.push({ key: "nextbike", kind: "nextbike", label: tx("Evaluar la moto nueva"), sub: tx("Qué le falta a la moto del año que viene") });
-    opts.push({ key: "setup", kind: "setup", label: tx("Puesta a punto de la moto nueva"), sub: tx("Ventaja de confianza para la pretemporada (también los fichajes)") });
-    items.forEach((i) => opts.push({ key: i.key, kind: i.kind, label: tryLabel(i), sub: timeRangeLabel(i.obj.est) }));
-    return opts;
-  }
-  if (ev === "buriram" && hasTitular) opts.push({ key: "bases", kind: "bases", label: tx("Probar las bases de puesta a punto"), sub: tx("Cada titular prueba la moto preparada para frenar y para pasar rápido por curva") });
-  items.forEach((i) => opts.push({ key: i.key, kind: i.kind, label: tryLabel(i), sub: timeRangeLabel(i.obj.est) }));
-  if (hasTitular && ev !== "shakedown") {
-    opts.push({ key: "setup", kind: "setup", label: tx("Puesta a punto"), sub: tx("Los titulares ganan confianza con la moto") });
-    opts.push({ key: "racesim", kind: "racesim", label: tx("Simulación de carrera"), sub: tx("Datos de neumáticos y consumo para las carreras siguientes") });
-  }
-  if (hasKm && MOTOGP_TESTS[ev]?.who !== "all") opts.push({ key: "km", kind: "km", label: tx("Kilómetros para los proyectos"), sub: tx("El probador adelanta el desarrollo en marcha") });
-  return opts;
+  if (session.eventId === "sepang" && session.shortlist) items = items.filter((i) => session.shortlist.includes(i.key) || i.kind === "proto");
+  const out = [];
+  if (session.eventId === "valencia" && session.nextBike) out.push({ slot: "moto", versions: [{ key: "base", label: tx("Actual") }, { key: "nextbike", label: tx("La nueva") }] });
+  SLOTS.forEach((slot) => {
+    const here = items.filter((i) => i.area === slot);
+    if (!here.length) return;
+    const count = {};
+    out.push({ slot, versions: [{ key: "base", label: tx("Actual") }, ...here.map((i) => {
+      count[i.short] = (count[i.short] || 0) + 1;
+      const n = here.filter((x) => x.short === i.short).length > 1 ? ` ${count[i.short]}` : "";
+      return { key: i.key, label: `${i.short}${n}` };
+    })] });
+  });
+  return out;
+}
+
+export const defaultConfig = () => ({ motor: "base", aero: "base", chasis: "base", freno: "base", electronica: "base", moto: "base", map: "normal", susp: "equilibrada", tyre: "medio", run: "corta" });
+
+/** La configuración que define el tiempo (sin neumático ni tipo de tanda). */
+export function configKey(cfg) {
+  return ["moto", ...SLOTS].map((s) => cfg[s] || "base").join("|") + `|${cfg.map}|${cfg.susp}`;
 }
 
 /* ---------- Sesión ---------- */
 
-export function startTestSession(team, eventId, { season, round, satellite = false, participants, nextBike = null, tally = null, days = null }) {
+const round1 = (v) => Math.round(v * 10) / 10;
+const round2 = (v) => Math.round(v * 100) / 100;
+
+function circuitBraking(circuitIndex) {
+  const t = CIRCUIT_PROFILES[circuitIndex]?.tech;
+  if (!t) return 0;
+  return clamp(((t.freno + t.motor) - (t.chasis + t.aero)) / 2 / 30, -1, 1);
+}
+
+/** Lo que pide cada piloto en un circuito: equilibrio ideal y mapa. */
+function riderNeeds(rider, circuitIndexes) {
+  const s = ridingStyle(rider);
+  const b = circuitIndexes.reduce((sum, i) => sum + circuitBraking(i), 0) / Math.max(1, circuitIndexes.length);
+  const lowGrip = circuitIndexes.some((i) => CIRCUIT_PROFILES[i]?.tags?.includes("Poco agarre"));
+  return {
+    ideal: round2(clamp(0.3 * (s / 2.5) + 0.6 * b + (Math.random() * 2 - 1) * 0.08, -0.9, 0.9)),
+    map: s > 0.7 && !lowGrip ? "agresivo" : s < -0.7 || lowGrip ? "suave" : "normal",
+  };
+}
+
+export function startTestSession(team, eventId, { season, round, satellite = false, participants, nextBike = null, tally = null, days = null, refTimes = {} }) {
   const ev = MOTOGP_TESTS[eventId];
   const n = days || ev.days;
-  // El tiempo de cada día: seco, mixto (llueve por la tarde) o mojado
-  const weather = Array.from({ length: n }, () => { const x = Math.random(); return x < ev.rain * 0.4 ? 1 : x < ev.rain ? 0.5 : 0; });
+  const runs = n * RUNS_PER_DAY;
+  // El tiempo de cada tanda (las tardes, más lluvia)
+  const weather = Array.from({ length: runs }, (_, i) => (Math.random() < ev.rain * (i % 2 ? 1.3 : 0.7) ? 1 : 0));
+  const needs = {};
+  participants.forEach(({ rider }) => { needs[rider.id] = riderNeeds(rider, [ev.circuit]); });
   const session = {
-    eventId, season, round, days: n, dayIndex: 0, weather, satellite, nextBike,
+    eventId, season, round, days: n, runs, runIndex: 0, weather, satellite, nextBike,
     participants: participants.map((p) => ({ id: p.rider.id, role: p.role, rider: p.role === "fichaje" ? p.rider : null })),
-    choice: null, shortlist: eventId === "sepang" ? tally?.shortlist ?? null : null,
-    setupDays: {}, raceSimDays: {}, laps: {}, best: {}, crashes: [], lastDay: null, history: [],
-    tally: tally || { setup: {}, racesim: {} },
-    bases: eventId === "buriram" ? makeSetupBases(team, participants) : null,
+    shortlist: eventId === "sepang" ? tally?.shortlist ?? null : null,
+    configs: {}, results: {}, confGain: {}, laps: {}, best: {}, crashes: [], lastRun: null,
+    needs, refTimes, tally: tally || { setup: {}, racesim: {} },
   };
-  session.choice = dayOptions(team, session)[0]?.key ?? null;
+  participants.forEach(({ rider }) => { session.configs[rider.id] = defaultConfig(); session.results[rider.id] = []; });
   return session;
 }
 
@@ -259,12 +320,14 @@ export function sessionRiders(session, team) {
 }
 
 export function sessionDone(session) {
-  return session.dayIndex >= session.days;
+  return session.runIndex >= session.runs;
 }
 
-/* ---------- Un día de test ---------- */
+export function runLabel(i) {
+  return { day: Math.floor(i / RUNS_PER_DAY) + 1, half: i % RUNS_PER_DAY === 0 ? tx("mañana") : tx("tarde") };
+}
 
-const round1 = (v) => Math.round(v * 10) / 10;
+/* ---------- Una tanda ---------- */
 
 function readingQuality(participant, team) {
   return participant.role === "probador" ? clamp(testRiderQuality(participant.rider) * 1.1, 0, 1) : riderFeedbackQuality(participant.rider, team);
@@ -279,16 +342,59 @@ export function readEstimate(est, trueVal, q, wet) {
   return { ...est, c: round1(est.c + (m - est.c) * k), w: round1(Math.max(0.6, est.w * (1 - 0.28 * eff * (0.6 + q * 0.6)))), n: (est.n || 0) + 1 };
 }
 
-function opinionTone(rider, trueGain, downside, area, q) {
-  const feel = partFeelDelta(rider, area, trueGain);
-  const net = trueGain - (downside || 0) + feel * 0.4 + (Math.random() * 2 - 1) * (1.2 - q) * 3;
-  return net >= 2 ? "favorable" : net <= -0.5 ? "desfavorable" : "neutral";
+const gauss = () => { let u = 0; for (let i = 0; i < 6; i++) u += Math.random(); return (u - 3) / 1.22; };
+
+/** Lo que pasa con una configuración (en segundos por vuelta, + = más lento). */
+function configEffects(team, session, cfg, needs) {
+  let parts = 0;
+  let bal = SUSP_SHIFT[cfg.susp] || 0;
+  const mounted = [];
+  if (session.eventId === "valencia" && cfg.moto === "nextbike" && session.nextBike) {
+    parts -= session.nextBike.trueAvg * 5 * SEC_PER_AREA_POINT;
+    bal += (session.nextBike.bal || 0) * SLOT_BAL_WEIGHT.moto;
+  }
+  SLOTS.forEach((slot) => {
+    const key = cfg[slot];
+    if (!key || key === "base") return;
+    const it = itemByKey(team, key, session);
+    if (!it) return;
+    mounted.push(it);
+    parts -= (it.trueGain - (it.obj.downsideAmount || 0)) * SEC_PER_AREA_POINT;
+    bal += (it.obj.bal || 0) * SLOT_BAL_WEIGHT[slot];
+  });
+  const balDiff = bal - needs.ideal;
+  const balPen = Math.min(0.6, 0.45 * balDiff * balDiff);
+  const steps = Math.abs(MAPS.indexOf(cfg.map) - MAPS.indexOf(needs.map));
+  const mapEff = steps === 0 ? -0.05 : steps === 1 ? 0.03 : 0.12;
+  return { parts, balDiff, balPen, mapEff, mounted };
+}
+
+function riderComment(p, fx, cfg, laps, q) {
+  // Lo que más pesa, y a veces el piloto se equivoca de diagnóstico
+  const issues = [];
+  if (Math.abs(fx.balDiff) > 0.3) issues.push({ w: fx.balPen, text: fx.balDiff > 0 ? tx("La moto no gira: en el paso por curva se me va de delante.") : tx("No consigo parar la moto: en las frenadas se mueve demasiado."), tone: "desfavorable" });
+  if (fx.mapEff >= 0.03) {
+    const wantsMore = MAPS.indexOf(cfg.map) < MAPS.indexOf(p.needsMap);
+    issues.push({ w: fx.mapEff, text: wantsMore ? tx("Me falta empuje a la salida de las curvas.") : tx("Patina demasiado al abrir gas."), tone: "neutral" });
+  }
+  if (cfg.run === "larga" && laps.length >= 8) {
+    const drop = laps[laps.length - 1].t - Math.min(...laps.slice(1, 4).map((l) => l.t));
+    if (drop > 0.55) issues.push({ w: drop * 0.4, text: tx("El neumático cae mucho al final de la tanda."), tone: "neutral" });
+  }
+  issues.sort((a, b) => b.w - a.w);
+  let top = issues[0];
+  if (top && Math.random() < (1 - q) * 0.35) {
+    // Diagnóstico equivocado: dice lo contrario del equilibrio
+    if (Math.abs(fx.balDiff) > 0.3) top = { ...top, text: fx.balDiff > 0 ? tx("No consigo parar la moto: en las frenadas se mueve demasiado.") : tx("La moto no gira: en el paso por curva se me va de delante.") };
+  }
+  if (!top) return { text: fx.mounted.length ? tx("La moto va bien así: poco que tocar.") : tx("Buenas sensaciones: la moto va bien."), tone: "favorable" };
+  return top;
 }
 
 const OPINION_TEXT = {
-  favorable: [(x) => tx("Vuelve contento al box: con {0} la moto va mejor.", x), (x) => tx("Le convence {0}: nota la mejora desde la primera vuelta.", x)],
-  neutral: [(x) => tx("Con {0} no nota gran diferencia: habrá que darle más vueltas.", x)],
-  desfavorable: [(x) => tx("No se fía de {0}: dice que la moto va peor así.", x), (x) => tx("Vuelve con dudas: {0} no le termina de convencer.", x)],
+  favorable: (x) => tx("Con {0} va mejor, lo nota.", x),
+  neutral: (x) => tx("Con {0} no nota gran diferencia.", x),
+  desfavorable: (x) => tx("No se fía de {0}.", x),
 };
 
 function updateItem(team, key, fn) {
@@ -301,202 +407,201 @@ function updateItem(team, key, fn) {
   return team;
 }
 
-/* Base de puesta a punto (Buriram): cuánto ritmo da a cada piloto en los
-   primeros GP prepararla para frenar o para el paso por curva. Depende de
-   su estilo y de cómo son esos circuitos (Tailandia, Brasil, Austin y
-   Jerez). Se guarda en la sesión; probándola se ve con una horquilla. */
-function openingBraking() {
-  const list = [0, 1, 2, 3].map((i) => CIRCUIT_PROFILES[i]?.tech).filter(Boolean);
-  const b = list.reduce((s, t) => s + ((t.freno + t.motor) - (t.chasis + t.aero)) / 2 / 30, 0) / Math.max(1, list.length);
-  return clamp(b, -1, 1);
-}
-
-function makeSetupBases(team, participants) {
-  const b = openingBraking();
-  const out = {};
-  participants.filter((p) => p.role === "titular").forEach(({ rider }) => {
-    const s = ridingStyle(rider);
-    const frenada = round1((0.1 * s + 0.35 * b + (Math.random() * 2 - 1) * 0.12) * 10) / 10;
-    const curva = round1((-0.1 * s - 0.35 * b + (Math.random() * 2 - 1) * 0.12) * 10) / 10;
-    out[rider.id] = { frenada: { v: frenada, est: { c: round1(frenada + (Math.random() * 2 - 1) * 0.3), w: 0.5, n: 0 } }, curva: { v: curva, est: { c: round1(curva + (Math.random() * 2 - 1) * 0.3), w: 0.5, n: 0 } } };
-  });
-  return out;
-}
-
-function readBase(est, v, q, wet) {
-  const eff = wet ? 0.5 : 1;
-  const m = v + (Math.random() * 2 - 1) * (0.08 + (1 - q) * 0.2);
-  return { c: Math.round((est.c + (m - est.c) * 0.55 * eff) * 100) / 100, w: Math.max(0.06, Math.round(est.w * (1 - 0.35 * eff) * 100) / 100), n: (est.n || 0) + 1 };
-}
-
-/** El probador, cuando el equipo hace otra cosa: lo que menos se conoce. */
-function testerAutoJob(team, session) {
-  let items = testableItems(team, session);
-  if (session.eventId === "sepang" && session.shortlist) items = items.filter((i) => session.shortlist.includes(i.key));
-  if (items.length) return items.slice().sort((a, b) => (a.obj.est?.n || 0) - (b.obj.est?.n || 0))[0].key;
-  return (team.activeProjects || []).some((p) => p.kind === "dev" && p.remaining > 1) ? "km" : null;
+/** Qué hace una pieza con el equilibrio, según lo visto en pista. */
+export function balanceHint(obj) {
+  if (!obj?.balEst || !obj.balEst.n) return null;
+  if (obj.balEst.c > 0.15) return tx("La hace más de frenada");
+  if (obj.balEst.c < -0.15) return tx("La hace más de paso por curva");
+  return tx("Apenas cambia el equilibrio");
 }
 
 /**
- * Rueda el día de hoy con el programa elegido (session.choice). Devuelve
- * { session, team, notes } con el equipo actualizado (horquillas,
- * lesiones, proyectos) y el parte del día (session.lastDay).
+ * Rueda la tanda actual: cada piloto con su configuración. Devuelve
+ * { session, team, notes }; session.lastRun.byRider tiene las vueltas.
+ * refTimes: la vuelta de referencia de cada piloto con la moto actual en
+ * este circuito (de la simulación de clasificación).
  */
-export function runTestDay(session, team, { roundsLeft = 22 } = {}) {
-  const wetDay = session.weather[session.dayIndex] || 0;
-  const circuit = CIRCUIT_PROFILES[MOTOGP_TESTS[session.eventId]?.circuit ?? 13];
-  const choice = dayOptions(team, session).some((o) => o.key === session.choice) ? session.choice : dayOptions(team, session)[0]?.key;
+export function runBoxRun(session, team, { roundsLeft = 22, refTimes = null } = {}) {
+  const wet = !!session.weather[session.runIndex];
+  const ev = MOTOGP_TESTS[session.eventId];
+  const circuit = CIRCUIT_PROFILES[ev?.circuit ?? 13];
   let t = team;
-  const s = { ...session, choice, setupDays: { ...session.setupDays }, raceSimDays: { ...session.raceSimDays }, laps: { ...session.laps }, crashes: [...session.crashes], bases: session.bases ? JSON.parse(JSON.stringify(session.bases)) : null };
-  const lines = [];
+  const s = { ...session, results: { ...session.results }, confGain: { ...session.confGain }, laps: { ...session.laps }, crashes: [...session.crashes] };
+  const refs = { ...(session.refTimes || {}), ...(refTimes || {}) };
   const notes = [];
-  const touched = new Set();
-  const halves = [wetDay === 1, wetDay === 1 || wetDay === 0.5];
+  const byRider = {};
+  const evo = -0.05 * s.runIndex - (s.runIndex === 0 ? 0 : 0.08); // la pista se va limpiando
   sessionRiders(s, t).forEach((p) => {
     const r = p.rider;
-    // Qué hace cada uno: los titulares, el programa del día (en el
-    // shakedown, los novatos se hacen a la moto); el probador, lo mismo si
-    // es una pieza, y si no, lo que menos se conoce
-    let job;
-    if (p.role === "probador") job = ["setup", "racesim", "bases"].includes(choice) || !choice ? testerAutoJob(t, s) : choice;
-    else if (p.role === "fichaje") job = choice === "nextbike" ? "nextbike" : "setup";
-    else job = s.eventId === "shakedown" && !["km"].includes(choice) ? (choice && !["setup", "racesim", "bases", "nextbike"].includes(choice) ? choice : "setup") : choice;
-    if (s.eventId === "shakedown" && p.role === "titular" && job !== "setup" && Math.random() < 0.5) job = "setup";
-    if (!job) return;
+    const cfg = { ...defaultConfig(), ...(s.configs[r.id] || {}) };
+    const needs = s.needs?.[r.id] || riderNeeds(r, [ev?.circuit ?? 13]);
+    const fx = configEffects(t, s, cfg, needs);
     const q = readingQuality(p, t);
-    const isItem = ["pkg", "proto", "engine", "aero"].some((k) => job === k || job.startsWith(`${k}:`));
-    const confNow = p.role === "titular" ? bikeConfidenceNow(r, t, { categoryKey: "motogp", seasonNumber: s.season, round: s.round }) : 80;
-    const crashChance = 0.05 + wetDay * 0.06 + ((confNow ?? 80) < 60 ? 0.03 : 0) + (isItem ? 0.01 : 0) - ((r.mental ?? 60) - 60) * 0.0006;
-    const crashed = Math.random() < crashChance;
-    const halvesRun = crashed ? [halves[0]] : halves;
-    s.laps[r.id] = (s.laps[r.id] || 0) + halvesRun.reduce((sum, w) => sum + (w ? 14 : 28), 0);
-    const line = { riderId: r.id, name: r.name, role: p.role, job, crashed, text: "", tone: "neutral", extra: null };
-    let crashText = "";
-    if (crashed) {
-      s.crashes.push({ riderId: r.id, day: s.dayIndex });
-      const inj = p.role === "fichaje" ? null : rollInjury(r, circuit, wetDay > 0, roundsLeft);
+    const confBase = p.role === "titular" ? bikeConfidenceNow(r, t, { categoryKey: "motogp", seasonNumber: s.season, round: s.round }) ?? 85 : 85;
+    const conf = Math.min(100, confBase + (s.confGain[r.id] || 0));
+    const nLaps = cfg.run === "larga" ? LONG_LAPS : SHORT_LAPS;
+    const ref = Number.isFinite(refs[r.id]) ? refs[r.id] : 120;
+    const crashChance = 0.018 + (wet ? 0.035 : 0) + (cfg.map === "agresivo" ? 0.012 : 0) + (cfg.tyre === "blando" ? 0.008 : 0) + (Math.abs(fx.balDiff) > 0.6 ? 0.03 : 0) + (conf < 60 ? 0.02 : 0);
+    const crashLap = Math.random() < crashChance ? randInt(1, nLaps) : null;
+    const tyre = TYRE[cfg.tyre] || TYRE.medio;
+    const laps = [];
+    for (let l = 1; l <= nLaps; l++) {
+      if (crashLap && l === crashLap) break;
+      const deg = Math.max(0, l - tyre.from) * tyre.deg * (MAP_DEG[cfg.map] || 1);
+      const fuel = cfg.run === "larga" ? 0.25 - 0.025 * l : 0;
+      const err = Math.random() < 0.06;
+      const time = ref + fx.parts + fx.balPen + fx.mapEff + (85 - conf) * 0.012 + evo + tyre.grip + deg + fuel + gauss() * (wet ? 0.18 : 0.06) + (err ? 0.4 + Math.random() * 0.6 : 0) + (wet ? 5.5 : 0);
+      laps.push({ t: Math.round(time * 1000) / 1000, err });
+    }
+    const run = { runIndex: s.runIndex, cfg, key: configKey(cfg), laps, wet, crashed: !!crashLap, comment: "", tone: "neutral", parts: [] };
+    s.laps[r.id] = (s.laps[r.id] || 0) + laps.length;
+    s.confGain[r.id] = (s.confGain[r.id] || 0) + laps.length * 0.25 * Math.max(0, (confidenceCeiling(r, t, "motogp") - conf) / 30);
+    if (crashLap) {
+      s.crashes.push({ riderId: r.id, run: s.runIndex });
+      const inj = p.role === "fichaje" ? null : rollInjury(r, circuit, wet, roundsLeft);
       if (inj) {
         const injury = { ...inj, deferSubstituteDecision: true };
         t = p.role === "probador" ? { ...t, testRider: { ...t.testRider, injury } } : { ...t, riders: t.riders.map((x) => (x.id === r.id ? { ...x, injury } : x)) };
-        crashText = tx("Se cae y se diagnostica {0} (lesión {1}).", inj.name.toLowerCase(), inj.severityLabel);
+        run.comment = tx("Caída en la vuelta {0}: se diagnostica {1} (lesión {2}).", crashLap, inj.name.toLowerCase(), inj.severityLabel);
         notes.push({ type: "injury", riderId: r.id, text: tx("{0} se cae en el {1} y se diagnostica {2} (lesión {3}).", r.name, testName(s.eventId), inj.name.toLowerCase(), inj.severityLabel) });
-      } else crashText = tx("Se va al suelo por la tarde: sale ileso, pero pierde media jornada.");
+      } else run.comment = tx("Caída en la vuelta {0}: sale ileso, pero la tanda se acaba.", crashLap);
+      run.tone = "desfavorable";
+    } else {
+      const c = riderComment({ ...p, needsMap: needs.map }, fx, cfg, laps, q);
+      run.comment = c.text;
+      run.tone = c.tone;
     }
-    if (job === "setup") {
-      const v = halvesRun.reduce((sum, w) => sum + (w ? 0.25 : 0.5), 0);
-      s.setupDays[r.id] = (s.setupDays[r.id] || 0) + v;
-      line.text = v >= 0.9 ? tx("Día de puesta a punto: gana confianza con la moto.") : tx("Con la pista mojada apenas avanza en la puesta a punto.");
-      line.tone = v >= 0.9 ? "favorable" : "neutral";
-    } else if (job === "racesim") {
-      const v = halvesRun.reduce((sum, w) => sum + (w ? 0 : 0.5), 0);
-      s.raceSimDays[r.id] = (s.raceSimDays[r.id] || 0) + v;
-      line.text = v >= 0.9 ? tx("Simulación de carrera completa: datos de neumáticos y de consumo.") : v > 0 ? tx("Media simulación: la lluvia no deja acabarla.") : tx("Con la pista mojada no se puede hacer la simulación de carrera.");
-      line.tone = v >= 0.9 ? "favorable" : "neutral";
-    } else if (job === "km") {
-      const dev = (t.activeProjects || []).map((pr, i) => ({ pr, i })).filter(({ pr }) => pr.kind === "dev" && pr.remaining > 1);
-      if (dev.length && Math.random() < 0.7 * (wetDay === 1 ? 0.5 : 1) * (0.6 + q * 0.4)) {
-        const { pr, i } = pick(dev);
-        t = { ...t, activeProjects: t.activeProjects.map((x, j) => (j === i ? { ...x, remaining: x.remaining - 1 } : x)) };
-        line.text = tx("Acumula kilómetros: el proyecto de {0} se adelanta un GP.", BIKE_LABELS[pr.area]);
-        line.tone = "favorable";
-      } else line.text = tx("Acumula kilómetros sin novedades para los proyectos.");
-    } else if (job === "bases" && s.bases?.[r.id]) {
-      halvesRun.forEach((w) => {
-        s.bases[r.id].frenada.est = readBase(s.bases[r.id].frenada.est, s.bases[r.id].frenada.v, q, w);
-        s.bases[r.id].curva.est = readBase(s.bases[r.id].curva.est, s.bases[r.id].curva.v, q, w);
-      });
-      s.setupDays[r.id] = (s.setupDays[r.id] || 0) + 0.25;
-      const fb = s.bases[r.id].frenada.est.c, cb = s.bases[r.id].curva.est.c;
-      const best = Math.max(fb, cb, 0);
-      line.text = best === 0 ? tx("Prueba las dos bases y se queda con la equilibrada.") : fb >= cb ? tx("Prueba las dos bases: va más rápido con la moto preparada para frenar.") : tx("Prueba las dos bases: va más rápido con la moto de paso por curva.");
-      line.tone = "favorable";
-    } else if (job === "nextbike" && s.nextBike) {
-      const nb = s.nextBike;
-      let est = nb.est;
-      halvesRun.forEach((w) => { est = readEstimate(est, nb.trueAvg, q, w); });
-      const deltas = Object.entries(nb.deltas).map(([a, d]) => ({ a, d: d + (Math.random() * 2 - 1) * (1.4 - q) * 2.5 })).sort((x, y) => x.d - y.d);
-      const worst = deltas[0], top = deltas[deltas.length - 1];
-      const down = worst.d < -0.5;
-      s.nextBike = { ...nb, est, hints: [...(nb.hints || []).slice(-5), { riderId: r.id, name: r.name, area: down ? worst.a : top.a, up: !down }] };
-      line.text = tx("Prueba la moto nueva: «{0}».", down ? tx("le falta {0}", BIKE_LABELS[worst.a].toLowerCase()) : tx("va mejor de {0}", BIKE_LABELS[top.a].toLowerCase()));
-      line.tone = down ? "neutral" : "favorable";
-      if (p.role !== "probador") s.setupDays[r.id] = (s.setupDays[r.id] || 0) + 0.25;
-    } else if (isItem) {
-      const item = itemByKey(t, job, s);
-      if (item?.obj?.est) {
-        const spotChance = (0.35 + q * 0.4) * (wetDay === 1 ? 0.5 : 1);
-        const tone = opinionTone(r, item.trueGain, item.obj.downsideAmount, item.area, q);
-        t = updateItem(t, job, (obj) => {
-          let est = obj.est;
-          halvesRun.forEach((w) => { est = readEstimate(est, item.trueGain, q, w); });
-          const seen = obj.est.downsideSeen || (!!obj.downsideArea && Math.random() < spotChance);
+    // Lo que aprenden los ingenieros de cada pieza nueva montada
+    if (laps.length >= 2) {
+      fx.mounted.forEach((it) => {
+        const tone = (() => {
+          const feel = partFeelDelta(r, it.area, it.trueGain);
+          const net = it.trueGain - (it.obj.downsideAmount || 0) + feel * 0.4 + (Math.random() * 2 - 1) * (1.2 - q) * 3;
+          return net >= 2 ? "favorable" : net <= -0.5 ? "desfavorable" : "neutral";
+        })();
+        t = updateItem(t, it.key, (obj) => {
+          let est = readEstimate(obj.est, it.trueGain, q, wet);
+          if (cfg.run === "larga" && laps.length >= 8) est = readEstimate(est, it.trueGain, q, wet);
+          const seen = obj.est.downsideSeen || (!!obj.downsideArea && Math.random() < (0.3 + q * 0.4) * (wet ? 0.5 : 1));
           const opinions = [...(obj.est.opinions || []).filter((o) => String(o.riderId) !== String(r.id)), { riderId: r.id, name: r.name, tone }];
-          return { ...obj, est: { ...est, downsideSeen: seen, opinions } };
+          const obs = (obj.bal || 0) + (Math.random() * 2 - 1) * 0.3 * (1.2 - q);
+          const prev = obj.balEst || { c: 0, n: 0 };
+          const balEst = { c: round2((prev.c * prev.n + obs) / (prev.n + 1)), n: prev.n + 1 };
+          return { ...obj, est: { ...est, downsideSeen: seen, opinions }, balEst };
         });
-        touched.add(job);
-        line.text = pick(OPINION_TEXT[tone])(item.phrase);
-        line.tone = tone;
-        if (p.role !== "probador") s.setupDays[r.id] = (s.setupDays[r.id] || 0) + 0.25;
+        run.parts.push({ key: it.key, label: it.label, text: OPINION_TEXT[tone](it.phrase), tone });
+      });
+      if (cfg.moto === "nextbike" && s.nextBike) {
+        let est = readEstimate(s.nextBike.est, s.nextBike.trueAvg, q, wet);
+        const deltas = Object.entries(s.nextBike.deltas).map(([a, d]) => ({ a, d: d + (Math.random() * 2 - 1) * (1.4 - q) * 2.5 })).sort((x, y) => x.d - y.d);
+        const worst = deltas[0], top = deltas[deltas.length - 1];
+        const down = worst.d < -0.5;
+        s.nextBike = { ...s.nextBike, est, hints: [...(s.nextBike.hints || []).slice(-5), { riderId: r.id, name: r.name, area: down ? worst.a : top.a, up: !down }] };
+        run.parts.push({ key: "nextbike", label: tx("Moto nueva"), text: down ? tx("A la moto nueva le falta {0}.", BIKE_LABELS[worst.a].toLowerCase()) : tx("La moto nueva va mejor de {0}.", BIKE_LABELS[top.a].toLowerCase()), tone: down ? "neutral" : "favorable" });
       }
     }
-    if (crashText) { line.text = `${line.text} ${crashText}`.trim(); line.tone = "desfavorable"; }
-    lines.push(line);
+    const clean = laps.filter((l) => !l.err);
+    run.best = laps.length ? Math.min(...laps.map((l) => l.t)) : null;
+    run.avg = cfg.run === "larga" && clean.length >= 6 ? round2(clean.slice(1).reduce((a, l) => a + l.t, 0) / (clean.length - 1)) : null;
+    s.results[r.id] = [...(s.results[r.id] || []), run];
+    byRider[r.id] = run;
   });
-  // Lo que se sabe ahora de cada pieza rodada hoy
-  const itemNotes = [...touched].map((key) => {
-    const it = itemByKey(t, key, s);
-    if (!it) return null;
-    return { key, label: it.label, range: timeRangeLabel(it.obj.est), downside: it.obj.est.downsideSeen && it.obj.downsideArea ? downsideLabel(it.obj) : null };
-  }).filter(Boolean);
-  s.lastDay = { index: s.dayIndex, wet: wetDay, choice, lines, itemNotes };
-  s.history = [...(s.history || []), { index: s.dayIndex, choice, label: dayOptions(team, session).find((o) => o.key === choice)?.label || "" }];
-  s.dayIndex += 1;
-  // Para mañana se propone lo primero que aún no se ha hecho
-  if (s.dayIndex < s.days) {
-    const opts = dayOptions(t, s);
-    const done = new Set(s.history.map((h) => h.choice));
-    s.choice = (opts.find((o) => !done.has(o.key)) || opts.find((o) => o.key === choice) || opts[0])?.key ?? null;
-  }
+  s.lastRun = { index: s.runIndex, wet, byRider, id: `${s.eventId}-${s.season}-${s.runIndex}` };
+  s.runIndex += 1;
   return { session: s, team: t, notes };
 }
 
+/** Lo probado por un piloto, agrupado por configuración (sin contar el
+ * neumático ni el tipo de tanda): mejor vuelta y ritmo de tanda larga. */
+export function configTable(session, riderId) {
+  const groups = new Map();
+  (session.results?.[riderId] || []).forEach((run) => {
+    const g = groups.get(run.key) || { key: run.key, cfg: run.cfg, runs: 0, best: null, avg: null, wetOnly: true };
+    g.runs += 1;
+    if (!run.wet) g.wetOnly = false;
+    if (Number.isFinite(run.best) && !run.wet && (g.best == null || run.best < g.best)) { g.best = run.best; g.bestTyre = run.cfg.tyre; }
+    if (Number.isFinite(run.avg) && !run.wet && (g.avg == null || run.avg < g.avg)) g.avg = run.avg;
+    groups.set(run.key, g);
+  });
+  return [...groups.values()].sort((a, b) => (a.best ?? 999) - (b.best ?? 999));
+}
+
 /** Guarda en la sesión la mejor vuelta de cada piloto (tabla combinada). */
-export function mergeBestTimes(best, results, crashedIds) {
+export function mergeBestTimes(best, results, crashedIds, override = {}, extra = 0) {
   const out = { ...best };
   (results || []).forEach((r) => {
-    if (!Number.isFinite(r.qualyTimeSeconds)) return;
+    const mine = (r.testTeamId ?? r.teamId) === "player";
+    const own = mine ? override[r.id] : null;
+    // (los vuestros, con la vuelta de verdad del box; si no la hay, nada)
+    const base = mine ? own : Number.isFinite(r.qualyTimeSeconds) ? r.qualyTimeSeconds + extra + Math.random() * 0.3 : null;
+    if (!Number.isFinite(base)) return;
     const crashedNow = crashedIds.has(String(r.id));
     const prev = out[r.id];
-    if (crashedNow && prev) return;
-    // Un poco de dispersión entre días: no todos buscan la vuelta rápida
-    const time = Math.round((r.qualyTimeSeconds + Math.random() * 0.35) * 1000) / 1000;
+    const time = Math.round(base * 1000) / 1000;
     if (!prev || time < prev.time) out[r.id] = { id: r.id, time, name: r.name, teamName: r.teamName, teamColor: r.teamColor, teamId: r.testTeamId ?? r.teamId, number: r.number, photoId: r.photoId ?? r.id, crashed: crashedNow, tester: !!r.isTester };
+    else if (crashedNow) out[r.id] = { ...prev, crashed: true };
   });
   return out;
 }
 
 /* ---------- Al acabar ---------- */
 
-/** Se suman los días de la pretemporada (y la puesta a punto de
- * Valencia del año anterior). */
+/** Se suman las tandas de la pretemporada (y Valencia del año anterior). */
 export function addToTally(tally, session) {
   const out = { ...(tally || {}), setup: { ...(tally?.setup || {}) }, racesim: { ...(tally?.racesim || {}) } };
-  Object.entries(session.setupDays || {}).forEach(([id, v]) => { out.setup[id] = (out.setup[id] || 0) + v; });
-  Object.entries(session.raceSimDays || {}).forEach(([id, v]) => { out.racesim[id] = (out.racesim[id] || 0) + v; });
+  Object.entries(session.results || {}).forEach(([id, runs]) => {
+    runs.forEach((run) => {
+      // Cada tanda es media jornada (las vueltas que se enseñan son las
+      // cronometradas de esa salida): cuatro tandas, dos días de trabajo
+      out.setup[id] = (out.setup[id] || 0) + (run.laps.length >= 3 ? 0.25 : 0.1);
+      if (run.cfg.run === "larga" && !run.wet && run.laps.length >= 8) out.racesim[id] = (out.racesim[id] || 0) + 0.5;
+    });
+  });
   return out;
 }
 
-// Programa de referencia de la pretemporada (lo que hacen los rivales):
-// unos 2 días de puesta a punto y 1 de simulación por piloto, de los 5
-// de Sepang y Buriram (los días de comparar piezas también suman algo de
-// puesta a punto)
+// Programa de referencia de la pretemporada (lo que hacen los rivales)
 const REF_SETUP_DAYS = 2;
 const REF_RACESIM_DAYS = 1;
 const PRESEASON_RACEDATA_GPS = 3;
+const SETUP_BASE_GPS = 4;
+// Lo que pierde una puesta a punto normal frente a la ideal (los rivales)
+const REF_SETUP_LOSS = 0.03;
 
-/** Cierre de la pretemporada: confianza, datos de carrera y base de
- * puesta a punto de los titulares. bases = { riderId: "frenada" | "curva" | "equilibrada" }. */
-export function applyPreseasonTally(team, tally, season, session = null, bases = {}) {
+/** Apunta una pieza montada esta temporada (su equilibrio cuenta para
+ * la puesta a punto). */
+export function recordMounted(team, item, season) {
+  if (!item) return team;
+  return { ...team, installedThisSeason: [...(team.installedThisSeason || []).filter((x) => x.season === season), { area: item.area, bal: item.obj?.bal ?? item.bal ?? 0, season }] };
+}
+
+/** Piezas que lleva de verdad la moto ahora (homologadas o montadas). */
+function finalMountedBalance(team, season, extraKeys = []) {
+  let bal = 0;
+  ["engineSpec", "aeroSpec"].forEach((f) => {
+    const spec = team[f];
+    if (spec?.season === season && spec.homologated === "B") bal += (spec.b.bal || 0) * SLOT_BAL_WEIGHT[spec.b.area || "motor"];
+  });
+  (team.installedThisSeason || []).forEach((p) => { if (p.season === season) bal += (p.bal || 0) * SLOT_BAL_WEIGHT[p.area]; });
+  extraKeys.forEach((k) => { const it = itemByKey(team, k, { season }); if (it) bal += (it.obj.bal || 0) * SLOT_BAL_WEIGHT[it.area]; });
+  return bal;
+}
+
+/** Cuánto ritmo da a un piloto la base elegida en los circuitos que
+ * vienen, frente a una puesta a punto normal (ritmo del juego). */
+export function setupValueFor(team, rider, choice, rounds, season) {
+  const needs = riderNeeds(rider, rounds);
+  const bal = finalMountedBalance(team, season) + (SUSP_SHIFT[choice.susp] || 0);
+  const diff = bal - needs.ideal;
+  const pen = Math.min(0.6, 0.45 * diff * diff);
+  const steps = Math.abs(MAPS.indexOf(choice.map) - MAPS.indexOf(needs.map));
+  const mapEff = steps === 0 ? -0.05 : steps === 1 ? 0.03 : 0.12;
+  return round2(clamp((REF_SETUP_LOSS - pen - mapEff) / SEC_PER_PACE, -1.2, 0.4));
+}
+
+/** Cierre de la pretemporada: confianza, datos de carrera y puesta a
+ * punto con la que se empieza. choices = { riderId: { susp, map } }. */
+export function applyPreseasonTally(team, tally, season, choices = {}) {
   const riders = (team.riders || []).map((r) => {
     const base = bikeConfidenceNow(r, team, { categoryKey: "motogp", seasonNumber: season, round: 0 });
     if (base == null) return r;
@@ -508,32 +613,48 @@ export function applyPreseasonTally(team, tally, season, session = null, bases =
     const sims = tally.racesim[r.id] || 0;
     const value = round1(clamp((sims - REF_RACESIM_DAYS) * 0.4, -0.4, 0.6));
     next = { ...next, testRaceData: value ? { value, untilRound: PRESEASON_RACEDATA_GPS, season } : null };
-    const pickBase = bases[r.id] || "equilibrada";
-    const v = pickBase === "equilibrada" ? 0 : session?.bases?.[r.id]?.[pickBase]?.v ?? 0;
-    next = { ...next, setupBase: v ? { pick: pickBase, value: v, untilRound: SETUP_BASE_GPS, season } : null };
+    const choice = choices[r.id] || { susp: "equilibrada", map: "normal" };
+    const v = setupValueFor(team, r, choice, [0, 1, 2, 3], season);
+    next = { ...next, setupBase: { pick: choice.susp, map: choice.map, value: v, untilRound: SETUP_BASE_GPS, season } };
     return next;
   });
   return { ...team, riders };
 }
 
-/** Test en temporada: la puesta a punto se nota ya; la simulación, en
- * los dos GP siguientes. `round` = índice de la próxima carrera. */
-export function applyInSeasonTest(team, session) {
+/** Test en temporada: confianza ya; simulación y puesta a punto, en los
+ * dos GP siguientes. `round` = índice de la próxima carrera. */
+export function applyInSeasonTest(team, session, choices = {}) {
   const riders = (team.riders || []).map((r) => {
     let next = r;
-    const days = session.setupDays?.[r.id] || 0;
-    if (days > 0) {
+    const runs = session.results?.[r.id] || [];
+    const laps = runs.reduce((a, x) => a + x.laps.length, 0);
+    if (laps > 0) {
       const now = bikeConfidenceNow(r, team, { categoryKey: "motogp", seasonNumber: session.season, round: session.round });
       if (now != null) {
         const ceiling = confidenceCeiling(r, team, "motogp");
-        next = withBikeConf(next, team, "motogp", session.season, now + Math.max(0, ceiling - now) * (1 - Math.pow(0.88, days * 2)));
+        next = withBikeConf(next, team, "motogp", session.season, now + Math.max(0, ceiling - now) * (1 - Math.pow(0.88, runs.length)));
       }
     }
-    const sims = session.raceSimDays?.[r.id] || 0;
-    if (sims > 0) next = { ...next, testRaceData: { value: round1(Math.min(0.45, sims * 0.4)), untilRound: session.round + 2, season: session.season } };
+    const longRuns = runs.filter((x) => x.cfg.run === "larga" && !x.wet && x.laps.length >= 8).length;
+    if (longRuns > 0) next = { ...next, testRaceData: { value: round1(Math.min(0.45, longRuns * 0.25)), untilRound: session.round + 2, season: session.season } };
+    if (choices[r.id]) {
+      const rounds = [session.round, session.round + 1].filter((i) => CIRCUIT_PROFILES[i]);
+      next = { ...next, setupBase: { pick: choices[r.id].susp, map: choices[r.id].map, value: setupValueFor(team, r, choices[r.id], rounds, session.season), untilRound: session.round + 2, season: session.season } };
+    }
     return next;
   });
   return { ...team, riders };
+}
+
+/** Lo que elige cada piloto al acabar si nadie lo toca: lo de su mejor
+ * vuelta en seco. */
+export function defaultChoices(session) {
+  const out = {};
+  session.participants.filter((p) => p.role === "titular").forEach((p) => {
+    const top = configTable(session, p.id)[0];
+    out[p.id] = top ? { susp: top.cfg.susp, map: top.cfg.map } : { susp: "equilibrada", map: "normal" };
+  });
+  return out;
 }
 
 /** Los rivales también ruedan en los test oficiales en temporada. */
@@ -557,7 +678,7 @@ export function makeNextBikePreview(team, projected, preConcept) {
   const deltas = {};
   BIKE_AREA_KEYS.forEach((k) => { deltas[k] = round1((projected[k] ?? team.bike[k]) - team.bike[k]); });
   const trueAvg = round1(Object.values(deltas).reduce((a, b) => a + b, 0) / BIKE_AREA_KEYS.length);
-  return { preConcept, deltas, trueAvg, est: makeEstimate(trueAvg, 3.5), hints: [] };
+  return { preConcept, deltas, trueAvg, est: makeEstimate(trueAvg, 3.5), hints: [], bal: randomBalance("chasis") };
 }
 
 export const CONCEPT_FIX_COST = 450000;
@@ -596,44 +717,50 @@ export function privateTestBlock(team, { round, season, satellite }) {
   return null;
 }
 
+/** Lo que puede probar el probador en un test privado. */
 export function privateTestItems(team, season) {
-  const fake = { eventId: "private", season, participants: [{ role: "probador" }] };
-  return dayOptions(team, fake);
+  return testableItems(team, { eventId: "private", season }).map((i) => ({ key: i.key, kind: i.kind, label: i.label, sub: timeRangeLabel(i.obj.est) }));
 }
 
 /**
- * Un test privado del probador (1 o 2 días). Marca en rango D: los
- * titulares también ruedan (con la pieza, o se hacen a la moto).
+ * Un test privado del probador (1 o 2 días, dos tandas al día) con la
+ * pieza elegida montada (una tanda corta y una larga cada día).
  */
 export function runPrivateTest(team, itemKey, days, { round, season, scale = 1, roundsLeft = 22 }) {
-  const rules = concessionRulesFor(team, "motogp");
-  const participants = [{ rider: availableTestRider(team), role: "probador" }];
-  if (rules?.raceRiderTests) (team.riders || []).filter((r) => !r.onLoan && !isOut(r)).forEach((rider) => participants.push({ rider, role: "titular" }));
+  const t0 = withHiddenBalance(team);
+  const participants = [{ rider: availableTestRider(t0), role: "probador" }];
   const track = pick(PRIVATE_TRACKS);
-  let session = startTestSession(team, "private", { season, round, participants, days });
-  session = { ...session, choice: itemKey };
-  let t = team;
-  const allLines = [];
+  let session = startTestSession(t0, "private", { season, round, participants, days, refTimes: { [participants[0].rider.id]: 100 } });
+  const it = itemByKey(t0, itemKey, session);
+  let t = t0;
+  const lines = [];
   const notes = [];
   while (!sessionDone(session)) {
-    const res = runTestDay({ ...session, choice: itemKey }, t, { roundsLeft });
+    const cfg = { ...defaultConfig(), ...(it ? { [it.area]: itemKey } : {}), run: session.runIndex % 2 ? "larga" : "corta" };
+    session = { ...session, configs: { [participants[0].rider.id]: cfg } };
+    const res = runBoxRun(session, t, { roundsLeft });
     session = res.session; t = res.team; notes.push(...res.notes);
-    allLines.push(...res.session.lastDay.lines.map((l) => ({ ...l, text: `${l.name}: ${l.text}` })), ...res.session.lastDay.itemNotes.map((n) => ({ text: `${n.label}: ${n.range}${n.downside ? ` · ${n.downside}` : ""}`, tone: "neutral" })));
+    const run = res.session.lastRun.byRider[participants[0].rider.id];
+    if (run) {
+      lines.push({ text: `${participants[0].rider.name}: ${run.comment}`, tone: run.tone });
+      run.parts.forEach((pp) => lines.push({ text: pp.text, tone: pp.tone }));
+    }
     if (!availableTestRider(t)) break;
   }
-  const daysDone = session.dayIndex;
+  const after = itemByKey(t, itemKey, session);
+  if (after) lines.push({ text: `${after.label}: ${timeRangeLabel(after.obj.est)}${after.obj.est.downsideSeen && after.obj.downsideArea ? ` · ${downsideLabel(after.obj)}` : ""}`, tone: "neutral" });
+  const daysDone = Math.ceil(session.runIndex / RUNS_PER_DAY);
   const prevTyres = testTyres(t, season).used;
-  t = applyInSeasonTest(t, { ...session, raceSimDays: {} });
-  t = { ...t, testTyres: { season, used: prevTyres + daysDone * TEST_TYRES_PER_DAY }, privateTest: { season, round, track, itemKey, lines: allLines.slice(-6) } };
-  return { team: t, cost: privateTestCost(scale, daysDone), report: { track, lines: allLines, tyresUsed: daysDone * TEST_TYRES_PER_DAY }, notes };
+  t = { ...t, testTyres: { season, used: prevTyres + daysDone * TEST_TYRES_PER_DAY }, privateTest: { season, round, track, itemKey, lines: lines.slice(-6) } };
+  return { team: t, cost: privateTestCost(scale, daysDone), report: { track, lines, tyresUsed: daysDone * TEST_TYRES_PER_DAY }, notes };
 }
 
 /* ---------- Para enseñar: en tiempo por vuelta ---------- */
 
-const secs = (points) => points * PACE_PER_AREA_POINT * SEC_PER_PACE;
+const secs = (points) => points * SEC_PER_AREA_POINT;
 const fmtS = (v) => (Math.abs(v) < 0.005 ? "0,00" : `${v > 0 ? "−" : "+"}${Math.abs(v).toFixed(2).replace(".", ",")}`);
 
-/** «entre −0,05 y −0,18 s» (negativo = más rápido, como en un crono). */
+/** «entre −0,05 y −0,18 s por vuelta» (negativo = más rápido). */
 export function timeRangeLabel(est) {
   const r = estimateRange(est);
   if (!r) return "";
@@ -646,12 +773,12 @@ export function downsideLabel(obj) {
   return tx("pero pierde {0} s en {1}", fmtS(-secs(obj.downsideAmount)).replace("+", ""), BIKE_LABELS[obj.downsideArea].toLowerCase());
 }
 
-/** Base de puesta a punto en segundos («−0,10 s» = más rápido). */
-export function baseTimeLabel(est) {
-  if (!est) return "";
-  const lo = (est.c - est.w) * SEC_PER_PACE, hi = (est.c + est.w) * SEC_PER_PACE;
-  const f = (v) => (Math.abs(v) < 0.005 ? "0,00" : `${v > 0 ? "−" : "+"}${Math.abs(v).toFixed(2).replace(".", ",")}`);
-  return tx("entre {0} y {1} s", f(hi), f(lo));
+/** Un tiempo de vuelta: 1:58.412 */
+export function fmtLap(t) {
+  if (!Number.isFinite(t)) return "—";
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return `${m}:${s.toFixed(3).padStart(6, "0")}`;
 }
 
 /** Para la tabla del test: los que ruedan de cada equipo, probadores incluidos. */
