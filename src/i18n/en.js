@@ -3097,4 +3097,9 @@ export const EN = {
   "{0} deja MotoGP: sus equipos pasan a llevar motos de otras marcas.": "{0} leaves MotoGP: its teams switch to other manufacturers' bikes.",
   "{0} deja MotoGP: tu equipo pasa a llamarse {1} y será cliente de {2} la próxima temporada.": "{0} leaves MotoGP: your team becomes {1} and will be a {2} customer team next season.",
   "{0} pasa a llamarse {1} y llevará motos {2} tras la salida de {3}.": "{0} becomes {1} and will run {2} bikes after {3}'s exit.",
+  "Centralita": "ECU",
+  "Depósito": "Fuel tank",
+  "Suspensiones": "Suspension",
+  "Neumáticos": "Tyres",
+  "Esquema de la moto": "Bike diagram",
 };

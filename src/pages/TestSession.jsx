@@ -4,6 +4,7 @@ import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
 import { CIRCUITS, CIRCUIT_PROFILES, seasonYear } from "../data/circuits.js";
 import { COLORS } from "../data/colors.js";
 import { RiderPhoto } from "../components/RiderPhoto.jsx";
+import { BikeSchematic, ROW_ZONE } from "../components/BikeSchematic.jsx";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { BroadcastAlert, BroadcastHeader, RAJ, SectionBar, SlantButton, SlantTag, withAlpha } from "../components/Broadcast.jsx";
 import { PosBlock } from "../components/Standings.jsx";
@@ -35,11 +36,13 @@ function Pill({ active, onClick, color, children, disabled }) {
   );
 }
 
-/** Una fila del montaje: etiqueta y sus opciones. */
-function Row({ label, children }) {
+/** Una fila del montaje: etiqueta y sus opciones. Con `onFocus`, tocarla
+ * ilumina su zona en el esquema de la moto (`focused`). */
+function Row({ label, children, rowId, focused, onFocus, color }) {
   return (
-    <div className="flex items-center gap-2 py-1">
-      <span className="w-[86px] flex-shrink-0 text-[11px] font-bold uppercase italic pr-1 truncate" style={{ fontFamily: RAJ, color: COLORS.muted }}>{label}</span>
+    <div id={rowId} onClickCapture={onFocus} className="flex items-center gap-2 py-1 rounded-md -mx-1 px-1"
+      style={focused ? { background: withAlpha(color || COLORS.gold, 0.1) } : undefined}>
+      <span className="w-[86px] flex-shrink-0 text-[11px] font-bold uppercase italic pr-1 truncate" style={{ fontFamily: RAJ, color: focused ? COLORS.text : COLORS.muted }}>{label}</span>
       <div className="flex flex-wrap gap-1 min-w-0 flex-1">{children}</div>
     </div>
   );
@@ -100,6 +103,8 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
   Object.keys(autoChoices).forEach((id) => { choices[id] = { ...autoChoices[id], ...(pickedChoices[id] || {}) }; });
   const [vplan, setVplan] = useState({ concept: "equilibrio", focus: null, fixConcept: false });
   const [open, setOpen] = useState(() => (riders[0] ? { [riders[0].id]: true } : {}));
+  // Fila del montaje que se está decidiendo en cada moto (se ilumina en el esquema)
+  const [focus, setFocus] = useState({});
   const [tableFor, setTableFor] = useState(() => titulares[0]?.id ?? riders[0]?.id ?? null);
 
   // Cronometraje: las vueltas de la última tanda van saliendo una a una
@@ -237,6 +242,15 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
               const cfg = { ...defaultConfig(), ...(session.configs[p.id] || {}) };
               const isOpen = !!open[p.id];
               const other = titulares.find((x) => x.id !== p.id);
+              const rowProps = (key) => ({ rowId: `box-${p.id}-${key}`, focused: focus[p.id] === key, onFocus: () => setFocus((f) => ({ ...f, [p.id]: key })), color });
+              const rowKeys = [...slots.map((s) => s.slot), "map", "susp", "tyre", "run"];
+              const goZone = (zone) => {
+                const key = rowKeys.find((k) => ROW_ZONE[k] === zone);
+                if (!key) return;
+                setFocus((f) => ({ ...f, [p.id]: key }));
+                document.getElementById(`box-${p.id}-${key}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+              };
+              const focusKey = focus[p.id];
               return (
                 <div key={p.id} className="rounded-xl overflow-hidden" style={{ background: `linear-gradient(160deg, ${COLORS.panel2}, ${COLORS.panel} 70%)`, border: `1px solid ${isOpen ? withAlpha(color, 0.6) : COLORS.rule}` }}>
                   <button onClick={() => setOpen((o) => ({ ...o, [p.id]: !o[p.id] }))} className="w-full flex items-center gap-2.5 p-2.5 text-left">
@@ -258,20 +272,25 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
                           <button onClick={() => onConfig(p.id, proposals[p.id].cfg)} className="text-[11px] font-bold uppercase flex-shrink-0" style={{ color: COLORS.gold }}>{tx("Aplicar")}</button>
                         </div>
                       )}
+                      <div className="mb-1 -mx-1">
+                        <BikeSchematic accent={color} active={focusKey && focusKey !== "moto" ? ROW_ZONE[focusKey] : null} whole={focusKey === "moto"}
+                          marked={slots.filter((s) => s.slot !== "moto" && cfg[s.slot] && cfg[s.slot] !== "base").map((s) => ROW_ZONE[s.slot])}
+                          tyreColor={TYRE_COLOR[cfg.tyre]} onZone={goZone} />
+                      </div>
                       {slots.map((s) => (
-                        <Row key={s.slot} label={SLOT_LABEL[s.slot]()}>
+                        <Row key={s.slot} label={SLOT_LABEL[s.slot]()} {...rowProps(s.slot)}>
                           {s.versions.map((v) => <Pill key={v.key} color={color} active={cfg[s.slot] === v.key} onClick={() => setCfg(p.id, { [s.slot]: v.key })}>{v.label}</Pill>)}
                         </Row>
                       ))}
                       {!slots.length && <p className="text-xs py-1" style={{ color: COLORS.muted }}>{tx("Sin piezas nuevas: la moto es la de ahora.")}</p>}
-                      <Row label={tx("Mapa")}>{MAPS.map((m) => <Pill key={m} color={color} active={cfg.map === m} onClick={() => setCfg(p.id, { map: m })}>{MAP_LABEL[m]()}</Pill>)}</Row>
-                      <Row label={tx("Suspensión")}>{SUSPS.map((m) => <Pill key={m} color={color} active={cfg.susp === m} onClick={() => setCfg(p.id, { susp: m })}>{SUSP_LABEL[m]()}</Pill>)}</Row>
-                      <Row label={tx("Neumático")}>{TYRES.map((m) => {
+                      <Row label={tx("Mapa")} {...rowProps("map")}>{MAPS.map((m) => <Pill key={m} color={color} active={cfg.map === m} onClick={() => setCfg(p.id, { map: m })}>{MAP_LABEL[m]()}</Pill>)}</Row>
+                      <Row label={tx("Suspensión")} {...rowProps("susp")}>{SUSPS.map((m) => <Pill key={m} color={color} active={cfg.susp === m} onClick={() => setCfg(p.id, { susp: m })}>{SUSP_LABEL[m]()}</Pill>)}</Row>
+                      <Row label={tx("Neumático")} {...rowProps("tyre")}>{TYRES.map((m) => {
                         const left = session.tyres?.[p.id]?.[m];
                         const need = cfg.run === "larga" ? 2 : 1;
                         return <Pill key={m} color={color} active={cfg.tyre === m} disabled={left != null && left < need && !session.weather[session.runIndex]} onClick={() => setCfg(p.id, { tyre: m })}><span className="inline-block w-2 h-2 rounded-full mr-1 align-middle" style={{ background: TYRE_COLOR[m] }} />{TYRE_LABEL[m]()}{left != null && <span className="ml-1 opacity-60">{left}</span>}</Pill>;
                       })}</Row>
-                      <Row label={tx("Tanda")}>
+                      <Row label={tx("Tanda")} {...rowProps("run")}>
                         <Pill color={color} active={cfg.run === "corta"} onClick={() => setCfg(p.id, { run: "corta" })}>{txj("Corta · {0} v.", SHORT_LAPS)}</Pill>
                         <Pill color={color} active={cfg.run === "larga"} onClick={() => setCfg(p.id, { run: "larga" })}>{txj("Larga · {0} v.", LONG_LAPS)}</Pill>
                       </Row>
