@@ -78,6 +78,7 @@ function OfferCard({ o, i, category, onAccept }) {
       )}
       {o.locked && <p className="text-xs mt-2 px-1" style={{ color: COLORS.gold }}>{txj("Precontrato: {0} temporadas", o.years)}</p>}
       {o.breakCost > 0 && <p className="text-[11px] mt-1 px-1" style={{ color: COLORS.danger }}>{txj("Romper tu contrato actual: −{0} de reputación", o.breakCost)}</p>}
+      {o.leavingBrand && <p className="text-[11px] mt-1 px-1" style={{ color: COLORS.gold }}>{o.leavingWorks ? txj("{0} deja MotoGP a final de temporada: este equipo dejará de ser su oficial y llevará motos de cliente de otra marca.", o.leavingBrand) : txj("{0} deja MotoGP a final de temporada: este equipo correrá con motos de otra marca.", o.leavingBrand)}</p>}
     </div>
   );
 }

@@ -131,7 +131,7 @@ import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.j
 import { standingRow } from "./utils/raceLog.js";
 import { applyLoanEvents, endAllLoans, loanCopy, loanCost, makeLoanContext } from "./utils/riderLoans.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
-import { applyBrandEventsAtSeasonEnd, motogpTeamsOfGame, rehomeOrphanMotoGpTeams, respondBrandOffer, rollBrandEntry } from "./utils/manufacturerEntries.js";
+import { applyBrandEventsAtSeasonEnd, leavingBrandOf, markLeavingWorksTeam, motogpTeamsOfGame, rehomeOrphanMotoGpTeams, respondBrandOffer, rollBrandEntry } from "./utils/manufacturerEntries.js";
 import { brandHasSatelliteRoom, resolveAiSatelliteMarket, satelliteOffersForPlayer } from "./utils/manufacturerNegotiation.js";
 const SATELLITE_OFFER_ROUND = 16;
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
@@ -865,7 +865,16 @@ export default function MotorbikeManager() {
       // whatever was frozen in the save: a team's swappable-sponsor
       // template (or the lack of one) isn't something the player's
       // save should be able to get permanently stuck on.
-      const withNameTemplate = { ...withManufacturer, nameTemplate: staticData?.nameTemplate ?? null };
+      // Salvo un equipo renombrado en la partida (un antiguo oficial que pasa
+      // a satélite): su plantilla es suya, y la de los datos le devolvería
+      // el nombre de la marca que dejó MotoGP
+      // Partidas de antes: el antiguo oficial convertido se llamaba "Yamaha
+      // Racing Team" sin marcarse como renombrado, y al cargar recuperaba la
+      // plantilla de los datos ("Honda HRC {sponsor}") aunque ya fuera Yamaha
+      const legacyRenamed = catKey === "motogp" && !withManufacturer.renamed && /^.+ Racing Team( \d+)?$/.test(withManufacturer.name || "")
+        && !(CATEGORY_DATA.motogp?.teams || []).some((td) => td.name === withManufacturer.name);
+      const withRename = legacyRenamed ? { ...withManufacturer, renamed: true, nameTemplate: "{sponsor} Racing {manufacturer}", sponsorFallback: "Independent", logoId: null } : withManufacturer;
+      const withNameTemplate = withRename.renamed ? withRename : { ...withRename, nameTemplate: staticData?.nameTemplate ?? null };
       const withTeam = ensureSponsors(ensureTeamPrestige(withNameTemplate, catKey));
       return { ...withTeam, riders: withTeam.riders.map((r) => ensureRiderPrestige(r, catKey)) };
     };
@@ -1689,7 +1698,7 @@ export default function MotorbikeManager() {
         if (!career.precontract && career.midOffersSeason !== g.seasonNumber && racesDone >= Math.ceil(totalRaces * 0.6)) {
           const mainState = objectiveStatus(g, career.plan).find((o) => o.main)?.state;
           const offers = generateManagerOffers({ entries: offerEntriesFromGame(g), career, ownTeam: g.playerTeam, ownCategory: g.category, mode: "mid", form: seasonForm({ mainState }), seasonNumber: g.seasonNumber });
-          career = { ...career, midOffersSeason: g.seasonNumber, midOffers: offers.length ? offers.map(compactOffer) : null };
+          career = { ...career, midOffersSeason: g.seasonNumber, midOffers: offers.length ? offers.map((o) => ({ ...compactOffer(o), ...brandExitInfo(g, o) })) : null };
           if (offers.length) notes.push(tx("Tienes ofertas para dirigir otro equipo la próxima temporada. Míralas en Directiva."));
         }
         // Eventos de decisión
@@ -1771,6 +1780,13 @@ export default function MotorbikeManager() {
       confidence: Math.round(Math.max(0, Math.min(100, (c.confidence ?? 60) + (eff.confidence || 0)))),
       reputation: Math.round(Math.max(0, Math.min(100, (c.reputation ?? 0) + (eff.reputation || 0)))),
     };
+  }
+  // Oferta de un equipo cuya marca ha anunciado que deja MotoGP: se avisa
+  function brandExitInfo(g, o) {
+    const brand = g ? leavingBrandOf(g) : null;
+    const team = o?.team || (o?.teamId ? findTeamForOffer(o) : null);
+    if (!brand || o?.categoryKey !== "motogp" || team?.manufacturer !== brand) return {};
+    return { leavingBrand: brand, leavingWorks: team.tier === "Fábrica" };
   }
   // Lo justo de una oferta para guardarla (el equipo se vuelve a buscar al usarla)
   function compactOffer(o) {
@@ -1896,8 +1912,10 @@ export default function MotorbikeManager() {
   // Marcas que entran en MotoGP (utils/manufacturerEntries.js): a mitad
   // de temporada puede salir el rumor (y, a veces, la oferta a tu equipo)
   function brandRumorAfterGp(g) {
-    const { state, notes: rumorNotes } = rollBrandEntry(g);
+    const { state, notes: rumorNotes, exitBrand } = rollBrandEntry(g);
     let next = state === g.motogpBrands ? g : { ...g, motogpBrands: state };
+    // Una marca anuncia que se va: su equipo oficial ya no ofrece motos para el año que viene
+    if (exitBrand) next = markLeavingWorksTeam(next, exitBrand);
     const notes = [...rumorNotes];
     // Ofertas de otras marcas a tu equipo si eres satélite y te acaba el contrato
     if (g.category === "motogp" && (g.round ?? 0) >= SATELLITE_OFFER_ROUND && g.satelliteOffers?.season !== g.seasonNumber) {
@@ -4668,7 +4686,7 @@ export default function MotorbikeManager() {
           offers = generateManagerOffers({ entries: offerEntriesFromGame(game), career, ownTeam: playerTeam, ownCategory: category, mode, form: seasonForm({ grade: review?.grade, titles: review?.titles }), seasonNumber });
         }
       } else offers = computeCareerOffers();
-      setCareerOffers(offers);
+      setCareerOffers((offers || []).map((o) => ({ ...o, ...brandExitInfo(game, o) })));
       setPhase("career-offers");
     } else {
       runSeasonTransition();
@@ -5536,6 +5554,21 @@ export default function MotorbikeManager() {
     setFreeAgents(finalFreeAgents);
     logMoneyMovement(tx("Fichajes de mercado (fin de temporada)"), -playerSigningSpend);
     logMoneyMovement(tx("Ventas de mercado (fin de temporada)"), playerSellingIncome);
+    // La clasificación nueva lleva el nombre del equipo tal como empieza la
+    // temporada: después de las salidas de marca, los cambios de moto y los
+    // renombres. Antes se tomaba el de la temporada que acaba (tu equipo
+    // seguía saliendo como "Honda HRC" aunque ya fuera otro)
+    {
+      const nameOf = (teams) => { const m = new Map(); teams.forEach((t) => (t.riders || []).forEach((r) => m.set(r.id, teamDisplayName(t)))); return m; };
+      const fix = (rs, m) => { Object.keys(rs).forEach((id) => { if (m.has(id)) rs[id] = { ...rs[id], teamName: m.get(id) }; }); };
+      fix(rsFixed, nameOf([finalPlayerTeamWithExpectation, ...evolvedRivals]));
+      Object.keys(finalOther).forEach((key) => {
+        const rs = { ...(finalOther[key].riderStandings || {}) };
+        fix(rs, nameOf(finalOther[key].teams || []));
+        finalOther[key] = { ...finalOther[key], riderStandings: rs };
+      });
+    }
+    setOtherCategories(finalOther);
     setRiderStandings(rsFixed);
     setRiderWins({});
     setRiderPodiums({});

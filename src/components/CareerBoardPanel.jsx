@@ -88,6 +88,7 @@ function MidOfferRow({ o, onAccept }) {
         <button onClick={() => onAccept(o.teamId, years)} className="text-xs px-3 py-1.5 rounded-md font-semibold" style={{ background: COLORS.gold, color: "#12151A" }}>{tx("Firmar precontrato")}</button>
       </div>
       {o.breakCost > 0 && <p className="text-[11px] mt-1.5" style={{ color: COLORS.danger }}>{txj("Romper tu contrato actual: −{0} de reputación", o.breakCost)}</p>}
+      {o.leavingBrand && <p className="text-[11px] mt-1" style={{ color: COLORS.gold }}>{o.leavingWorks ? txj("{0} deja MotoGP a final de temporada: este equipo dejará de ser su oficial y llevará motos de cliente de otra marca.", o.leavingBrand) : txj("{0} deja MotoGP a final de temporada: este equipo correrá con motos de otra marca.", o.leavingBrand)}</p>}
     </div>
   );
 }

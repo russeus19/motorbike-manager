@@ -33,7 +33,9 @@ function fillOrDropToken(template, token, value) {
 export function teamDisplayName(team) {
   if (!team?.nameTemplate) return team?.name ?? "";
   let result = team.nameTemplate;
-  result = fillOrDropToken(result, "{sponsor}", team.sponsors?.main?.name);
+  // sponsorFallback: el nombre que lleva el hueco del patrocinador cuando
+  // no hay ninguno (un antiguo equipo oficial convertido en satélite)
+  result = fillOrDropToken(result, "{sponsor}", team.sponsors?.main?.name || team.sponsorFallback);
   result = fillOrDropToken(result, "{secondary}", team.sponsors?.secondary?.name);
   // Same idea as the sponsor slots above, now for MotoGP satellite
   // teams whose real name bakes their manufacturer straight in (Prima

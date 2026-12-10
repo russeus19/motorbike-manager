@@ -413,7 +413,7 @@ export function resolvePlayerSatelliteContracts(teams, playerTeam, relations, ri
     const leaveChance = clamp((60 - mood) / 40, 0, 1);
     let best = null;
     if (rand() < leaveChance) {
-      const brands = [...new Set(list.filter((t) => t.tier === "Fábrica" && t.manufacturer !== team.manufacturer).map((t) => t.manufacturer))];
+      const brands = [...new Set(list.filter((t) => t.tier === "Fábrica" && !t.leavingMotoGP && t.manufacturer !== team.manufacturer).map((t) => t.manufacturer))];
       brands.forEach((brand) => {
         const offer = brandOfferToSatellite(brand, team, list, riderStandings, tiersMap, 0.05);
         if (offer && (!best || offer.value > best.value)) best = offer;

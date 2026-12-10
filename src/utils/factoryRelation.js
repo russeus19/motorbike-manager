@@ -330,7 +330,7 @@ export function rejectFactoryRequest(g) {
 export function resolvePlayerFactoryExit(teams, playerTeam, rel, riderStandings, tiersMap) {
   if (!rel?.notRenewing || !playerTeam || playerTeam.pendingManufacturerSwitch) return { teams, note: null };
   const list = teams || [];
-  const brands = [...new Set(list.filter((t) => t.tier === "Fábrica" && t.manufacturer !== playerTeam.manufacturer).map((t) => t.manufacturer))];
+  const brands = [...new Set(list.filter((t) => t.tier === "Fábrica" && !t.leavingMotoGP && t.manufacturer !== playerTeam.manufacturer).map((t) => t.manufacturer))];
   let best = null;
   brands.forEach((brand) => {
     const offer = brandOfferToSatellite(brand, playerTeam, list, riderStandings, tiersMap, 0);
