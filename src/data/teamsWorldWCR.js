@@ -116,7 +116,7 @@ export const WORLDWCR_TEAMS_DATA = [
   { name: "FT Racing Academy", nameTemplate: "{sponsor} FT Racing Academy", logoId: "ft_racing_academy_wcr", tier: "Independiente", slots: 2, manufacturer: "Yamaha", color: "#E4659E",
     bike: { aero: 75, chasis: 74, motor: 76, freno: 75, electronica: 75 }, budget: 90000,
     riders: [
-      { name: "Emily Bondi", photoId: 226, nat: "🇫🇷", age: 26, gender: "F", potential: 44, tecnica: 38, ritmo: 43, adelantamientos: 41, mental: 39, adaptabilidad: 38, fisico: 35, number: 4 },
+      { name: "Emily Bondi", photoId: 226, nat: "🇫🇷", age: 25, gender: "F", potential: 44, tecnica: 38, ritmo: 43, adelantamientos: 41, mental: 39, adaptabilidad: 38, fisico: 35, number: 4 },
       { name: "Line Vieillard", photoId: 227, nat: "🇫🇷", age: 25, gender: "F", potential: 44, tecnica: 36, ritmo: 36, adelantamientos: 37, mental: 40, adaptabilidad: 43, fisico: 42, number: 37 },
     ] },
   { name: "Full Throttle Racing", nameTemplate: "{sponsor} Full Throttle Racing", logoId: "full_throttle_wcr", tier: "Independiente", slots: 2, seats: 1, manufacturer: "Yamaha", color: "#F02C7B",

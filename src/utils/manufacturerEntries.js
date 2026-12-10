@@ -46,6 +46,7 @@ import { teamDisplayName } from "./teamNaming.js";
 import { brandHasSatelliteRoom, satelliteCountFor } from "./manufacturerNegotiation.js";
 import { DEFAULT_MOTOGP_BIKE_TIERS, MOTOGP_CUSTOMER_TOP_CAPACITY, PREVIOUS_TIER_GAP } from "../data/motogpBikeTiers.js";
 import { tx } from "../i18n/index.js";
+import { pickPoolIdentity, poolIdentityFields } from "../data/renamedTeamPool.js";
 
 export const ENTRY_CANDIDATES = ["Suzuki", "Kawasaki", "BMW", "MV Agusta"];
 export const ENTRY_CHANCE = 0.12;
@@ -121,11 +122,76 @@ const isConvertible = (t) => t && t.tier !== "Fábrica";
 /* ---------------------------------------------------------------------
    Durante la temporada: rumor y, a veces, oferta al jugador
    --------------------------------------------------------------------- */
-/** Se llama tras cada GP. Devuelve { state, notes, offerToPlayer }. */
+/** Equipo oficial de una marca que ya ha anunciado que se va: no ofrece
+ * motos a nadie para la temporada siguiente. */
+export function suppliesBikesNextSeason(t) {
+  return !!t && t.tier === "Fábrica" && !t.leavingMotoGP;
+}
+
+/** Clasificación de equipos de MotoGP de la partida, esté donde esté. */
+function motogpTeamStandingsOfGame(g) {
+  return g.category === "motogp" ? g.teamStandings : g.otherCategories?.motogp?.teamStandings;
+}
+
+/**
+ * Salida de una marca: se anuncia a mitad de temporada (como Suzuki en
+ * mayo de 2022) y se hace efectiva al acabarla. La decide una marca cuyo
+ * equipo oficial lleva EXIT_POOR_SEASONS − 1 temporadas seguidas entre los
+ * tres últimos y vuelve a estarlo ahora. Antes se decidía al cerrar la
+ * temporada, después de las ofertas de Modo Carrera: podías fichar por un
+ * equipo oficial que dejaba de serlo sin haberlo podido saber.
+ */
+function rollBrandExit(g, state, season) {
+  if (state.exitRolledSeason === season || state.pendingExit) return { state, notes: [], exitBrand: null };
+  const rolled = { ...state, exitRolledSeason: season };
+  const teams = motogpTeamsOfGame(g);
+  const brands = brandsInMotoGP(teams);
+  if (brands.length <= MIN_BRANDS) return { state: rolled, notes: [], exitBrand: null };
+  const order = Object.entries(motogpTeamStandingsOfGame(g) || {}).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).map(([id]) => id);
+  const bottom = new Set(order.slice(-3));
+  const brand = brands.find((b) => {
+    const works = worksTeamOf(teams, b);
+    return works && bottom.has(works.id) && (state.poorSeasons?.[b] || 0) >= EXIT_POOR_SEASONS - 1
+      && !hasConcessions(works) && state.pendingEntry?.brand !== b && Math.random() < EXIT_CHANCE;
+  });
+  if (!brand) return { state: rolled, notes: [], exitBrand: null };
+  const notes = [tx("{0} anuncia que dejará MotoGP al final de la temporada. Sus equipos seguirán con motos de otra marca.", brand)];
+  const mine = g.category === "motogp" && g.playerTeam?.manufacturer === brand;
+  if (mine) notes.push(g.playerTeam.tier === "Fábrica"
+    ? tx("Tu equipo dejará de ser el oficial de {0}: el año que viene correrá con motos de cliente de otra marca.", brand)
+    : tx("{0} dejará de darte motos al acabar el año. Si no cierras otra marca antes, se te asignará la que tenga hueco.", brand));
+  return { state: { ...rolled, pendingExit: { brand, season } }, notes, exitBrand: brand };
+}
+
+/** Marca el equipo oficial de la marca que se va (para que nadie cuente
+ * con sus motos el año que viene). */
+export function markLeavingWorksTeam(g, brand) {
+  if (!brand) return g;
+  const mark = (t) => (t && t.manufacturer === brand && t.tier === "Fábrica" ? { ...t, leavingMotoGP: true } : t);
+  if (g.category === "motogp") return { ...g, playerTeam: mark(g.playerTeam), rivalTeams: (g.rivalTeams || []).map(mark) };
+  if (!g.otherCategories?.motogp) return g;
+  return { ...g, otherCategories: { ...g.otherCategories, motogp: { ...g.otherCategories.motogp, teams: g.otherCategories.motogp.teams.map(mark) } } };
+}
+
+/** Marca que ha anunciado que deja MotoGP esta temporada (o null). */
+export function leavingBrandOf(g) {
+  const p = g?.motogpBrands?.pendingExit;
+  return p && p.season === (g.seasonNumber ?? 1) ? p.brand : null;
+}
+
+/** Se llama tras cada GP. Devuelve { state, notes, exitBrand }. */
 export function rollBrandEntry(g) {
-  const state = g.motogpBrands || emptyBrandState();
+  const state0 = g.motogpBrands || emptyBrandState();
   const season = g.seasonNumber ?? 1;
-  if ((g.round ?? 0) < ENTRY_ROLL_ROUND || state.rolledSeason === season || state.pendingEntry) return { state, notes: [] };
+  if ((g.round ?? 0) < ENTRY_ROLL_ROUND) return { state: state0, notes: [] };
+  const exit = rollBrandExit(g, state0, season);
+  const state = exit.state;
+  if (state.rolledSeason === season || state.pendingEntry) return { state, notes: exit.notes, exitBrand: exit.exitBrand };
+  const withExit = (r) => ({ ...r, notes: [...exit.notes, ...r.notes], exitBrand: exit.exitBrand });
+  return withExit(rollBrandEntryInner(g, state, season));
+}
+
+function rollBrandEntryInner(g, state, season) {
   const rolled = { ...state, rolledSeason: season };
   const teams = motogpTeamsOfGame(g);
   const candidates = entryCandidates(teams, state);
@@ -275,11 +341,11 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
     poorSeasons[brand] = bottom.has(works.id) ? (state.poorSeasons?.[brand] || 0) + 1 : 0;
   });
 
-  // 2) Salida (como mucho una por temporada)
-  const brands = brandsInMotoGP(list);
-  const leaving = brands.length > MIN_BRANDS
-    ? brands.find((b) => (poorSeasons[b] || 0) >= EXIT_POOR_SEASONS && !hasConcessions(worksTeamOf(list, b)) && state.pendingEntry?.brand !== b && Math.random() < EXIT_CHANCE)
-    : null;
+  // 2) Salida: la que se anunció a mitad de temporada (rollBrandExit)
+  const announced = state.pendingExit;
+  const leaving = announced && announced.season === seasonNumber && brandsInMotoGP(list).includes(announced.brand) ? announced.brand : null;
+  state = { ...state, pendingExit: null };
+  list = list.map((t) => (t.leavingMotoGP ? (({ leavingMotoGP, ...rest }) => rest)(t) : t));
   if (leaving) {
     // Primero los equipos que no son de la marca que se va; después, sus
     // equipos, uno a uno, a la marca con hueco que menos satélites tenga
@@ -311,8 +377,10 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
     affected.forEach((t) => {
       const isWorks = t.tier === "Fábrica";
       const withRoom = remaining.filter((b) => brandHasSatelliteRoom(b, next, t.name)).sort((a, b) => satelliteCountFor(a, next) - satelliteCountFor(b, next));
+      // Si ya había cerrado otra marca tras el anuncio, se respeta
+      const chosen = t.pendingManufacturerSwitch && t.pendingManufacturerSwitch !== leaving && remaining.includes(t.pendingManufacturerSwitch) ? t.pendingManufacturerSwitch : null;
       // Tu equipo nunca desaparece: si no hay hueco, va a la marca con menos satélites
-      const newBrand = withRoom[0] || (t.id === "player" ? [...remaining].sort((a, b) => satelliteCountFor(a, next) - satelliteCountFor(b, next))[0] : null);
+      const newBrand = chosen || withRoom[0] || (t.id === "player" ? [...remaining].sort((a, b) => satelliteCountFor(a, next) - satelliteCountFor(b, next))[0] : null);
       const gridAfter = next.length + affected.filter((x) => !next.includes(x) && x !== t).length;
       if (t.id !== "player" && (!newBrand || (isWorks && gridAfter >= BASE_MOTOGP_TEAMS))) {
         pool = [...pool, ...(t.riders || []).map((r) => ({ ...r, contractYears: 0, isNewTeamThisSeason: false, _fromCategoryKey: "motogp", _fromBikeAvg: bikeAvg(t.bike) }))];
@@ -325,14 +393,26 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
       if (!newBrand) { next = [...next, t]; return; }
       if (isWorks) {
         // El antiguo equipo oficial sigue como equipo cliente de otra marca,
-        // con nombre nuevo (ya no puede llamarse como la marca que se va)
-        let name = `${newBrand} Racing Team`;
-        for (let n = 2; list.some((x) => x.name === name) || next.some((x) => x.name === name); n++) name = `${newBrand} Racing Team ${n}`;
+        // con una identidad nueva del pool (data/renamedTeamPool.js) y
+        // nombre de satélite como los de verdad (Pramac Yamaha, LCR Honda):
+        // patrocinador + equipo + marca. Antes se llamaba "Yamaha Racing
+        // Team" y parecía el oficial de Yamaha
+        const ident = pickPoolIdentity([...list, ...next]);
+        let name = `${ident.base} ${newBrand}`;
+        for (let n = 2; list.some((x) => x.name === name) || next.some((x) => x.name === name); n++) name = `${ident.base} ${newBrand} ${n}`;
         delete tiersMap[t.name];
-        next = [...next, { ...t, name, nameTemplate: "{sponsor} {manufacturer} Racing Team", logoId: null, tier: "Satélite", pendingManufacturerSwitch: newBrand, pendingManufacturerOffer: null, concessions: null }];
-      } else {
-        next = [...next, { ...t, pendingManufacturerSwitch: newBrand, pendingManufacturerOffer: null, concessions: null }];
+        const renamed = {
+          ...t, name, ...poolIdentityFields(ident), tier: "Satélite",
+          pendingManufacturerSwitch: newBrand, pendingManufacturerOffer: t.pendingManufacturerSwitch === newBrand ? t.pendingManufacturerOffer : null, concessions: null,
+        };
+        next = [...next, renamed];
+        const newName = teamDisplayName({ ...renamed, manufacturer: newBrand });
+        notes.push(t.id === "player"
+          ? tx("{0} deja MotoGP: tu equipo pasa a llamarse {1} y será cliente de {2} la próxima temporada.", leaving, newName, newBrand)
+          : tx("{0} pasa a llamarse {1} y llevará motos {2} tras la salida de {3}.", teamDisplayName(t), newName, newBrand, leaving));
+        return;
       }
+      next = [...next, { ...t, pendingManufacturerSwitch: newBrand, pendingManufacturerOffer: t.pendingManufacturerSwitch === newBrand ? t.pendingManufacturerOffer : null, concessions: null }];
       notes.push(t.id === "player"
         ? tx("{0} deja MotoGP: tu equipo pasa a ser cliente de {1} la próxima temporada.", leaving, newBrand)
         : tx("{0} pasa a llevar motos {1} tras la salida de {2}.", teamDisplayName(t), newBrand, leaving));
@@ -342,7 +422,7 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
     next = [...list.map((t) => byId.get(t.id)).filter(Boolean), ...next.filter((t) => !list.some((x) => x.id === t.id))];
     list = next;
     history.push({ season: seasonNumber, brand: leaving, kind: "exit" });
-    notes.unshift(tx("{0} anuncia que deja MotoGP al final de la temporada.", leaving));
+    notes.unshift(tx("{0} deja MotoGP: sus equipos pasan a llevar motos de otras marcas.", leaving));
     delete poorSeasons[leaving];
   }
 

@@ -4,6 +4,7 @@ import { isRestrictedMotoGpSatellite, committedCustomerTopCount, MOTOGP_CUSTOMER
 import { MANUFACTURERS } from "../data/manufacturers.js";
 import { MOTOGP_TEAMS_DATA } from "../data/teamsMotoGP.js";
 import { tx } from "../i18n/index.js";
+import { initWarehouse } from "./warehouseEngine.js";
 
 /** Every MotoGP satellite team starts with a 3-year deal with its
  * manufacturer — real MotoGP satellite contracts genuinely run in
@@ -368,10 +369,12 @@ export function brandOfferToSatellite(brand, team, teams, riderStandings, tiersM
  */
 export function resolveAiSatelliteMarket(teams, riderStandings, tiersMap) {
   let list = [...(teams || [])];
-  const brands = [...new Set(list.filter((t) => t.tier === "Fábrica").map((t) => t.manufacturer))];
+  const brands = [...new Set(list.filter((t) => t.tier === "Fábrica" && !t.leavingMotoGP).map((t) => t.manufacturer))];
   const order = list.map((t, i) => i).filter((i) => {
     const t = list[i];
     if (t.id === "player" || t.tier === "Fábrica" || t.pendingManufacturerSwitch) return false;
+    // Si su marca deja MotoGP, busca otra aunque le quede contrato
+    if (list.some((x) => x.leavingMotoGP && x.manufacturer === t.manufacturer)) return true;
     return (t.manufacturerContract?.yearsLeft ?? MANUFACTURER_CONTRACT_YEARS) <= 1;
   }).sort(() => Math.random() - 0.5);
   order.forEach((i) => {
@@ -393,8 +396,9 @@ export function resolveAiSatelliteMarket(teams, riderStandings, tiersMap) {
  * le acaba el contrato (las más interesadas, de mejor a peor). */
 export function satelliteOffersForPlayer(playerTeam, teams, riderStandings, tiersMap) {
   if (!playerTeam || playerTeam.tier === "Fábrica" || playerTeam.pendingManufacturerSwitch) return [];
-  if ((playerTeam.manufacturerContract?.yearsLeft ?? MANUFACTURER_CONTRACT_YEARS) > 1) return [];
-  const brands = [...new Set((teams || []).filter((t) => t.tier === "Fábrica").map((t) => t.manufacturer))];
+  const brandLeaving = (teams || []).some((t) => t.leavingMotoGP && t.manufacturer === playerTeam.manufacturer);
+  if (!brandLeaving && (playerTeam.manufacturerContract?.yearsLeft ?? MANUFACTURER_CONTRACT_YEARS) > 1) return [];
+  const brands = [...new Set((teams || []).filter((t) => t.tier === "Fábrica" && !t.leavingMotoGP).map((t) => t.manufacturer))];
   return brands
     .map((brand) => brandOfferToSatellite(brand, playerTeam, teams, riderStandings, tiersMap, 0.16))
     .filter(Boolean)
@@ -485,7 +489,7 @@ export function otherManufacturerCandidates(currentManufacturer, allTeams = null
   // Las marcas que hay en MotoGP ahora mismo (con equipo oficial que
   // pueda dar motos); sin la parrilla, las cinco de partida
   const present = Array.isArray(allTeams) && allTeams.length
-    ? [...new Set(allTeams.filter((t) => t.tier === "Fábrica" && t.manufacturer).map((t) => t.manufacturer))]
+    ? [...new Set(allTeams.filter((t) => t.tier === "Fábrica" && !t.leavingMotoGP && t.manufacturer).map((t) => t.manufacturer))]
     : ["Ducati", "Aprilia", "Yamaha", "KTM", "Honda"];
   return Object.keys(MANUFACTURERS).filter((m) => m !== currentManufacturer && present.includes(m));
 }
@@ -619,6 +623,11 @@ export function applyPendingManufacturerSwitch(team, tiersMap) {
     // candidateSeatsByManufacturer's own scoring below, then cleared.
     pendingManufacturerOffer: team.pendingManufacturerOffer || ["previous", "previous"],
     ...(losingRedBull ? { sponsors: { ...team.sponsors, main: null } } : {}),
+    // Moto nueva, piezas nuevas: los recambios de la marca que se deja no
+    // valen para la otra. La marca nueva entrega un lote completo (antes el
+    // equipo arrancaba con el almacén de la moto vieja y podía empezar la
+    // temporada sin motor)
+    warehouse: initWarehouse(),
     // Bug fixed: a team's own nameTemplate is only ever re-synced from
     // current static data at LOAD time (see App.jsx's own
     // backfillPrestige) — it stays whatever was already frozen on the
