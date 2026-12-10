@@ -281,7 +281,7 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
   const nameSize = narrow ? 24 : 36;
   const nameLine = narrow ? 26 : 38;
   const facePx = narrow ? 120 : 172;
-  const tabs = [["datos", tx("Datos")], ["contrato", tx("Contrato")], ["trayectoria", tx("Trayectoria")], ["personal", tx("Personal")]]
+  const tabs = [["datos", tx("Datos")], ["contrato", tx("Contrato")], ["trayectoria", tx("Trayectoria")], ["personal", "Personal"]] // igual en inglés; no pasa por tx porque "Personal" (el staff) se traduce "Staff"
     .filter(([key]) => key !== "contrato" || !rider.retired);
   const injured = rider.injury && rider.injury.gpRemaining > 0;
   const statusStrip = futureStatus.kind ? (() => {
