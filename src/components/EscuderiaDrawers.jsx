@@ -224,7 +224,7 @@ function RidersDevSection({ team, category, accent, scale, onToggleWildcard }) {
 
 /* Test de MotoGP: el próximo test oficial y los test privados del
    probador entre GP (utils/motogpTesting.js). */
-function TestsSection({ team, budget, scale, accent, round, seasonNumber, satellite, onPrivateTest }) {
+function TestsSection({ team, budget, scale, accent, round, seasonNumber, satellite, onPrivateTest, autoTests, onToggleAutoTests }) {
   const [item, setItem] = useState(null);
   const [days, setDays] = useState(1);
   const next = upcomingTests(round)[0];
@@ -238,6 +238,14 @@ function TestsSection({ team, budget, scale, accent, round, seasonNumber, satell
   return (
     <>
       <DrawerTitle color={accent}>{tx("Test")}</DrawerTitle>
+      {onToggleAutoTests && (
+        <div className="mb-3">
+          <ActionCard className="w-full" color={accent} onClick={onToggleAutoTests}
+            title={autoTests ? tx("Los test los hace el equipo") : tx("Los test los dirigís vosotros")}
+            sub={autoTests ? tx("Como la IA. Pulsa para dirigirlos tú.") : tx("Pulsa para dejárselos al equipo.")}
+            right={<FlaskConical size={18} style={{ color: autoTests ? GOOD : accent }} className="flex-shrink-0" />} />
+        </div>
+      )}
       {next && (
         <p className="text-xs mb-2 leading-snug" style={{ color: COLORS.muted }}>
           <FlaskConical size={13} style={{ color: accent, display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
@@ -297,7 +305,7 @@ function TestsSection({ team, budget, scale, accent, round, seasonNumber, satell
   );
 }
 
-export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTiers, startProject, onOpenPackageReview, onToggleWildcard, round = 0, seasonNumber = 1, onPrivateTest = null }) {
+export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTiers, startProject, onOpenPackageReview, onToggleWildcard, round = 0, seasonNumber = 1, onPrivateTest = null, autoTests = false, onToggleAutoTests = null }) {
   const cap = computeTechCapacity(team, budget);
   const used = usedCapacity(team);
   const active = (team.activeProjects || []).length;
@@ -342,7 +350,7 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
 
       <RidersDevSection team={team} category={category} accent={accent} scale={scale} onToggleWildcard={onToggleWildcard} />
 
-      {category === "motogp" && onPrivateTest && <TestsSection team={team} budget={budget} scale={scale} accent={accent} round={round} seasonNumber={seasonNumber} satellite={isSatellite} onPrivateTest={onPrivateTest} />}
+      {category === "motogp" && onPrivateTest && <TestsSection team={team} budget={budget} scale={scale} accent={accent} round={round} seasonNumber={seasonNumber} satellite={isSatellite} onPrivateTest={onPrivateTest} autoTests={autoTests} onToggleAutoTests={onToggleAutoTests} />}
 
       {!regulationsFor(category).singleMake && <>
       <DrawerTitle color={accent}>{tx("Proyectos por área")}</DrawerTitle>

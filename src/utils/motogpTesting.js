@@ -1,7 +1,7 @@
 import { tx } from "../i18n/index.js";
 import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
 import { CIRCUIT_PROFILES } from "../data/circuits.js";
-import { availableTestRider, benchWidth, devProfileOf, ensureRD, estimateRange, makeEstimate, partFeelDelta, riderFeedbackQuality, testRiderQuality } from "./bikeDevelopment.js";
+import { applyPrototype, availableTestRider, benchWidth, devProfileOf, ensureRD, estimateRange, makeEstimate, partFeelDelta, riderFeedbackQuality, testRiderQuality } from "./bikeDevelopment.js";
 import { bikeConfidenceNow, confidenceCeiling, ridingStyle, withBikeConf } from "./bikeConfidence.js";
 import { concessionRulesFor } from "./motogpConcessions.js";
 import { realCareerOf } from "../data/realCareers.js";
@@ -613,6 +613,8 @@ export function applyPreseasonTally(team, tally, season, choices = {}) {
     const sims = tally.racesim[r.id] || 0;
     const value = round1(clamp((sims - REF_RACESIM_DAYS) * 0.4, -0.4, 0.6));
     next = { ...next, testRaceData: value ? { value, untilRound: PRESEASON_RACEDATA_GPS, season } : null };
+    // (pretemporada en manos del equipo: la puesta a punto de cualquier rival)
+    if (choices === "auto" || choices[r.id] === "auto") return { ...next, setupBase: null };
     const choice = choices[r.id] || { susp: "equilibrada", map: "normal" };
     const v = setupValueFor(team, r, choice, [0, 1, 2, 3], season);
     next = { ...next, setupBase: { pick: choice.susp, map: choice.map, value: v, untilRound: SETUP_BASE_GPS, season } };
@@ -655,6 +657,59 @@ export function defaultChoices(session) {
     out[p.id] = top ? { susp: top.cfg.susp, map: top.cfg.map } : { susp: "equilibrada", map: "normal" };
   });
   return out;
+}
+
+/* ---------- El test, en manos del equipo ----------
+   Saltarse un test no castiga ni premia: el equipo hace lo que hace la IA
+   (programa de referencia, puesta a punto normal) y decide las piezas como
+   ella, con su lectura imperfecta. */
+
+// Lo que suma cada test de pretemporada al programa de referencia
+const REF_SHARE = { shakedown: { setup: 0, racesim: 0 }, sepang: { setup: 1.2, racesim: 0.6 }, buriram: { setup: 0.8, racesim: 0.4 } };
+
+export function addReferenceToTally(tally, team, eventId) {
+  const share = REF_SHARE[eventId] || { setup: 0, racesim: 0 };
+  const out = { ...(tally || {}), setup: { ...(tally?.setup || {}) }, racesim: { ...(tally?.racesim || {}) } };
+  (team.riders || []).forEach((r) => {
+    out.setup[r.id] = (out.setup[r.id] || 0) + share.setup;
+    out.racesim[r.id] = (out.racesim[r.id] || 0) + share.racesim;
+  });
+  return out;
+}
+
+/** El equipo decide las piezas como la IA: homologación y prototipos.
+ * Devuelve { team, lines } con lo decidido. */
+export function teamDecidesParts(team, season, { recordFn = recordMounted } = {}) {
+  let t = withHiddenBalance(team);
+  const lines = [];
+  const bar = { agresivo: 0.5, equilibrado: 1, conservador: 1.6 }[devProfileOf(t)] ?? 1;
+  const keep = availableTestRider(t) ? 0.4 : 0.6;
+  ["aero", "motor"].forEach((area) => {
+    if (!specOpen(t, season, area)) return;
+    const b = t[SPEC_FIELD[area]].b;
+    const view = b.gain + ((b.est?.c ?? b.gain) - b.gain) * keep - (Math.random() < 0.6 ? b.downsideAmount : 0);
+    const choice = view >= bar ? "B" : "A";
+    t = homologateSpec(t, area, choice);
+    lines.push(area === "motor" ? (choice === "B" ? tx("motor nuevo") : tx("motor del año pasado")) : (choice === "B" ? tx("carenado nuevo") : tx("carenado del año pasado")));
+  });
+  (t.pendingPrototypes || []).slice().forEach((p) => {
+    const view = p.trueGain + ((p.est?.c ?? p.trueGain) - p.trueGain) * keep - (p.downsideAmount || 0) * 1.15;
+    const item = itemByKey(t, `proto:${p.id}`, { season });
+    if (view > 0) {
+      t = recordFn(t, item, season);
+      t = applyPrototype(t, p.id);
+      lines.push(tx("se queda el prototipo de {0}", BIKE_LABELS[p.area].toLowerCase()));
+    } else {
+      t = { ...t, pendingPrototypes: (t.pendingPrototypes || []).filter((x) => x.id !== p.id) };
+      lines.push(tx("descarta el prototipo de {0}", BIKE_LABELS[p.area].toLowerCase()));
+    }
+  });
+  return { team: t, lines };
+}
+
+/** Test en temporada en manos del equipo: lo mismo que los rivales. */
+export function teamInSeasonTest(team, season, round) {
+  return aiOfficialTestEffects([{ ...team, id: "__team" }], season, round).map((t) => ({ ...t, id: team.id }))[0];
 }
 
 /** Los rivales también ruedan en los test oficiales en temporada. */

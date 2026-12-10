@@ -84,7 +84,7 @@ import { ResultScreen } from "./pages/RaceResult.jsx";
 import { QualifyingScreen } from "./pages/QualifyingResult.jsx";
 import { PreseasonScreen } from "./pages/Preseason.jsx";
 import { TestSessionScreen } from "./pages/TestSession.jsx";
-import { MOTOGP_TESTS, SHORTLIST_MAX, addToTally, aiEnginesForGrid, aiOfficialTestEffects, applyEngineDelta, applyInSeasonTest, applyPreseasonTally, boxSlots, defaultChoices, defaultConfig, homologateSpec, itemByKey, makeSpec, makeNextBikePreview, mergeBestTimes, privateTestBlock, privateTestCost, recordMounted, runBoxRun, runPrivateTest, sessionDone, setNextYearPlan, startTestSession, testAfterRace, testEntryTeams, testName, testParticipants, testableItems, withHiddenBalance, CONCEPT_FIX_COST } from "./utils/motogpTesting.js";
+import { MOTOGP_TESTS, SHORTLIST_MAX, addReferenceToTally, addToTally, specOpen, teamDecidesParts, teamInSeasonTest, aiEnginesForGrid, aiOfficialTestEffects, applyEngineDelta, applyInSeasonTest, applyPreseasonTally, boxSlots, defaultChoices, defaultConfig, homologateSpec, itemByKey, makeSpec, makeNextBikePreview, mergeBestTimes, privateTestBlock, privateTestCost, recordMounted, runBoxRun, runPrivateTest, sessionDone, setNextYearPlan, startTestSession, testAfterRace, testEntryTeams, testName, testParticipants, testableItems, withHiddenBalance, CONCEPT_FIX_COST } from "./utils/motogpTesting.js";
 import { LiveRaceScreen } from "./pages/LiveRace.jsx";
 import { SeasonEndScreen } from "./pages/SeasonEnd.jsx";
 import { RosterCompletionScreen } from "./pages/RosterCompletion.jsx";
@@ -4607,13 +4607,18 @@ export default function MotorbikeManager() {
     startMotoGpPreseason(grid[0]);
   }, [game?.preseasonTestsPending, phase, category, round, playerTeam?.id]);
 
-  function startMotoGpTest(eventId, team, tally, roundNow) {
+  function startMotoGpTest(eventId, team, tally, roundNow, forceAuto = false) {
     const satellite = isRestrictedMotoGpSatellite(team, "motogp", motogpSeatTiers);
     // Las piezas de partidas de antes de los test aún no tienen horquilla
     const withEst = (list, key) => (list || []).map((p) => (p.est ? p : { ...p, est: makeEstimate(p[key], benchWidth(team)) }));
     const t = withHiddenBalance({ ...team, pendingPackages: withEst(team.pendingPackages, "gain"), pendingPrototypes: withEst(team.pendingPrototypes, "trueGain") });
     const participants = testParticipants(t, eventId, eventId === "valencia" ? valenciaParticipantOpts(t) : {});
     const base = { eventId, season: seasonNumber, round: roundNow, days: 0, runs: 0, runIndex: 0, weather: [], participants: [], results: {}, best: {}, crashes: [], tally };
+    // Test en manos del equipo (opción del jugador o interino)
+    if (forceAuto || game?.autoTests || (isCareerGame && game?.career?.autoSim)) {
+      afterMotoGpTest(base, t, { simulated: true, always: true });
+      return;
+    }
     // Nadie puede rodar, o un test sin titulares y sin nada que probar: se salta
     const idle = !participants.length || (MOTOGP_TESTS[eventId].who !== "all" && !testableItems(t, { eventId, season: seasonNumber }).length && !participants.some((p) => p.role === "titular"));
     if (idle) {
@@ -4703,6 +4708,40 @@ export default function MotorbikeManager() {
   function afterMotoGpTest(session, teamNow, payload) {
     const ev = MOTOGP_TESTS[session.eventId];
     let t = teamNow;
+    // El test en manos del equipo: como un equipo de la IA
+    if (payload?.simulated) {
+      const lines = [];
+      const partsOpen = specOpen(t, seasonNumber, "motor") || specOpen(t, seasonNumber, "aero") || (t.pendingPrototypes || []).length > 0;
+      if (ev.phase === "pre" && (session.eventId === "sepang" || (session.eventId === "buriram" && partsOpen))) {
+        const r = teamDecidesParts(t, seasonNumber);
+        t = r.team; lines.push(...r.lines);
+      }
+      if (session.eventId !== "private" && !(ev.who === "tester" && !lines.length)) {
+        pushNotifications([{ type: "dev", category, text: tx("{0}: lo ha hecho el equipo, con el programa de siempre.", testName(session.eventId)) + (lines.length ? ` ${tx("Decisiones: {0}.", lines.join(", "))}` : "") }]);
+      }
+      if (ev.phase === "pre") {
+        const tally = addReferenceToTally(session.tally, t, session.eventId);
+        tally.shortlist = null;
+        if (ev.next) { setPlayerTeam(() => t); startMotoGpTest(ev.next, t, tally, 0, !!payload.always); return; }
+        t = applyPreseasonTally(t, tally, seasonNumber, "auto");
+        setPlayerTeam(() => t);
+        setGame((g) => (g ? { ...g, testSession: null, testTally: null } : g));
+        goToSeasonOrOfferSubstitute(t);
+        return;
+      }
+      if (ev.phase === "in") {
+        if (!ev.unofficial) t = teamInSeasonTest(t, seasonNumber, session.round);
+        setPlayerTeam(() => t);
+        setTestSession(null);
+        if (pendingSubstitution) setPhase("substitute-select");
+        else goToSeasonOrOfferSubstitute(t);
+        return;
+      }
+      setPlayerTeam(() => t);
+      setGame((g) => (g ? { ...g, testSession: null, testTally: null } : g));
+      setPhase("seasonend");
+      return;
+    }
     if (ev.phase === "pre") {
       const tally = addToTally(session.tally, session);
       if (session.eventId === "shakedown") {
@@ -4754,21 +4793,13 @@ export default function MotorbikeManager() {
    * decide como lo haría la IA. */
   function autoAdvanceTest() {
     if (!testSession) return;
-    if (!sessionDone(testSession)) {
-      // Programa automático: alterna con y sin piezas nuevas y prueba las
-      // tres suspensiones; por la tarde, tanda larga
-      const i = testSession.runIndex;
-      const slots = boxSlots(playerTeam, testSession);
-      const configs = {};
-      testSession.participants.forEach((p) => {
-        const cfg = { ...defaultConfig(), susp: ["equilibrada", "frenada", "curva"][Math.floor(i / 2) % 3], run: i % 2 ? "larga" : "corta" };
-        if (i % 2 === 1 || p.role === "probador") slots.forEach((sl) => { cfg[sl.slot] = sl.versions[1]?.key || "base"; });
-        configs[p.id] = cfg;
-      });
-      runMotoGpTestRun({ ...testSession, configs });
-      return;
-    }
-    afterMotoGpTest(testSession, playerTeam, { choices: defaultChoices(testSession), vplan: { concept: "equilibrio", focus: null, fixConcept: false } });
+    afterMotoGpTest(testSession, playerTeam, { simulated: true, always: true });
+  }
+
+  function skipMotoGpTest(always) {
+    if (!testSession) return;
+    if (always) setGame((g) => (g ? { ...g, autoTests: true } : g));
+    afterMotoGpTest(testSession, playerTeam, { simulated: true, always });
   }
 
   /** Test privado del probador, desde Escudería → Moto. */
@@ -5880,7 +5911,7 @@ export default function MotorbikeManager() {
         <SeasonScreen
           initialTab={resumeTab}
           onChangeLanguage={changeLanguage}
-          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, onToggleWildcard: toggleWildcard, onPrivateTest: runPlayerPrivateTest, runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory: findRiderForStandings, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], loanRequests: (game?.loanRequests || []).filter((q) => q.round === round - 1), onAnswerLoan: answerLoanRequest, satellites: game ? buildSatelliteView(game) : [], factoryView: game ? buildFactoryView(game) : null, onFactoryRenew: () => setGame((g) => (g ? acceptFactoryRenewal(g) : g)), onFactoryReject: () => setGame((g) => (g ? rejectFactoryRequest(g) : g)), onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
+          {...{ playerTeam, rivalTeams, otherCategories, category, round, seasonNumber, budget, riderStandings, teamStandings, riderWins, riderPodiums, startProject, onToggleWildcard: toggleWildcard, onPrivateTest: runPlayerPrivateTest, autoTests: !!game?.autoTests, onToggleAutoTests: () => setGame((g) => (g ? { ...g, autoTests: !g.autoTests } : g)), runRace, saving, scale, seasonEvents, setSeasonEvents, openProfile, findRiderInCategory: findRiderForStandings, freeAgents, gpHistory, marketRumors, marketNegotiations, seasonArchive, lastEconomySummary, seasonEconomyTotals, economyLog, manufacturerPreviousBikes, motogpSeatTiers, onRespondToIncomingOffer: respondToIncomingOffer, onOpenNegotiation: openProfileFromNegotiation, onOpenRiderProfileById: openRiderProfileById, onOpenTeamProfileById: openTeamProfileById, onOpenManufacturerProfile: openManufacturerProfile, onContactManufacturer: () => setManufacturerNegotiationOpen(true), onOpenPackageReview: setOpenPackageId, onStartQualifying: startWeekend, brandOffer: game?.motogpBrands?.pendingEntry?.playerOffer === "pending" ? game.motogpBrands.pendingEntry : null, onRespondBrandOffer: respondToBrandOffer, satelliteOffers: game?.satelliteOffers?.season === seasonNumber && !playerTeam?.pendingManufacturerSwitch ? (game.satelliteOffers.offers || []) : [], onAcceptSatelliteOffer: acceptSatelliteOffer, onDeclineSatelliteOffers: declineSatelliteOffers, manager: game?.manager ?? null, careerBoard: isCareerGame && game?.career ? { career: game.career, objectives: objectiveStatus(game), onAcceptMidOffer: acceptMidOffer, onDeclineMidOffers: declineMidOffers, onResolveEvent: resolveCareerEvent, managerAttrs: game.manager?.attrs } : null, marketCallUps: game?.marketCallUps || [], loanRequests: (game?.loanRequests || []).filter((q) => q.round === round - 1), onAnswerLoan: answerLoanRequest, satellites: game ? buildSatelliteView(game) : [], factoryView: game ? buildFactoryView(game) : null, onFactoryRenew: () => setGame((g) => (g ? acceptFactoryRenewal(g) : g)), onFactoryReject: () => setGame((g) => (g ? rejectFactoryRequest(g) : g)), onOpenSatellite: (name) => setSatelliteNegotiation(name), onRevokeSatellitePriority: (name) => setGame((g) => (g ? revokeSatellitePriority(g, name) : g)), dismissedAlerts: game?.dismissedAlerts || [], onDismissAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: [...(g.dismissedAlerts || []).filter((d) => d.season === g.seasonNumber && d.id !== id), { id, season: g.seasonNumber }].slice(-100) })), onRestoreAlert: (id) => setGame((g) => ({ ...g, dismissedAlerts: (g.dismissedAlerts || []).filter((d) => d.id !== id) })) }}
           notifCount={sameGroupCategories(category).reduce((sum, ck) => sum + countUnread(notifications[ck]), 0)}
           onOpenNotifications={openNotificationCenter}
           onOpenSaveModal={() => openSaveModal(false)}
@@ -5969,6 +6000,7 @@ export default function MotorbikeManager() {
           onProto={decideTestPrototype}
           onSpec={homologatePlayerSpec}
           onContinue={finishMotoGpTest}
+          onSkip={skipMotoGpTest}
         />
       )}
       {phase === "preseason" && preseasonState && playerTeam && (

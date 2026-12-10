@@ -79,7 +79,7 @@ function cfgChips(cfg, slots) {
   return out;
 }
 
-export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1, seasonNumber, onConfig, onRun, onPackage, onProto, onSpec, onContinue }) {
+export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1, seasonNumber, onConfig, onRun, onPackage, onProto, onSpec, onContinue, onSkip }) {
   const color = accent || COLORS.gold;
   const ev = MOTOGP_TESTS[session.eventId];
   const circuit = CIRCUIT_PROFILES[ev.circuit];
@@ -137,7 +137,14 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
       <BroadcastHeader Icon={FlaskConical} kicker={kicker} title={testName(session.eventId)} sub={`${tGp(CIRCUITS[ev.circuit]).split(" — ")[0]} ${circuit?.flag || ""}`} />
-      <div className="mb-4"><BroadcastAlert color={color} Icon={Flag}><span style={{ color: COLORS.text }}>{testObjective(session.eventId, nextYear)}</span></BroadcastAlert></div>
+      <div className="mb-3"><BroadcastAlert color={color} Icon={Flag}><span style={{ color: COLORS.text }}>{testObjective(session.eventId, nextYear)}</span></BroadcastAlert></div>
+      {!done && onSkip && (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <Pill color={COLORS.muted} onClick={() => onSkip(false)}>{tx("Dejar este test al equipo")}</Pill>
+          <Pill color={COLORS.muted} onClick={() => onSkip(true)}>{tx("Dejarle todos los test")}</Pill>
+          <span className="text-[11px] w-full" style={{ color: COLORS.muted }}>{tx("El equipo hace lo de un rival de la IA: el programa de siempre y sus ingenieros deciden las piezas. Se puede volver a dirigir desde Escudería → Moto.")}</span>
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-2 mb-2">
         <SlantTag color={withAlpha(color, 0.9)} textColor="#fff"><Timer size={11} />{status}</SlantTag>
