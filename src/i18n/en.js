@@ -2818,4 +2818,6 @@ export const EN = {
   "Tu equipo dejará de ser el oficial de {0}: el año que viene correrá con motos de cliente de otra marca.": "Your team will no longer be {0}'s factory team: next season it will run customer bikes from another manufacturer.",
   "{0} dejará de darte motos al acabar el año. Si no cierras otra marca antes, se te asignará la que tenga hueco.": "{0} will stop supplying your bikes at the end of the year. If you don't agree a deal with another manufacturer first, you'll be assigned one with a free slot.",
   "{0} deja MotoGP: sus equipos pasan a llevar motos de otras marcas.": "{0} leaves MotoGP: its teams switch to other manufacturers' bikes.",
+  "{0} deja MotoGP: tu equipo pasa a llamarse {1} y será cliente de {2} la próxima temporada.": "{0} leaves MotoGP: your team becomes {1} and will be a {2} customer team next season.",
+  "{0} pasa a llamarse {1} y llevará motos {2} tras la salida de {3}.": "{0} becomes {1} and will run {2} bikes after {3}'s exit.",
 };

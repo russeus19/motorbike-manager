@@ -46,6 +46,7 @@ import { teamDisplayName } from "./teamNaming.js";
 import { brandHasSatelliteRoom, satelliteCountFor } from "./manufacturerNegotiation.js";
 import { DEFAULT_MOTOGP_BIKE_TIERS, MOTOGP_CUSTOMER_TOP_CAPACITY, PREVIOUS_TIER_GAP } from "../data/motogpBikeTiers.js";
 import { tx } from "../i18n/index.js";
+import { pickPoolIdentity, poolIdentityFields } from "../data/renamedTeamPool.js";
 
 export const ENTRY_CANDIDATES = ["Suzuki", "Kawasaki", "BMW", "MV Agusta"];
 export const ENTRY_CHANCE = 0.12;
@@ -392,19 +393,26 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
       if (!newBrand) { next = [...next, t]; return; }
       if (isWorks) {
         // El antiguo equipo oficial sigue como equipo cliente de otra marca,
-        // con nombre de satélite como los de verdad (Pramac Yamaha, LCR
-        // Honda): su patrocinador y la marca, "Oakley Racing Yamaha". Antes
-        // se llamaba "Yamaha Racing Team" y parecía el oficial de Yamaha
-        let name = `Independent Racing ${newBrand}`;
-        for (let n = 2; list.some((x) => x.name === name) || next.some((x) => x.name === name); n++) name = `Independent Racing ${newBrand} ${n}`;
+        // con una identidad nueva del pool (data/renamedTeamPool.js) y
+        // nombre de satélite como los de verdad (Pramac Yamaha, LCR Honda):
+        // patrocinador + equipo + marca. Antes se llamaba "Yamaha Racing
+        // Team" y parecía el oficial de Yamaha
+        const ident = pickPoolIdentity([...list, ...next]);
+        let name = `${ident.base} ${newBrand}`;
+        for (let n = 2; list.some((x) => x.name === name) || next.some((x) => x.name === name); n++) name = `${ident.base} ${newBrand} ${n}`;
         delete tiersMap[t.name];
-        next = [...next, {
-          ...t, name, nameTemplate: "{sponsor} Racing {manufacturer}", sponsorFallback: "Independent", renamed: true, logoId: null, tier: "Satélite",
+        const renamed = {
+          ...t, name, ...poolIdentityFields(ident), tier: "Satélite",
           pendingManufacturerSwitch: newBrand, pendingManufacturerOffer: t.pendingManufacturerSwitch === newBrand ? t.pendingManufacturerOffer : null, concessions: null,
-        }];
-      } else {
-        next = [...next, { ...t, pendingManufacturerSwitch: newBrand, pendingManufacturerOffer: t.pendingManufacturerSwitch === newBrand ? t.pendingManufacturerOffer : null, concessions: null }];
+        };
+        next = [...next, renamed];
+        const newName = teamDisplayName({ ...renamed, manufacturer: newBrand });
+        notes.push(t.id === "player"
+          ? tx("{0} deja MotoGP: tu equipo pasa a llamarse {1} y será cliente de {2} la próxima temporada.", leaving, newName, newBrand)
+          : tx("{0} pasa a llamarse {1} y llevará motos {2} tras la salida de {3}.", teamDisplayName(t), newName, newBrand, leaving));
+        return;
       }
+      next = [...next, { ...t, pendingManufacturerSwitch: newBrand, pendingManufacturerOffer: t.pendingManufacturerSwitch === newBrand ? t.pendingManufacturerOffer : null, concessions: null }];
       notes.push(t.id === "player"
         ? tx("{0} deja MotoGP: tu equipo pasa a ser cliente de {1} la próxima temporada.", leaving, newBrand)
         : tx("{0} pasa a llevar motos {1} tras la salida de {2}.", teamDisplayName(t), newBrand, leaving));

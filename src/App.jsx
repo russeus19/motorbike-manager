@@ -109,6 +109,7 @@ import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
 import { repairLostRiderAges } from "./utils/ageRepair.js";
 import { syncRiderAges } from "./utils/riderAge.js";
+import { poolIdentityFields, poolIdentityFor } from "./data/renamedTeamPool.js";
 import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2EchFreeAgents, seedMoto3JuniorFreeAgents, seedMoto4EcFreeAgents, seedR3CupFreeAgents, seedStockEchFreeAgents } from "./utils/riderGeneration.js";
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
@@ -871,9 +872,11 @@ export default function MotorbikeManager() {
       // Partidas de antes: el antiguo oficial convertido se llamaba "Yamaha
       // Racing Team" sin marcarse como renombrado, y al cargar recuperaba la
       // plantilla de los datos ("Honda HRC {sponsor}") aunque ya fuera Yamaha
-      const legacyRenamed = catKey === "motogp" && !withManufacturer.renamed && /^.+ Racing Team( \d+)?$/.test(withManufacturer.name || "")
-        && !(CATEGORY_DATA.motogp?.teams || []).some((td) => td.name === withManufacturer.name);
-      const withRename = legacyRenamed ? { ...withManufacturer, renamed: true, nameTemplate: "{sponsor} Racing {manufacturer}", sponsorFallback: "Independent", logoId: null } : withManufacturer;
+      // ("Independent Racing …", de la primera versión, tampoco tenía logo):
+      // toman una identidad fija del pool (data/renamedTeamPool.js)
+      const legacyRenamed = catKey === "motogp" && !withManufacturer.poolBase && (withManufacturer.renamed
+        || (/^.+ Racing Team( \d+)?$/.test(withManufacturer.name || "") && !(CATEGORY_DATA.motogp?.teams || []).some((td) => td.name === withManufacturer.name)));
+      const withRename = legacyRenamed ? { ...withManufacturer, ...poolIdentityFields(poolIdentityFor(withManufacturer.id + withManufacturer.name)) } : withManufacturer;
       const withNameTemplate = withRename.renamed ? withRename : { ...withRename, nameTemplate: staticData?.nameTemplate ?? null };
       const withTeam = ensureSponsors(ensureTeamPrestige(withNameTemplate, catKey));
       return { ...withTeam, riders: withTeam.riders.map((r) => ensureRiderPrestige(r, catKey)) };
