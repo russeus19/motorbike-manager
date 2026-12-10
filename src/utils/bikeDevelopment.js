@@ -157,6 +157,44 @@ export function projectSpec(area, currentLevel, kind, scale, team) {
    - Cada pieza tiene su carácter: motor y frenada hacen la moto más
      agresiva; chasis y aerodinámica, más de paso por curva. Al montarla,
      al piloto que le va ese estilo le gusta y al otro no tanto. */
+/* ======================================================================
+   HORQUILLA DE BANCO (MotoGP)
+   ======================================================================
+   En MotoGP un paquete o un prototipo no llega con su ganancia exacta a
+   la vista: el banco de pruebas y la simulación dan una horquilla
+   ("entre +1 y +5") y solo rodándolo en pista se estrecha (ver
+   utils/motogpTesting.js). Cuanto mejores la fábrica y el personal, más
+   estrecha sale. est = { c: centro, w: media anchura, n: lecturas en
+   pista, downsideSeen, opinions }. */
+export function usesBenchEstimates(team) {
+  return teamCategoryKey(team) === "motogp";
+}
+
+export function benchWidth(team) {
+  const { factory, staff } = ensureRD(team);
+  const infra = (factory.level + staff.level) / 2;
+  return Math.round(clamp(4.6 - infra * 0.035, 1.4, 4.6) * 10) / 10;
+}
+
+export function makeEstimate(trueVal, width) {
+  const c = trueVal + (Math.random() * 2 - 1) * width * 0.7;
+  return { c: Math.round(c * 10) / 10, w: width, n: 0, downsideSeen: false, opinions: [] };
+}
+
+/** La horquilla que se enseña, en números enteros. */
+export function estimateRange(est) {
+  if (!est) return null;
+  return { lo: Math.round(est.c - est.w), hi: Math.round(est.c + est.w) };
+}
+
+/** Lo que cree la IA que da una pieza: sus propios test (más con
+ * probador) acercan la lectura a la verdad, pero no del todo. */
+function aiPerceivedGain(item, trueVal, team) {
+  if (!item.est) return trueVal;
+  const keep = availableTestRider(team) ? 0.45 : 0.7;
+  return trueVal + (item.est.c - trueVal) * keep;
+}
+
 export function availableTestRider(team) {
   const tr = team?.testRider;
   if (!tr) return null;
@@ -375,6 +413,7 @@ export function advanceTeamProjects(team, { wildcard = false } = {}) {
   const techBase = { ...baseTechBase };
   const pendingPackages = [...(team.pendingPackages || [])];
   const pendingPrototypes = [...(team.pendingPrototypes || [])];
+  const bench = usesBenchEstimates(team) ? benchWidth(team) : 0;
   (team.activeProjects || []).forEach((p) => {
     // Los kilómetros del probador (y una wildcard) adelantan trabajo
     const rem = p.remaining - 1 - (Math.random() < speedChance ? 1 : 0) - (wildcard ? 1 : 0);
@@ -392,6 +431,7 @@ export function advanceTeamProjects(team, { wildcard = false } = {}) {
         id: `pkg-${p.area}-${Date.now()}-${Math.round(Math.random() * 100000)}`,
         area: p.area, gain: actualGain, tier,
         downsideArea: downside?.area ?? null, downsideAmount: downside?.amount ?? 0,
+        ...(bench ? { est: makeEstimate(actualGain, bench) } : {}),
       });
       arrivals.push({ area: p.area, kind: "dev", success: tier === "completo" || tier === "acierto", tier, gain: actualGain, pending: true });
     } else {
@@ -405,6 +445,7 @@ export function advanceTeamProjects(team, { wildcard = false } = {}) {
         id: `proto-${p.area}-${Date.now()}-${Math.round(Math.random() * 100000)}`,
         area: p.area, trueGain: actualGain, tier,
         downsideArea: downside?.area ?? null, downsideAmount: downside?.amount ?? 0,
+        ...(bench ? { est: makeEstimate(actualGain, bench) } : {}),
       });
       arrivals.push({ area: p.area, kind: "research", success: tier === "completo" || tier === "acierto", tier, gain: actualGain, pending: true });
     }
@@ -444,6 +485,7 @@ export function completeAllPendingResearchAndFacilities(team) {
       id: `proto-${p.area}-${Date.now()}-${Math.round(Math.random() * 100000)}`,
       area: p.area, trueGain: actualGain, tier,
       downsideArea: downside ? downside.area : null, downsideAmount: downside ? downside.amount : 0,
+      ...(usesBenchEstimates(team) ? { est: makeEstimate(actualGain, benchWidth(team)) } : {}),
     });
     arrivals.push({ area: p.area, kind: "research", success: tier === "completo" || tier === "acierto", tier, gain: actualGain, pending: true, caughtUpAtSeasonEnd: true });
   });
@@ -546,12 +588,20 @@ export function aiDecidePendingPackages(team, notifQueue, categoryKey, scale) {
   // y personal, más fácil que el equipo la monte creyendo que funciona
   const misreadChance = clamp(0.4 - ((factory.level + staff.level) / 2) * 0.004, 0.08, 0.4);
   (current.pendingPackages || []).slice().forEach((pkg) => {
+    // MotoGP: la IA tampoco sabe lo que da la pieza; decide con lo que le
+    // han dicho sus test (y la contrapartida, solo si la han detectado)
+    if (pkg.est) {
+      const seenDown = Math.random() < (availableTestRider(current) ? 0.75 : 0.5) ? (pkg.downsideAmount || 0) * 1.15 : 0;
+      const view = aiPerceivedGain(pkg, pkg.gain, current);
+      if (view < 0.5 || view - seenDown + tolerance <= 0) { current = discardPendingPackage(current, pkg.id); return; }
+    } else {
     const netValue = pkg.gain - (pkg.downsideAmount || 0) * 1.15;
     const misread = pkg.gain < 0 && Math.random() < misreadChance;
     // (una pieza que no mejora nada no se monta, por arriesgado que sea el equipo)
     if (!misread && (pkg.gain <= 0 || netValue + tolerance <= 0)) {
       current = discardPendingPackage(current, pkg.id);
       return;
+    }
     }
     const part = AREA_TO_WAREHOUSE_PART[pkg.area];
     const stock = current.warehouse?.[part]?.stock ?? 0;
@@ -1030,6 +1080,29 @@ export function winterConceptRoll(team, devScale, gridRank = 0.5) {
   return sign * Math.max(1, Math.round(randInt(3, 5) * devScale));
 }
 
+/* Hacia dónde se lleva la moto del año siguiente (se elige en Valencia).
+   Suma cero: no da más moto, la cambia de carácter (y con él a qué
+   pilotos les va y en qué circuitos rinde). */
+export const NEXT_YEAR_CONCEPTS = {
+  potencia: { shift: { motor: 2, freno: 1, chasis: -1, aero: -2 } },
+  equilibrio: { shift: {} },
+  paso: { shift: { motor: -2, freno: -1, chasis: 1, aero: 2 } },
+};
+
+/** Cómo saldría la moto del año que viene (sin el azar pequeño ni el
+ * reajuste de la parrilla): lo que se lee en el test de Valencia. */
+export function projectNextBike(team, categoryKey, devScaleOverride, preConcept = 0) {
+  const { techBase } = ensureRD(team);
+  const devScale = devScaleOverride ?? rolloverScale(categoryKey);
+  const bop = team.bopMotor || 0;
+  const out = {};
+  BIKE_AREA_KEYS.forEach((k) => {
+    const current = k === "motor" && bop ? (team.bike.motor ?? 60) - bop : team.bike[k];
+    out[k] = current + ((current * 0.5 + (techBase[k] ?? current) * 0.5) - current) * devScale + preConcept;
+  });
+  return out;
+}
+
 export function rolloverBike(team, categoryKey, devScaleOverride, gridRank) {
   const { techBase, factory, staff } = ensureRD(team);
   // WorldWCR es monomarca (misma Yamaha R7 para todos): un margen
@@ -1051,8 +1124,21 @@ export function rolloverBike(team, categoryKey, devScaleOverride, gridRank) {
   });
   // Concepto de la moto nueva: algunos inviernos sale redonda y otros
   // nace torcida (±3-5 en todo). Pasa más a quien arriesga más.
-  const concept = winterConceptRoll(team, devScale, gridRank);
+  // Plan de Valencia (MotoGP, utils/motogpTesting.js): el concepto ya se
+  // vio en el test de Valencia (y quizá se corrigió en invierno), y el
+  // equipo eligió hacia dónde llevar la moto y qué área priorizar.
+  const plan = team.nextYearPlan && devScale > 0 ? team.nextYearPlan : null;
+  const concept = plan && Number.isFinite(plan.preConcept)
+    ? (plan.fixConcept && plan.preConcept < 0 ? Math.round(plan.preConcept / 2) : plan.preConcept)
+    : winterConceptRoll(team, devScale, gridRank);
   if (concept) BIKE_AREA_KEYS.forEach((k) => { newBike[k] = Math.round(clamp(newBike[k] + concept, 1, 99)); });
+  if (plan) {
+    const shift = NEXT_YEAR_CONCEPTS[plan.concept]?.shift || {};
+    BIKE_AREA_KEYS.forEach((k) => {
+      const focus = plan.focus ? (k === plan.focus ? 2 : -0.5) : 0;
+      newBike[k] = Math.round(clamp(newBike[k] + (shift[k] || 0) + focus, 1, 99));
+    });
+  }
   // Las instalaciones envejecen: mantenerse arriba exige seguir invirtiendo
   const factoryAging = factory.level > 80 ? 2 : factory.level > 60 ? 1 : 0;
   return {
@@ -1062,6 +1148,7 @@ export function rolloverBike(team, categoryKey, devScaleOverride, gridRank) {
     devFund: null, // fondo de I+D nuevo con la temporada nueva
     wildcardsUsed: 0,
     wildcardNext: false,
+    nextYearPlan: null,
     seasonPackages: {},
     techBase,
     factory: { ...factory, level: clamp(factory.level - factoryAging, 1, 99) },

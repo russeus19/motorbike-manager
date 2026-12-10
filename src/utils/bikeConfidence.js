@@ -121,6 +121,12 @@ export function bikeConfidenceNow(rider, team, ctx = {}) {
   return clamp(Math.round(sameBrand ? Math.max(start, rec.v * 0.85) : start), 5, 100);
 }
 
+/** Fija la confianza de un piloto con la moto de `team` (los test de
+ * MotoGP la suben o la bajan según el programa elegido). */
+export function withBikeConf(rider, team, categoryKey, seasonNumber, v) {
+  return { ...rider, bikeConf: { v: Math.round(clamp(v, 5, 100) * 10) / 10, key: teamKey(team, categoryKey), brand: team.manufacturer ?? null, cat: categoryKey, season: seasonNumber ?? null, ceiling: confidenceCeiling(rider, team, categoryKey) } };
+}
+
 /** Lo que suma o resta en el ritmo de carrera y de clasificación. */
 export function confidencePaceMod(value) {
   if (!Number.isFinite(value)) return 0;

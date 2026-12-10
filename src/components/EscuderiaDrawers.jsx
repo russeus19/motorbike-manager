@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Award, Flag, Hammer, Info, Lock, PackageCheck, Scale, Timer, TrendingDown, TrendingUp, Wrench, Zap } from "lucide-react";
+import { AlertTriangle, Award, FlaskConical, Flag, Hammer, Info, Lock, PackageCheck, Scale, Timer, TrendingDown, TrendingUp, Wrench, Zap } from "lucide-react";
 import { projectBlockReason, regulationSummary, regulationsFor } from "../utils/bikeRegulations.js";
 import { concessionRulesFor, concessionSummary } from "../utils/motogpConcessions.js";
 import { RAJ, SCANLINES, withAlpha } from "./Broadcast.jsx";
@@ -16,7 +16,10 @@ import { styleLabel } from "../utils/bikeConfidence.js";
 import { ensureSponsors } from "../utils/sponsors.js";
 import { initWarehouse, warehouseCost } from "../utils/warehouseEngine.js";
 import { factoryUpkeep, wildcardEntryCost } from "../utils/economy.js";
-import { tx, txj } from "../i18n/index.js";
+import { estimateRange } from "../utils/bikeDevelopment.js";
+import { MOTOGP_TESTS, TEST_TYRES_PER_DAY, privateTestBlock, privateTestCost, privateTestItems, testName, testTyres, upcomingTests } from "../utils/motogpTesting.js";
+import { CIRCUITS } from "../data/circuits.js";
+import { tx, txj, tGp } from "../i18n/index.js";
 
 /*
  * Lo que se ve al desplegar cada área del box de Escudería. El bloque
@@ -220,7 +223,85 @@ function RidersDevSection({ team, category, accent, scale, onToggleWildcard }) {
   );
 }
 
-export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTiers, startProject, onOpenPackageReview, onToggleWildcard }) {
+/* Test de MotoGP: el próximo test oficial y los test privados del
+   probador entre GP (utils/motogpTesting.js). */
+function TestsSection({ team, budget, scale, accent, round, seasonNumber, satellite, onPrivateTest }) {
+  const [item, setItem] = useState(null);
+  const [days, setDays] = useState(1);
+  const next = upcomingTests(round)[0];
+  const block = privateTestBlock(team, { round, season: seasonNumber, satellite });
+  const tyres = testTyres(team, seasonNumber);
+  const items = satellite ? [] : privateTestItems(team, seasonNumber);
+  const chosen = items.find((i) => i.key === item) || items[0] || null;
+  const cost = privateTestCost(scale, days);
+  const maxDays = Math.min(2, Math.floor(tyres.left / TEST_TYRES_PER_DAY));
+  const last = team.privateTest?.season === seasonNumber ? team.privateTest : null;
+  const f = (v) => (v > 0 ? `+${v}` : `${v}`);
+  return (
+    <>
+      <DrawerTitle color={accent}>{tx("Test")}</DrawerTitle>
+      {next && (
+        <p className="text-xs mb-2 leading-snug" style={{ color: COLORS.muted }}>
+          <FlaskConical size={13} style={{ color: accent, display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
+          {txj("Próximo: {0}, después del {1}", <strong key="n" style={{ color: COLORS.text }}>{testName(next)}</strong>, tGp(CIRCUITS[MOTOGP_TESTS[next].afterRound]).split(" — ")[0])}
+          {MOTOGP_TESTS[next].unofficial ? ` · ${tx("solo probadores")}` : ""}
+        </p>
+      )}
+      {!satellite && (
+        <div className="rounded-xl p-3 mb-4" style={{ background: DARK, border: `1px solid ${COLORS.rule}` }}>
+          <div className="flex items-baseline justify-between gap-2 mb-1">
+            <span className="text-base font-bold uppercase italic pr-1" style={{ fontFamily: RAJ }}>{tx("Test privado del probador")}</span>
+            <span className="text-xs flex-shrink-0" style={{ color: tyres.left < TEST_TYRES_PER_DAY ? BAD : COLORS.muted }}>{txj("Neumáticos: {0} de {1}", tyres.left, tyres.limit)}</span>
+          </div>
+          <p className="text-xs mb-2.5" style={{ color: COLORS.muted }}>{tx("Fuera de los test oficiales solo puede rodar el probador. Cada día gasta neumáticos de test, que reparte el reglamento según el rango de concesiones.")}</p>
+          {block ? (
+            <p className="text-sm" style={{ color: COLORS.gold }}>{block}</p>
+          ) : !items.length ? (
+            <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Ahora mismo no tenéis nada que probar.")}</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {items.map((it) => {
+                  const obj = it.kind === "pkg" ? (team.pendingPackages || []).find((p) => `pkg:${p.id}` === it.key) : it.kind === "proto" ? (team.pendingPrototypes || []).find((p) => `proto:${p.id}` === it.key) : it.kind === "engine" ? team.engineSpec?.b : null;
+                  const r = obj?.est ? estimateRange(obj.est) : null;
+                  const active = chosen?.key === it.key;
+                  return (
+                    <button key={it.key} onClick={() => setItem(it.key)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold"
+                      style={{ background: active ? withAlpha(accent, 0.3) : "rgba(11,13,17,0.45)", border: `1px solid ${active ? accent : COLORS.rule}`, color: active ? COLORS.text : "rgba(255,255,255,0.75)" }}>
+                      {it.label}{r && <span className="ml-1 opacity-70">{r.lo === r.hi ? f(r.lo) : `${f(r.lo)}/${f(r.hi)}`}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+                {[1, 2].map((d) => (
+                  <button key={d} disabled={d > maxDays} onClick={() => setDays(d)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-40"
+                    style={{ background: days === d ? withAlpha(accent, 0.3) : "rgba(11,13,17,0.45)", border: `1px solid ${days === d ? accent : COLORS.rule}` }}>
+                    {d === 1 ? tx("1 día") : tx("2 días")}
+                  </button>
+                ))}
+                <span className="text-xs ml-1" style={{ color: COLORS.muted }}>{txj("{0} · {1} neumáticos", compactMoneyHub(cost), days * TEST_TYRES_PER_DAY)}</span>
+              </div>
+              <ActionCard color={accent} disabled={!chosen || cost > budget || days > maxDays} onClick={() => chosen && onPrivateTest(chosen.key, days)}
+                title={tx("Salir a rodar")} sub={cost > budget ? tx("No hay presupuesto") : txj("{0} con {1}", chosen?.label || "", availableTestRider(team)?.name || "")}
+                right={<FlaskConical size={18} style={{ color: accent }} className="flex-shrink-0" />} />
+            </>
+          )}
+          {last && (
+            <div className="mt-3 space-y-1">
+              <div className="text-[11px] font-semibold" style={{ color: COLORS.muted }}>{txj("Último test privado: {0}", last.track)}</div>
+              {(last.lines || []).slice(-4).map((l, i) => (
+                <p key={i} className="text-xs leading-snug" style={{ color: l.tone === "favorable" ? GOOD : l.tone === "desfavorable" ? BAD : "rgba(255,255,255,0.75)" }}>{l.text}{l.extra ? ` ${l.extra}` : ""}</p>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTiers, startProject, onOpenPackageReview, onToggleWildcard, round = 0, seasonNumber = 1, onPrivateTest = null }) {
   const cap = computeTechCapacity(team, budget);
   const used = usedCapacity(team);
   const active = (team.activeProjects || []).length;
@@ -264,6 +345,8 @@ export function MotoDrawer({ team, budget, scale, accent, category, motogpSeatTi
       )}
 
       <RidersDevSection team={team} category={category} accent={accent} scale={scale} onToggleWildcard={onToggleWildcard} />
+
+      {category === "motogp" && onPrivateTest && <TestsSection team={team} budget={budget} scale={scale} accent={accent} round={round} seasonNumber={seasonNumber} satellite={isSatellite} onPrivateTest={onPrivateTest} />}
 
       {!regulationsFor(category).singleMake && <>
       <DrawerTitle color={accent}>{tx("Proyectos por área")}</DrawerTitle>
