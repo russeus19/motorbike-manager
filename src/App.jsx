@@ -289,11 +289,12 @@ export default function MotorbikeManager() {
   const round = game?.round ?? 0;
   const seasonNumber = game?.seasonNumber ?? 1;
   // Edad de todos los pilotos = año de la temporada − año de nacimiento
-  // (utils/riderAge.js): al empezar, al cargar y en cada cambio de temporada
+  // (utils/riderAge.js): al empezar, al cargar, en cada cambio de temporada
+  // y de fase (la pretemporada de MotoGP rehace los equipos al empezar)
   const hasGame = !!game?.playerTeam;
   useEffect(() => {
     if (hasGame) setGame((g) => syncRiderAges(g));
-  }, [hasGame, seasonNumber]);
+  }, [hasGame, seasonNumber, phase]);
   const budget = game?.budget ?? 0;
   const riderStandings = game?.riderStandings ?? {};
   const riderWins = game?.riderWins ?? {};
