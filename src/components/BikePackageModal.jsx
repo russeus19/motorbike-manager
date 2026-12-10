@@ -3,6 +3,7 @@ import { COLORS } from "../data/colors.js";
 import { BIKE_LABELS } from "../data/bikeAreas.js";
 import { WAREHOUSE_LABELS } from "../data/warehouseParts.js";
 import { AREA_TO_WAREHOUSE_PART, estimateRange, partFeelDelta } from "../utils/bikeDevelopment.js";
+import { timeRangeLabel } from "../utils/motogpTesting.js";
 import { BroadcastAlert, BroadcastModal, RAJ, SlantButton, SlantTag, withAlpha } from "./Broadcast.jsx";
 import { tx, txj } from "../i18n/index.js";
 
@@ -97,6 +98,7 @@ export function BikePackageModal({ pkg, playerTeam, accent, onClose, onAccept, o
       {pkg.est ? (
         <>
           <EstimateRow label={BIKE_LABELS[pkg.area]} before={gainAreaBefore} est={pkg.est} />
+          <p className="text-sm mb-2" style={{ color: COLORS.text }}>{timeRangeLabel(pkg.est)}</p>
           {hasDownside && pkg.est.downsideSeen ? (
             <BeforeAfterRow label={BIKE_LABELS[pkg.downsideArea]} before={downsideAreaBefore} after={downsideAreaAfter} positive={false} />
           ) : (

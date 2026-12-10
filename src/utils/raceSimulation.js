@@ -111,7 +111,7 @@ export function buildEntries(teamsList, ctx = null) {
       // Su jefe de mecánicos (el del puesto: un sustituto hereda el del titular)
       const crew = crewChiefForRider(t, r.seatOwnerId || r.id);
       const conf = ctx ? bikeConfidenceNow(r, t, ctx) : (r.bikeConf?.v ?? null);
-      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: seatBike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf), raceDataMod: raceDataModOf(r, ctx) });
+      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: seatBike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf), raceDataMod: raceDataModOf(r, ctx), baseMod: setupBaseModOf(r, ctx) });
     });
   });
   return entries;
@@ -263,7 +263,7 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
       circuitMod = clamp(bikeFit * BIKE_CIRCUIT_FIT_WEIGHT, -5, 5) + clamp(riderFit * RIDER_CIRCUIT_FIT_WEIGHT, -8, 8);
     }
-    const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + Math.random() * 12;
+    const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + (r.baseMod || 0) + Math.random() * 12;
 
     let injuryResult = null;
     if (crashed) {
@@ -327,6 +327,14 @@ function raceDataModOf(rider, ctx) {
   const d = rider?.testRaceData;
   if (!d || !ctx || ctx.categoryKey !== "motogp" || d.season !== ctx.seasonNumber) return 0;
   return (ctx.round ?? 0) < d.untilRound ? d.value || 0 : 0;
+}
+
+/** La base de puesta a punto elegida en Buriram (MotoGP): ritmo en
+ * clasificación y carrera en los primeros GP. */
+function setupBaseModOf(rider, ctx) {
+  const b = rider?.setupBase;
+  if (!b || !ctx || ctx.categoryKey !== "motogp" || b.season !== ctx.seasonNumber) return 0;
+  return (ctx.round ?? 0) < b.untilRound ? b.value || 0 : 0;
 }
 
 /** Reparto de un abandono entre caída y avería (mecánica/eléctrica),
@@ -398,7 +406,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     }
 
     const gridBonus = gridPositionById ? computeGridBonus(gridPositionById[r.id]) : 0;
-    const preRoll = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + (r.raceDataMod || 0) - leveInjuryPenalty + gridBonus;
+    const preRoll = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + (r.raceDataMod || 0) + (r.baseMod || 0) - leveInjuryPenalty + gridBonus;
     if (preRoll > bestPreRoll) { bestPreRoll = preRoll; poleRiderId = r.id; }
 
     let dnfCause = null;

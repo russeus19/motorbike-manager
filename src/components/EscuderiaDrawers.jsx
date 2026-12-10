@@ -16,7 +16,6 @@ import { styleLabel } from "../utils/bikeConfidence.js";
 import { ensureSponsors } from "../utils/sponsors.js";
 import { initWarehouse, warehouseCost } from "../utils/warehouseEngine.js";
 import { factoryUpkeep, wildcardEntryCost } from "../utils/economy.js";
-import { estimateRange } from "../utils/bikeDevelopment.js";
 import { MOTOGP_TESTS, TEST_TYRES_PER_DAY, privateTestBlock, privateTestCost, privateTestItems, testName, testTyres, upcomingTests } from "../utils/motogpTesting.js";
 import { CIRCUITS } from "../data/circuits.js";
 import { tx, txj, tGp } from "../i18n/index.js";
@@ -236,7 +235,6 @@ function TestsSection({ team, budget, scale, accent, round, seasonNumber, satell
   const cost = privateTestCost(scale, days);
   const maxDays = Math.min(2, Math.floor(tyres.left / TEST_TYRES_PER_DAY));
   const last = team.privateTest?.season === seasonNumber ? team.privateTest : null;
-  const f = (v) => (v > 0 ? `+${v}` : `${v}`);
   return (
     <>
       <DrawerTitle color={accent}>{tx("Test")}</DrawerTitle>
@@ -260,15 +258,13 @@ function TestsSection({ team, budget, scale, accent, round, seasonNumber, satell
             <p className="text-sm" style={{ color: COLORS.muted }}>{tx("Ahora mismo no tenéis nada que probar.")}</p>
           ) : (
             <>
-              <div className="flex flex-wrap gap-1.5 mb-2">
+              <div className="space-y-1.5 mb-2">
                 {items.map((it) => {
-                  const obj = it.kind === "pkg" ? (team.pendingPackages || []).find((p) => `pkg:${p.id}` === it.key) : it.kind === "proto" ? (team.pendingPrototypes || []).find((p) => `proto:${p.id}` === it.key) : it.kind === "engine" ? team.engineSpec?.b : null;
-                  const r = obj?.est ? estimateRange(obj.est) : null;
                   const active = chosen?.key === it.key;
                   return (
-                    <button key={it.key} onClick={() => setItem(it.key)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold"
+                    <button key={it.key} onClick={() => setItem(it.key)} className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs"
                       style={{ background: active ? withAlpha(accent, 0.3) : "rgba(11,13,17,0.45)", border: `1px solid ${active ? accent : COLORS.rule}`, color: active ? COLORS.text : "rgba(255,255,255,0.75)" }}>
-                      {it.label}{r && <span className="ml-1 opacity-70">{r.lo === r.hi ? f(r.lo) : `${f(r.lo)}/${f(r.hi)}`}</span>}
+                      <span className="font-semibold">{it.label}</span>{it.sub && <span className="block opacity-75">{it.sub}</span>}
                     </button>
                   );
                 })}
