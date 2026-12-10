@@ -10,14 +10,14 @@ import { tx } from "../i18n/index.js";
 const IMG = "/assets/ui/bike_schematic.webp";
 
 const ZONES = {
-  motor: { label: () => tx("Motor"), polys: ["640,400 700,360 760,322 860,310 885,330 880,470 850,560 760,595 650,575 625,490"] },
-  chasis: { label: () => tx("Chasis"), polys: ["585,378 880,205 925,215 945,250 900,290 720,372 662,420 640,530 590,530 572,470"] },
-  aero: { label: () => tx("Carenado"), polys: ["935,95 972,45 1060,120 1150,230 1170,300 1120,315 1060,310 1000,270 960,240 918,212", "500,590 560,558 840,555 900,480 932,420 940,622 920,634 500,620"] },
-  electronica: { label: () => tx("Centralita"), rects: [[482, 280, 96, 85]] },
-  deposito: { label: () => tx("Depósito"), polys: ["598,205 640,172 700,160 880,170 897,190 870,215 700,290 650,305 600,252"] },
-  susp: { label: () => tx("Suspensiones"), polys: ["993,232 1028,226 1098,540 1062,556"], rects: [[902, 300, 46, 182], [485, 440, 90, 65]] },
-  freno: { label: () => tx("Frenos"), circles: [[1115, 540, 72], [268, 528, 30]], rects: [[1018, 500, 60, 68]] },
-  neumaticos: { label: () => tx("Neumáticos"), rings: [[250, 527, 163], [1115, 540, 172]] },
+  motor: { label: () => tx("Motor"), polys: ["640,420 665,395 700,378 735,345 780,330 820,318 860,322 875,345 870,420 860,460 850,500 840,540 800,555 720,560 660,550 640,520"] },
+  chasis: { label: () => tx("Chasis"), polys: ["585,385 640,355 700,318 800,262 880,215 910,205 950,230 955,258 900,285 800,305 745,335 710,380 668,415 655,470 655,545 600,548 585,500", "235,512 300,490 345,420 372,420 470,455 590,500 585,540 495,588 420,575 330,555 240,545"] },
+  aero: { label: () => tx("Carenado"), polys: ["935,97 975,45 1060,135 1150,235 1172,300 1160,330 1115,343 1075,322 1040,298 1000,262 990,215 992,170 945,135", "495,595 560,562 700,560 840,552 875,500 905,440 925,420 935,625 920,633 500,620", "945,345 967,350 997,362 995,375 945,415 932,410 955,380"] },
+  electronica: { label: () => tx("Centralita"), polys: ["500,282 572,295 580,335 562,372 485,350 482,320"] },
+  deposito: { label: () => tx("Depósito"), polys: ["592,235 598,205 615,185 650,170 720,163 870,165 888,175 895,190 870,205 780,250 700,295 680,305 650,300 625,262 600,250"] },
+  susp: { label: () => tx("Suspensiones"), polys: ["988,288 1004,330 1042,432 1068,500 1090,550 1120,550 1126,505 1090,428 1050,328 1036,280", "915,300 945,305 935,400 918,480 895,478 905,400", "485,445 520,435 575,440 580,500 540,510 490,480"] },
+  freno: { label: () => tx("Frenos"), polys: ["1015,500 1080,500 1080,580 1015,580", "250,565 300,565 300,595 250,595"], circles: [[1115, 540, 92], [272, 525, 55]] },
+  neumaticos: { label: () => tx("Neumáticos"), rings: [[271, 526, 155, 58], [1116, 537, 150, 44]] },
 };
 
 /** Zona de la moto que corresponde a cada fila del montaje. */
@@ -31,9 +31,9 @@ function Shape({ zone, fill, stroke, strokeWidth, dash, onClick }) {
       {(z.polys || []).map((p, i) => <polygon key={`p${i}`} points={p} {...common} />)}
       {(z.rects || []).map(([x, y, w, h], i) => <rect key={`r${i}`} x={x} y={y} width={w} height={h} rx={10} {...common} />)}
       {(z.circles || []).map(([cx, cy, r], i) => <circle key={`c${i}`} cx={cx} cy={cy} r={r} {...common} />)}
-      {(z.rings || []).map(([cx, cy, r], i) => (
-        // El neumático es el anillo exterior de la rueda
-        <circle key={`g${i}`} cx={cx} cy={cy} r={r - 14} fill="none" stroke={stroke === "none" ? "transparent" : stroke} strokeWidth={30} strokeDasharray={dash} onClick={onClick} style={{ cursor: onClick ? "pointer" : "default", pointerEvents: "stroke" }} />
+      {(z.rings || []).map(([cx, cy, r, w], i) => (
+        // El neumático es el anillo exterior de la rueda (radio medio y ancho)
+        <circle key={`g${i}`} cx={cx} cy={cy} r={r} fill="none" stroke={stroke === "none" ? "transparent" : stroke} strokeWidth={w} strokeDasharray={dash} onClick={onClick} style={{ cursor: onClick ? "pointer" : "default", pointerEvents: "stroke" }} />
       ))}
     </g>
   );
