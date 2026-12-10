@@ -276,6 +276,7 @@ export function configKey(cfg) {
 
 const round1 = (v) => Math.round(v * 10) / 10;
 const round2 = (v) => Math.round(v * 100) / 100;
+const round3 = (v) => Math.round(v * 1000) / 1000;
 
 function circuitBraking(circuitIndex) {
   const t = CIRCUIT_PROFILES[circuitIndex]?.tech;
@@ -309,7 +310,10 @@ export function startTestSession(team, eventId, { season, round, satellite = fal
     configs: {}, results: {}, confGain: {}, laps: {}, best: {}, crashes: [], lastRun: null,
     needs, refTimes, tally: tally || { setup: {}, racesim: {} },
   };
-  participants.forEach(({ rider }) => { session.configs[rider.id] = defaultConfig(); session.results[rider.id] = []; });
+  // Juegos de neumáticos por piloto para todo el test
+  const alloc = { blando: n, medio: n + 1, duro: n };
+  session.tyres = {};
+  participants.forEach(({ rider }) => { session.configs[rider.id] = defaultConfig(); session.results[rider.id] = []; session.tyres[rider.id] = { ...alloc }; });
   return session;
 }
 
@@ -363,19 +367,19 @@ function configEffects(team, session, cfg, needs) {
     bal += (it.obj.bal || 0) * SLOT_BAL_WEIGHT[slot];
   });
   const balDiff = bal - needs.ideal;
-  const balPen = Math.min(0.6, 0.45 * balDiff * balDiff);
+  const balPen = Math.min(0.8, 0.8 * balDiff * balDiff);
   const steps = Math.abs(MAPS.indexOf(cfg.map) - MAPS.indexOf(needs.map));
-  const mapEff = steps === 0 ? -0.05 : steps === 1 ? 0.03 : 0.12;
+  const mapEff = steps === 0 ? -0.06 : steps === 1 ? 0.06 : 0.18;
   return { parts, balDiff, balPen, mapEff, mounted };
 }
 
 function riderComment(p, fx, cfg, laps, q) {
   // Lo que más pesa, y a veces el piloto se equivoca de diagnóstico
   const issues = [];
-  if (Math.abs(fx.balDiff) > 0.3) issues.push({ w: fx.balPen, text: fx.balDiff > 0 ? tx("La moto no gira: en el paso por curva se me va de delante.") : tx("No consigo parar la moto: en las frenadas se mueve demasiado."), tone: "desfavorable" });
+  if (Math.abs(fx.balDiff) > 0.3) issues.push({ w: fx.balPen, text: fx.balDiff > 0 ? tx("La moto no gira: en el paso por curva se me va de delante.") : tx("No consigo parar la moto: en las frenadas se mueve demasiado."), tone: "desfavorable", diag: { bal: fx.balDiff > 0 ? 1 : -1 } });
   if (fx.mapEff >= 0.03) {
     const wantsMore = MAPS.indexOf(cfg.map) < MAPS.indexOf(p.needsMap);
-    issues.push({ w: fx.mapEff, text: wantsMore ? tx("Me falta empuje a la salida de las curvas.") : tx("Patina demasiado al abrir gas."), tone: "neutral" });
+    issues.push({ w: fx.mapEff, text: wantsMore ? tx("Me falta empuje a la salida de las curvas.") : tx("Patina demasiado al abrir gas."), tone: "neutral", diag: { map: wantsMore ? 1 : -1 } });
   }
   if (cfg.run === "larga" && laps.length >= 8) {
     const drop = laps[laps.length - 1].t - Math.min(...laps.slice(1, 4).map((l) => l.t));
@@ -385,9 +389,9 @@ function riderComment(p, fx, cfg, laps, q) {
   let top = issues[0];
   if (top && Math.random() < (1 - q) * 0.35) {
     // Diagnóstico equivocado: dice lo contrario del equilibrio
-    if (Math.abs(fx.balDiff) > 0.3) top = { ...top, text: fx.balDiff > 0 ? tx("No consigo parar la moto: en las frenadas se mueve demasiado.") : tx("La moto no gira: en el paso por curva se me va de delante.") };
+    if (Math.abs(fx.balDiff) > 0.3) top = { ...top, text: fx.balDiff > 0 ? tx("No consigo parar la moto: en las frenadas se mueve demasiado.") : tx("La moto no gira: en el paso por curva se me va de delante."), diag: { bal: fx.balDiff > 0 ? -1 : 1 } };
   }
-  if (!top) return { text: fx.mounted.length ? tx("La moto va bien así: poco que tocar.") : tx("Buenas sensaciones: la moto va bien."), tone: "favorable" };
+  if (!top) return { text: fx.mounted.length ? tx("La moto va bien así: poco que tocar.") : tx("Buenas sensaciones: la moto va bien."), tone: "favorable", diag: { ok: true } };
   return top;
 }
 
@@ -443,6 +447,15 @@ export function runBoxRun(session, team, { roundsLeft = 22, refTimes = null } = 
     const ref = Number.isFinite(refs[r.id]) ? refs[r.id] : 120;
     const crashChance = 0.018 + (wet ? 0.035 : 0) + (cfg.map === "agresivo" ? 0.012 : 0) + (cfg.tyre === "blando" ? 0.008 : 0) + (Math.abs(fx.balDiff) > 0.6 ? 0.03 : 0) + (conf < 60 ? 0.02 : 0);
     const crashLap = Math.random() < crashChance ? randInt(1, nLaps) : null;
+    // Juegos de neumáticos: la corta gasta uno; la larga, dos (en mojado,
+    // los de lluvia, que no cuentan)
+    const need = cfg.run === "larga" ? 2 : 1;
+    if (!wet && s.tyres?.[r.id]) {
+      const left = s.tyres[r.id];
+      if ((left[cfg.tyre] ?? 0) < need) cfg.tyre = TYRES.slice().sort((a, b) => (left[b] ?? 0) - (left[a] ?? 0))[0];
+      if ((left[cfg.tyre] ?? 0) < need) cfg.run = "corta";
+      s.tyres = { ...s.tyres, [r.id]: { ...left, [cfg.tyre]: Math.max(0, (left[cfg.tyre] ?? 0) - (cfg.run === "larga" ? 2 : 1)) } };
+    }
     const tyre = TYRE[cfg.tyre] || TYRE.medio;
     const laps = [];
     for (let l = 1; l <= nLaps; l++) {
@@ -451,9 +464,11 @@ export function runBoxRun(session, team, { roundsLeft = 22, refTimes = null } = 
       const fuel = cfg.run === "larga" ? 0.25 - 0.025 * l : 0;
       const err = Math.random() < 0.06;
       const time = ref + fx.parts + fx.balPen + fx.mapEff + (85 - conf) * 0.012 + evo + tyre.grip + deg + fuel + gauss() * (wet ? 0.18 : 0.06) + (err ? 0.4 + Math.random() * 0.6 : 0) + (wet ? 5.5 : 0);
-      laps.push({ t: Math.round(time * 1000) / 1000, err });
+      // Lo que los ingenieros saben quitar: pista, neumático y gasolina
+      const known = evo + (tyre.grip - TYRE.medio.grip) + deg + fuel + (wet ? 5.5 : 0);
+      laps.push({ t: Math.round(time * 1000) / 1000, err, corr: Math.round((time - known) * 1000) / 1000 });
     }
-    const run = { runIndex: s.runIndex, cfg, key: configKey(cfg), laps, wet, crashed: !!crashLap, comment: "", tone: "neutral", parts: [] };
+    const run = { runIndex: s.runIndex, cfg, key: configKey(cfg), laps, wet, crashed: !!crashLap, comment: "", tone: "neutral", parts: [], diag: {} };
     s.laps[r.id] = (s.laps[r.id] || 0) + laps.length;
     s.confGain[r.id] = (s.confGain[r.id] || 0) + laps.length * 0.25 * Math.max(0, (confidenceCeiling(r, t, "motogp") - conf) / 30);
     if (crashLap) {
@@ -470,6 +485,7 @@ export function runBoxRun(session, team, { roundsLeft = 22, refTimes = null } = 
       const c = riderComment({ ...p, needsMap: needs.map }, fx, cfg, laps, q);
       run.comment = c.text;
       run.tone = c.tone;
+      run.diag = c.diag || {};
     }
     // Lo que aprenden los ingenieros de cada pieza nueva montada
     if (laps.length >= 2) {
@@ -502,6 +518,8 @@ export function runBoxRun(session, team, { roundsLeft = 22, refTimes = null } = 
     }
     const clean = laps.filter((l) => !l.err);
     run.best = laps.length ? Math.min(...laps.map((l) => l.t)) : null;
+    // Tiempo corregido: la media de sus vueltas limpias, sin pista, neumático ni gasolina
+    run.corr = clean.length ? round3(clean.reduce((a, l) => a + l.corr, 0) / clean.length) : null;
     run.avg = cfg.run === "larga" && clean.length >= 6 ? round2(clean.slice(1).reduce((a, l) => a + l.t, 0) / (clean.length - 1)) : null;
     s.results[r.id] = [...(s.results[r.id] || []), run];
     byRider[r.id] = run;
@@ -511,19 +529,79 @@ export function runBoxRun(session, team, { roundsLeft = 22, refTimes = null } = 
   return { session: s, team: t, notes };
 }
 
+/**
+ * Lo que proponen los ingenieros para la próxima tanda de un piloto:
+ * parten de la mejor configuración hasta ahora (tiempo corregido),
+ * corrigen lo que dijo el piloto en la última salida y, si queda alguna
+ * pieza por conocer, la montan. Devuelve { cfg, reason }.
+ */
+export function proposeConfig(session, team, riderId) {
+  const p = session.participants.find((x) => String(x.id) === String(riderId));
+  if (!p) return null;
+  const slots = boxSlots(team, session);
+  const runs = (session.results?.[riderId] || []);
+  const last = runs[runs.length - 1];
+  const best = configTable(session, riderId).find((g) => g.corr != null);
+  const cfg = { ...defaultConfig(), ...(best?.cfg || session.configs?.[riderId] || {}) };
+  const reasons = [];
+  // Lo que este piloto aún no ha probado él mismo (el probador, lo que
+  // menos datos tiene en general)
+  const ownRuns = (slot, key) => runs.filter((r) => !r.wet && r.cfg?.[slot] === key).length;
+  const items = slots.flatMap((sl) => sl.versions.filter((v) => v.key !== "base").map((v) => ({ slot: sl.slot, key: v.key, label: v.label, n: p.role === "probador" ? (sl.slot === "moto" ? session.nextBike?.est?.n || 0 : itemByKey(team, v.key, session)?.obj?.est?.n || 0) : ownRuns(sl.slot, v.key) })));
+  const fresh = items.filter((i) => i.n < (p.role === "probador" ? 4 : 1)).sort((a, b) => a.n - b.n)[0];
+  if (fresh) {
+    cfg[fresh.slot] = fresh.key;
+    reasons.push(tx("probar {0} ({1})", `${SLOT_LABEL[fresh.slot]().toLowerCase()} ${fresh.label.toLowerCase()}`, fresh.n ? tx("solo {0} tandas", fresh.n) : tx("sin rodar")));
+  } else if (best) reasons.push(tx("la mejor configuración hasta ahora"));
+  const d = last?.diag || {};
+  if (last && !last.wet && last.cfg && d.bal) {
+    const i = SUSPS.indexOf(last.cfg.susp) + (d.bal > 0 ? 1 : -1);
+    if (i >= 0 && i < SUSPS.length) { cfg.susp = SUSPS[i]; reasons.push(d.bal > 0 ? tx("más paso por curva: decía que no gira") : tx("más apoyo en frenada: decía que no para")); }
+  }
+  if (last && !last.wet && last.cfg && d.map) {
+    const i = MAPS.indexOf(last.cfg.map) + d.map;
+    if (i >= 0 && i < MAPS.length) { cfg.map = MAPS[i]; reasons.push(d.map > 0 ? tx("mapa más agresivo") : tx("mapa más suave")); }
+  }
+  // Tandas largas: las que hacen los rivales en la pretemporada
+  const longs = (session.tally?.racesim?.[riderId] || 0) * 2 + runs.filter((r) => r.cfg.run === "larga" && !r.wet && r.laps.length >= 8).length;
+  const left = session.tyres?.[riderId] || {};
+  const afternoon = session.runIndex % 2 === 1;
+  const wantLong = p.role === "titular" && MOTOGP_TESTS[session.eventId]?.phase === "pre" && session.eventId !== "shakedown" && longs < 2 && afternoon;
+  cfg.run = wantLong ? "larga" : "corta";
+  if (wantLong) reasons.push(tx("tanda larga para el ritmo de carrera"));
+  const need = cfg.run === "larga" ? 2 : 1;
+  cfg.tyre = (left.medio ?? 9) >= need ? "medio" : (left.duro ?? 9) >= need ? "duro" : "blando";
+  return { cfg, reason: reasons.join(" · ") };
+}
+
+/** Rueda el test entero siguiendo las propuestas de los ingenieros
+ * (el shakedown cuando no hay nada que decidir). */
+export function runWholeTest(session, team, opts = {}) {
+  let s = session, t = team;
+  const notes = [];
+  while (!sessionDone(s)) {
+    const configs = {};
+    s.participants.forEach((p) => { const pr = proposeConfig(s, t, p.id); if (pr) configs[p.id] = pr.cfg; });
+    const res = runBoxRun({ ...s, configs }, t, opts);
+    s = res.session; t = res.team; notes.push(...res.notes);
+  }
+  return { session: s, team: t, notes };
+}
+
 /** Lo probado por un piloto, agrupado por configuración (sin contar el
  * neumático ni el tipo de tanda): mejor vuelta y ritmo de tanda larga. */
 export function configTable(session, riderId) {
   const groups = new Map();
   (session.results?.[riderId] || []).forEach((run) => {
-    const g = groups.get(run.key) || { key: run.key, cfg: run.cfg, runs: 0, best: null, avg: null, wetOnly: true };
+    const g = groups.get(run.key) || { key: run.key, cfg: run.cfg, runs: 0, best: null, avg: null, wetOnly: true, corrSum: 0, corrN: 0 };
     g.runs += 1;
     if (!run.wet) g.wetOnly = false;
+    if (Number.isFinite(run.corr) && !run.wet) { g.corrSum += run.corr; g.corrN += 1; g.corr = round3(g.corrSum / g.corrN); }
     if (Number.isFinite(run.best) && !run.wet && (g.best == null || run.best < g.best)) { g.best = run.best; g.bestTyre = run.cfg.tyre; }
     if (Number.isFinite(run.avg) && !run.wet && (g.avg == null || run.avg < g.avg)) g.avg = run.avg;
     groups.set(run.key, g);
   });
-  return [...groups.values()].sort((a, b) => (a.best ?? 999) - (b.best ?? 999));
+  return [...groups.values()].sort((a, b) => (a.corr ?? 999) - (b.corr ?? 999));
 }
 
 /** Guarda en la sesión la mejor vuelta de cada piloto (tabla combinada). */
@@ -566,7 +644,8 @@ const REF_RACESIM_DAYS = 1;
 const PRESEASON_RACEDATA_GPS = 3;
 const SETUP_BASE_GPS = 4;
 // Lo que pierde una puesta a punto normal frente a la ideal (los rivales)
-const REF_SETUP_LOSS = 0.03;
+const REF_SETUP_LOSS = 0.045;
+const SETUP_SEC_TO_PACE = 12.5;
 
 /** Apunta una pieza montada esta temporada (su equilibrio cuenta para
  * la puesta a punto). */
@@ -593,10 +672,12 @@ export function setupValueFor(team, rider, choice, rounds, season) {
   const needs = riderNeeds(rider, rounds);
   const bal = finalMountedBalance(team, season) + (SUSP_SHIFT[choice.susp] || 0);
   const diff = bal - needs.ideal;
-  const pen = Math.min(0.6, 0.45 * diff * diff);
+  const pen = Math.min(0.8, 0.8 * diff * diff);
   const steps = Math.abs(MAPS.indexOf(choice.map) - MAPS.indexOf(needs.map));
-  const mapEff = steps === 0 ? -0.05 : steps === 1 ? 0.03 : 0.12;
-  return round2(clamp((REF_SETUP_LOSS - pen - mapEff) / SEC_PER_PACE, -1.2, 0.4));
+  const mapEff = steps === 0 ? -0.06 : steps === 1 ? 0.06 : 0.18;
+  // (en la simulación, una décima por vuelta son ~2 puntos de ritmo: algo
+  // más de una posición en clasificación y casi una en carrera)
+  return round2(clamp((REF_SETUP_LOSS - pen - mapEff) * SETUP_SEC_TO_PACE, -2.5, 1.2));
 }
 
 /** Cierre de la pretemporada: confianza, datos de carrera y puesta a
@@ -611,7 +692,7 @@ export function applyPreseasonTally(team, tally, season, choices = {}) {
     const ceiling = confidenceCeiling(r, team, "motogp");
     let next = withBikeConf(r, team, "motogp", season, Math.min(ceiling, base + delta));
     const sims = tally.racesim[r.id] || 0;
-    const value = round1(clamp((sims - REF_RACESIM_DAYS) * 0.4, -0.4, 0.6));
+    const value = round1(clamp((sims - REF_RACESIM_DAYS) * 0.9, -1, 0.8));
     next = { ...next, testRaceData: value ? { value, untilRound: PRESEASON_RACEDATA_GPS, season } : null };
     // (pretemporada en manos del equipo: la puesta a punto de cualquier rival)
     if (choices === "auto" || choices[r.id] === "auto") return { ...next, setupBase: null };
@@ -638,7 +719,7 @@ export function applyInSeasonTest(team, session, choices = {}) {
       }
     }
     const longRuns = runs.filter((x) => x.cfg.run === "larga" && !x.wet && x.laps.length >= 8).length;
-    if (longRuns > 0) next = { ...next, testRaceData: { value: round1(Math.min(0.45, longRuns * 0.25)), untilRound: session.round + 2, season: session.season } };
+    if (longRuns > 0) next = { ...next, testRaceData: { value: round1(Math.min(0.8, longRuns * 0.4)), untilRound: session.round + 2, season: session.season } };
     if (choices[r.id]) {
       const rounds = [session.round, session.round + 1].filter((i) => CIRCUIT_PROFILES[i]);
       next = { ...next, setupBase: { pick: choices[r.id].susp, map: choices[r.id].map, value: setupValueFor(team, r, choices[r.id], rounds, session.season), untilRound: session.round + 2, season: session.season } };

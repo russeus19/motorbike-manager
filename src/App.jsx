@@ -84,7 +84,7 @@ import { ResultScreen } from "./pages/RaceResult.jsx";
 import { QualifyingScreen } from "./pages/QualifyingResult.jsx";
 import { PreseasonScreen } from "./pages/Preseason.jsx";
 import { TestSessionScreen } from "./pages/TestSession.jsx";
-import { MOTOGP_TESTS, SHORTLIST_MAX, addReferenceToTally, addToTally, specOpen, teamDecidesParts, teamInSeasonTest, aiEnginesForGrid, aiOfficialTestEffects, applyEngineDelta, applyInSeasonTest, applyPreseasonTally, boxSlots, defaultChoices, defaultConfig, homologateSpec, itemByKey, makeSpec, makeNextBikePreview, mergeBestTimes, privateTestBlock, privateTestCost, recordMounted, runBoxRun, runPrivateTest, sessionDone, setNextYearPlan, startTestSession, testAfterRace, testEntryTeams, testName, testParticipants, testableItems, withHiddenBalance, CONCEPT_FIX_COST } from "./utils/motogpTesting.js";
+import { MOTOGP_TESTS, SHORTLIST_MAX, addReferenceToTally, addToTally, specOpen, teamDecidesParts, teamInSeasonTest, aiEnginesForGrid, aiOfficialTestEffects, applyEngineDelta, applyInSeasonTest, applyPreseasonTally, boxSlots, defaultChoices, defaultConfig, homologateSpec, itemByKey, makeSpec, makeNextBikePreview, mergeBestTimes, privateTestBlock, privateTestCost, recordMounted, runBoxRun, runWholeTest, runPrivateTest, sessionDone, setNextYearPlan, startTestSession, testAfterRace, testEntryTeams, testName, testParticipants, testableItems, withHiddenBalance, CONCEPT_FIX_COST } from "./utils/motogpTesting.js";
 import { LiveRaceScreen } from "./pages/LiveRace.jsx";
 import { SeasonEndScreen } from "./pages/SeasonEnd.jsx";
 import { RosterCompletionScreen } from "./pages/RosterCompletion.jsx";
@@ -4645,8 +4645,18 @@ export default function MotorbikeManager() {
     }
     const refTimes = {};
     Object.entries(sums).forEach(([id, arr]) => { refTimes[id] = arr.reduce((x, y) => x + y, 0) / arr.length + 0.25; });
+    const session = startTestSession(t, eventId, { season: seasonNumber, round: roundNow, satellite, participants, nextBike, tally, refTimes });
+    // Shakedown sin nada que decidir: lo hace el probador solo y se sigue
+    if (eventId === "shakedown" && testableItems(t, session).filter((i) => i.kind !== "proto").length <= SHORTLIST_MAX) {
+      const res = runWholeTest(session, t, { roundsLeft: CIRCUITS.length });
+      const tester = participants.find((p) => p.role === "probador")?.rider;
+      pushNotifications([{ type: "dev", category, text: tx("Shakedown de Sepang: {0} da {1} vueltas con las piezas nuevas; los datos ya están en el box.", tester?.name || tx("el equipo"), Object.values(res.session.laps || {}).reduce((a, b) => a + b, 0)) }]);
+      if (res.notes.length) pushNotifications(res.notes.map((n) => ({ ...n, category })));
+      afterMotoGpTest(res.session, res.team, {});
+      return;
+    }
     setPlayerTeam(() => t);
-    setTestSession(startTestSession(t, eventId, { season: seasonNumber, round: roundNow, satellite, participants, nextBike, tally, refTimes }));
+    setTestSession(session);
     setPhase("test");
   }
 
@@ -4680,6 +4690,11 @@ export default function MotorbikeManager() {
   function setTestConfig(riderId, cfg) {
     if (!testSession) return;
     setTestSession({ ...testSession, configs: { ...testSession.configs, [riderId]: cfg } });
+  }
+
+  function setTestConfigs(map) {
+    if (!testSession) return;
+    setTestSession({ ...testSession, configs: { ...testSession.configs, ...map } });
   }
 
   function testPackageDecision(id, install) {
@@ -4765,7 +4780,7 @@ export default function MotorbikeManager() {
       return;
     }
     if (ev.phase === "in") {
-      t = applyInSeasonTest(t, session, payload?.choices || (session.results && !MOTOGP_TESTS[session.eventId].unofficial ? defaultChoices(session) : {}));
+      t = applyInSeasonTest(t, session, {});
       setPlayerTeam(() => t);
       setTestSession(null);
       if (pendingSubstitution) setPhase("substitute-select");
@@ -5995,6 +6010,7 @@ export default function MotorbikeManager() {
           scale={scale}
           seasonNumber={seasonNumber}
           onConfig={setTestConfig}
+          onConfigs={setTestConfigs}
           onRun={() => runMotoGpTestRun()}
           onPackage={testPackageDecision}
           onProto={decideTestPrototype}

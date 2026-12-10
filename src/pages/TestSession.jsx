@@ -7,7 +7,7 @@ import { RiderPhoto } from "../components/RiderPhoto.jsx";
 import { TeamNumberBadge } from "../components/TeamNumberBadge.jsx";
 import { BroadcastAlert, BroadcastHeader, RAJ, SectionBar, SlantButton, SlantTag, withAlpha } from "../components/Broadcast.jsx";
 import { PosBlock } from "../components/Standings.jsx";
-import { CONCEPT_FIX_COST, LONG_LAPS, MAPS, MOTOGP_TESTS, SHORTLIST_MAX, SHORT_LAPS, SLOT_LABEL, SUSPS, TYRES, balanceHint, boxSlots, configTable, defaultChoices, defaultConfig, downsideLabel, fmtLap, runLabel, sessionDone, sessionRiders, specOpen, testName, testObjective, testableItems, timeRangeLabel } from "../utils/motogpTesting.js";
+import { CONCEPT_FIX_COST, LONG_LAPS, MAPS, MOTOGP_TESTS, SHORTLIST_MAX, SHORT_LAPS, SLOT_LABEL, SUSPS, TYRES, balanceHint, boxSlots, configTable, proposeConfig, defaultChoices, defaultConfig, downsideLabel, fmtLap, runLabel, sessionDone, sessionRiders, specOpen, testName, testObjective, testableItems, timeRangeLabel } from "../utils/motogpTesting.js";
 import { concessionRulesFor } from "../utils/motogpConcessions.js";
 import { tx, txj, tGp } from "../i18n/index.js";
 
@@ -79,7 +79,7 @@ function cfgChips(cfg, slots) {
   return out;
 }
 
-export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1, seasonNumber, onConfig, onRun, onPackage, onProto, onSpec, onContinue, onSkip }) {
+export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1, seasonNumber, onConfig, onRun, onPackage, onProto, onSpec, onContinue, onSkip, onConfigs }) {
   const color = accent || COLORS.gold;
   const ev = MOTOGP_TESTS[session.eventId];
   const circuit = CIRCUIT_PROFILES[ev.circuit];
@@ -128,11 +128,15 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
   const blocked = done && (mustSpecs.length > 0 || mustProtos);
   const fixCost = Math.round(CONCEPT_FIX_COST * scale);
   const fixBlocked = vplan.fixConcept && fixCost > budget;
-  const choosesSetup = ["buriram", "jerez", "barcelona"].includes(session.eventId) && titulares.some((p) => p.role === "titular");
+  const choosesSetup = session.eventId === "buriram" && titulares.some((p) => p.role === "titular");
   const continueLabel = ev.next ? txj("Seguir: {0}", testName(ev.next)) : tx("Continuar");
   const payload = { shortlist: session.eventId === "shakedown" && items.length > SHORTLIST_MAX ? shortlist : undefined, choices: choosesSetup ? choices : {}, vplan };
 
+  let tableTop = 0;
   const setCfg = (id, patch) => onConfig(id, { ...defaultConfig(), ...(session.configs[id] || {}), ...patch });
+  const proposals = {};
+  if (!done) riders.forEach((p) => { proposals[p.id] = proposeConfig(session, team, p.id); });
+  const applyAll = () => onConfigs(Object.fromEntries(riders.filter((p) => proposals[p.id]).map((p) => [p.id, proposals[p.id].cfg])));
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8">
@@ -209,6 +213,7 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
                   {finished && (
                     <>
                       {run.avg != null && <div className="text-xs mt-1.5" style={{ color: COLORS.muted }}>{txj("Ritmo medio: {0}", fmtLap(run.avg))}</div>}
+                      {run.corr != null && !run.wet && <div className="text-xs" style={{ color: COLORS.muted }}>{txj("Corregido: {0}", fmtLap(run.corr))}</div>}
                       {Number.isFinite(runBest) && Number.isFinite(prevBest) && !run.wet && <div className="text-xs" style={{ color: runBest < prevBest ? GOOD : COLORS.muted }}>{runBest < prevBest ? txj("Mejora su mejor vuelta en {0} s", (prevBest - runBest).toFixed(3)) : txj("A {0} s de su mejor vuelta", (runBest - prevBest).toFixed(3))}</div>}
                       <p className="text-sm leading-snug mt-1.5" style={{ color: TONE[run.tone] === COLORS.muted ? COLORS.text : TONE[run.tone] }}>«{run.comment}»</p>
                       {run.parts.map((pp) => <p key={pp.key} className="text-xs mt-0.5" style={{ color: TONE[pp.tone] }}>{pp.text}</p>)}
@@ -247,6 +252,12 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
                   </button>
                   {isOpen && (
                     <div className="px-2.5 pb-2.5">
+                      {proposals[p.id]?.reason && (
+                        <div className="flex items-start gap-2 mb-1.5 rounded-lg px-2.5 py-1.5" style={{ background: withAlpha(COLORS.gold, 0.1), border: `1px solid ${withAlpha(COLORS.gold, 0.35)}` }}>
+                          <span className="text-[11px] leading-snug flex-1" style={{ color: COLORS.text }}><strong>{tx("Ingenieros:")}</strong> {proposals[p.id].reason}</span>
+                          <button onClick={() => onConfig(p.id, proposals[p.id].cfg)} className="text-[11px] font-bold uppercase flex-shrink-0" style={{ color: COLORS.gold }}>{tx("Aplicar")}</button>
+                        </div>
+                      )}
                       {slots.map((s) => (
                         <Row key={s.slot} label={SLOT_LABEL[s.slot]()}>
                           {s.versions.map((v) => <Pill key={v.key} color={color} active={cfg[s.slot] === v.key} onClick={() => setCfg(p.id, { [s.slot]: v.key })}>{v.label}</Pill>)}
@@ -255,7 +266,11 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
                       {!slots.length && <p className="text-xs py-1" style={{ color: COLORS.muted }}>{tx("Sin piezas nuevas: la moto es la de ahora.")}</p>}
                       <Row label={tx("Mapa")}>{MAPS.map((m) => <Pill key={m} color={color} active={cfg.map === m} onClick={() => setCfg(p.id, { map: m })}>{MAP_LABEL[m]()}</Pill>)}</Row>
                       <Row label={tx("Suspensión")}>{SUSPS.map((m) => <Pill key={m} color={color} active={cfg.susp === m} onClick={() => setCfg(p.id, { susp: m })}>{SUSP_LABEL[m]()}</Pill>)}</Row>
-                      <Row label={tx("Neumático")}>{TYRES.map((m) => <Pill key={m} color={color} active={cfg.tyre === m} onClick={() => setCfg(p.id, { tyre: m })}><span className="inline-block w-2 h-2 rounded-full mr-1 align-middle" style={{ background: TYRE_COLOR[m] }} />{TYRE_LABEL[m]()}</Pill>)}</Row>
+                      <Row label={tx("Neumático")}>{TYRES.map((m) => {
+                        const left = session.tyres?.[p.id]?.[m];
+                        const need = cfg.run === "larga" ? 2 : 1;
+                        return <Pill key={m} color={color} active={cfg.tyre === m} disabled={left != null && left < need && !session.weather[session.runIndex]} onClick={() => setCfg(p.id, { tyre: m })}><span className="inline-block w-2 h-2 rounded-full mr-1 align-middle" style={{ background: TYRE_COLOR[m] }} />{TYRE_LABEL[m]()}{left != null && <span className="ml-1 opacity-60">{left}</span>}</Pill>;
+                      })}</Row>
                       <Row label={tx("Tanda")}>
                         <Pill color={color} active={cfg.run === "corta"} onClick={() => setCfg(p.id, { run: "corta" })}>{txj("Corta · {0} v.", SHORT_LAPS)}</Pill>
                         <Pill color={color} active={cfg.run === "larga"} onClick={() => setCfg(p.id, { run: "larga" })}>{txj("Larga · {0} v.", LONG_LAPS)}</Pill>
@@ -276,6 +291,7 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
               {txj("Tandas largas en la pretemporada: {0}. Los rivales hacen al menos dos por piloto; sin ellas, el ritmo de carrera de los primeros GP se resiente.", titulares.filter((p) => p.role === "titular").map((p) => `${p.rider.name.split(" ").slice(-1)[0]} ${((session.tally?.racesim?.[p.id] || 0) * 2) + (session.results[p.id] || []).filter((r) => r.cfg.run === "larga" && !r.wet && r.laps.length >= 8).length}`).join(" · "))}
             </p>
           )}
+          <div className="mb-2"><Pill color={COLORS.gold} onClick={applyAll}>{tx("Aplicar el plan de los ingenieros a todos")}</Pill></div>
           <div className="mb-6"><SlantButton color={color} disabled={revealing} onClick={onRun}><Timer size={18} />{tx("Salir a pista")}</SlantButton></div>
         </>
       )}
@@ -288,17 +304,17 @@ export function TestSessionScreen({ session, team, accent, budget = 0, scale = 1
             {riders.map((p) => <Pill key={p.id} color={color} active={tableFor === p.id} onClick={() => setTableFor(p.id)}>{p.rider.name.split(" ").slice(-1)[0]}</Pill>)}
           </div>
           <div className="space-y-1.5 mb-2">
-            {configTable(session, tableFor).map((g, i) => (
-              <div key={g.key} className="rounded-lg px-3 py-2 flex items-center gap-3" style={{ background: i === 0 && g.best != null ? withAlpha(GOOD, 0.12) : COLORS.panel2, border: `1px solid ${i === 0 && g.best != null ? withAlpha(GOOD, 0.5) : COLORS.rule}` }}>
-                <span className="min-w-0 flex-1 text-xs leading-snug">{cfgChips(g.cfg, slots).join(" · ")}<span className="block text-[10px]" style={{ color: COLORS.muted }}>{g.runs === 1 ? tx("1 tanda") : txj("{0} tandas", g.runs)}</span></span>
+            {(() => { const rows = configTable(session, tableFor); tableTop = rows.find((g) => g.corr != null)?.corr ?? 0; return rows; })().map((g, i) => (
+              <div key={g.key} className="rounded-lg px-3 py-2 flex items-center gap-3" style={{ background: i === 0 && g.corr != null ? withAlpha(GOOD, 0.12) : COLORS.panel2, border: `1px solid ${i === 0 && g.corr != null ? withAlpha(GOOD, 0.5) : COLORS.rule}` }}>
+                <span className="min-w-0 flex-1 text-xs leading-snug">{cfgChips(g.cfg, slots).join(" · ")}<span className="block text-[10px]" style={{ color: COLORS.muted }}>{g.runs === 1 ? tx("1 tanda") : txj("{0} tandas", g.runs)}{g.best != null ? ` · ${txj("mejor vuelta {0}", fmtLap(g.best))}` : ""}{g.avg != null ? ` · ${txj("ritmo {0}", fmtLap(g.avg))}` : ""}</span></span>
                 <span className="text-right flex-shrink-0">
-                  <span className="block text-sm font-bold italic pr-0.5" style={{ fontFamily: RAJ, color: i === 0 ? GOOD : COLORS.text }}>{g.best != null ? fmtLap(g.best) : tx("en mojado")}</span>
-                  {g.avg != null && <span className="block text-[10px]" style={{ color: COLORS.muted }}>{txj("ritmo {0}", fmtLap(g.avg))}</span>}
+                  <span className="block text-sm font-bold italic pr-0.5" style={{ fontFamily: RAJ, color: i === 0 ? GOOD : COLORS.text }}>{g.corr != null ? (i === 0 ? fmtLap(g.corr) : `+${(g.corr - tableTop).toFixed(3)}`) : tx("en mojado")}</span>
+                  <span className="block text-[10px]" style={{ color: COLORS.muted }}>{tx("corregido")}</span>
                 </span>
               </div>
             ))}
           </div>
-          <p className="text-xs mb-5" style={{ color: COLORS.muted }}>{tx("Mejor vuelta en seco y ritmo de las tandas largas. Ojo: la pista mejora con cada tanda y el blando da más agarre a una vuelta.")}</p>
+          <p className="text-xs mb-5" style={{ color: COLORS.muted }}>{tx("Corregido: la media de sus vueltas limpias, quitando lo que mejora la pista, el neumático y la gasolina. Es lo que miran los ingenieros para comparar.")}</p>
         </>
       )}
 
