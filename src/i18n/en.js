@@ -2811,4 +2811,5 @@ export const EN = {
   "El acuerdo de {0} con {1} se cae: seguirá con motos {2}.": "{0}'s deal with {1} falls through: it will race {2} bikes.",
   "{0} ya no está en MotoGP: tu equipo pasa a llevar motos {1}.": "{0} is no longer in MotoGP: your team switches to {1} bikes.",
   "{0} pasa a llevar motos {1}.": "{0} switches to {1} bikes.",
+  "{0} se ha enterado de que {1} os quiere como su equipo oficial.": "{0} has found out that {1} wants you as its factory team.",
 };

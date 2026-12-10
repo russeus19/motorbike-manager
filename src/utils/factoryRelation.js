@@ -87,7 +87,9 @@ export function factoryTrustTarget(g, rel) {
     add("mate", tx("Frente al otro satélite"), clamp(diff / 12, -5, 5));
   }
 
-  if (g.playerTeam.pendingManufacturerSwitch) add("leaving", tx("Os vais a otra marca"), -25);
+  const entry = g.motogpBrands?.pendingEntry;
+  const toNewBrand = entry?.targetTeamId === "player" && entry.playerOffer === "accepted";
+  if (g.playerTeam.pendingManufacturerSwitch || toNewBrand) add("leaving", tx("Os vais a otra marca"), -25);
   if (rel?.probedSeason === g.seasonNumber) add("probed", tx("Habláis con otras marcas"), -6);
   if (rel?.request) add("waiting", tx("Espera vuestra respuesta"), -3);
   if (rel?.goodwill) add("goodwill", tx("Buena relación"), rel.goodwill);
@@ -180,7 +182,19 @@ export function factoryRelationAfterGp(g, rand = Math.random) {
   const { target } = factoryTrustTarget(g, rel);
   rel.mood = clamp(Math.round((rel.mood + (target - rel.mood) * 0.3 + (rand() - 0.5) * 3) * 10) / 10, 0, 100);
 
-  if (g.playerTeam.pendingManufacturerSwitch) {
+  // Una marca que vuelve a MotoGP os quiere como equipo oficial: tu
+  // fábrica tiene muchas opciones de enterarse
+  const entry = g.motogpBrands?.pendingEntry;
+  if (entry?.targetTeamId === "player" && entry.playerOffer === "pending" && rel.brandOfferSeen !== g.seasonNumber) {
+    rel.brandOfferSeen = g.seasonNumber;
+    if (rand() < 0.5) {
+      rel.probedSeason = g.seasonNumber;
+      rel.grievance = Math.min(40, (rel.grievance || 0) + 6);
+      notes.push(tx("{0} se ha enterado de que {1} os quiere como su equipo oficial.").replace("{0}", brand).replace("{1}", entry.brand));
+    }
+  }
+
+  if (g.playerTeam.pendingManufacturerSwitch || (entry?.targetTeamId === "player" && entry.playerOffer === "accepted")) {
     rel.request = null; rel.warning = null;
     return { ...next, factoryRelation: rel, factoryNotes: notes };
   }

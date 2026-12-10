@@ -133,13 +133,19 @@ export function rollBrandEntry(g) {
   const brand = weightedBrand(candidates);
   const convertible = teams.filter(isConvertible);
   const room = teams.length < MAX_MOTOGP_TEAMS;
-  const mode = !convertible.length || (room && Math.random() < 0.5) ? "new" : "takeover";
+  const playerEligible = g.category === "motogp" && isConvertible(g.playerTeam);
+  // Si tu fábrica confía poco en ti, estás más abierto a escuchar: la marca
+  // nueva te tantea antes de montar su propio equipo y con más opciones
+  // de elegirte a ti (de 20 % con la confianza alta a 75 % si está rota)
+  const trust = playerEligible && g.factoryRelation?.brand === g.playerTeam.manufacturer ? g.factoryRelation.mood : null;
+  const playerChance = trust == null ? PLAYER_OFFER_CHANCE : clamp(PLAYER_OFFER_CHANCE + (50 - trust) / 100, 0.2, 0.75);
+  const courtsPlayer = trust != null && trust < 40 && Math.random() < 0.5;
+  const mode = !convertible.length || (room && !courtsPlayer && Math.random() < 0.5) ? "new" : "takeover";
   if (mode === "new" && !room) return { state: rolled, notes: [] };
   let targetTeamId = null;
   let playerOffer = null;
   if (mode === "takeover") {
-    const playerEligible = g.category === "motogp" && isConvertible(g.playerTeam);
-    if (playerEligible && Math.random() < PLAYER_OFFER_CHANCE) {
+    if (playerEligible && (courtsPlayer || Math.random() < playerChance)) {
       targetTeamId = "player";
       playerOffer = "pending";
     } else {
