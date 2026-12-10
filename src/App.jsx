@@ -108,6 +108,7 @@ import { isNegotiationOnCooldown, NEGOTIATION_COOLDOWN_ROUNDS, negotiationPatien
 import { clamp, pick } from "./utils/random.js";
 import { evolveRider, evolveRoster } from "./utils/riderEvolution.js";
 import { repairLostRiderAges } from "./utils/ageRepair.js";
+import { syncRiderAges } from "./utils/riderAge.js";
 import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2EchFreeAgents, seedMoto3JuniorFreeAgents, seedMoto4EcFreeAgents, seedR3CupFreeAgents, seedStockEchFreeAgents } from "./utils/riderGeneration.js";
 import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
@@ -284,6 +285,12 @@ export default function MotorbikeManager() {
   const freeAgents = game?.freeAgents ?? [];
   const round = game?.round ?? 0;
   const seasonNumber = game?.seasonNumber ?? 1;
+  // Edad de todos los pilotos = año de la temporada − año de nacimiento
+  // (utils/riderAge.js): al empezar, al cargar y en cada cambio de temporada
+  const hasGame = !!game?.playerTeam;
+  useEffect(() => {
+    if (hasGame) setGame((g) => syncRiderAges(g));
+  }, [hasGame, seasonNumber]);
   const budget = game?.budget ?? 0;
   const riderStandings = game?.riderStandings ?? {};
   const riderWins = game?.riderWins ?? {};
@@ -1026,7 +1033,7 @@ export default function MotorbikeManager() {
     // faltaban en el historial de cada piloto (y endereza las dañadas por
     // un ascenso de Modo Carrera)
     setGame((g) => {
-      const repaired = repairLostRiderAges(backfillGameHistories(repairCareerSeasonDrift(g)));
+      const repaired = syncRiderAges(repairLostRiderAges(backfillGameHistories(repairCareerSeasonDrift(g))));
       // Equipos con motos de una marca que ya no está en MotoGP: a otra marca (utils/manufacturerEntries.js)
       const { rehomeNotes = [], ...rehomed } = rehomeOrphanMotoGpTeams(repaired);
       return rehomeNotes.length ? { ...rehomed, notifications: mergeNotificationItems(rehomed.notifications, rehomeNotes.map((text) => ({ type: "market", category: "motogp", text })), rehomed.category) } : rehomed;
