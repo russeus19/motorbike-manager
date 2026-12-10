@@ -130,7 +130,7 @@ import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.j
 import { standingRow } from "./utils/raceLog.js";
 import { applyLoanEvents, endAllLoans, loanCopy, loanCost, makeLoanContext } from "./utils/riderLoans.js";
 import { assignSeasonExpectations, teamMetOrExceededExpectation } from "./utils/teamExpectations.js";
-import { applyBrandEventsAtSeasonEnd, motogpTeamsOfGame, respondBrandOffer, rollBrandEntry } from "./utils/manufacturerEntries.js";
+import { applyBrandEventsAtSeasonEnd, motogpTeamsOfGame, rehomeOrphanMotoGpTeams, respondBrandOffer, rollBrandEntry } from "./utils/manufacturerEntries.js";
 import { brandHasSatelliteRoom, resolveAiSatelliteMarket, satelliteOffersForPlayer } from "./utils/manufacturerNegotiation.js";
 const SATELLITE_OFFER_ROUND = 16;
 import { releaseSubstitutesToPool, resolveSeasonMarketAcrossCategories } from "./utils/transferMarket.js";
@@ -1025,7 +1025,12 @@ export default function MotorbikeManager() {
     // Partidas guardadas antes del arreglo: recupera las temporadas que
     // faltaban en el historial de cada piloto (y endereza las dañadas por
     // un ascenso de Modo Carrera)
-    setGame((g) => repairLostRiderAges(backfillGameHistories(repairCareerSeasonDrift(g))));
+    setGame((g) => {
+      const repaired = repairLostRiderAges(backfillGameHistories(repairCareerSeasonDrift(g)));
+      // Equipos con motos de una marca que ya no está en MotoGP: a otra marca (utils/manufacturerEntries.js)
+      const { rehomeNotes = [], ...rehomed } = rehomeOrphanMotoGpTeams(repaired);
+      return rehomeNotes.length ? { ...rehomed, notifications: mergeNotificationItems(rehomed.notifications, rehomeNotes.map((text) => ({ type: "market", category: "motogp", text })), rehomed.category) } : rehomed;
+    });
     // Si el perfil del mánager se ha editado (nombre, nacionalidad, cara),
     // la partida lo recoge al cargarla
     if (data.manager?.id) {

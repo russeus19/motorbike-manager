@@ -2806,4 +2806,9 @@ export const EN = {
   "{0} no os renueva: correréis con motos {1} la próxima temporada.": "{0} isn't renewing you: you'll race {1} bikes next season.",
   "Exigir que la fábrica os adelante sus paquetes de mejoras durante unos GP. Apretar tiene su coste: aunque acepte, le sienta un poco mal.": "Demand that the factory send its upgrade packages to you earlier for a few GPs. Pushing has a cost: even if it agrees, it won't like it much.",
   "Podréis volver a pedirle algo en {0} GP.": "You can ask it for something again in {0} GPs.",
+  "Vuestro acuerdo con {0} se cae porque deja MotoGP: correréis con motos {1}.": "Your deal with {0} falls through because it's leaving MotoGP: you'll race {1} bikes.",
+  "Vuestro acuerdo con {0} se cae porque deja MotoGP: seguís con {1}.": "Your deal with {0} falls through because it's leaving MotoGP: you stay with {1}.",
+  "El acuerdo de {0} con {1} se cae: seguirá con motos {2}.": "{0}'s deal with {1} falls through: it will race {2} bikes.",
+  "{0} ya no está en MotoGP: tu equipo pasa a llevar motos {1}.": "{0} is no longer in MotoGP: your team switches to {1} bikes.",
+  "{0} pasa a llevar motos {1}.": "{0} switches to {1} bikes.",
 };

@@ -44,6 +44,7 @@ import { overallRating, computeSalary, assignUniqueNumber } from "./riders.js";
 import { clamp, pick, randInt } from "./random.js";
 import { teamDisplayName } from "./teamNaming.js";
 import { brandHasSatelliteRoom, satelliteCountFor } from "./manufacturerNegotiation.js";
+import { DEFAULT_MOTOGP_BIKE_TIERS, MOTOGP_CUSTOMER_TOP_CAPACITY, PREVIOUS_TIER_GAP } from "../data/motogpBikeTiers.js";
 import { tx } from "../i18n/index.js";
 
 export const ENTRY_CANDIDATES = ["Suzuki", "Kawasaki", "BMW", "MV Agusta"];
@@ -278,6 +279,27 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
     // equipos, uno a uno, a la marca con hueco que menos satélites tenga
     // (tope: un oficial y dos satélites por marca). El tuyo va primero.
     let next = list.filter((t) => t.manufacturer !== leaving);
+    // Equipos que ya habían cerrado su paso a la marca que se va: el
+    // acuerdo se cae. Si su marca de ahora tiene sitio, se quedan en ella;
+    // si no, a otra con hueco. Antes seguían adelante con el cambio y
+    // acababan llevando motos de una marca que ya no estaba en MotoGP,
+    // sin equipo oficial que las desarrollara.
+    {
+      const stranded = next.filter((t) => t.pendingManufacturerSwitch === leaving).sort((a, b) => (a.id === "player" ? -1 : b.id === "player" ? 1 : 0));
+      stranded.forEach((t) => {
+        const others = next.filter((x) => x.id !== t.id);
+        const homeOk = brandHasSatelliteRoom(t.manufacturer, others, t.name);
+        const alt = homeOk ? null : brandsInMotoGP(others).filter((b) => b !== leaving && others.some((x) => x.manufacturer === b && x.tier === "Fábrica") && brandHasSatelliteRoom(b, others, t.name))
+          .sort((a, b) => satelliteCountFor(a, others) - satelliteCountFor(b, others))[0];
+        const fixed = homeOk || !alt
+          ? { ...t, pendingManufacturerSwitch: null, pendingManufacturerOffer: null }
+          : { ...t, pendingManufacturerSwitch: alt, pendingManufacturerOffer: null };
+        next = next.map((x) => (x.id === t.id ? fixed : x));
+        notes.push(t.id === "player"
+          ? (fixed.pendingManufacturerSwitch ? tx("Vuestro acuerdo con {0} se cae porque deja MotoGP: correréis con motos {1}.", leaving, fixed.pendingManufacturerSwitch) : tx("Vuestro acuerdo con {0} se cae porque deja MotoGP: seguís con {1}.", leaving, t.manufacturer))
+          : tx("El acuerdo de {0} con {1} se cae: seguirá con motos {2}.", teamDisplayName(t), leaving, fixed.pendingManufacturerSwitch || t.manufacturer));
+      });
+    }
     const affected = list.filter((t) => t.manufacturer === leaving).sort((a, b) => (a.id === "player" ? -1 : b.id === "player" ? 1 : 0));
     const remaining = brandsInMotoGP(next).filter((b) => b !== leaving && next.some((t) => t.manufacturer === b && t.tier === "Fábrica"));
     affected.forEach((t) => {
@@ -389,4 +411,59 @@ export function applyBrandEventsAtSeasonEnd({ teams, freeAgents, tiers, teamStan
   });
 
   return { teams: list, freeAgents: pool, tiers: tiersMap, state: { ...state, poorSeasons, history }, notes, removedStaff };
+}
+
+/**
+ * Reparación de partidas: un equipo de MotoGP que lleva motos de una
+ * marca sin equipo oficial en la parrilla (pasaba si cerraba su cambio a
+ * una marca y esa marca se iba a la vez) se queda atascado: nadie
+ * desarrolla su moto. Se le pasa ya mismo a la marca con hueco que menos
+ * satélites tenga, con la cliente-top si a esa marca le queda alguna.
+ */
+export function rehomeOrphanMotoGpTeams(g) {
+  if (!g) return g;
+  const inPlay = g.category === "motogp";
+  const teams = inPlay ? [g.playerTeam, ...(g.rivalTeams || [])].filter(Boolean) : g.otherCategories?.motogp?.teams || [];
+  if (!teams.length) return g;
+  let tiersMap = { ...(g.motogpSeatTiers || DEFAULT_MOTOGP_BIKE_TIERS) };
+  const worksOf = (list, brand) => list.find((t) => t.manufacturer === brand && t.tier === "Fábrica");
+  const orphans = teams.filter((t) => t.tier !== "Fábrica" && t.manufacturer && !worksOf(teams, t.manufacturer));
+  if (!orphans.length) return g;
+  let list = [...teams];
+  const notes = [];
+  orphans.forEach((t) => {
+    const others = list.filter((x) => x.id !== t.id);
+    const brands = [...new Set(others.filter((x) => x.tier === "Fábrica").map((x) => x.manufacturer))];
+    if (!brands.length) return;
+    const withRoom = brands.filter((b) => brandHasSatelliteRoom(b, others, t.name));
+    const brand = (withRoom.length ? withRoom : brands).sort((a, b) => satelliteCountFor(a, others) - satelliteCountFor(b, others))[0];
+    const works = worksOf(others, brand);
+    const usedTop = others.filter((x) => x.manufacturer === brand && x.tier !== "Fábrica").reduce((n, x) => n + (tiersMap[x.name] || []).filter((k) => k === "customerTop").length, 0);
+    let free = Math.max(0, MOTOGP_CUSTOMER_TOP_CAPACITY - usedTop);
+    const seats = Math.max(2, (t.riders || []).length);
+    const tiers = Array.from({ length: seats }, () => (free-- > 0 ? "customerTop" : "previous"));
+    const prevBike = g.manufacturerPreviousBikes?.[brand];
+    const bike = tiers.includes("customerTop")
+      ? { ...works.bike }
+      : Object.fromEntries(Object.keys(works.bike).map((k) => [k, Math.max(1, Math.round(((prevBike?.[k] ?? works.bike[k]) - PREVIOUS_TIER_GAP) * 10) / 10)]));
+    const fixed = {
+      ...t, manufacturer: brand, bike,
+      manufacturerContract: { manufacturer: brand, yearsLeft: 2 },
+      pendingManufacturerSwitch: null, pendingManufacturerOffer: null, concessions: null,
+    };
+    tiersMap[t.name] = tiers;
+    list = list.map((x) => (x.id === t.id ? fixed : x));
+    notes.push(t.id === "player"
+      ? tx("{0} ya no está en MotoGP: tu equipo pasa a llevar motos {1}.", t.manufacturer, brand)
+      : tx("{0} pasa a llevar motos {1}.", teamDisplayName(t), brand));
+  });
+  const out = { ...g, motogpSeatTiers: tiersMap };
+  if (inPlay) {
+    out.playerTeam = list.find((t) => t.id === g.playerTeam?.id) || g.playerTeam;
+    out.rivalTeams = list.filter((t) => t.id !== g.playerTeam?.id);
+  } else {
+    out.otherCategories = { ...g.otherCategories, motogp: { ...g.otherCategories.motogp, teams: list } };
+  }
+  out.rehomeNotes = notes;
+  return out;
 }
