@@ -331,8 +331,20 @@ const SUB_LEVEL = {
   moto3: [49, 67], sportbike: [35, 55], worldwcr: [0, 99], moto3junior: [34, 54], moto2ech: [46, 66], moto4ec: [24, 46], r3cup: [24, 44], stockech: [32, 50],
 };
 /** Categoría de referencia de un piloto: la de su última temporada. */
+// Carreras que tiene que llevar en una categoría para que cuente la que
+// corre ahora y no la de su última temporada cerrada (así una sustitución
+// suelta no le cambia de escalera)
+const CURRENT_CATEGORY_MIN_RACES = 3;
 export function subReferenceCategory(rider) {
   const h = (rider?.history || []).filter((x) => x?.category);
+  // Bug corregido: contaba solo la última temporada CERRADA. Una piloto que
+  // este año ha pasado de WorldWCR a WorldSSP y la está ganando seguía
+  // siendo "de WorldWCR" hasta acabar la temporada, y desde WorldWCR no se
+  // puede fichar directamente por MotoGP, Moto2 ni WorldSBK: no se le
+  // podía hacer una oferta. Ahora cuenta donde corre (si ya lleva unas
+  // cuantas carreras allí).
+  const cur = rider?.lastRaceCategory;
+  if (cur && (!h.length || h[h.length - 1].category !== cur) && (rider.careerRaces?.[cur] || 0) >= CURRENT_CATEGORY_MIN_RACES) return cur;
   if (h.length) return h[h.length - 1].category;
   // Sin temporada cerrada aún (p. ej. una leyenda libre que ya ha hecho
   // alguna sustitución este año): donde más carreras lleva

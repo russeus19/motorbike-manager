@@ -565,11 +565,13 @@ export function bumpCareerStats(rider, categoryKey, position, crashed, points, i
   // history entry, since standings alone only ever carry points, never
   // a race count.
   const seasonRaceStarts = (rider.seasonRaceStarts || 0) + 1;
-  if (crashed) return { ...rider, ...recent, careerRaces, seasonRaceStarts, crashesThisSeason: (rider.crashesThisSeason || 0) + 1 };
-  if (position > 3) return { ...rider, ...recent, careerRaces, seasonRaceStarts };
+  // Dónde ha corrido por última vez (ver riders.js, subReferenceCategory)
+  const lastRaceCategory = categoryKey;
+  if (crashed) return { ...rider, ...recent, careerRaces, seasonRaceStarts, lastRaceCategory, crashesThisSeason: (rider.crashesThisSeason || 0) + 1 };
+  if (position > 3) return { ...rider, ...recent, careerRaces, seasonRaceStarts, lastRaceCategory };
   const careerPodiums = { ...rider.careerPodiums, [categoryKey]: (rider.careerPodiums?.[categoryKey] || 0) + 1 };
   const careerWins = position === 1 ? { ...rider.careerWins, [categoryKey]: (rider.careerWins?.[categoryKey] || 0) + 1 } : rider.careerWins;
-  return { ...rider, ...recent, careerRaces, seasonRaceStarts, careerPodiums, careerWins };
+  return { ...rider, ...recent, careerRaces, seasonRaceStarts, lastRaceCategory, careerPodiums, careerWins };
 }
 
 /* Record each rider's final championship position (and title badge, if any)
