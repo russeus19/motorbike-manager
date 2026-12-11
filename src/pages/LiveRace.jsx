@@ -638,8 +638,8 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
             <span data-spacer="1" className="flex-1" style={{ minWidth: 4 }} />
             <HudButton onClick={() => setLogOpen((v) => !v)} active={logOpen} title={tx("Dirección de carrera")}><Radio size={15} /></HudButton>
             {pitWall && wide && <HudButton onClick={() => setPitOpen((v) => !v)} active={pitOpen} title={tx("Muro de boxes")}><Wrench size={15} /></HudButton>}
-            {fs.supported && <HudButton onClick={fs.toggle} active={fs.on} title={fs.on ? tx("Salir de pantalla completa") : tx("Pantalla completa")}>{fs.on ? <Minimize size={15} /> : <Expand size={15} />}</HudButton>}
-            <CtaButton finished={finished} onClick={onCta} compact={lvl >= 2} />
+            {fs.supported && (lvl < 4 || fs.on) && <HudButton onClick={fs.toggle} active={fs.on} title={fs.on ? tx("Salir de pantalla completa") : tx("Pantalla completa")}>{fs.on ? <Minimize size={15} /> : <Expand size={15} />}</HudButton>}
+            <CtaButton finished={finished} onClick={onCta} compact={lvl >= 2} iconOnly={lvl >= 5} />
           </>
         )}
       </HudBar>
@@ -1084,7 +1084,10 @@ function WsbkTower({ category, kind, lap, laps, finished, board, compact, yellow
   );
 }
 
-/** Fila única de mandos: si no cabe, va recortando etiquetas (apellidos, botón de avanzar, "General") */
+/** Fila única de mandos: si no cabe, va recortando etiquetas (apellidos,
+ * botón de avanzar, "General"), luego quita pantalla completa, junta los
+ * botones y deja el de avanzar solo con el icono. Bug corregido: en un
+ * móvil de 360 px el botón de avanzar se salía por la derecha ("RE…"). */
 function HudBar({ left, fitKey, children }) {
   const ref = useRef(null);
   const [fit, setFit] = useState({ key: fitKey, lvl: 0 });
@@ -1095,11 +1098,11 @@ function HudBar({ left, fitKey, children }) {
     const kids = Array.from(el.children);
     const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
     const need = kids.reduce((w, k) => w + (k.dataset.spacer ? 4 : k.offsetWidth), 0) + gap * Math.max(0, kids.length - 1);
-    if (need > el.clientWidth + 0.5 && lvl < 3) setFit({ key: fitKey, lvl: lvl + 1 });
+    if (need > el.clientWidth + 0.5 && lvl < 5) setFit({ key: fitKey, lvl: lvl + 1 });
     else if (fit.key !== fitKey) setFit({ key: fitKey, lvl });
   });
   return (
-    <div ref={ref} className="absolute flex items-center gap-1.5 flex-nowrap" style={{ left, right: 12, top: 12, height: 36 }}>
+    <div ref={ref} className={`absolute flex items-center ${lvl >= 4 ? "gap-1" : "gap-1.5"} flex-nowrap`} style={{ left, right: 12, top: 12, height: 36 }}>
       {children(lvl)}
     </div>
   );
@@ -1148,12 +1151,12 @@ function SpeedMenu({ speed, paused, finished, accent, onSpeed }) {
   );
 }
 
-function CtaButton({ finished, onClick, compact }) {
+function CtaButton({ finished, onClick, compact, iconOnly = false }) {
   return (
-    <button onClick={onClick} title={finished ? tx("Ver resultado") : tx("Saltar al resultado")}
+    <button onClick={onClick} title={finished ? tx("Ver resultado") : tx("Saltar al resultado")} aria-label={finished ? tx("Ver resultado") : tx("Saltar al resultado")}
       className={`flex-shrink-0 h-9 ${compact ? "px-2.5" : "px-4"} flex items-center justify-center gap-1.5 text-sm font-bold uppercase italic tracking-wide whitespace-nowrap transition hover:brightness-110 active:scale-[0.98]`}
       style={{ fontFamily: RAJ, background: finished ? COLORS.gold : HUD_BG, color: finished ? "#12151A" : COLORS.text, boxShadow: finished ? "none" : `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)" }}>
-      {compact ? (finished ? tx("Resultado") : null) : finished ? tx("Ver resultado") : tx("Saltar al resultado")} {finished ? <ChevronRight size={16} /> : <FastForward size={15} />}
+      {iconOnly ? null : compact ? (finished ? tx("Resultado") : null) : finished ? tx("Ver resultado") : tx("Saltar al resultado")} {finished ? <ChevronRight size={16} /> : <FastForward size={15} />}
     </button>
   );
 }
