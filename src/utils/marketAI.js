@@ -393,6 +393,8 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // categoría sabe que allí se cobra menos: lo compara con lo que se
   // paga en esa categoría, no con su sueldo de arriba
   let fairSalary = joinSalaryReference(rider, categoryKey, fromCategoryKey);
+  // Renegociar a uno mal pagado: lo compara con lo que ha pedido
+  if (isRenewal && rider.raiseRequest?.ask) fairSalary = Math.max(fairSalary, Math.round(rider.raiseRequest.ask * 0.75));
   // Sin equipo pide menos (rebaja al parado, utils/riders.js)
   if (isUnemployed) {
     const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
@@ -400,6 +402,8 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   }
   const salaryRatio = offeredSalary / fairSalary;
   score += clamp((salaryRatio - 1) * 0.5, -0.3, 0.4);
+  // Si le das lo que pidió para renegociar, se da por satisfecho
+  if (isRenewal && rider.raiseRequest?.ask && offeredSalary >= rider.raiseRequest.ask) score += 0.3;
 
   // Competitividad de la moto ofrecida frente a la actual — pero sin
   // equipo no hay "moto actual" con la que comparar de verdad, así que
@@ -623,7 +627,7 @@ export const INTEREST_LEVELS = [
  */
 export function agentBriefing(rider, team, categoryKey, ctx = {}) {
   // (al subir de categoría parte de lo que se paga arriba, no de su sueldo de abajo)
-  const base = Math.max(rider.salary || 50000, ctx.isUnemployed || ctx.isRenewal ? 0 : joinSalaryReference(rider, categoryKey, ctx.fromCategoryKey ?? categoryKey));
+  const base = Math.max(rider.salary || 50000, ctx.isUnemployed || ctx.isRenewal ? 0 : joinSalaryReference(rider, categoryKey, ctx.fromCategoryKey ?? categoryKey), ctx.isRenewal ? (rider.raiseRequest?.ask || 0) * 0.8 : 0);
   const yearsPref = [1, 2, 3, 4].reduce((best, y) => (contractYearsPreference(rider, categoryKey, y) > contractYearsPreference(rider, categoryKey, best) ? y : best), 2);
   const scoreAt = (salary) => computeJoinScore(rider, team, categoryKey, salary, { ...ctx, years: yearsPref });
   const neutral = scoreAt(base);

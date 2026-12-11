@@ -1,6 +1,6 @@
 import { clamp } from "./random.js";
 import { crewChiefForRider, crewMoraleSignal } from "./staff.js";
-import { computeSalary } from "./riders.js";
+import { computeSalary, UNDERPAID_RATIO } from "./riders.js";
 import { RIDER_EXPECTATION_TIERS } from "./teamExpectations.js";
 import { tx } from "../i18n/index.js";
 
@@ -205,7 +205,10 @@ function contractStabilityScore(rider, scale) {
   const fairSalary = computeSalary(rider, scale || 1);
   const salaryRatio = fairSalary > 0 ? (rider.salary || 0) / fairSalary : 1;
   const salaryFactor = clamp(salaryRatio - 1, -0.5, 0.5);
-  return clamp((yearsFactor - 0.5) * 0.6 + salaryFactor * 0.6, -1, 1);
+  // Mal pagado, un contrato largo no consuela: es justo lo que le ata a
+  // ese sueldo (antes los años compensaban el sueldo y daba igual)
+  const yearsPart = salaryRatio < UNDERPAID_RATIO ? Math.min(0, yearsFactor - 0.5) : yearsFactor - 0.5;
+  return clamp(yearsPart * 0.6 + salaryFactor * 0.6, -1, 1);
 }
 
 /** Tramo de moral que corresponde a una puntuación 0-100. */

@@ -10,6 +10,20 @@ export function rosterSize(team) {
   return Number.isFinite(team?.seats) && team.seats > 0 ? team.seats : 2;
 }
 
+/* Tope de nómina de un equipo de la IA: lo que se gasta en sueldos de
+   pilotos no puede pasar de esta parte de su presupuesto de referencia.
+   Antes la única comprobación era que el sueldo nuevo cupiera en la caja
+   entera, y había equipos con la nómina en el 100 % del presupuesto. */
+export const PAYROLL_CAP = 0.7;
+
+/** Lo que le queda a un equipo para el sueldo de un piloto nuevo, contando
+ * los sueldos de los que siguen (todos menos `leavingIds`). */
+export function payrollRoom(team, leavingIds = []) {
+  const ref = team?.budgetTarget ?? team?.baseBudget ?? team?.budget ?? 0;
+  const staying = (team?.riders || []).filter((r) => !leavingIds.includes(r.id)).reduce((s, r) => s + (r.salary || 0), 0);
+  return ref * PAYROLL_CAP - staying;
+}
+
 /** Puntos de referencia de los compañeros de `riderId`: los del otro
  * piloto en un equipo de dos, la media de los demás en uno de tres, y
  * null si corre solo. */
@@ -730,6 +744,19 @@ export function computeSalary(rider, scale) {
    corrían pilotos de 66 que sí se podían pagar. */
 export function unemployedAskFactor(seasonsUnsigned = 0) {
   return seasonsUnsigned <= 0 ? 0.85 : seasonsUnsigned === 1 ? 0.7 : 0.6;
+}
+
+/* Mal pagado: cobra menos de esta parte de su sueldo justo. Con contrato
+   para más de una temporada, pide renegociar (utils/riderTalks.js). */
+export const UNDERPAID_RATIO = 0.6;
+
+/** Lo que pide para renegociar un piloto mal pagado con contrato largo, o
+ * null si no lo está (o si ya acaba contrato: entonces se renueva sin más). */
+export function underpaidRaiseAsk(rider, scale) {
+  if ((rider?.contractYears ?? 0) < 2 || rider.retiring || rider.releasedAtSeasonEnd) return null;
+  const fair = computeSalary(rider, scale || 1);
+  if (!fair || (rider.salary || 0) >= fair * UNDERPAID_RATIO) return null;
+  return Math.max(MIN_RIDER_SALARY, Math.round((fair * 0.85) / 5000) * 5000);
 }
 
 /** Sueldo justo de un piloto sin equipo para una categoría */

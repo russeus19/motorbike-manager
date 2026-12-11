@@ -1,7 +1,7 @@
 import { clamp } from "./random.js";
 import { scaleMoraleDelta } from "./managerProfile.js";
 import { MORALE_TIERS, moraleTierForScore, expectationBand, recentFormScore } from "./riderMorale.js";
-import { overallRating } from "./riders.js";
+import { overallRating, photoIdFor, underpaidRaiseAsk } from "./riders.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { isWorldChampionship } from "../data/categories.js";
 import { tx } from "../i18n/index.js";
@@ -722,4 +722,38 @@ export function settlePastPromises(team, season) {
     return nudgeMorale({ ...r, promises: r.promises.map((p) => (p.status === "open" && p.season < season ? { ...p, status: "kept" } : p)) }, 0, 0.1);
   };
   return { ...team, riders: team.riders.map(fix), testRider: fix(team.testRider) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Renegociar un contrato mal pagado                                   */
+/* ------------------------------------------------------------------ */
+
+/* Antes un piloto atado a un contrato largo con un sueldo muy por debajo
+   de lo que vale (una promesa que ha explotado) nunca pedía nada. Ahora,
+   tras cada GP: si cobra menos del 60 % de su sueldo justo y le queda más
+   de una temporada, pide renegociar; mientras no se le mejore (renovación
+   desde su ficha), cada GP pierde moral y confianza en el equipo. Con la
+   moral baja rinde menos, los rivales van más a por él y su equipo lo
+   suelta más barato. */
+const RAISE_MORALE_HIT = -3;
+const RAISE_TRUST_HIT = -0.04;
+
+export function tickRaiseRequests(team, scale, { season, round }) {
+  const notes = [];
+  const riders = (team?.riders || []).map((r) => {
+    const ask = underpaidRaiseAsk(r, scale);
+    if (!ask) {
+      if (!r.raiseRequest) return r;
+      const { raiseRequest, ...rest } = r;
+      if ((r.contractYears ?? 0) >= 2) notes.push({ riderId: photoIdFor(r), text: tx("{0} da por buena la mejora de su contrato.", r.name) });
+      return rest;
+    }
+    if (!r.raiseRequest) {
+      notes.push({ riderId: photoIdFor(r), text: tx("{0} pide renegociar su contrato: cobra €{1} y cree que vale al menos €{2}. Si no se lo mejoras (renovación desde su ficha), su moral irá a menos.", r.name, Math.round(r.salary || 0).toLocaleString(), ask.toLocaleString()) });
+      return { ...r, raiseRequest: { ask, season, round } };
+    }
+    const kept = { ...r, raiseRequest: { ...r.raiseRequest, ask } };
+    return nudgeMorale(kept, RAISE_MORALE_HIT, RAISE_TRUST_HIT);
+  });
+  return { team: { ...team, riders }, notes };
 }

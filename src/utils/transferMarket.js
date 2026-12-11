@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin, isPromisingYoung } from "./marketAI.js";
-import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, rosterSize, teammatePointsOf, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost, MIN_RIDER_SALARY, unemployedFairSalary, computeMarketValue } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, rosterSize, teammatePointsOf, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost, MIN_RIDER_SALARY, unemployedFairSalary, computeMarketValue, payrollRoom } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -452,7 +452,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       if (promo && promo.score > ownScore + MARKET_SWAP_MARGIN && (!bestOutside || promo.score >= bestOutside.score)) {
         const offeredSalary = Math.round(computeSalary(promo.x, CATEGORY_DATA[ck].scale) * (1.15 + Math.random() * 0.25));
         const promoFee = contractBuyoutFee(promo.x, promo.lk);
-        if (offeredSalary + promoFee <= t.budget - feesPaid && wouldRiderJoin(promo.x, t, ck, offeredSalary, {
+        if (offeredSalary + promoFee <= t.budget - feesPaid && offeredSalary <= payrollRoom(t, [r.id]) && wouldRiderJoin(promo.x, t, ck, offeredSalary, {
           fromCategoryKey: promo.lk, bikeAvgOffered: bikeAvgOf(t), currentBikeAvg: bikeAvgOf(findTeam(teamsByCategory, promo.lk, promo.fromTeamId)),
         })) {
           teamsByCategory[promo.lk] = teamsByCategory[promo.lk].map((lt) => (lt.id === promo.fromTeamId ? { ...lt, riders: lt.riders.filter((x) => x.id !== promo.x.id) } : lt));
@@ -485,7 +485,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           && (!promo || satCand.score >= promo.score)) {
           const offeredSalary = Math.max(satCand.x.salary || 0, Math.round(computeSalary(satCand.x, CATEGORY_DATA[ck].scale) * (1.2 + Math.random() * 0.2)));
           const satFee = contractBuyoutFee(satCand.x, ck);
-          if (offeredSalary + satFee <= t.budget - feesPaid && wouldRiderJoin(satCand.x, t, ck, offeredSalary, {
+          if (offeredSalary + satFee <= t.budget - feesPaid && offeredSalary <= payrollRoom(t, [r.id]) && wouldRiderJoin(satCand.x, t, ck, offeredSalary, {
             fromCategoryKey: ck, fromTier: satCand.st.tier, bikeAvgOffered: bikeAvgOf(t), currentBikeAvg: bikeAvgOf(satCand.st),
           })) {
             teamsByCategory[ck] = teamsByCategory[ck].map((st) => (st.id === satCand.st.id ? { ...st, riders: st.riders.filter((x) => x.id !== satCand.x.id), budget: (st.budget || 0) + satFee } : st));
@@ -501,17 +501,18 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         }
       }
 
-      if (bestOutside && bestOutside.score > ownScore + MARKET_SWAP_MARGIN) {
+      // Bug fixed: budget only ever nudged a candidate's score down a
+      // little (scoreCandidateForTeam), it never actually blocked a
+      // signing outright. Now an unaffordable candidate (cash or payroll
+      // cap) is simply skipped, the same way a human manager couldn't
+      // offer a contract with money they don't have.
+      // Bug corregido: antes aquí había un `return` y el piloto que acababa
+      // contrato no seguía ni salía al mercado: desaparecía de la partida.
+      // Ahora, si no le alcanza, se decide su renovación como siempre.
+      const swapSalary = bestOutside ? Math.round(unemployedFairSalary(bestOutside.p, CATEGORY_DATA[ck].scale) * (1.1 + Math.random() * 0.2)) : 0;
+      if (bestOutside && bestOutside.score > ownScore + MARKET_SWAP_MARGIN && swapSalary <= t.budget && swapSalary <= payrollRoom(t, [r.id])) {
         const bikeAvgOffered = bikeAvgOf(t);
-        const offeredSalary = Math.round(unemployedFairSalary(bestOutside.p, CATEGORY_DATA[ck].scale) * (1.1 + Math.random() * 0.2));
-        // Bug fixed: budget only ever nudged a candidate's score down a
-        // little (scoreCandidateForTeam), it never actually blocked a
-        // signing outright — a team could end up committing to a
-        // salary it plainly couldn't sustain. A hard check here (and at
-        // every other signing point in this file) means an unaffordable
-        // candidate is simply skipped, the same way a human manager
-        // couldn't offer a contract with money they don't have.
-        if (offeredSalary > t.budget) return;
+        const offeredSalary = swapSalary;
         const accepted = wouldRiderJoin(bestOutside.p, t, ck, offeredSalary, {
           fromCategoryKey: bestOutside.p._fromCategoryKey || ck, bikeAvgOffered, currentBikeAvg: bestOutside.p._fromBikeAvg ?? bikeAvgOffered,
           isUnemployed: true, seasonsUnsigned: bestOutside.p.seasonsUnsigned || 0,
@@ -701,7 +702,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           const c = candidatePool[idx];
           const offeredSalary = Math.round(computeSalary(c.rider, CATEGORY_DATA[higher].scale) * (1.15 + Math.random() * 0.25));
           // Con contrato (cláusula de ascenso): además, la compensación a su equipo
-          if (offeredSalary + contractBuyoutFee(c.rider, lower) > liveTeam.budget) continue;
+          if (offeredSalary + contractBuyoutFee(c.rider, lower) > liveTeam.budget || offeredSalary > payrollRoom(liveTeam)) continue;
           const accepted = wouldRiderJoin(c.rider, liveTeam, higher, offeredSalary, {
             fromCategoryKey: lower, bikeAvgOffered: bikeAvgOf(liveTeam), currentBikeAvg: bikeAvgOf(findTeam(teamsByCategory, lower, c.fromTeamId)),
           });
@@ -789,7 +790,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     let signed = null;
     for (const { r } of ranked) {
       const offeredSalary = Math.round(unemployedFairSalary(r, CATEGORY_DATA[categoryKey].scale) * (1 + Math.random() * 0.15));
-      if (offeredSalary > team.budget) continue;
+      if (offeredSalary > team.budget || offeredSalary > payrollRoom(team)) continue;
       const accepted = wouldRiderJoin(r, team, categoryKey, offeredSalary, {
         fromCategoryKey: r._fromCategoryKey || categoryKey, bikeAvgOffered, currentBikeAvg: r._fromBikeAvg ?? bikeAvgOffered,
         isUnemployed: true, seasonsUnsigned: r.seasonsUnsigned || 0,
@@ -1013,7 +1014,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           // able to afford BOTH that and the new rider's salary — not
           // just have the new salary nudge their score down a little.
           const releaseCost = fireRiderCost(weakest);
-          if (releaseCost + offeredSalary > liveTeam.budget) continue;
+          if (releaseCost + offeredSalary > liveTeam.budget || offeredSalary > payrollRoom(liveTeam, [weakest.id])) continue;
           const accepted = wouldRiderJoin(r, liveTeam, ck, offeredSalary, {
             fromCategoryKey: r._fromCategoryKey || ck, bikeAvgOffered, currentBikeAvg: r._fromBikeAvg ?? bikeAvgOffered,
             isUnemployed: true, seasonsUnsigned: r.seasonsUnsigned || 0,

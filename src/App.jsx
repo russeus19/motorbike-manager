@@ -114,7 +114,7 @@ import { repairLostRiderAges } from "./utils/ageRepair.js";
 import { syncRiderAges } from "./utils/riderAge.js";
 import { poolIdentityFields, poolIdentityFor } from "./data/renamedTeamPool.js";
 import { generateRookieClass, instantiateTeams, seedLegendFreeAgents, seedMoto2EchFreeAgents, seedMoto3JuniorFreeAgents, seedMoto4EcFreeAgents, seedR3CupFreeAgents, seedStockEchFreeAgents } from "./utils/riderGeneration.js";
-import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
+import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises, tickRaiseRequests, judgePressBets, settlePastPromises, generatePressConference, persuasionOutcome, persuasionState, promiseSeason, promisesForRider, bikeRankOf, MAX_PERSUASION_PER_SEASON, nudgeMorale } from "./utils/riderTalks.js";
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
 import { agesOutNextSeason, healOverWinter, healTeamOverWinter, isUnprovenRegen, rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
@@ -4156,7 +4156,10 @@ export default function MotorbikeManager() {
     // Lo que dijiste en rueda de prensa, frente al resultado de la carrera
     const betJudge = judgePressBets(promiseAttach.team, game?.pressBets, results, { season: seasonNumber, round });
     betJudge.notes.forEach((text) => notifQueue.push({ type: "race", category, text }));
-    const playerWithMorale = betJudge.team;
+    // Pilotos mal pagados con contrato largo: piden renegociar
+    const raiseTick = tickRaiseRequests(betJudge.team, scale, { season: seasonNumber, round });
+    raiseTick.notes.forEach((n) => notifQueue.push({ type: "market", category, riderId: n.riderId, text: n.text }));
+    const playerWithMorale = raiseTick.team;
     promiseCheck.notes.forEach((text) => notifQueue.push({ type: "market", category, text }));
 
     const playerResults = results.filter((r) => r.teamId === "player");

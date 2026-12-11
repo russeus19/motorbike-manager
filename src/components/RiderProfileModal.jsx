@@ -517,6 +517,11 @@ export function RiderProfileModal({ standings = {}, target, onClose, isOwnRider,
               </div>
             )}
 
+            {isOwnRider && rider.raiseRequest && !existingNegotiation && (
+              <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.gold}`, color: COLORS.text }}>
+                {txj("Pide renegociar su contrato: cobra €{0} y cree que vale al menos €{1}. Mientras no se lo mejores (renovándole), su moral irá a menos.", Math.round(rider.salary || 0).toLocaleString(), rider.raiseRequest.ask.toLocaleString())}
+              </div>
+            )}
             {renewalBlockedByAge && !rider.retiring && !existingNegotiation && !blocksNewOffer && onOpenNegotiation && (
               <div className="mb-3 rounded-lg p-3 text-sm leading-snug" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}`, color: COLORS.muted }}>
                 {gxj(rider, "No podéis renovarle: la temporada que viene supera la edad máxima de {0}.", "No podéis renovarla: la temporada que viene supera la edad máxima de {0}.", CATEGORY_DATA[category]?.label ?? category)}

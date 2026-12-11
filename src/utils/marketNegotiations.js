@@ -1,7 +1,7 @@
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { managerRiderOfferBonus, repRiderOfferBonus } from "./managerProfile.js";
 import { clamp, pick, randInt } from "./random.js";
-import { DROP_PAIRS, DROP_ROUTE, isNaturalDrop, agesOutNextSeason, isEligibleNextSeason, rosterSize, teammatePointsOf, categoryRankDelta, computeMarketValue, isPoorSeason, computeSalary, isFreeAgentEligibleForCategory, isPlausibleCrossoverSuitor, overallRating, passesCrossoverGate, photoIdFor, canteraYearsOver } from "./riders.js";
+import { DROP_PAIRS, DROP_ROUTE, isNaturalDrop, agesOutNextSeason, isEligibleNextSeason, rosterSize, teammatePointsOf, categoryRankDelta, computeMarketValue, isPoorSeason, computeSalary, isFreeAgentEligibleForCategory, isPlausibleCrossoverSuitor, overallRating, passesCrossoverGate, photoIdFor, canteraYearsOver, payrollRoom } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { moraleTierInfo } from "./riderMorale.js";
@@ -698,8 +698,10 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         winBonus: 0,
         titleBonus: 0,
       };
-      // Nunca una oferta que el equipo no pueda pagar
+      // Nunca una oferta que el equipo no pueda pagar (ni que le saque la
+      // nómina del tope, contando con los que tienen contrato el año que viene)
       if (riderTerms.salary + (teamOfferAmount || 0) > (buyer.budget || 0)) return;
+      if (riderTerms.salary > payrollRoom(buyer, leavingNextSeason(buyer))) return;
 
       created.push(createNegotiation({
         // (a un agente libre se le cuenta la categoría de la que viene)
@@ -731,6 +733,12 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
  * rider is about to be available", starting the hunt for a replacement
  * immediately rather than waiting for the season to end.
  */
+/* Pilotos de un equipo que acaban contrato: para el tope de nómina del
+   año que viene solo cuentan los que siguen con contrato. */
+function leavingNextSeason(team) {
+  return (team.riders || []).filter((r) => (r.contractYears ?? 0) <= 1).map((r) => r.id);
+}
+
 /* Posición de cada piloto en la clasificación. */
 /** Saltos entre escaleras hacia arriba que se dan en el paddock real */
 const CROSS_UP_FROM = { motogp: "superbikes" };
@@ -1124,7 +1132,7 @@ export function maybeGenerateIncomingOffer(playerTeam, rivalTeams, category, rou
         winBonus: 0,
         titleBonus: 0,
       };
-      if (riderTerms.salary + (teamOfferAmount || 0) > (suitor.budget || 0)) return null;
+      if (riderTerms.salary + (teamOfferAmount || 0) > (suitor.budget || 0) || riderTerms.salary > payrollRoom(suitor, leavingNextSeason(suitor))) return null;
       return createNegotiation({
         kind: "signing", rider, categoryKey: targetCat, fromCategoryKey: category, fromTeam: playerTeam,
         toTeamId: suitor.id, toTeamName: teamDisplayName(suitor),
@@ -1163,7 +1171,7 @@ export function maybeGenerateIncomingOffer(playerTeam, rivalTeams, category, rou
     winBonus: 0,
     titleBonus: 0,
   };
-  if (riderTerms.salary + (teamOfferAmount || 0) > (suitor.budget || 0)) return null;
+  if (riderTerms.salary + (teamOfferAmount || 0) > (suitor.budget || 0) || riderTerms.salary > payrollRoom(suitor, leavingNextSeason(suitor))) return null;
   return createNegotiation({
     kind: "signing", rider, categoryKey: category, fromTeam: playerTeam,
     toTeamId: suitor.id, toTeamName: teamDisplayName(suitor),

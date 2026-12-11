@@ -42,7 +42,7 @@ export function NegotiationScreen({
   const narrow = useNarrow();
   // (al subir de categoría se parte de lo que se paga arriba, no de su sueldo de abajo)
   const baseFairSalary = isRenewal || !rider.salary
-    ? (rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15))
+    ? Math.max(rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15), isRenewal ? (rider.raiseRequest?.ask || 0) : 0)
     : joinSalaryReference(rider, playerCategoryKey || categoryKey, rider._fromCategoryKey || categoryKey);
   // Sin equipo pide menos (rebaja al parado, utils/riders.js)
   const fairSalary = isUnemployed ? Math.min(baseFairSalary, unemployedFairSalary(rider, scale || 1)) : baseFairSalary;
