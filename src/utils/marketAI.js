@@ -1,7 +1,7 @@
 import { clamp, randInt } from "./random.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PERSONALITIES } from "../data/personalities.js";
-import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, categoryRankDelta, computeMarketValue, computeSalary, overallRating, canteraYearsOver } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, categoryRankDelta, computeMarketValue, computeSalary, overallRating, canteraYearsOver, unemployedAskFactor } from "./riders.js";
 import { evaluateRiderSeason } from "./seasonHistory.js";
 import { bikeFitMarketBonus } from "./bikeConfidence.js";
 
@@ -366,9 +366,14 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // categoría sabe que allí se cobra menos: lo compara con lo que se
   // paga en esa categoría, no con su sueldo de arriba
   const goingDown = categoryRankDelta(categoryKey, fromCategoryKey) < 0;
-  const fairSalary = goingDown
+  let fairSalary = goingDown
     ? Math.max(1, Math.min(rider.salary || Infinity, computeSalary(rider, CATEGORY_DATA[categoryKey]?.scale ?? 1)))
     : (rider.salary || 1);
+  // Sin equipo pide menos (rebaja al parado, utils/riders.js)
+  if (isUnemployed) {
+    const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
+    fairSalary = Math.max(1, Math.min(fairSalary, Math.round(computeSalary(rider, scale) * unemployedAskFactor(seasonsUnsigned))));
+  }
   const salaryRatio = offeredSalary / fairSalary;
   score += clamp((salaryRatio - 1) * 0.5, -0.3, 0.4);
 

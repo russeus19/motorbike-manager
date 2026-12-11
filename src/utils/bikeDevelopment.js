@@ -1174,8 +1174,47 @@ export function categoryBikeBaseline(staticTeams) {
  * número de la moto significa "cómo de buena es frente a sus rivales":
  * quien mejora más que la media sube, quien mejora menos baja, aunque
  * en términos absolutos haya mejorado. */
+/* Cada invierno las motos se acercan a la media de su categoría: los
+   rivales copian soluciones, el reglamento se estabiliza y los proveedores
+   venden lo mismo a todos. Antes solo se reajustaba la media y la
+   diferencia entre la mejor y la peor no paraba de crecer (Moto3 Junior
+   de 14 a 46 puntos, Moto2 ECh de 7 a 39, Stock ECh de 6 a 36). Más en
+   las categorías de motos de serie o casi de serie que en los prototipos.
+   Afecta a todos, también al equipo del jugador. */
+const PRODUCTION_CONVERGENCE = 0.15;
+const PROTOTYPE_CONVERGENCE = 0.07;
+const PROTOTYPE_CATEGORIES = new Set(["motogp", "moto2", "moto3", "superbikes"]);
+export function bikeConvergenceRate(categoryKey) {
+  if (!categoryKey) return 0;
+  return PROTOTYPE_CATEGORIES.has(categoryKey) ? PROTOTYPE_CONVERGENCE : PRODUCTION_CONVERGENCE;
+}
+
+function convergeCategoryBikes(teams, areas, rate) {
+  if (!rate || teams.length < 2) return teams;
+  const withBike = teams.filter((t) => t.bike);
+  if (withBike.length < 2) return teams;
+  const mean = {};
+  areas.forEach((k) => { mean[k] = withBike.reduce((s, t) => s + (t.bike[k] ?? 60), 0) / withBike.length; });
+  return teams.map((t) => {
+    if (!t.bike) return t;
+    const bike = { ...t.bike };
+    const techBase = t.techBase ? { ...t.techBase } : null;
+    areas.forEach((k) => {
+      const pull = Math.round(((bike[k] ?? 60) - mean[k]) * rate);
+      if (!pull) return;
+      bike[k] = clamp((bike[k] ?? 60) - pull, 1, 99);
+      if (techBase && techBase[k] != null) techBase[k] = clamp(techBase[k] - pull, 0, 99);
+    });
+    return { ...t, bike, ...(techBase ? { techBase } : {}) };
+  });
+}
+
 export function normalizeCategoryBikes(teams, baseline, categoryKey = null) {
   if (!Number.isFinite(baseline) || !teams?.length) return teams;
+  const spec0 = categoryKey ? specAreas(categoryKey) : [];
+  const devAreas = spec0.length && spec0.length < BIKE_AREA_KEYS.length ? BIKE_AREA_KEYS.filter((k) => !spec0.includes(k)) : BIKE_AREA_KEYS;
+  // (en las monomarca toda la moto es pieza única: no hay nada que acercar)
+  if (spec0.length < BIKE_AREA_KEYS.length) teams = convergeCategoryBikes(teams, devAreas, bikeConvergenceRate(categoryKey));
   const mean = teams.reduce((s, t) => s + bikeAvg(t.bike), 0) / teams.length;
   const meanShift = mean - baseline;
   if (Math.abs(meanShift) < 0.05) return teams;
