@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { MessageCircle, X } from "lucide-react";
 import { COLORS } from "../data/colors.js";
 import { tx } from "../i18n/index.js";
@@ -110,12 +111,21 @@ export function NegChoice({ active, onClick, disabled, title, sub, color = COLOR
 }
 
 /** Campo numérico de la oferta. */
+/* Bug corregido: al borrar la cifra para escribir otra, el campo vacío
+   valía 0 y se ajustaba al mínimo al momento (los años pasaban a 1, y al
+   teclear un 3 quedaba "13" → 4). Solo se podía firmar a 1 o a 4 años sin
+   las flechas. Ahora el texto se edita libre y el valor se pasa cuando es
+   un número; al salir del campo vuelve a lo que vale de verdad. */
 export function NegField({ label, value, onChange, disabled, min, max, color = COLORS.text, suffix }) {
+  const [text, setText] = useState(String(value ?? ""));
+  useEffect(() => { setText((t) => (t !== "" && Number(t) === value ? t : String(value ?? ""))); }, [value]);
   return (
     <label className="flex flex-col gap-1 min-w-0">
       <NegLabel>{label}</NegLabel>
       <div className="flex items-center rounded-lg overflow-hidden" style={{ background: "rgba(11,13,17,0.7)", border: `1px solid ${COLORS.rule}` }}>
-        <input type="number" value={value} min={min} max={max} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}
+        <input type="number" inputMode="numeric" value={text} min={min} max={max} disabled={disabled}
+          onChange={(e) => { const raw = e.target.value; setText(raw); if (raw.trim() !== "" && Number.isFinite(Number(raw))) onChange(Number(raw)); }}
+          onBlur={() => setText(String(value ?? ""))}
           className="w-full min-w-0 bg-transparent px-2.5 py-2 text-base font-bold italic tabular-nums outline-none disabled:opacity-60"
           style={{ fontFamily: RAJ, color }} />
         {suffix && <span className="pr-2.5 text-xs font-semibold" style={{ color: COLORS.muted }}>{suffix}</span>}
