@@ -925,6 +925,20 @@ function stableRoll(...parts) {
   return (h % 100000) / 100000;
 }
 
+/* Diferencia de media con la que una fábrica espera por la estrella de un
+   satélite (o la estrella espera a la fábrica) en vez de renovar a mitad
+   de temporada. */
+const FACTORY_WAIT_GAP = 5;
+function factorySeatInPlay(team, rider, teams) {
+  if (!teams.some((x) => x.tier === "Fábrica")) return false;
+  const ovr = overallRating(rider);
+  if (team.tier === "Fábrica") {
+    // (a los pilotos del jugador no se les puede fichar en el mercado de fin de año)
+    return teams.some((x) => x.tier !== "Fábrica" && x.id !== "player" && x.riders.some((y) => overallRating(y) >= ovr + FACTORY_WAIT_GAP && !y.retiring));
+  }
+  return teams.some((x) => x.tier === "Fábrica" && x.id !== "player" && x.riders.some((y) => (y.contractYears ?? 0) <= 1 && overallRating(y) <= ovr - FACTORY_WAIT_GAP));
+}
+
 export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStandings, round, totalRounds, seasonNumber, scale, marketNegotiations, waitingIds = new Set(), prospectTargets = new Set()) {
   if (round / Math.max(1, totalRounds - 1) < 0.5) return [];
 
@@ -981,6 +995,15 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
       // El que espera el ascenso no quiere oír hablar de renovar (y el
       // equipo lo sabe): ya renovará si arriba no hay hueco
       if (!isThisTestRider && waitingIds.has(r.id)) return;
+      // Fábricas y satélites: antes se renovaba a mitad de temporada y lo
+      // firmado ya no se tocaba en el mercado de fin de año, así que una
+      // fábrica nunca llegaba a fichar a la estrella de un satélite
+      // (los satélites ganaban un tercio de los títulos de MotoGP).
+      //  - La fábrica no renueva todavía a un piloto si en un satélite hay
+      //    otro claramente mejor: espera al mercado (transferMarket, Fase 2).
+      //  - La estrella de un satélite no renueva si una fábrica tiene una
+      //    plaza que se libera con un piloto claramente peor que él.
+      if (!isThisTestRider && factorySeatInPlay(t, r, teams)) return;
       // Si ya tiene cerradas todas sus plazas para el año que viene, no hay sitio
       if (!isThisTestRider) {
         // Compañeros que siguen: contrato largo o renovación en marcha/hecha
