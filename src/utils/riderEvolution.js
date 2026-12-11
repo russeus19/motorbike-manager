@@ -123,6 +123,17 @@ export function evolveRider(r, ctx) {
     eventDelta -= d;
     events.push(tx("Estancamiento (-{0} potencial)", d));
   }
+  // Despegue tardío: el potencial es una proyección y también falla hacia
+  // arriba. Entre los 21 y los 25, alguno que no apuntaba tan alto da el
+  // salto (Bezzecchi, Martín...), sobre todo los de desarrollo tardío.
+  // Antes casi solo fallaba hacia abajo: de los que empezaban con 17-20
+  // años, el 35-40 % se quedaba más de 5 puntos por debajo de su
+  // potencial y solo el 4-5 % lo superaba por más de 5.
+  else if (r.age >= 21 && r.age <= 25 && Math.random() < (r.growthProfile === "tardio" ? 0.09 : 0.025) * idleMultiplier) {
+    const d = Math.max(3, Math.round(randInt(5, 10) * clamp((100 - r.pa) / 30, 0.3, 1)));
+    eventDelta += d;
+    events.push(tx("Despegue tardío (+{0} potencial)", d));
+  }
   if (Math.random() < (r.morale <= 35 ? 0.10 : 0.04) * idleMultiplier) {
     const d = randInt(1, 2);
     eventDelta -= d;

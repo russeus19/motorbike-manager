@@ -3143,4 +3143,5 @@ export const EN = {
   "Europa central y del norte": "Central & Northern Europe",
   "Latinoamérica": "Latin America",
   "Asia": "Asia",
+  "Despegue tardío (+{0} potencial)": "Late breakthrough (+{0} potential)",
 };

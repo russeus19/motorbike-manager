@@ -105,10 +105,15 @@ export function instantiateTeams(categoryKey) {
 // relevo para MotoGP. Ahora salen mejores y sobran (ROOKIE_SURPLUS):
 // los equipos eligen y los flojos se quedan fuera.
 export const PHENOM_POTENTIAL = [87, 95];
+// Antes el 25 % de cada hornada salía con potencial de 76 a 86: entre 6 y
+// 10 candidatos a MotoGP al año para 3-4 plazas, que se acumulaban en
+// Moto2 y WorldSBK y subían su nivel temporada a temporada. Ahora son el
+// 13 %; las sorpresas llegan también por los despegues tardíos
+// (utils/riderEvolution.js).
 function rollRookiePotential() {
   const roll = Math.random();
-  if (roll < 0.40) return randInt(50, 64); // base: la mayoría se queda por el camino
-  if (roll < 0.75) return randInt(65, 75); // proyecto: puede subir una o dos categorías
+  if (roll < 0.45) return randInt(50, 64); // base: la mayoría se queda por el camino
+  if (roll < 0.87) return randInt(65, 75); // proyecto: puede subir una o dos categorías
   return randInt(76, 86); // talento: candidato a llegar arriba
 }
 
