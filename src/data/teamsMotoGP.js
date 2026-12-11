@@ -13,7 +13,7 @@ export const MOTOGP_TEAMS_DATA = [
           { type: "glassBody" },
           { type: "sprintSpecialist" },
         ] },
-      { name: "Francesco Bagnaia", photoId: 2, nat: "🇮🇹", age: 29, potential: 58, tecnica: 88, ritmo: 88, adelantamientos: 80, mental: 72, adaptabilidad: 84, fisico: 82, prestige: 170 , number: 63,
+      { name: "Francesco Bagnaia", photoId: 2, nat: "🇮🇹", age: 29, potential: 83, tecnica: 88, ritmo: 88, adelantamientos: 80, mental: 72, adaptabilidad: 84, fisico: 82, prestige: 170 , number: 63,
         tags: [
           { type: "favoriteCircuit", round: 6, circuitLabel: "Mugello", label: "Maestro de Mugello" },
           { type: "favoriteCircuit", round: 14, circuitLabel: "Red Bull Ring", label: "Especialista en el Red Bull Ring" },
@@ -33,7 +33,7 @@ export const MOTOGP_TEAMS_DATA = [
     name: "Pertamina Enduro VR46 Racing Team", nameTemplate: "{sponsor} VR46 Racing Team", logoId: "vr46", tier: "Satélite", slots: 1, manufacturer: "Ducati", color: "#e0f300",
     bike: { aero: 87, chasis: 87, motor: 88, freno: 86, electronica: 87 }, budget: 3000000,
     riders: [
-      { name: "Fabio Di Giannantonio", photoId: 5, nat: "🇮🇹", age: 28, potential: 68, tecnica: 91, ritmo: 89, adelantamientos: 84, mental: 79, adaptabilidad: 81, fisico: 83, prestige: 169 , number: 49,
+      { name: "Fabio Di Giannantonio", photoId: 5, nat: "🇮🇹", age: 28, potential: 85, tecnica: 91, ritmo: 89, adelantamientos: 84, mental: 79, adaptabilidad: 81, fisico: 83, prestige: 169 , number: 49,
         tags: [{ type: "qualifyingSpecialist" }] },
       { name: "Franco Morbidelli", photoId: 6, nat: "🇮🇹", age: 32, potential: 40, tecnica: 84, ritmo: 78, adelantamientos: 73, mental: 75, adaptabilidad: 76, fisico: 73, prestige: 165 , number: 21,
         tags: [{ type: "favoriteCircuit", round: 13, circuitLabel: "Misano", label: "Especialista en Misano" }] },
@@ -43,9 +43,9 @@ export const MOTOGP_TEAMS_DATA = [
     name: "Aprilia Racing", nameTemplate: "{sponsor} Aprilia Racing", logoId: "aprilia_racing", tier: "Fábrica", slots: 2, manufacturer: "Aprilia", color: "#5A2D82",
     bike: { aero: 96, chasis: 95, motor: 95, freno: 94, electronica: 95 }, budget: 5000000,
     riders: [
-      { name: "Jorge Martín", photoId: 7, nat: "🇪🇸", age: 28, potential: 68, tecnica: 95, ritmo: 98, adelantamientos: 94, mental: 84, adaptabilidad: 92, fisico: 89, prestige: 175 , number: 89,
+      { name: "Jorge Martín", photoId: 7, nat: "🇪🇸", age: 28, potential: 92, tecnica: 95, ritmo: 98, adelantamientos: 94, mental: 84, adaptabilidad: 92, fisico: 89, prestige: 175 , number: 89,
         tags: [{ type: "sprintSpecialist", label: "Especialista en Sprint" }, { type: "mentalLimit" }, { type: "glassBody" }] },
-      { name: "Marco Bezzecchi", photoId: 8, nat: "🇮🇹", age: 28, potential: 71, tecnica: 95, ritmo: 96, adelantamientos: 93, mental: 82, adaptabilidad: 92, fisico: 88, prestige: 179 , number: 72,
+      { name: "Marco Bezzecchi", photoId: 8, nat: "🇮🇹", age: 28, potential: 91, tecnica: 95, ritmo: 96, adelantamientos: 93, mental: 82, adaptabilidad: 92, fisico: 88, prestige: 179 , number: 72,
         tags: [{ type: "favoriteCircuit", round: 9, circuitLabel: "Assen", label: "Maestro de Assen" }, { type: "mentalLimit" }] },
     ],
   },
@@ -63,7 +63,7 @@ export const MOTOGP_TEAMS_DATA = [
     name: "Monster Energy Yamaha MotoGP", nameTemplate: "{sponsor} Yamaha MotoGP", logoId: "monster_yamaha", tier: "Fábrica", slots: 2, manufacturer: "Yamaha", color: "#1E4DA1",
     bike: { aero: 74, chasis: 74, motor: 75, freno: 75, electronica: 77 }, budget: 5000000,
     riders: [
-      { name: "Fabio Quartararo", photoId: 11, nat: "🇫🇷", age: 27, potential: 52, tecnica: 88, ritmo: 85, adelantamientos: 76, mental: 79, adaptabilidad: 83, fisico: 81, prestige: 170 , number: 20,
+      { name: "Fabio Quartararo", photoId: 11, nat: "🇫🇷", age: 27, potential: 82, tecnica: 88, ritmo: 85, adelantamientos: 76, mental: 79, adaptabilidad: 83, fisico: 81, prestige: 170 , number: 20,
         tags: [{ type: "qualifyingSpecialist" }, { type: "favoriteCircuit", round: 3, circuitLabel: "Jerez", label: "Especialista en Jerez" }] },
       { name: "Álex Rins", photoId: 12, nat: "🇪🇸", age: 31, potential: 45, tecnica: 80, ritmo: 74, adelantamientos: 75, mental: 72, adaptabilidad: 74, fisico: 68, prestige: 148 , number: 42 },
     ],
@@ -92,18 +92,18 @@ export const MOTOGP_TEAMS_DATA = [
     bike: { aero: 82, chasis: 82, motor: 83, freno: 80, electronica: 83 }, budget: 3000000,
     riders: [
       { name: "Maverick Viñales", photoId: 17, nat: "🇪🇸", age: 31, potential: 48, tecnica: 83, ritmo: 82, adelantamientos: 76, mental: 69, adaptabilidad: 74, fisico: 78, prestige: 145 , number: 12 },
-      { name: "Enea Bastianini", photoId: 18, nat: "🇮🇹", age: 29, potential: 55, tecnica: 82, ritmo: 81, adelantamientos: 86, mental: 75, adaptabilidad: 72, fisico: 74, prestige: 153 , number: 23 },
+      { name: "Enea Bastianini", photoId: 18, nat: "🇮🇹", age: 29, potential: 79, tecnica: 82, ritmo: 81, adelantamientos: 86, mental: 75, adaptabilidad: 72, fisico: 74, prestige: 153 , number: 23 },
     ],
   },
   {
     name: "Honda HRC Castrol", nameTemplate: "Honda HRC {sponsor}", logoId: "honda_hrc", tier: "Fábrica", slots: 2, manufacturer: "Honda", color: "#CC1E2C",
     bike: { aero: 78, chasis: 77, motor: 78, freno: 77, electronica: 80 }, budget: 5000000,
     riders: [
-      { name: "Joan Mir", photoId: 19, nat: "🇪🇸", age: 29, potential: 52, tecnica: 78, ritmo: 77, adelantamientos: 70, mental: 75, adaptabilidad: 76, fisico: 74, prestige: 145 , number: 36,
+      { name: "Joan Mir", photoId: 19, nat: "🇪🇸", age: 29, potential: 75, tecnica: 78, ritmo: 77, adelantamientos: 70, mental: 75, adaptabilidad: 76, fisico: 74, prestige: 145 , number: 36,
         tags: [
           { type: "mentalLimit" },
         ] },
-      { name: "Luca Marini", photoId: 20, nat: "🇮🇹", age: 29, potential: 50, tecnica: 81, ritmo: 77, adelantamientos: 72, mental: 76, adaptabilidad: 79, fisico: 77, prestige: 141 , number: 10,
+      { name: "Luca Marini", photoId: 20, nat: "🇮🇹", age: 29, potential: 77, tecnica: 81, ritmo: 77, adelantamientos: 72, mental: 76, adaptabilidad: 79, fisico: 77, prestige: 141 , number: 10,
         tags: [{ type: "regularidad" }] },
     ],
   },

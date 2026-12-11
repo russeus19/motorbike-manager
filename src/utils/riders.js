@@ -664,6 +664,7 @@ const CHAMPIONSHIP_LEVEL = {
  * nivel, su trayectoria real hasta 2025 y lo que lleve hecho en la
  * partida. Una estrella cobra hasta algo más del doble que un piloto
  * igual de rápido sin palmarés. */
+const PEDIGREE_RECENT_SEASONS = 5;
 const realSeasonsCache = new Map();
 function realSeasons(rider) {
   const key = rider?.name || "";
@@ -675,10 +676,14 @@ export function riderPedigree(rider) {
   const seasons = [
     ...realSeasons(rider),
     ...(rider?.history || []).map((h) => ({ order: 3000 + (h.season || 0), cat: h.category, pos: h.position ?? null })),
-  ].filter((s) => s.pos != null);
+  ].filter((s) => s.pos != null).sort((a, b) => b.order - a.order);
   let stars = 0;
-  seasons.forEach((s) => {
-    const level = CHAMPIONSHIP_LEVEL[s.cat] ?? 0.1;
+  // Lo que cuenta de verdad son sus últimas 5 temporadas; lo de antes
+  // solo pesa un tercio (el nombre de un veterano aún vende, pero menos).
+  // Antes todo sumaba para siempre y, temporada a temporada, los sueldos
+  // de MotoGP subían un 50-60 % hasta ahogar a los equipos pequeños.
+  seasons.forEach((s, i) => {
+    const level = (CHAMPIONSHIP_LEVEL[s.cat] ?? 0.1) * (i < PEDIGREE_RECENT_SEASONS ? 1 : 1 / 3);
     if (s.pos === 1) stars += 0.25 * level;
     else if (s.pos <= 3) stars += 0.07 * level;
   });
@@ -704,6 +709,20 @@ export function computeSalary(rider, scale) {
   const ageFactor = rider.age <= 20 ? 0.88 : rider.age <= 34 ? 1 : rider.age <= 38 ? 0.92 : 0.82;
   const caValue = Math.pow(ca / 100, 3.4) * 1_300_000;
   return Math.max(MIN_RIDER_SALARY, Math.round(caValue * (1 + riderPedigree(rider)) * ageFactor * scale));
+}
+
+/* Rebaja al parado: un piloto sin equipo pide menos que su sueldo justo,
+   y menos cuanto más tiempo lleva sin correr (85 % recién salido, 70 % tras
+   una temporada en blanco, 60 % después). Antes pedía lo mismo que
+   cobraba y se quedaba sin equipo con un 81 de media mientras en MotoGP
+   corrían pilotos de 66 que sí se podían pagar. */
+export function unemployedAskFactor(seasonsUnsigned = 0) {
+  return seasonsUnsigned <= 0 ? 0.85 : seasonsUnsigned === 1 ? 0.7 : 0.6;
+}
+
+/** Sueldo justo de un piloto sin equipo para una categoría */
+export function unemployedFairSalary(rider, scale) {
+  return Math.max(MIN_RIDER_SALARY, Math.round(computeSalary(rider, scale) * unemployedAskFactor(rider?.seasonsUnsigned || 0)));
 }
 
 /* Firing someone is never cheap: it scales with how good/valuable they

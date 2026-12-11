@@ -9,7 +9,7 @@ import { useNarrow } from "./ProfileShell.jsx";
 import { COLORS } from "../data/colors.js";
 import { agentBriefing, riderPersonality } from "../utils/marketAI.js";
 import { pickNegotiationLine } from "../utils/negotiationDialogue.js";
-import { computeMarketValue } from "../utils/riders.js";
+import { computeMarketValue, unemployedFairSalary } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
 import { bikeAvg } from "../utils/bikeDevelopment.js";
 import { teamHasSplitBikeTiers, bikeForSeat, MOTOGP_BIKE_TIER_LABELS, isRestrictedMotoGpSatellite } from "../data/motogpBikeTiers.js";
@@ -40,7 +40,9 @@ export function NegotiationScreen({
 }) {
   const personality = riderPersonality(rider);
   const narrow = useNarrow();
-  const fairSalary = rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15);
+  const baseFairSalary = rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15);
+  // Sin equipo pide menos (rebaja al parado, utils/riders.js)
+  const fairSalary = isUnemployed ? Math.min(baseFairSalary, unemployedFairSalary(rider, scale || 1)) : baseFairSalary;
   // Bug fixed (feature request): the screen gave no hint at all of what
   // the rider is CURRENTLY earning — the one number that actually tells
   // the player what bracket to open a negotiation in. A free agent has

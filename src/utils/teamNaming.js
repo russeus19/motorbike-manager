@@ -35,8 +35,12 @@ export function teamDisplayName(team) {
   let result = team.nameTemplate;
   // sponsorFallback: el nombre que lleva el hueco del patrocinador cuando
   // no hay ninguno (un antiguo equipo oficial convertido en satélite)
-  result = fillOrDropToken(result, "{sponsor}", team.sponsors?.main?.name || team.sponsorFallback);
-  result = fillOrDropToken(result, "{secondary}", team.sponsors?.secondary?.name);
+  const mainName = team.sponsors?.main?.name || team.sponsorFallback;
+  result = fillOrDropToken(result, "{sponsor}", mainName);
+  // El mismo patrocinador en los dos huecos (partidas anteriores a la
+  // corrección de utils/sponsors.js) solo se nombra una vez
+  const secondaryName = team.sponsors?.secondary?.name;
+  result = fillOrDropToken(result, "{secondary}", secondaryName && secondaryName !== mainName ? secondaryName : null);
   // Same idea as the sponsor slots above, now for MotoGP satellite
   // teams whose real name bakes their manufacturer straight in (Prima
   // Pramac Yamaha MotoGP, Honda LCR, Red Bull KTM Tech3) — switching
@@ -48,7 +52,20 @@ export function teamDisplayName(team) {
   // never actually triggers here, but reusing it costs nothing and
   // keeps this function's own logic in one place.
   result = fillOrDropToken(result, "{manufacturer}", team.manufacturer);
-  return result.trim();
+  return tidySeparators(result);
+}
+
+/* Bug corregido: con un hueco vacío el guion que lo separaba se quedaba
+   colgando («– MLav Racing», «Aeon Credit – – MSi»). Solo toca guiones
+   sueltos entre espacios, nunca los que forman parte de un nombre. */
+function tidySeparators(name) {
+  return name
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:[–—-]\s+)+/, "")
+    .replace(/(?:\s+[–—-])+$/, "")
+    .replace(/(\s[–—-])(?:\s[–—-])+(?=\s)/g, "$1")
+    .trim();
 }
 
 /** A team's `id` encodes its fixed position in that category's static

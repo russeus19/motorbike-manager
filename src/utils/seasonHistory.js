@@ -211,11 +211,15 @@ export function evaluateRiderSeason(rider, points, teammatePoints, tier, crashes
 
 export function retirementChance(rider, ctx = {}) {
   const age = rider.age;
-  if (age < 35) return 0;
-  let chance = 0.03 + (age - 35) * 0.055;
-  // Desde los 39 la curva se empina: un piloto del montón ya no llega a
-  // los 42, y a los 44 no queda prácticamente nadie
-  if (age >= 39) chance += (age - 38) * 0.075;
+  // Empieza a los 33 (antes a los 35): con el declive desde los 31, la
+  // mitad de la parrilla se retiraba hacia los 39-40 y en partidas largas
+  // seguía en MotoGP la generación de 2026 con 37-40 años. En la realidad
+  // se retiran entre los 33 y los 37.
+  if (age < RETIREMENT_START_AGE) return 0;
+  let chance = 0.03 + (age - RETIREMENT_START_AGE) * 0.055;
+  // Desde los 37 la curva se empina: un piloto del montón ya no llega a
+  // los 40, y a los 42 no queda prácticamente nadie
+  if (age >= 37) chance += (age - 36) * 0.075;
 
   // Factors that push a rider toward retirement
   if (ctx.lostSeat) chance += 0.05;
@@ -226,7 +230,7 @@ export function retirementChance(rider, ctx = {}) {
   if (ctx.recentSevereInjury) chance += 0.12;
 
   // Factors that keep a rider on the grid. Pesan cada vez menos con la
-  // edad: a los 38 un piloto que gana sigue sin dudarlo; a los 43 ni las
+  // edad: a los 36 un piloto que gana sigue sin dudarlo; a los 41 ni las
   // victorias le convencen (antes una estrella tenía más de un 50% de
   // opciones de seguir corriendo con 44).
   let keep = 0;
@@ -236,10 +240,11 @@ export function retirementChance(rider, ctx = {}) {
   if ((ctx.wins || 0) >= 1) keep += 0.06;
   if ((ctx.podiums || 0) >= 2) keep += 0.03;
   if (rider.morale >= 70) keep += 0.04;
-  chance -= keep * clamp(1 - (age - 38) * 0.16, 0.2, 1);
+  chance -= keep * clamp(1 - (age - 36) * 0.16, 0.2, 1);
 
-  return clamp(chance, 0.01, age >= 43 ? 0.99 : 0.85);
+  return clamp(chance, 0.01, age >= 41 ? 0.99 : 0.85);
 }
+export const RETIREMENT_START_AGE = 33;
 
 
 /* Número 0-1 fijo para cada piloto y temporada: la decisión de retirarse
@@ -257,7 +262,7 @@ function retirementRoll(rider, seasonNumber) {
    ficha por nadie durante la temporada. Sin esto, los acuerdos cerrados
    durante el año (que nunca se rompen) le libraban de retirarse: bastaba
    con que su equipo le renovase cada verano para verle correr con 44. */
-export function plansToRetire(rider, seasonNumber, fromAge = 39) {
+export function plansToRetire(rider, seasonNumber, fromAge = 37) {
   if (rider?.retiring) return true; // ya lo ha anunciado
   const age = (rider?.age ?? 0) + 1; // la edad con la que correría el año que viene
   if (age < fromAge) return false;
@@ -266,8 +271,8 @@ export function plansToRetire(rider, seasonNumber, fromAge = 39) {
 
 
 export function shouldRetire(rider, ctx = {}) {
-  if (rider.age < 35) return false;
-  const roll = rider.age >= 39 && ctx.seasonNumber != null ? retirementRoll(rider, ctx.seasonNumber) : Math.random();
+  if (rider.age < RETIREMENT_START_AGE) return false;
+  const roll = rider.age >= 37 && ctx.seasonNumber != null ? retirementRoll(rider, ctx.seasonNumber) : Math.random();
   return roll < retirementChance(rider, ctx);
 }
 

@@ -78,6 +78,7 @@ function advanceSponsorsSequentially(teams, categoryKey, scale, expectationTeams
 import { CareerNameScreen, CareerOffersScreen, CareerPickerScreen } from "./pages/CareerSetup.jsx";
 import { SubstituteScreen } from "./pages/InjurySubstitute.jsx";
 import { SlotPickScreen } from "./pages/LoadGame.jsx";
+import { exportSaveText, importSaveText } from "./services/storage.js";
 import { HomeScreen } from "./pages/MainMenu.jsx";
 import { SetupScreen } from "./pages/QuickSetup.jsx";
 import { ResultScreen } from "./pages/RaceResult.jsx";
@@ -117,7 +118,7 @@ import { applyPressAnswers, applyTalk, attachPendingPromises, checkBikePromises,
 import { aiSignTestRiders, releaseExpiredAiTestRiders, seedMotoGpTestRiders } from "./utils/testRiders.js";
 import { applyMoraleToCategoryTeams, setRiderMorale } from "./utils/riderMorale.js";
 import { agesOutNextSeason, healOverWinter, healTeamOverWinter, isUnprovenRegen, rosterSize, computeMarketValue, computeReleaseAtSeasonEndCost, decrementFreeAgentInjury, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, photoIdFor, substituteHireCost } from "./utils/riders.js";
-import { SAVE_SLOT_IDS } from "./utils/saveSlotFormat.js";
+import { SAVE_SLOT_IDS, slotSummary } from "./utils/saveSlotFormat.js";
 import { applyTeamPrestigeEvolution, ensureRiderPrestige, ensureTeamPrestige } from "./utils/prestige.js";
 import { advanceSponsorContractsForSeasonEnd, applySponsorRaceResult, cancelSponsorContract, cancelSponsorSearch, collectActiveSponsorNames, ensureSponsors, resolveAiSponsorOffers, seedInitialSponsors, signSponsorOffer, sponsorGpIncome, startSponsorSearch } from "./utils/sponsors.js";
 import { factoryUpkeep, manufacturerSupport, organizerSupport, prizeForPosition, seasonRoundCount, teamRunningCost, teamSalaryCost, wildcardEntryCost } from "./utils/economy.js";
@@ -129,7 +130,7 @@ import { ownRiderPlansToRetire, retirementNoticesAfterGp } from "./utils/riderRe
 import { seedInitialBikeConfidence } from "./utils/bikeConfidence.js";
 import { balanceOfPerformanceAfterGp, equalizeRegulatedBikes, regulationsFor, rolloverScale } from "./utils/bikeRegulations.js";
 import { concessionRulesFor, concessionsAfterGp } from "./utils/motogpConcessions.js";
-import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
+import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerArchiveTeams, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { standingRow } from "./utils/raceLog.js";
 import { applyLoanEvents, endAllLoans, loanCopy, loanCost, makeLoanContext } from "./utils/riderLoans.js";
@@ -143,6 +144,8 @@ import { aiStartChoice, applyTeamOrders, buildSessionForecast, conditionAt, cons
 import { TyreStrategyScreen } from "./pages/TyreStrategy.jsx";
 import { PressConferenceScreen } from "./pages/PressConference.jsx";
 import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
+// Partida que se reabre tras cambiar de idioma (se lee una sola vez)
+let languageResumeOnce = null;
 import { ManagerCreateScreen, ManagerSelectScreen } from "./pages/ManagerProfileScreens.jsx";
 import { closeCareerSeason, evaluateAfterGp, generateManagerOffers, initCareer, objectiveStatus, offerEntriesFromGame, planSeason, playerResultCounts, seasonForm, startNewJob, startUnemployment } from "./utils/managerCareer.js";
 import { evaluateChallenges, resolveEventOption, rollCareerEvent, startChallenge } from "./utils/careerEvents.js";
@@ -1048,7 +1051,7 @@ export default function MotorbikeManager() {
     // faltaban en el historial de cada piloto (y endereza las dañadas por
     // un ascenso de Modo Carrera)
     setGame((g) => {
-      const repaired = syncRiderAges(repairLostRiderAges(backfillGameHistories(repairCareerSeasonDrift(g))));
+      const repaired = syncRiderAges(repairLostRiderAges(backfillGameHistories(repairCareerArchiveTeams(repairCareerSeasonDrift(g)))));
       // Equipos con motos de una marca que ya no está en MotoGP: a otra marca (utils/manufacturerEntries.js)
       const { rehomeNotes = [], ...rehomed } = rehomeOrphanMotoGpTeams(repaired);
       return rehomeNotes.length ? { ...rehomed, notifications: mergeNotificationItems(rehomed.notifications, rehomeNotes.map((text) => ({ type: "market", category: "motogp", text })), rehomed.category) } : rehomed;
@@ -1108,6 +1111,43 @@ export default function MotorbikeManager() {
     if (!storageOk) return;
     await window.storage.delete(`mbman-slot-${n}`);
     await loadAllSlots();
+  }
+
+  // Copias de seguridad (pantalla Cargar partida): descargar un hueco a un
+  // archivo y cargar un archivo en un hueco. Devuelven el aviso a mostrar.
+  async function exportSlot(n) {
+    try {
+      const res = await window.storage.get(`mbman-slot-${n}`, false);
+      const data = JSON.parse(res.value);
+      const text = await exportSaveText(res.value);
+      const team = String(slotSummary(data)?.team || "partida").replace(/[^\p{L}\p{N} ._-]/gu, "").replace(/\s+/g, " ").trim() || "partida";
+      const fileName = `Motorbike Manager - ${team} - ${seasonYear(data.seasonNumber ?? 1)} - slot ${n}.mbsave`;
+      const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      return { ok: true, text: tx("Partida del slot {0} descargada: {1}", n, fileName) };
+    } catch (e) {
+      return { ok: false, text: tx("No se pudo exportar la partida del slot {0}.", n) };
+    }
+  }
+
+  async function importSlot(n, file) {
+    try {
+      const json = await importSaveText(await file.text());
+      await window.storage.set(`mbman-slot-${n}`, json, false);
+      await loadAllSlots();
+      return { ok: true, text: tx("Partida importada en el slot {0}.", n) };
+    } catch (e) {
+      const full = e?.name === "QuotaExceededError" || /quota/i.test(String(e?.message || ""));
+      return { ok: false, text: full
+        ? tx("No queda espacio para guardar en este navegador. Borra alguna partida que no uses y vuelve a intentarlo.")
+        : tx("Ese archivo no es una partida de Motorbike Manager o está dañado.") };
+    }
   }
 
   function submitCareerName(nameOverride = null) {
@@ -1381,6 +1421,7 @@ export default function MotorbikeManager() {
       const ts = Object.fromEntries(Object.entries(teamStandings || {}).map(([id, v]) => [remapTeamId(id), v]));
       goToMarketWith({ ...offer.team, id: "player" }, newRivals, ts, otherCategories, category, {
         riderStandings, riderWins, riderPodiums, marketNegotiations: remappedNegs,
+        archivePlayer: { category, teamName: teamDisplayName(playerTeam) },
       });
       return;
     }
@@ -1436,6 +1477,7 @@ export default function MotorbikeManager() {
     goToMarketWith(newPlayerTeam, newRivals, ts, nextOtherCats, newCategory, {
       riderStandings: newCatState.riderStandings || {}, riderWins: newCatState.riderWins || {}, riderPodiums: newCatState.riderPodiums || {},
       marketNegotiations: remappedNegs,
+      archivePlayer: { category, teamName: teamDisplayName(playerTeam) },
     });
   }
 
@@ -1587,11 +1629,13 @@ export default function MotorbikeManager() {
   }, [storageOk, activeSlot, game, phase, gameMode]);
 
   useEffect(() => {
-    const resume = takeLanguageResume();
-    if (resume?.data) {
+    // (una sola lectura aunque el efecto se monte dos veces: la partida se
+    // borra del almacén al leerla)
+    (languageResumeOnce ||= takeLanguageResume()).then((resume) => {
+      if (!resume?.data) return;
       setResumeTab(resume.tab || null);
       loadFromSlot(resume.slot, resume.data);
-    }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1927,9 +1971,12 @@ export default function MotorbikeManager() {
     // Una marca anuncia que se va: su equipo oficial ya no ofrece motos para el año que viene
     if (exitBrand) next = markLeavingWorksTeam(next, exitBrand);
     const notes = [...rumorNotes];
-    // Ofertas de otras marcas a tu equipo si eres satélite y te acaba el contrato
-    if (g.category === "motogp" && (g.round ?? 0) >= SATELLITE_OFFER_ROUND && g.satelliteOffers?.season !== g.seasonNumber) {
-      const offers = satelliteOffersForPlayer(g.playerTeam, motogpTeamsOfGame(g), g.riderStandings || {}, g.motogpSeatTiers || DEFAULT_MOTOGP_BIKE_TIERS);
+    // Ofertas de otras marcas a tu equipo si eres satélite y te acaba el
+    // contrato, o si eres el equipo oficial de una marca que se va (en
+    // cuanto lo anuncia, aunque ya se hubieran mirado las ofertas este año)
+    const playerBrandLeaving = g.category === "motogp" && exitBrand && exitBrand === g.playerTeam?.manufacturer;
+    if (g.category === "motogp" && (playerBrandLeaving || ((g.round ?? 0) >= SATELLITE_OFFER_ROUND && g.satelliteOffers?.season !== g.seasonNumber))) {
+      const offers = satelliteOffersForPlayer(next.playerTeam, motogpTeamsOfGame(next), g.riderStandings || {}, g.motogpSeatTiers || DEFAULT_MOTOGP_BIKE_TIERS);
       next = { ...next, satelliteOffers: { season: g.seasonNumber, offers } };
       if (offers.length) notes.push(offers.length === 1
         ? tx("{0} quiere que tu equipo corra con sus motos la próxima temporada. Mira su oferta en Escudería.", offers[0].brand)
@@ -5009,7 +5056,13 @@ export default function MotorbikeManager() {
     Object.entries(ctxOtherCategories).forEach(([k, v]) => {
       archiveCategoriesData[k] = { teams: v.teams, riderStandings: v.riderStandings, teamStandings: v.teamStandings, riderWins: v.riderWins, riderPodiums: v.riderPodiums };
     });
-    setSeasonArchive([...seasonArchive, buildSeasonArchiveEntry(seasonNumber, archiveCategoriesData, { category: ctxCategory, teamId: "player", teamName: teamDisplayName(ctxPlayerTeam) })]);
+    // Bug corregido: tras aceptar en modo carrera una oferta de otro equipo,
+    // el cambio de equipo se hace antes de este paso y la temporada que
+    // acaba se archivaba con el equipo NUEVO: en Mi trayectoria parecía que
+    // te habías unido a él un año antes. Se archiva con el equipo (y la
+    // categoría) con los que la corriste.
+    const archivePlayer = ctxOverride.archivePlayer || { category: ctxCategory, teamName: teamDisplayName(ctxPlayerTeam) };
+    setSeasonArchive([...seasonArchive, buildSeasonArchiveEntry(seasonNumber, archiveCategoriesData, { category: archivePlayer.category, teamId: "player", teamName: archivePlayer.teamName })]);
 
     // Root-cause fix: a full snapshot of every rider that exists right
     // now, taken before anything moves. Compared at the very end of this
@@ -5396,7 +5449,7 @@ export default function MotorbikeManager() {
       // Y un piloto joven (regen o real) que ya ha corrido, tras tres
       // temporadas en blanco, cuelga el casco (si no, la bolsa se llena de
       // pilotos sin futuro que nunca se retiran: shouldRetire solo mira
-      // a partir de los 35)
+      // a partir de los 33)
       const youngGivesUp = (bumped.age ?? 30) < 35 && bumped.seasonsUnsigned >= 3;
       if (youngGivesUp || shouldRetire(bumped, retireCtx)) {
         retiredIds.add(bumped.id);
@@ -5924,7 +5977,7 @@ export default function MotorbikeManager() {
       )}
 
       {phase === "loadslots" && (
-        <SlotPickScreen mode="load" slotsMeta={slotsMeta} onLoad={loadFromSlot} onDeleteSlot={deleteSlot} goHome={goHome} storageOk={storageOk} />
+        <SlotPickScreen mode="load" slotsMeta={slotsMeta} onLoad={loadFromSlot} onDeleteSlot={deleteSlot} onExportSlot={exportSlot} onImportSlot={importSlot} goHome={goHome} storageOk={storageOk} />
       )}
 
       {phase === "manager-select" && (

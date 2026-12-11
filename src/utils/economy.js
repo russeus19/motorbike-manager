@@ -106,9 +106,18 @@ const CUP_CATEGORIES = new Set(["moto3junior", "moto2ech", "moto4ec", "r3cup", "
 // Trackhouse acababan casi sin presupuesto en dos o tres temporadas).
 const MOTOGP_INDEPENDENT_SUPPORT_FACTOR = 1.6;
 
+// Moto2 y Moto3: Dorna reparte la ayuda por piloto y a todos por igual
+// (25.000 € por piloto en el paquete de 2020, según Motorsport.com). Antes
+// un Puntero (Marc VDS, Intact, Aspar…) recibía un 40 % menos, como si una
+// marca le pagara el resto, y ya en la primera temporada perdía 7-16 k€
+// por GP corriendo a mitad de parrilla.
+const EQUAL_SUPPORT_CATEGORIES = new Set(["moto2", "moto3"]);
+
 export function organizerSupport(scale, tier, categoryKey = null) {
   const motogpIndependent = categoryKey === "motogp" && tier !== "Fábrica" ? MOTOGP_INDEPENDENT_SUPPORT_FACTOR : 1;
-  const tierFactor = CUP_CATEGORIES.has(categoryKey) && tier === "Puntero" ? 0.85 : (TIER_SUPPORT_FACTOR[tier] ?? 0.8);
+  const tierFactor = EQUAL_SUPPORT_CATEGORIES.has(categoryKey)
+    ? TIER_SUPPORT_FACTOR["Independiente"]
+    : CUP_CATEGORIES.has(categoryKey) && tier === "Puntero" ? 0.85 : (TIER_SUPPORT_FACTOR[tier] ?? 0.8);
   return Math.round(BASE_ORGANIZER_SUPPORT * (scale || 0) * tierFactor * (CATEGORY_SUPPORT_FACTOR[categoryKey] ?? 1) * motogpIndependent);
 }
 

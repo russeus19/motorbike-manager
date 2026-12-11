@@ -4,26 +4,42 @@ import { computeMarketValue, computeSalary } from "./riders.js";
 import { tx } from "../i18n/index.js";
 import { moraleTierForScore } from "./riderMorale.js";
 
+/* Edad a la que empieza el declive. Antes era a los 34 y se seguía
+   mejorando hasta los 33: la edad media de MotoGP subía de 28,5 a 32 y los
+   campeones tenían 31-37 años. Ahora el pico va de los 26 a los 30, como
+   en la parrilla real. */
+export const DECLINE_START_AGE = 31;
+
 export function ageBandRate(age, kind) {
   if (age <= 20) return kind === "physical" ? 4 : 3.5;
   if (age <= 25) return kind === "physical" ? 3 : 3;
-  if (age <= 29) return kind === "physical" ? 1.5 : 1.8;
-  if (age <= 33) return kind === "physical" ? 0 : 0.6;
+  if (age <= 28) return kind === "physical" ? 0.8 : 1.2;
+  if (age <= 30) return kind === "physical" ? 0 : 0.5;
   return kind === "physical" ? -1.5 : -0.5;
 }
 
-/* Puntos que pierde cada atributo por temporada a partir de los 34. El
+/* Puntos que pierde cada atributo por temporada a partir de los 31. El
    físico y el ritmo caen antes y más deprisa que lo que da la experiencia
    (técnica, cabeza, adaptación), y la caída se acelera con los años: a los
-   34-36 un campeón sigue arriba, a los 37-39 ya no es el mismo y pasados
-   los 40 se queda sin nivel para la parrilla. */
+   31-33 un campeón sigue arriba, a los 34-36 empieza a notarse, a los
+   37-39 ya no es el mismo y pasados los 40 se queda sin nivel. */
 export function ageDeclineRate(age, kind) {
   const physical = kind === "physical";
-  if (age <= 33) return 0;
-  if (age <= 36) return physical ? 1.5 : 0.5;
+  if (age < DECLINE_START_AGE) return 0;
+  if (age <= 33) return physical ? 1 : 0.3;
+  if (age <= 36) return physical ? 1.8 : 0.6;
   if (age <= 39) return physical ? 2.5 : 1;
   if (age <= 42) return physical ? 3.5 : 2;
   return physical ? 4.5 : 3;
+}
+
+/* Cuánto puede subir el potencial por una buena temporada según la edad:
+   el talento se descubre de joven. Antes subía igual a cualquier edad y
+   las estrellas acababan con potencial 96-100. Las bajadas no cambian. */
+export function potentialGrowthByAge(age) {
+  if (age <= 23) return 1;
+  if (age <= 26) return 0.5;
+  return 0;
 }
 
 
@@ -88,6 +104,10 @@ export function evolveRider(r, ctx) {
   const noise = randInt(-noiseSpan, noiseSpan);
 
   let normalDelta = clamp(Math.round((perf + env + moraleFactor + stagnation + noise) * idleMultiplier), -3, 3);
+  if (normalDelta > 0) {
+    const grown = normalDelta * potentialGrowthByAge(r.age);
+    normalDelta = Math.floor(grown) + (Math.random() < grown - Math.floor(grown) ? 1 : 0);
+  }
   let eventDelta = 0;
   let moraleDelta = Math.round(perf * 4) + Math.round((50 - r.morale) * 0.1);
   let fisicoHit = 0;
@@ -152,13 +172,18 @@ export function evolveRider(r, ctx) {
     // just much more slowly — never fully frozen, never at full pace either.
     let delta = Math.round(baseRate * profMult * gapFactor * moraleMult * envMult * idleMultiplier) + randInt(-1, 1);
     if (idleMultiplier < 1 && next.age >= 32 && delta >= 0 && gapFactor <= 0) delta = -randInt(0, 1);
+    // Bug corregido: por debajo de los 30 el techo hacía perder nivel a
+    // quien ya estaba por encima de él (Vietti bajaba de 74 a 65 en cuatro
+    // años con 25). Un piloto joven por encima de su potencial deja de
+    // crecer, pero no se hunde: solo le queda la oscilación de cada año.
+    if (next.age < 30 && gapFactor < 0) delta = randInt(-1, 1);
     // Bug corregido: a partir de los 34 la tasa por edad es negativa, y al
     // multiplicarla por la distancia al techo (también negativa en casi
     // todos los veteranos, que están por encima de su potencial) salía
     // positiva: los pilotos MEJORABAN cada año desde los 34 (Bautista
     // llegaba a los 45 con más nivel que a los 41). Ahora la edad resta
-    // siempre, corra o no, y cada vez más.
-    if (next.age >= 34) {
+    // siempre, corra o no, y cada vez más (desde DECLINE_START_AGE).
+    if (next.age >= DECLINE_START_AGE) {
       const rate = ageDeclineRate(next.age, kind);
       const whole = Math.floor(rate);
       delta = -(whole + (Math.random() < rate - whole ? 1 : 0)) + randInt(-1, 1);

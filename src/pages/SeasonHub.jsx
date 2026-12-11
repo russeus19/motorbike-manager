@@ -496,7 +496,9 @@ export function SeasonScreen({ factoryView = null, onFactoryRenew, onFactoryReje
             {satelliteOffers.length > 0 && onAcceptSatelliteOffer && (
               <div id="satellite-offers" className="mt-4 rounded-xl p-3.5" style={{ background: `${COLORS.gold}12`, border: `1px solid ${COLORS.gold}66` }}>
                 <div className="text-base font-bold leading-tight mb-0.5" style={{ fontFamily: "Rajdhani, sans-serif", color: COLORS.text }}>{tx("Ofertas de otras marcas")}</div>
-                <div className="text-xs mb-3" style={{ color: COLORS.muted }}>{txj("Te acaba el contrato con {0}. Si aceptas, correrás con la otra marca desde la próxima temporada; si no, sigues con {0}.", playerTeam.manufacturer)}</div>
+                <div className="text-xs mb-3" style={{ color: COLORS.muted }}>{playerTeam.leavingMotoGP
+                  ? txj("{0} deja MotoGP. Elige con qué marca correréis la próxima temporada como equipo cliente; si no eliges, se os asignará una al acabar el año.", playerTeam.manufacturer)
+                  : txj("Te acaba el contrato con {0}. Si aceptas, correrás con la otra marca desde la próxima temporada; si no, sigues con {0}.", playerTeam.manufacturer)}</div>
                 <div className="space-y-2">
                   {satelliteOffers.map((o) => {
                     const ct = (o.tiers || []).filter((t) => t === "customerTop").length;
@@ -515,7 +517,7 @@ export function SeasonScreen({ factoryView = null, onFactoryRenew, onFactoryReje
                     );
                   })}
                 </div>
-                <button onClick={onDeclineSatelliteOffers} className="w-full mt-2.5 rounded-xl py-2 text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}80`, color: COLORS.danger }}>{txj("Seguir con {0}", playerTeam.manufacturer)}</button>
+                <button onClick={onDeclineSatelliteOffers} className="w-full mt-2.5 rounded-xl py-2 text-sm font-bold" style={{ fontFamily: "Rajdhani, sans-serif", background: `${COLORS.danger}14`, border: `1px solid ${COLORS.danger}80`, color: COLORS.danger }}>{playerTeam.leavingMotoGP ? tx("Que me asignen una marca") : txj("Seguir con {0}", playerTeam.manufacturer)}</button>
               </div>
             )}
           </div>

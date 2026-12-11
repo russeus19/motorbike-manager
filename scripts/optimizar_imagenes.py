@@ -24,7 +24,8 @@ ROOT = os.path.join(PUBLIC, "assets")
 
 # carpeta (relativa a public/assets), tamaño máximo y si se mira dentro de subcarpetas
 TARGETS = [
-    ("riders", {"max_side": 400}, False),           # se ven a 32–110 px
+    ("riders", {"max_side": 400}, True),            # se ven a 32–110 px; también las caras genéricas (regen/)
+    ("sponsors", {"max_side": 512}, False),         # logos de patrocinador, a 24–80 px de alto
     ("staff", {"max_side": 400}, True),             # personal técnico: reales y caras genéricas (regen/)
     ("bikes", {"max_width": 800}, False),           # fichas y portadas de equipo
     ("teams", {"max_side": 256}, False),

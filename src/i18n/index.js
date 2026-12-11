@@ -83,24 +83,41 @@ export function txj(key, ...args) {
 
 /** Cambia el idioma y recarga. `resume` (opcional) es la partida en
  * curso, con el mismo formato que un guardado, para reabrirla tal cual. */
-export function setLanguage(code, resume) {
+// La partida abierta se guarda con el almacén del juego (IndexedDB,
+// comprimida): antes iba sin comprimir a sessionStorage, que solo deja
+// ~5 MB, y una partida larga (~10 MB) no cabía: al recargar se perdía lo
+// que no estuviera guardado.
+export async function setLanguage(code, resume) {
   if (code === currentLanguage) return;
   try {
     window.localStorage.setItem(STORAGE_KEY, code);
-    if (resume) window.sessionStorage.setItem(RESUME_KEY, JSON.stringify(resume));
   } catch (e) {
     /* sin almacenamiento: el cambio solo durará esta sesión */
+  }
+  if (resume) {
+    try {
+      await window.storage?.set(RESUME_KEY, JSON.stringify(resume));
+    } catch (e) {
+      try { window.sessionStorage.setItem(RESUME_KEY, JSON.stringify(resume)); } catch (e2) { /* sin sitio */ }
+    }
   }
   window.location.reload();
 }
 
 /** Recupera (y borra) la partida guardada temporalmente al cambiar de idioma. */
-export function takeLanguageResume() {
+export async function takeLanguageResume() {
   try {
     const raw = window.sessionStorage.getItem(RESUME_KEY);
-    if (!raw) return null;
-    window.sessionStorage.removeItem(RESUME_KEY);
-    return JSON.parse(raw);
+    if (raw) {
+      window.sessionStorage.removeItem(RESUME_KEY);
+      return JSON.parse(raw);
+    }
+  } catch (e) { /* nada en sessionStorage */ }
+  try {
+    const res = await window.storage?.get(RESUME_KEY);
+    if (!res?.value) return null;
+    await window.storage.delete(RESUME_KEY);
+    return JSON.parse(res.value);
   } catch (e) {
     return null;
   }

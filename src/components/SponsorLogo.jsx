@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { COLORS } from "../data/colors.js";
 import { sponsorId } from "../utils/sponsorAssets.js";
+import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { tx } from "../i18n/index.js";
 
 const SPONSOR_BASE = "/assets/sponsors";
@@ -22,14 +23,16 @@ const SPONSOR_BASE = "/assets/sponsors";
  */
 export function SponsorLogo({ name, height = 36, className = "", alt }) {
   const id = sponsorId(name);
-  const initialSrc = id ? `${SPONSOR_BASE}/${id}.png` : null;
+  // Primero la .webp optimizada; si no existe (un logo nuevo aún sin
+  // convertir), la .png original
+  const original = id ? `${SPONSOR_BASE}/${id}.png` : null;
+  const initialSrc = original ? webpOf(original) : null;
   const [src, setSrc] = useState(initialSrc);
   const [failed, setFailed] = useState(!initialSrc);
 
   useEffect(() => {
-    const next = id ? `${SPONSOR_BASE}/${id}.png` : null;
-    setSrc(next);
-    setFailed(!next);
+    setSrc(original ? webpOf(original) : null);
+    setFailed(!original);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -49,7 +52,7 @@ export function SponsorLogo({ name, height = 36, className = "", alt }) {
       decoding="async"
       className={className}
       style={{ height, maxWidth: "100%", objectFit: "contain" }}
-      onError={() => setFailed(true)}
+      onError={() => { if (!retryOriginal(src, original, setSrc)) setFailed(true); }}
     />
   );
 }

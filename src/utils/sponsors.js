@@ -495,10 +495,24 @@ function eligibleTierIndices(appeal, kind, categoryKey) {
  * above as a reach option and one below as a safe option). `scale`
  * keeps the euro amounts sensible per category, exactly like every
  * other cost/income figure in the game. */
+/* Bug corregido: las ofertas de cada hueco se generaban por separado, y
+   un mismo patrocinador podía salir en las dos listas; la IA se quedaba
+   con la mejor de cada una y acababa con «Zxmoto – Zxmoto». Ninguna
+   oferta para un hueco repite al patrocinador del otro, ni firmado ni
+   entre los candidatos que ya esperan. */
+function otherSlotSponsorNames(team, kind) {
+  const other = kind === "main" ? "secondary" : "main";
+  const names = [];
+  if (team?.sponsors?.[other]?.name) names.push(team.sponsors[other].name);
+  (team?.pendingSponsorOffers?.[other] || []).forEach((o) => { if (o?.name) names.push(o.name); });
+  return names;
+}
+
 export function generateSponsorOffers(team, categoryKey, scale, kind, excludeNames = []) {
   const appeal = teamSponsorAppeal(team, categoryKey);
   const tierIdxs = eligibleTierIndices(appeal, kind, categoryKey);
-  const usedNames = [];
+  const ownNames = otherSlotSponsorNames(team, kind);
+  const usedNames = [...ownNames];
   const offers = tierIdxs.map((idx) => {
     const tier = SPONSOR_TIERS[idx];
     const [lo, hi] = TIER_PAYOUT_RANGE[tier];
@@ -509,7 +523,7 @@ export function generateSponsorOffers(team, categoryKey, scale, kind, excludeNam
     const name = randomSponsorName(usedNames, tier, excludeNames);
     usedNames.push(name);
     return { id: `${kind}_${Date.now()}_${idx}_${randInt(0, 99999)}`, name, tier, payoutPerGp, bonusPerPoint, years };
-  });
+  }).filter((o) => !ownNames.includes(o.name));
   return offers.sort((a, b) => a.payoutPerGp - b.payoutPerGp);
 }
 
@@ -583,7 +597,7 @@ export function advanceSponsorContractsForSeasonEnd(team, categoryKey, scale, me
       sponsors[kind] = null; // contract ran out
     }
     // Empty slot (just expired, or never filled) — queue fresh offers.
-    const freshOffers = generateSponsorOffers({ ...withSponsors, sponsors }, categoryKey, scale, kind, excludeNames);
+    const freshOffers = generateSponsorOffers({ ...withSponsors, sponsors, pendingSponsorOffers }, categoryKey, scale, kind, excludeNames);
     // A sponsor whose own deal just ran out doesn't necessarily walk
     // away — if the team met or beat its own expectation this season
     // (the sponsor got what it signed up for, or better), it puts in
@@ -591,7 +605,7 @@ export function advanceSponsorContractsForSeasonEnd(team, categoryKey, scale, me
     // real-world sponsor would rather continue a working relationship
     // than shop around. A small amount of variance on the payout
     // (±10%) keeps it from being a literal copy-paste of last deal.
-    if (justExpired && metExpectation) {
+    if (justExpired && metExpectation && !otherSlotSponsorNames({ sponsors, pendingSponsorOffers }, kind).includes(justExpired.name)) {
       const renewalOffer = {
         id: `${kind}_renewal_${team.id}_${Date.now()}_${randInt(0, 99999)}`,
         name: justExpired.name,
@@ -616,7 +630,10 @@ export function resolveAiSponsorOffers(team) {
   ["main", "secondary"].forEach((kind) => {
     const offers = next.pendingSponsorOffers?.[kind];
     if (!offers || !offers.length) return;
-    const best = [...offers].sort((a, b) => b.payoutPerGp - a.payoutPerGp)[0];
+    const other = next.sponsors?.[kind === "main" ? "secondary" : "main"]?.name;
+    const valid = offers.filter((o) => o.name !== other);
+    if (!valid.length) return;
+    const best = [...valid].sort((a, b) => b.payoutPerGp - a.payoutPerGp)[0];
     next = signSponsorOffer(next, kind, best);
   });
   return next;
@@ -697,7 +714,7 @@ function generateActiveSearchOffer(team, categoryKey, scale, kind, excludeNames 
   const payoutPerGp = Math.round(randInt(lo, hi) * factor * sponsorScale(scale));
   const bonusPerPoint = Math.round(payoutPerGp * POINTS_BONUS_RATE);
   const years = randInt(1, 2); // shorter, more cautious commitment than an organic deal
-  const name = randomSponsorName([], tier, excludeNames);
+  const name = randomSponsorName(otherSlotSponsorNames(team, kind), tier, excludeNames);
   return { id: `${kind}_search_${Date.now()}_${randInt(0, 99999)}`, name, tier, payoutPerGp, bonusPerPoint, years };
 }
 

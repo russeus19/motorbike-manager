@@ -33,7 +33,7 @@ export const MOTO3_TEAMS_DATA = [
     bike: { aero: 76, chasis: 76, motor: 76, freno: 75, electronica: 76 }, budget: 900000,
     riders: [
       { name: "Adrián Cruces", photoId: 61, nat: "🇪🇸", age: 20, potential: 76, tecnica: 65, ritmo: 64, adelantamientos: 64, mental: 54, adaptabilidad: 50, fisico: 62 , number: 11 },
-      { name: "Scott Ogden", photoId: 62, nat: "🇬🇧", age: 23, potential: 52, tecnica: 58, ritmo: 57, adelantamientos: 58, mental: 50, adaptabilidad: 46, fisico: 60 , number: 19 },
+      { name: "Scott Ogden", photoId: 62, nat: "🇬🇧", age: 23, potential: 58, tecnica: 58, ritmo: 57, adelantamientos: 58, mental: 50, adaptabilidad: 46, fisico: 60 , number: 19 },
     ] },
   { name: "Code Motorsports", nameTemplate: "{sponsor} Motorsports", logoId: "code", tier: "Independiente", slots: 1, manufacturer: "KTM", color: "#fa0202",
     bike: { aero: 75, chasis: 75, motor: 75, freno: 74, electronica: 75 }, budget: 900000,
@@ -50,7 +50,7 @@ export const MOTO3_TEAMS_DATA = [
   { name: "Gryd – MLav Racing", nameTemplate: "{sponsor} – MLav Racing", logoId: "gryd_mlav", tier: "Independiente", slots: 1, manufacturer: "Honda", color: "#345199",
     bike: { aero: 68, chasis: 68, motor: 68, freno: 67, electronica: 68 }, budget: 900000,
     riders: [
-      { name: "Joel Kelso", photoId: 67, nat: "🇦🇺", age: 23, potential: 55, tecnica: 66, ritmo: 64, adelantamientos: 66, mental: 58, adaptabilidad: 54, fisico: 62 , number: 66 },
+      { name: "Joel Kelso", photoId: 67, nat: "🇦🇺", age: 23, potential: 65, tecnica: 66, ritmo: 64, adelantamientos: 66, mental: 58, adaptabilidad: 54, fisico: 62 , number: 66 },
       { name: "Eddie O'Shea", photoId: 68, nat: "🇬🇧", age: 20, potential: 58, tecnica: 60, ritmo: 58, adelantamientos: 60, mental: 50, adaptabilidad: 48, fisico: 60 , number: 8 },
     ] },
   { name: "Honda Team Asia", nameTemplate: "{sponsor} Honda Team Asia", logoId: "honda_team_asia", tier: "Independiente", slots: 1, manufacturer: "Honda", color: "#CC1E2C",
@@ -62,13 +62,13 @@ export const MOTO3_TEAMS_DATA = [
   { name: "Aeon Credit – MT Helmets – MSi", nameTemplate: "{sponsor} – {secondary} – MSi", logoId: "mt_helmets_msi", tier: "Independiente", slots: 1, manufacturer: "KTM", color: "#e40613",
     bike: { aero: 78, chasis: 78, motor: 78, freno: 77, electronica: 78 }, budget: 900000,
     riders: [
-      { name: "Ryusei Yamanaka", photoId: 71, nat: "🇯🇵", age: 25, potential: 38, tecnica: 56, ritmo: 54, adelantamientos: 56, mental: 50, adaptabilidad: 48, fisico: 58 , number: 6 },
+      { name: "Ryusei Yamanaka", photoId: 71, nat: "🇯🇵", age: 25, potential: 57, tecnica: 56, ritmo: 54, adelantamientos: 56, mental: 50, adaptabilidad: 48, fisico: 58 , number: 6 },
       { name: "Hakim Danish", photoId: 72, nat: "🇲🇾", age: 19, potential: 72, tecnica: 58, ritmo: 56, adelantamientos: 58, mental: 48, adaptabilidad: 45, fisico: 60 , number: 13 },
     ] },
   { name: "Rivacold Snipers Team", nameTemplate: "{sponsor} Snipers Team", logoId: "rivacold_snipers", tier: "Independiente", slots: 1, manufacturer: "Honda", color: "#FFD100",
     bike: { aero: 65, chasis: 65, motor: 65, freno: 64, electronica: 65 }, budget: 900000,
     riders: [
-      { name: "Nicola Carraro", photoId: 73, nat: "🇮🇹", age: 24, potential: 42, tecnica: 54, ritmo: 52, adelantamientos: 55, mental: 48, adaptabilidad: 45, fisico: 58 , number: 10 },
+      { name: "Nicola Carraro", photoId: 73, nat: "🇮🇹", age: 24, potential: 55, tecnica: 54, ritmo: 52, adelantamientos: 55, mental: 48, adaptabilidad: 45, fisico: 58 , number: 10 },
       { name: "Jesús Ríos", photoId: 74, nat: "🇪🇸", age: 19, potential: 73, tecnica: 58, ritmo: 57, adelantamientos: 58, mental: 48, adaptabilidad: 45, fisico: 60 , number: 54 },
     ] },
   { name: "Sic58 Squadra Corse", logoId: "sic58", tier: "Independiente", slots: 1, manufacturer: "Honda", color: "#bdbdbd",

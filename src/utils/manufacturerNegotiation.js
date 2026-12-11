@@ -395,7 +395,10 @@ export function resolveAiSatelliteMarket(teams, riderStandings, tiersMap) {
 /** Ofertas de las marcas con hueco al equipo del jugador, si es satélite y
  * le acaba el contrato (las más interesadas, de mejor a peor). */
 export function satelliteOffersForPlayer(playerTeam, teams, riderStandings, tiersMap) {
-  if (!playerTeam || playerTeam.tier === "Fábrica" || playerTeam.pendingManufacturerSwitch) return [];
+  if (!playerTeam || playerTeam.pendingManufacturerSwitch) return [];
+  // Equipo oficial: solo si su marca deja MotoGP (elige con qué marca sigue
+  // como cliente; si no elige, se le asigna una al acabar la temporada)
+  if (playerTeam.tier === "Fábrica" && !playerTeam.leavingMotoGP) return [];
   const brandLeaving = (teams || []).some((t) => t.leavingMotoGP && t.manufacturer === playerTeam.manufacturer);
   if (!brandLeaving && (playerTeam.manufacturerContract?.yearsLeft ?? MANUFACTURER_CONTRACT_YEARS) > 1) return [];
   const brands = [...new Set((teams || []).filter((t) => t.tier === "Fábrica" && !t.leavingMotoGP).map((t) => t.manufacturer))];

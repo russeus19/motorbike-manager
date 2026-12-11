@@ -2,7 +2,7 @@ import { CATEGORY_DATA, ROOKIE_ELIGIBLE_CATEGORIES } from "../data/categories.js
 import { clamp } from "./random.js";
 import { makeRookie } from "./riderGeneration.js";
 import { computeContinuityScore, continuityToRenewalProbability, proposedContractYears, riderWantsToStay, scoreCandidateForTeam, teamPullingPower, wouldRiderJoin, isPromisingYoung } from "./marketAI.js";
-import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, rosterSize, teammatePointsOf, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost, MIN_RIDER_SALARY } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, rosterSize, teammatePointsOf, isRealisticSubstitute, assignUniqueNumber, categoryRankDelta, isPoorSeason, computeSalary, crossoverCandidatePoolSize, crossoverPotentialFloor, fireRiderCost, isFreeAgentEligibleForCategory, overallRating, passesCrossoverGate, photoIdFor, substituteHireCost, MIN_RIDER_SALARY, unemployedFairSalary } from "./riders.js";
 import { perceivedRiderForAI } from "./scouting.js";
 import { applyPoolHistory, evaluateRiderSeason, shouldRetire, teamExpectationTier } from "./seasonHistory.js";
 import { teamDisplayName } from "./teamNaming.js";
@@ -56,6 +56,12 @@ function stripRiderFromAllRosters(teamsByCategory, riderId, exceptCategoryKey, e
 const GP_LADDER = new Set(["moto4ec", "moto3junior", "moto3", "moto2", "motogp", "moto2ech", "stockech"]);
 const SBK_LADDER = new Set(["r3cup", "sportbike", "supersport", "superbikes"]);
 /** ¿Tiene talento y edad para acabar en MotoGP? (Moto2 / Moto3) */
+/* Puestos de la clasificación con cláusula de ascenso (ver Fase 2) */
+const PROMOTION_CLAUSE_TOP = 3;
+/* Margen con el que una fábrica prefiere al piloto de un satélite frente al
+   suyo que acaba contrato (ver Fase 2) */
+const FACTORY_POACH_MARGIN = 8;
+
 function hasGpFuture(r, fromCategoryKey) {
   const pa = r.pa ?? r.potential ?? 0;
   if (fromCategoryKey === "moto3") return r.age <= 23 && (pa >= 65 || isPromisingYoung(r));
@@ -351,7 +357,21 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         return;
       }
       // Contract truth: still under contract, no market decision needed.
-      if ((r.contractYears ?? 0) > 0) { kept.push(r); return; }
+      // Salvo la cláusula de ascenso: los tres primeros de una categoría
+      // con otra por encima pueden irse aunque tengan contrato si les
+      // llaman de arriba (Fase 2.5). Si nadie les llama, siguen con su
+      // contrato (Fase 2.6). Antes un campeón con contrato no subía nunca
+      // (8 de 22 campeones de Moto3 repetían en Moto3; un bicampeón de
+      // Moto2 acabó en WorldSSP).
+      // (el equipo oficial de una marca que deja MotoGP libera a sus
+      // pilotos: pueden irse aunque tengan contrato, como con Suzuki en 2022)
+      if ((r.contractYears ?? 0) > 0 && !t.leavingMotoGP) {
+        const rank = riderPosByIdByCategory[ck]?.[r.id];
+        const clause = rank && rank <= PROMOTION_CLAUSE_TOP && !lockedRiderIds.has(r.id)
+          && (higherCategoriesFor[ck] || []).some((hk) => isFreeAgentEligibleForCategory(r, hk));
+        kept.push(clause ? { ...r, _awaitingPromotion: "clausula" } : r);
+        return;
+      }
       // Acuerdo cerrado durante la temporada: se cumple
       if (lockedRiderIds.has(r.id)) { kept.push({ ...r, contractYears: 1 }); return; }
 
@@ -429,9 +449,40 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         }
       }
 
+      // Equipo de fábrica: antes de renovar a un piloto que acaba contrato
+      // mira a los pilotos de los satélites e independientes de su
+      // categoría (de su marca o de otra), aunque tengan contrato: un
+      // piloto de satélite siempre quiere dar el salto a un oficial
+      // (FACTORY_TEAM_APPEAL) y la fábrica paga más. El satélite cubre
+      // después su plaza (Fase 2/3). Tus pilotos no se tocan.
+      if (t.tier === "Fábrica") {
+        const satCand = (teamsByCategory[ck] || [])
+          .filter((st) => st.id !== t.id && st.tier !== "Fábrica" && st.id !== categoriesData[ck]?.excludeTeamId)
+          .flatMap((st) => st.riders.map((x) => ({ x, st })))
+          .filter(({ x }) => !lockedRiderIds.has(x.id) && !x.isNewTeamThisSeason && !x.retiring && x.id !== r.id)
+          .map((c) => ({ ...c, score: scoreCandidateForTeam(perceivedRiderForAI(c.x, t), t, { categoryKey: ck, teamBudget: t.budget }) }))
+          .sort((a, b) => b.score - a.score)[0];
+        if (satCand && satCand.score > ownScore + FACTORY_POACH_MARGIN && (!bestOutside || satCand.score >= bestOutside.score)
+          && (!promo || satCand.score >= promo.score)) {
+          const offeredSalary = Math.max(satCand.x.salary || 0, Math.round(computeSalary(satCand.x, CATEGORY_DATA[ck].scale) * (1.2 + Math.random() * 0.2)));
+          if (offeredSalary <= t.budget && wouldRiderJoin(satCand.x, t, ck, offeredSalary, {
+            fromCategoryKey: ck, fromTier: satCand.st.tier, bikeAvgOffered: bikeAvgOf(t), currentBikeAvg: bikeAvgOf(satCand.st),
+          })) {
+            teamsByCategory[ck] = teamsByCategory[ck].map((st) => (st.id === satCand.st.id ? { ...st, riders: st.riders.filter((x) => x.id !== satCand.x.id) } : st));
+            pool.push({ ...r, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(t) });
+            const { _awaitingPromotion, ...cleanSat } = satCand.x;
+            const newRider = { ...cleanSat, contractYears: proposedContractYears(satCand.x), salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
+            kept.push(newRider);
+            log[ck].push({ type: "fichaje", riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text: tx("{0} da el salto de {1} al equipo oficial {2}", newRider.name, teamDisplayName(satCand.st), teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
+            log[ck].push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} deja {1}: la fábrica apuesta por {2}", r.name, teamDisplayName(t), newRider.name), category: CATEGORY_DATA[ck].label });
+            return;
+          }
+        }
+      }
+
       if (bestOutside && bestOutside.score > ownScore + MARKET_SWAP_MARGIN) {
         const bikeAvgOffered = bikeAvgOf(t);
-        const offeredSalary = Math.round(computeSalary(bestOutside.p, CATEGORY_DATA[ck].scale) * (1.1 + Math.random() * 0.2));
+        const offeredSalary = Math.round(unemployedFairSalary(bestOutside.p, CATEGORY_DATA[ck].scale) * (1.1 + Math.random() * 0.2));
         // Bug fixed: budget only ever nudged a candidate's score down a
         // little (scoreCandidateForTeam), it never actually blocked a
         // signing outright — a team could end up committing to a
@@ -654,11 +705,13 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
     teamsByCategory[ck] = teams.map((t) => {
       if (!t.riders.some((r) => r._awaitingPromotion)) return t;
       const riders = [];
-      const nonAwaiting = t.riders.filter((x) => !x._awaitingPromotion).length;
+      const nonAwaiting = t.riders.filter((x) => !x._awaitingPromotion || x._awaitingPromotion === "clausula").length;
       let renewedHere = 0;
       t.riders.forEach((r) => {
         if (!r._awaitingPromotion) { riders.push(r); return; }
         const { _awaitingPromotion, ...clean } = r;
+        // Cláusula de ascenso sin llamada: sigue con su contrato
+        if (_awaitingPromotion === "clausula") { riders.push(clean); return; }
         // Solo si aún le queda sitio: durante el año el equipo, contando
         // con perderle, puede haber cerrado ya sus dos plazas
         if (nonAwaiting + renewedHere < 2 && riderWantsToStay(clean, t, ck) && Math.random() < 0.8) {
@@ -710,7 +763,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
 
     let signed = null;
     for (const { r } of ranked) {
-      const offeredSalary = Math.round(computeSalary(r, CATEGORY_DATA[categoryKey].scale) * (1 + Math.random() * 0.15));
+      const offeredSalary = Math.round(unemployedFairSalary(r, CATEGORY_DATA[categoryKey].scale) * (1 + Math.random() * 0.15));
       if (offeredSalary > team.budget) continue;
       const accepted = wouldRiderJoin(r, team, categoryKey, offeredSalary, {
         fromCategoryKey: r._fromCategoryKey || categoryKey, bikeAvgOffered, currentBikeAvg: r._fromBikeAvg ?? bikeAvgOffered,
@@ -923,7 +976,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
 
         for (const { r } of ranked) {
           const bikeAvgOffered = bikeAvgOf(liveTeam);
-          const offeredSalary = Math.round(computeSalary(r, CATEGORY_DATA[ck].scale) * (1.1 + Math.random() * 0.2));
+          const offeredSalary = Math.round(unemployedFairSalary(r, CATEGORY_DATA[ck].scale) * (1.1 + Math.random() * 0.2));
           // Bug fixed: releasing your OWN rider mid-contract to make
           // room used to be completely free — no cost at all, even
           // though poaching an equivalent rider FROM another team
@@ -1258,7 +1311,7 @@ export function aiMaybeFireRider(team, categoryKey, ctx, poolRef, notifQueue) {
     // runs from the live, mid-season tick, not the season-end engine),
     // the offered salary silently defaulted to MotoGP's scale for
     // whatever category this actually was.
-    const offeredSalary = Math.round(computeSalary(better, CATEGORY_DATA[categoryKey]?.scale ?? ctx.scale ?? 1) * (1.05 + Math.random() * 0.2));
+    const offeredSalary = Math.round(unemployedFairSalary(better, CATEGORY_DATA[categoryKey]?.scale ?? ctx.scale ?? 1) * (1.05 + Math.random() * 0.2));
     const accepted = wouldRiderJoin(better, team, categoryKey, offeredSalary, {
       fromCategoryKey: better._fromCategoryKey || categoryKey, bikeAvgOffered: bikeAvgVal, currentBikeAvg: better._fromBikeAvg ?? bikeAvgVal,
       isUnemployed: true, seasonsUnsigned: better.seasonsUnsigned || 0,

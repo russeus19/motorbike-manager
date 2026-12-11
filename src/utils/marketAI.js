@@ -1,7 +1,7 @@
 import { clamp, randInt } from "./random.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { PERSONALITIES } from "../data/personalities.js";
-import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, categoryRankDelta, computeMarketValue, computeSalary, overallRating, canteraYearsOver } from "./riders.js";
+import { CATEGORY_RANK, DROP_ROUTE, isNaturalDrop, categoryRankDelta, computeMarketValue, computeSalary, overallRating, canteraYearsOver, unemployedAskFactor } from "./riders.js";
 import { evaluateRiderSeason } from "./seasonHistory.js";
 import { bikeFitMarketBonus } from "./bikeConfidence.js";
 
@@ -199,6 +199,8 @@ export function riderWantsToStay(rider, team, categoryKey) {
   else if ((rider.moraleState?.tier ?? "normal") === "baja") chance -= 0.1;
   // Desconfianza en el equipo (averías, decisiones del muro): menos ganas de renovar
   chance += clamp(rider.teamTrust || 0, -1, 0) * 0.15;
+  // Su marca ha anunciado que deja MotoGP: casi nadie quiere seguir
+  if (team.leavingMotoGP) chance -= 0.4;
   return Math.random() < clamp(chance, 0.15, 0.97);
 }
 
@@ -333,6 +335,8 @@ export function contractYearsPreference(rider, categoryKey, years) {
   return clamp((years - 1) * 0.02, 0, 0.06);
 }
 
+export const FACTORY_TEAM_APPEAL = 0.2;
+
 export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = {}) {
   const { fromCategoryKey = categoryKey, bikeAvgOffered = 60, currentBikeAvg = 60, isUnemployed = false, seasonsUnsigned = 0, isRenewal = false, years = null } = ctx;
   const personality = riderPersonality(rider);
@@ -366,9 +370,14 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // categoría sabe que allí se cobra menos: lo compara con lo que se
   // paga en esa categoría, no con su sueldo de arriba
   const goingDown = categoryRankDelta(categoryKey, fromCategoryKey) < 0;
-  const fairSalary = goingDown
+  let fairSalary = goingDown
     ? Math.max(1, Math.min(rider.salary || Infinity, computeSalary(rider, CATEGORY_DATA[categoryKey]?.scale ?? 1)))
     : (rider.salary || 1);
+  // Sin equipo pide menos (rebaja al parado, utils/riders.js)
+  if (isUnemployed) {
+    const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
+    fairSalary = Math.max(1, Math.min(fairSalary, Math.round(computeSalary(rider, scale) * unemployedAskFactor(seasonsUnsigned))));
+  }
   const salaryRatio = offeredSalary / fairSalary;
   score += clamp((salaryRatio - 1) * 0.5, -0.3, 0.4);
 
@@ -377,6 +386,17 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // esto nunca debe restar, solo sumar si la moto ofrecida es buena.
   const bikeDelta = (bikeAvgOffered - currentBikeAvg) / 45;
   score += isUnemployed ? clamp(bikeDelta, 0, 0.3) : clamp(bikeDelta, -0.25, 0.3);
+
+  // Un piloto de un satélite (o de un independiente) siempre ve mejor ir a
+  // un equipo de fábrica, sea o no de su marca: más oportunidades (la
+  // moto más nueva, las piezas primero, el trato de la marca) y suele
+  // cobrar más. Antes no había ninguna preferencia y los satélites
+  // ganaban el 29 % de los títulos de MotoGP (en la realidad, uno desde 2002)
+  if (team.tier === "Fábrica" && ctx.fromTier && ctx.fromTier !== "Fábrica" && categoryRankDelta(categoryKey, fromCategoryKey) === 0) score += FACTORY_TEAM_APPEAL;
+  // Equipo oficial de una marca que ya ha anunciado que se va: el año que
+  // viene será cliente de otra con un proyecto por hacer. Nadie quiere
+  // fichar por él, y a sus pilotos les cuesta quedarse (Suzuki, 2022)
+  if (team.leavingMotoGP) score -= isRenewal ? 0.15 : 0.25;
 
   // Salto de categoría: subir siempre resulta atractivo salvo que la
   // diferencia de prestigio sea excesiva; bajar solo tiene sentido si el
@@ -395,7 +415,9 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // Puntero que espera el ascenso: mientras tenga opciones arriba, ni
   // renueva ni se cambia de equipo en su categoría (marketNegotiations,
   // computeCallUpWaiting)
-  if (ctx.waitingCallUp && catDelta <= 0) return ctx.raw ? -1 : 0.03;
+  // (la estrella de un satélite que espera a una fábrica sí escucha a las
+  // fábricas de su categoría: es justo lo que espera)
+  if (ctx.waitingCallUp && catDelta <= 0 && !(catDelta === 0 && team.tier === "Fábrica" && ctx.fromTier !== "Fábrica")) return ctx.raw ? -1 : 0.03;
   if (catDelta > 0) score += clamp(catDelta * 0.15, 0, 0.35);
   else if (catDelta < 0) {
     // Bajar de categoría rara vez tiene sentido para alguien ya asentado

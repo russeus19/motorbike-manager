@@ -249,6 +249,45 @@ function backfillTeam(team, index) {
  * vuelva a poner bien. La temporada de la categoría nueva en el año del
  * ascenso no se guardó en ningún sitio y no se puede recuperar.
  * ------------------------------------------------------------------- */
+/* Partidas guardadas antes del arreglo: tras aceptar en modo carrera una
+   oferta de otro equipo, la temporada que acababa se archivaba con el
+   equipo NUEVO (Mi trayectoria mostraba el fichaje un año antes). El
+   historial de la carrera sabe con qué equipo y en qué categoría corriste
+   cada temporada: si en el archivo ese equipo aparece con un único nombre
+   que encaja, se corrige. Si no hay forma segura de saberlo, se deja. */
+export function repairCareerArchiveTeams(g) {
+  const hist = g?.career?.history;
+  if (!Array.isArray(hist) || !hist.length || !g.seasonArchive?.length) return g;
+  let changed = false;
+  const norm = (x) => String(x || "").toLowerCase();
+  const seasonArchive = g.seasonArchive.map((e) => {
+    if (!e?.playerContext) return e;
+    const h = hist.find((x) => x.kind === "temporada" && x.season === e.seasonNumber && x.teamName && x.categoryKey);
+    if (!h) return e;
+    const rows = e.categories?.[h.categoryKey]?.teams || [];
+    const exact = rows.filter((t) => t.name === h.teamName);
+    let loose = exact.length ? exact : rows.filter((t) => norm(t.name).includes(norm(h.teamName)) || norm(h.teamName).includes(norm(t.name)));
+    // (el patrocinador puede haber cambiado en medio del nombre: el que
+    // más palabras comparte, si es claramente el que más)
+    if (!loose.length) {
+      const words = (x) => new Set(norm(x).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1));
+      const hw = words(h.teamName);
+      const scored = rows.map((t) => {
+        const tw = words(t.name);
+        const common = [...tw].filter((w) => hw.has(w)).length;
+        return { t, sim: common / Math.max(1, new Set([...tw, ...hw]).size) };
+      }).sort((a, b) => b.sim - a.sim);
+      if (scored[0] && scored[0].sim >= 0.5 && (!scored[1] || scored[0].sim - scored[1].sim >= 0.15)) loose = [scored[0].t];
+    }
+    if (loose.length !== 1) return e;
+    const teamName = loose[0].name;
+    if (e.playerContext.teamName === teamName && e.playerContext.category === h.categoryKey) return e;
+    changed = true;
+    return { ...e, playerContext: { ...e.playerContext, category: h.categoryKey, teamName } };
+  });
+  return changed ? { ...g, seasonArchive } : g;
+}
+
 export function repairCareerSeasonDrift(g) {
   if (!g?.otherCategories) return g;
   const S = g.seasonNumber ?? 1;
