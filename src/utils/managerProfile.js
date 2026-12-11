@@ -21,7 +21,8 @@
    - Negociación: lo que pide el personal y lo que convence a un piloto.
    --------------------------------------------------------------------- */
 
-import { tx } from "../i18n/index.js";
+import { getLanguage, tx } from "../i18n/index.js";
+import { REGEN_FACE_REGION_BY_NAT, STAFF_FACE_REGION, STAFF_REGEN_FACES } from "../data/regenFaceRegions.js";
 
 export const MANAGER_ATTRS = ["liderazgo", "negociacion", "tecnico", "economia", "talento", "comunicacion"];
 export const ATTR_MIN = 0;
@@ -100,12 +101,35 @@ export function nationLabel(nat) {
   return row ? tx(row[1]) : "";
 }
 
-/** Galería de caras: las genéricas del personal (public/assets/staff/regen). */
-const FACE_SETS = { joven: 20, medio: 20, veterano: 10 };
-export const MANAGER_FACE_BANDS = Object.keys(FACE_SETS);
-export function managerFaces(band) {
-  const n = FACE_SETS[band] || 0;
-  return Array.from({ length: n }, (_, i) => `/assets/staff/regen/europa_occidental/${band}/${i + 1}.png`);
+/** Nacionalidades por orden alfabético en el idioma del juego. */
+export function sortedManagerNations() {
+  const lang = getLanguage() === "en" ? "en" : "es";
+  return [...MANAGER_NATIONS].sort((a, b) => tx(a[1]).localeCompare(tx(b[1]), lang, { sensitivity: "base" }));
+}
+
+/** Galería de caras: las genéricas del personal (public/assets/staff/regen),
+ * por región. Antes solo se ofrecían las de Europa occidental, se eligiera
+ * la nacionalidad que se eligiera. */
+export const MANAGER_FACE_BANDS = ["joven", "medio", "veterano"];
+/** Regiones con caras (en el orden en que se ofrecen) */
+export const MANAGER_FACE_REGIONS = Object.keys(STAFF_REGEN_FACES).filter((r) => MANAGER_FACE_BANDS.some((b) => STAFF_REGEN_FACES[r][b] > 0));
+export function faceRegionLabel(region) {
+  return { europa_occidental: tx("Europa occidental"), europa_central: tx("Europa central y del norte"), latinoamerica: tx("Latinoamérica"), asia_oriental: tx("Asia") }[region] || region;
+}
+/** Región de caras que corresponde a una nacionalidad, o null si aún no hay
+ * caras de su región (se ofrecen entonces todas). */
+export function managerFaceRegionForNat(nat) {
+  const region = STAFF_FACE_REGION[REGEN_FACE_REGION_BY_NAT[nat]] || null;
+  return region && MANAGER_FACE_REGIONS.includes(region) ? region : null;
+}
+export function managerFaces(band, region = "europa_occidental") {
+  const n = STAFF_REGEN_FACES[region]?.[band] || 0;
+  return Array.from({ length: n }, (_, i) => `/assets/staff/regen/${region}/${band}/${i + 1}.png`);
+}
+/** Región y tramo de edad de una cara ya elegida */
+export function managerFaceInfo(photo) {
+  const m = /\/assets\/staff\/regen\/([^/]+)\/([^/]+)\//.exec(photo || "");
+  return m ? { region: m[1], band: m[2] } : null;
 }
 export function faceBandForAge(age) {
   return age < 45 ? "joven" : age < 55 ? "medio" : "veterano";

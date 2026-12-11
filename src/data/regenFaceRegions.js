@@ -105,3 +105,28 @@ export function pickRegenFacePhotoId(nat, gender = "M") {
   const idx = 1 + Math.floor(Math.random() * n);
   return female ? `regen/female/${region}/${idx}` : `regen/${region}/${idx}`;
 }
+
+/* Caras genéricas del personal (public/assets/staff/regen/<región>/<tramo>/1..N):
+   cuántas hay de verdad por región y tramo de edad. Las usan el personal
+   inventado (utils/staff.js) y los mánagers (utils/managerProfile.js). */
+export const STAFF_REGEN_FACES = {
+  europa_occidental: { joven: 20, medio: 20, veterano: 10 },
+  latinoamerica: { joven: 0, medio: 0, veterano: 0 },
+  europa_central: { joven: 10, medio: 10, veterano: 10 },
+  asia_oriental: { joven: 0, medio: 0, veterano: 0 },
+};
+
+/* Región de caras del personal para cada región de nacionalidad */
+export const STAFF_FACE_REGION = {
+  europa_occidental: "europa_occidental",
+  latinoamerica: "latinoamerica",
+  europa_central: "europa_central",
+  europa_nordica: "europa_central",
+  europa_este_balcanes: "europa_central",
+  turquia: "europa_central",
+  oceania: "europa_central",
+  norteamerica: "europa_central",
+  sudafrica: "europa_central",
+  asia_oriental: "asia_oriental",
+  sudeste_asiatico: "asia_oriental",
+};

@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, Minus, Pencil, Plus, Trash2, UserPlus, Briefcase } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Minus, Pencil, Plus, Search, Trash2, UserPlus, Briefcase } from "lucide-react";
 import { BroadcastHeader, RAJ, SCANLINES, SectionBar, SlantTag, teamGradient, withAlpha } from "../components/Broadcast.jsx";
 import { CountryFlag } from "../components/CountryFlag.jsx";
 import { ManagerAttrBar, ManagerAttrMini, ManagerPhoto, managerAttrColor } from "../components/ManagerProfileCard.jsx";
 import { COLORS } from "../data/colors.js";
 import { randomManagerNamePlaceholder } from "../data/managerNameExamples.js";
 import {
-  ATTR_MAX, CREATION_CAP, FREE_POINTS, MANAGER_ATTRS, MANAGER_BACKGROUNDS, MANAGER_BACKGROUND_KEYS, MANAGER_FACE_BANDS, MANAGER_MAX_AGE, MANAGER_MIN_AGE, MANAGER_NATIONS,
-  backgroundBlurb, backgroundLabel, createManagerProfile, faceBandForAge, faceBandLabel, managerAttrHint, managerAttrLabel, managerFaces, nationLabel,
+  ATTR_MAX, CREATION_CAP, FREE_POINTS, MANAGER_ATTRS, MANAGER_BACKGROUNDS, MANAGER_BACKGROUND_KEYS, MANAGER_FACE_BANDS, MANAGER_FACE_REGIONS, MANAGER_MAX_AGE, MANAGER_MIN_AGE,
+  backgroundBlurb, backgroundLabel, createManagerProfile, faceBandForAge, faceBandLabel, faceRegionLabel, managerAttrHint, managerAttrLabel, managerFaceInfo, managerFaceRegionForNat, managerFaces, nationLabel, sortedManagerNations,
 } from "../utils/managerProfile.js";
 import { tx, txj } from "../i18n/index.js";
 
@@ -212,6 +212,107 @@ function ManagerPreviewHero({ name, nat, age, photo, background, attrs, left = n
   );
 }
 
+/* Nacionalidad: un botón con la bandera y el nombre que abre la lista
+   completa, por orden alfabético y con buscador (antes eran 28 banderas
+   sueltas, sin nombre y sin orden). */
+function NationPicker({ nat, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const nations = useMemo(() => sortedManagerNations(), []);
+  const norm = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const shown = q.trim() ? nations.filter(([, n]) => norm(tx(n)).includes(norm(q.trim()))) : nations;
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+        className="w-full sm:w-auto sm:min-w-[260px] flex items-center gap-2.5 rounded-md px-3 py-2 border"
+        style={{ background: COLORS.panel2, borderColor: open ? COLORS.gold : COLORS.rule, color: COLORS.text }}>
+        {nat && <CountryFlag nat={nat} width={28} />}
+        <span className="flex-1 text-left text-lg font-bold italic tracking-tight" style={{ fontFamily: RAJ }}>{nationLabel(nat) || tx("Elige nacionalidad")}</span>
+        <ChevronDown size={18} className="transition-transform" style={{ color: COLORS.muted, transform: open ? "rotate(180deg)" : "none" }} />
+      </button>
+      {open && (
+        <div className="mt-2 rounded-lg p-2.5" style={{ background: COLORS.panel2, border: `1px solid ${COLORS.rule}` }}>
+          <div className="flex items-center gap-2 rounded-md px-2.5 py-1.5 mb-2" style={{ background: COLORS.bg, border: `1px solid ${COLORS.rule}` }}>
+            <Search size={15} style={{ color: COLORS.muted }} />
+            <input type="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx("Buscar país")} aria-label={tx("Buscar país")}
+              className="flex-1 bg-transparent outline-none text-sm" style={{ color: COLORS.text }} />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1 max-h-72 overflow-y-auto pr-1">
+            {shown.map(([e, n]) => {
+              const on = nat === e;
+              return (
+                <button key={e} type="button" onClick={() => { onChange(e); setOpen(false); setQ(""); }}
+                  className="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors"
+                  style={{ background: on ? withAlpha(COLORS.gold, 0.18) : "transparent", outline: on ? `1px solid ${COLORS.gold}` : "none", color: on ? COLORS.text : withAlpha(COLORS.text, 0.85) }}>
+                  <CountryFlag nat={e} width={24} />
+                  <span className="truncate">{tx(n)}</span>
+                </button>
+              );
+            })}
+            {!shown.length && <p className="text-xs col-span-full py-2" style={{ color: COLORS.muted }}>{tx("Ningún país coincide.")}</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* Carrusel de caras: la elegida en grande con las de al lado asomando,
+   flechas (y deslizar el dedo, o las flechas del teclado) para pasar, y
+   debajo la tira completa para saltar a cualquiera. */
+function FaceCarousel({ faces, photo, onPick, accent }) {
+  const n = faces.length;
+  const idx = Math.max(0, faces.indexOf(photo));
+  const selected = faces.includes(photo);
+  const go = (d) => { if (n) onPick(faces[(idx + d + n) % n]); };
+  const startX = useRef(null);
+  const stripRef = useRef(null);
+  useEffect(() => {
+    const el = stripRef.current?.querySelector(`[data-i="${idx}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+  }, [idx, faces]);
+  if (!n) return <p className="text-sm" style={{ color: COLORS.muted }}>{tx("No hay caras para esta combinación.")}</p>;
+  const side = (d) => faces[(idx + d + n) % n];
+  return (
+    <div>
+      <div className="relative flex items-end justify-center gap-1 sm:gap-4 select-none outline-none" tabIndex={0}
+        onKeyDown={(e) => { if (e.key === "ArrowLeft") go(-1); else if (e.key === "ArrowRight") go(1); }}
+        onPointerDown={(e) => { startX.current = e.clientX; }}
+        onPointerUp={(e) => { if (startX.current != null && Math.abs(e.clientX - startX.current) > 40) go(e.clientX < startX.current ? 1 : -1); startX.current = null; }}
+        style={{ touchAction: "pan-y" }}>
+        <button type="button" onClick={() => go(-1)} aria-label={tx("Cara anterior")}
+          className="absolute left-0 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-90"
+          style={{ background: "rgba(11,13,17,0.75)", border: `1px solid ${COLORS.rule}`, color: COLORS.text }}><ChevronLeft size={20} /></button>
+        {n > 2 && <button type="button" onClick={() => go(-1)} tabIndex={-1} aria-hidden className="hidden sm:block opacity-35 hover:opacity-60 transition-opacity"><ManagerPhoto photo={side(-1)} size={92} radius={0} transparent /></button>}
+        <div className="relative rounded-xl flex items-end justify-center px-3 pt-3"
+          style={{ background: `radial-gradient(ellipse at 50% 85%, ${withAlpha(accent, 0.45)}, transparent 70%)` }}>
+          <ManagerPhoto photo={faces[idx]} size={150} radius={0} transparent />
+        </div>
+        {n > 2 && <button type="button" onClick={() => go(1)} tabIndex={-1} aria-hidden className="hidden sm:block opacity-35 hover:opacity-60 transition-opacity"><ManagerPhoto photo={side(1)} size={92} radius={0} transparent /></button>}
+        <button type="button" onClick={() => go(1)} aria-label={tx("Cara siguiente")}
+          className="absolute right-0 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-90"
+          style={{ background: "rgba(11,13,17,0.75)", border: `1px solid ${COLORS.rule}`, color: COLORS.text }}><ChevronRight size={20} /></button>
+      </div>
+      <div className="flex items-center justify-center gap-2 mt-2">
+        <span className="text-sm font-bold italic tabular-nums" style={{ fontFamily: RAJ, color: selected ? accent : COLORS.muted }}>{idx + 1} / {n}</span>
+        {!selected && <button type="button" onClick={() => onPick(faces[idx])} className="text-xs px-2 py-0.5 rounded" style={{ background: accent, color: INK }}>{tx("Elegir esta")}</button>}
+      </div>
+      <div ref={stripRef} className="mt-2 flex gap-1.5 overflow-x-auto pb-1.5 snap-x" style={{ scrollbarWidth: "thin" }}>
+        {faces.map((f, i) => {
+          const on = photo === f;
+          return (
+            <button key={f} data-i={i} type="button" onClick={() => onPick(f)} aria-label={txj("Cara {0}", i + 1)}
+              className="relative flex-shrink-0 snap-center rounded-lg overflow-hidden flex items-end justify-center transition-transform active:scale-95"
+              style={{ width: 56, height: 56, background: on ? `linear-gradient(160deg, ${withAlpha(accent, 0.55)}, ${COLORS.panel2} 75%)` : COLORS.panel2, outline: on ? `2px solid ${accent}` : `1px solid ${COLORS.rule}`, outlineOffset: on ? 1 : 0 }}>
+              <span className={on ? "" : "opacity-70"}><ManagerPhoto photo={f} size={52} radius={0} transparent /></span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /* Botón − / +. Antes de cambiar nada, suelta el foco del campo de texto
    (si el nombre seguía activo, el móvil volvía a llevar la página hasta
    él con cada pulsación) y avisa a la pantalla para que conserve el
@@ -239,11 +340,23 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack, editing = null 
   const [name, setName] = useState(editing?.name ?? "");
   const [nat, setNat] = useState(editing?.nat ?? "🇪🇸");
   const [age, setAge] = useState(editing?.age ?? 38);
-  const [band, setBand] = useState(() => {
-    const own = editing?.photo && MANAGER_FACE_BANDS.find((b) => managerFaces(b).includes(editing.photo));
-    return own || faceBandForAge(editing?.age ?? 38);
-  });
-  const [photo, setPhoto] = useState(() => editing?.photo ?? managerFaces(faceBandForAge(38))[0]);
+  const [band, setBand] = useState(() => managerFaceInfo(editing?.photo)?.band || faceBandForAge(editing?.age ?? 38));
+  // Región de las caras: la de la nacionalidad (si hay caras de ella)
+  const [faceRegion, setFaceRegion] = useState(() => managerFaceInfo(editing?.photo)?.region || managerFaceRegionForNat(editing?.nat ?? "🇪🇸") || MANAGER_FACE_REGIONS[0]);
+  const [photo, setPhoto] = useState(() => editing?.photo ?? managerFaces(faceBandForAge(38), managerFaceRegionForNat("🇪🇸") || MANAGER_FACE_REGIONS[0])[0]);
+  // Cambiar de tramo o de región: la cara que ocupe el mismo puesto en la nueva lista
+  const switchFaces = (nextBand, nextRegion) => {
+    const list = managerFaces(nextBand, nextRegion);
+    const cur = managerFaces(band, faceRegion).indexOf(photo);
+    setBand(nextBand);
+    setFaceRegion(nextRegion);
+    if (list.length && !list.includes(photo)) setPhoto(list[Math.max(0, cur) % list.length]);
+  };
+  const pickNat = (e) => {
+    setNat(e);
+    const r = managerFaceRegionForNat(e);
+    if (r && r !== faceRegion) switchFaces(band, r);
+  };
   const [background, setBackground] = useState(editing?.background ?? "exPiloto");
   const [extra, setExtra] = useState(() => Object.fromEntries(MANAGER_ATTRS.map((k) => [k, 0])));
   const [saving, setSaving] = useState(false);
@@ -317,7 +430,7 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack, editing = null 
   const changeAge = (v) => {
     const next = Math.max(MANAGER_MIN_AGE, Math.min(MANAGER_MAX_AGE, v));
     setAge(next);
-    setBand(faceBandForAge(next));
+    if (faceBandForAge(next) !== band) switchFaces(faceBandForAge(next), faceRegion);
   };
   const add = (k, d) => setExtra((e) => {
     const v = e[k] + d;
@@ -369,16 +482,8 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack, editing = null 
             </div>
           </div>
           <div className="mt-4">
-            <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1.5" style={{ color: COLORS.muted, fontFamily: RAJ }}>{txj("Nacionalidad · {0}", nationLabel(nat))}</label>
-            <div className="flex flex-wrap gap-1.5">
-              {MANAGER_NATIONS.map(([e]) => (
-                <button key={e} onClick={() => setNat(e)} title={nationLabel(e)} aria-label={nationLabel(e)}
-                  className="rounded p-1 transition-transform active:scale-90"
-                  style={{ background: nat === e ? withAlpha(COLORS.gold, 0.15) : "transparent", outline: nat === e ? `2px solid ${COLORS.gold}` : "none" }}>
-                  <CountryFlag nat={e} width={26} />
-                </button>
-              ))}
-            </div>
+            <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1.5" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Nacionalidad")}</label>
+            <NationPicker nat={nat} onChange={pickNat} />
           </div>
         </Section>
 
@@ -386,21 +491,25 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack, editing = null 
         <Section title={tx("Cara")} right={
           <div className="flex gap-1">
             {MANAGER_FACE_BANDS.map((b) => (
-              <SlantTab key={b} on={band === b} color={COLORS.gold} onClick={() => setBand(b)}>{faceBandLabel(b)}</SlantTab>
+              <SlantTab key={b} on={band === b} color={COLORS.gold} onClick={() => switchFaces(b, faceRegion)}>{faceBandLabel(b)}</SlantTab>
             ))}
           </div>
         }>
-          <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
-            {managerFaces(band).map((f) => {
-              const on = photo === f;
+          <div className="flex flex-wrap items-center gap-1.5 mb-3">
+            {MANAGER_FACE_REGIONS.map((r) => {
+              const on = faceRegion === r;
               return (
-                <button key={f} onClick={() => setPhoto(f)} className="relative rounded-lg overflow-hidden flex items-end justify-center transition-transform active:scale-95"
-                  style={{ aspectRatio: "1 / 1", background: on ? `linear-gradient(160deg, ${withAlpha(accent, 0.55)}, ${COLORS.panel2} 75%)` : COLORS.panel2, outline: on ? `2px solid ${accent}` : `1px solid ${COLORS.rule}`, outlineOffset: on ? 1 : 0 }}>
-                  <span className={on ? "" : "opacity-75"}><ManagerPhoto photo={f} size={56} radius={0} transparent /></span>
+                <button key={r} type="button" onClick={() => switchFaces(band, r)} className="text-xs px-2.5 py-1 rounded-full transition-colors"
+                  style={{ background: on ? withAlpha(accent, 0.25) : COLORS.panel2, border: `1px solid ${on ? accent : COLORS.rule}`, color: on ? COLORS.text : COLORS.muted }}>
+                  {faceRegionLabel(r)}{managerFaceRegionForNat(nat) === r ? ` · ${nationLabel(nat)}` : ""}
                 </button>
               );
             })}
           </div>
+          {!managerFaceRegionForNat(nat) && (
+            <p className="text-xs mb-2" style={{ color: COLORS.muted }}>{txj("Todavía no hay caras de {0}: elige entre las que hay.", nationLabel(nat))}</p>
+          )}
+          <FaceCarousel faces={managerFaces(band, faceRegion)} photo={photo} onPick={setPhoto} accent={accent} />
         </Section>
 
         {!editing && <>

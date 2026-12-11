@@ -22,7 +22,7 @@ import { BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { CATEGORY_DATA } from "../data/categories.js";
 import { pickRookieNat, ROOKIE_NAME_POOLS } from "../data/rookieNames.js";
 import { REAL_CREW_CHIEFS, REAL_SPORTING_DIRECTORS, REAL_TECH_DIRECTORS } from "../data/staffRealNames.js";
-import { REGEN_FACE_REGION_BY_NAT } from "../data/regenFaceRegions.js";
+import { REGEN_FACE_REGION_BY_NAT, STAFF_REGEN_FACES, STAFF_FACE_REGION } from "../data/regenFaceRegions.js";
 import { clamp, pick, randInt } from "./random.js";
 import { tx } from "../i18n/index.js";
 import { rosterSize } from "./riders.js";
@@ -851,26 +851,7 @@ export function staffPhotoSlug(member) {
    tramo de edad pasa a una cara más mayor. Región o tramo sin fotos
    todavía → silueta.
    --------------------------------------------------------------------- */
-export const STAFF_REGEN_FACES = {
-  europa_occidental: { joven: 20, medio: 20, veterano: 10 },
-  latinoamerica: { joven: 0, medio: 0, veterano: 0 },
-  europa_central: { joven: 10, medio: 10, veterano: 10 },
-  asia_oriental: { joven: 0, medio: 0, veterano: 0 },
-};
-
-const STAFF_FACE_REGION = {
-  europa_occidental: "europa_occidental",
-  latinoamerica: "latinoamerica",
-  europa_central: "europa_central",
-  europa_nordica: "europa_central",
-  europa_este_balcanes: "europa_central",
-  turquia: "europa_central",
-  oceania: "europa_central",
-  norteamerica: "europa_central",
-  sudafrica: "europa_central",
-  asia_oriental: "asia_oriental",
-  sudeste_asiatico: "asia_oriental",
-};
+export { STAFF_REGEN_FACES };
 
 function hashString(s) {
   let h = 0;
