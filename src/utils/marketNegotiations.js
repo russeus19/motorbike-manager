@@ -1869,7 +1869,13 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
       const currentTeam = neg.fromTeamId ? findTeam(neg.fromTeamId, originCat) : null;
       // Si en su equipo ya no hay sitio para él el año que viene, negocia
       // como quien se ha quedado sin equipo
-      const seatGone = !!currentTeam && neg.kind !== "renewal" && currentTeam.id !== "player" && committedSeatsFor(currentTeam, list, originCat) >= rosterSize(currentTeam);
+      // Bug corregido: con el jugador no se miraba nunca. Si ya había fichado
+      // a dos pilotos para el año que viene, el suyo que acababa contrato
+      // seguía negociando como si tuviera la plaza asegurada y rechazaba
+      // las ofertas que le llegaban hasta quedarse sin equipo.
+      const seatGone = !!currentTeam && neg.kind !== "renewal" && (currentTeam.id === "player"
+        ? playerSeatGone(currentTeam, rider, list, originCat)
+        : committedSeatsFor(currentTeam, list, originCat) >= rosterSize(currentTeam));
       let result = scoreRiderOfferAcceptance(rider, toTeam, riderTerms, { fromCategoryKey: originCat, toCategoryKey: destCat, currentTeam, negotiation: neg, waitingCallUp: resolveCtx.callUpWaiting?.has(neg.riderId), seasonProgress: resolveCtx.seasonProgress, seatGone });
       // Romper un precontrato: solo por una oferta claramente mejor que la
       // que ya firmó
@@ -1908,7 +1914,8 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
         logAdd.push({ round, text: tx("{0} rechaza la propuesta.", neg.riderName) });
         historyAdd.push({ round, actor: "rider", type: "reject" });
         negotiationLog(tx("({0}) piloto rechaza la propuesta", neg.id));
-        if (involvesPlayer) notifications.push({ text: tx("{0} rechaza vuestra propuesta.", neg.riderName), categoryKey: neg.categoryKey });
+        // (una oferta de otro equipo por un piloto vuestro no es "vuestra propuesta")
+        if (involvesPlayer) notifications.push({ text: neg.toTeamId === "player" ? tx("{0} rechaza vuestra propuesta.", neg.riderName) : tx("{0} rechaza la oferta de {1}.", neg.riderName, neg.toTeamName), categoryKey: neg.categoryKey });
       }
     } else if (status === "rider_countered" && neg.toTeamId !== "player") {
       // The other missing transition: the AI is buying and the RIDER
@@ -1966,7 +1973,14 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
       const winner = competitors.reduce((best, n) => (n.riderDecisionScore > best.riderDecisionScore ? n : best), competitors[0]);
       if (winner.toTeamId === "player" || winner.matchHeld) return;
       const playerBid = competitors.find((n) => n.toTeamId === "player");
-      const ownRider = competitors.some((n) => n.fromTeamId === "player");
+      // (si ya no podéis renovarle porque las plazas están cubiertas, no se le hace esperar)
+      const ownRider = competitors.some((n) => {
+        if (n.fromTeamId !== "player") return false;
+        const oc = resolveCtx.originCategoryFor ? resolveCtx.originCategoryFor(n) : n.categoryKey;
+        const pt = resolveCtx.findTeam("player", oc);
+        const r = pt?.riders?.find((x) => x.id === n.riderId);
+        return !(pt && r && playerSeatGone(pt, r, list, oc));
+      });
       if (playerBid || ownRider) holdFor[riderId] = { winner, playerBid };
     });
   }
@@ -2005,7 +2019,8 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
 
     if (!isWinner) {
       negotiationLog(tx("({0}) piloto prefiere otra oferta ({1}, puntuación {2} vs {3}) — negociación perdida", neg.id, winner.toTeamName, winner.riderDecisionScore.toFixed(2), neg.riderDecisionScore.toFixed(2)));
-      if (involvesPlayer) notifications.push({ text: tx("{0} ficha por {1} en vez de por vuestro equipo — había más de un equipo interesado.", neg.riderName, winner.toTeamName), categoryKey: neg.categoryKey });
+      // (solo si pujabais vosotros: que un piloto vuestro elija entre dos ofertas de fuera no os toca)
+      if (neg.toTeamId === "player") notifications.push({ text: tx("{0} ficha por {1} en vez de por vuestro equipo — había más de un equipo interesado.", neg.riderName, winner.toTeamName), categoryKey: neg.categoryKey });
       return { ...neg, status: "failed", log: [...neg.log, { round, text: tx("{0} elige otra oferta.", neg.riderName) }] };
     }
 
@@ -2197,6 +2212,22 @@ export function nextSeasonCommittedRiderCount(team, marketNegotiations, teamId =
   negs.filter((n) => n.toTeamId === teamId && n.kind !== "renewal" && n.riderTerms?.role !== "probador" && (n.status === "confirmed" || active(n)))
     .forEach((n) => committedIds.add(n.riderId));
   return committedIds.size;
+}
+
+/**
+ * ¿Se ha quedado sin plaza en el equipo del jugador para el año que viene?
+ * Sí si está designado para quedar libre, o si acaba contrato, no se le
+ * está renovando y las plazas ya están cubiertas por otros con contrato o
+ * fichajes cerrados (las negociaciones aún abiertas no cuentan: pueden
+ * no salir).
+ */
+function playerSeatGone(team, rider, negs, categoryKey) {
+  if (rider.releasedAtSeasonEnd) return true;
+  if ((rider.contractYears ?? 0) > 1) return false;
+  if (negs.some((n) => n.kind === "renewal" && n.riderId === rider.id && n.toTeamId === team.id && !["failed", "withdrawn"].includes(n.status))) return false;
+  const firm = negs.filter((n) => n.riderId !== rider.id && ["confirmed", "applied"].includes(n.status));
+  const others = { ...team, riders: (team.riders || []).filter((r) => r.id !== rider.id) };
+  return nextSeasonCommittedRiderCount(others, firm, team.id, categoryKey) >= rosterSize(team);
 }
 
 /**
