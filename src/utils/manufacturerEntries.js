@@ -110,11 +110,23 @@ export function brandsInMotoGP(teams) {
   return [...new Set((teams || []).map((t) => t.manufacturer).filter(Boolean))];
 }
 
-/** Marcas que podrían entrar: las candidatas y las que se fueron, que no estén ya. */
-export function entryCandidates(teams, state) {
+/* Una marca que se va pasa al menos REENTRY_COOLDOWN_SEASONS temporadas
+   fuera antes de poder volver. Antes podía anunciar la vuelta al año
+   siguiente y además era la favorita (KTM se fue en la temporada 11 y
+   volvió en la 13). */
+export const REENTRY_COOLDOWN_SEASONS = 3;
+
+/** Marcas que podrían entrar: las candidatas y las que se fueron, que no
+ * estén ya ni se hayan ido hace menos de REENTRY_COOLDOWN_SEASONS. La
+ * entrada se decide durante `season` y se hace efectiva en la siguiente. */
+export function entryCandidates(teams, state, season = null) {
   const present = new Set(brandsInMotoGP(teams));
-  const exited = (state?.history || []).filter((h) => h.kind === "exit").map((h) => h.brand);
-  return [...new Set([...ENTRY_CANDIDATES, ...exited])].filter((b) => MANUFACTURERS[b] && !present.has(b));
+  const exits = (state?.history || []).filter((h) => h.kind === "exit");
+  const exited = exits.map((h) => h.brand);
+  const lastExit = {};
+  exits.forEach((h) => { lastExit[h.brand] = Math.max(lastExit[h.brand] ?? -Infinity, h.season ?? -Infinity); });
+  const coolingDown = (b) => season != null && lastExit[b] != null && season - lastExit[b] < REENTRY_COOLDOWN_SEASONS;
+  return [...new Set([...ENTRY_CANDIDATES, ...exited])].filter((b) => MANUFACTURERS[b] && !present.has(b) && !coolingDown(b));
 }
 
 const isConvertible = (t) => t && t.tier !== "Fábrica";
@@ -194,7 +206,7 @@ export function rollBrandEntry(g) {
 function rollBrandEntryInner(g, state, season) {
   const rolled = { ...state, rolledSeason: season };
   const teams = motogpTeamsOfGame(g);
-  const candidates = entryCandidates(teams, state);
+  const candidates = entryCandidates(teams, state, season);
   if (!teams.length || !candidates.length || Math.random() >= ENTRY_CHANCE) return { state: rolled, notes: [] };
   const brand = weightedBrand(candidates);
   const convertible = teams.filter(isConvertible);

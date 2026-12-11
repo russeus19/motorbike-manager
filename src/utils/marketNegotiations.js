@@ -416,6 +416,7 @@ export function scoreRiderOfferAcceptance(rider, toTeam, terms, ctx) {
     offeredRole: terms.role,
     persuasionBonus: terms.persuasion?.bonus || 0,
     waitingCallUp: !!ctx.waitingCallUp,
+    fromTier: currentTeam?.tier ?? null,
     // Con el año avanzando y sin asiento asegurado, cada vez se es menos
     // exigente (nadie quiere quedarse fuera de la parrilla)
     marketPressure: (ctx.seasonProgress != null && (!currentTeam || (rider.contractYears ?? 0) <= 1)) ? clamp((ctx.seasonProgress - 0.45) * 0.6, 0, 0.3) : 0,

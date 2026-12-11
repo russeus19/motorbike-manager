@@ -58,6 +58,9 @@ const SBK_LADDER = new Set(["r3cup", "sportbike", "supersport", "superbikes"]);
 /** ¿Tiene talento y edad para acabar en MotoGP? (Moto2 / Moto3) */
 /* Puestos de la clasificación con cláusula de ascenso (ver Fase 2) */
 const PROMOTION_CLAUSE_TOP = 3;
+/* Margen con el que una fábrica prefiere al piloto de un satélite frente al
+   suyo que acaba contrato (ver Fase 2) */
+const FACTORY_POACH_MARGIN = 8;
 
 function hasGpFuture(r, fromCategoryKey) {
   const pa = r.pa ?? r.potential ?? 0;
@@ -360,7 +363,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       // contrato (Fase 2.6). Antes un campeón con contrato no subía nunca
       // (8 de 22 campeones de Moto3 repetían en Moto3; un bicampeón de
       // Moto2 acabó en WorldSSP).
-      if ((r.contractYears ?? 0) > 0) {
+      // (el equipo oficial de una marca que deja MotoGP libera a sus
+      // pilotos: pueden irse aunque tengan contrato, como con Suzuki en 2022)
+      if ((r.contractYears ?? 0) > 0 && !t.leavingMotoGP) {
         const rank = riderPosByIdByCategory[ck]?.[r.id];
         const clause = rank && rank <= PROMOTION_CLAUSE_TOP && !lockedRiderIds.has(r.id)
           && (higherCategoriesFor[ck] || []).some((hk) => isFreeAgentEligibleForCategory(r, hk));
@@ -441,6 +446,37 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           log[ck].push({ type: "ascenso", riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text: tx("{0} asciende de {1} a {2} ({3})", newRider.name, CATEGORY_DATA[promo.lk].label, CATEGORY_DATA[ck].label, teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
           log[ck].push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} deja {1}: el equipo apuesta por {2}, que sube de {3}", r.name, teamDisplayName(t), newRider.name, CATEGORY_DATA[promo.lk].label), category: CATEGORY_DATA[ck].label });
           return;
+        }
+      }
+
+      // Equipo de fábrica: antes de renovar a un piloto que acaba contrato
+      // mira a los pilotos de los satélites e independientes de su
+      // categoría (de su marca o de otra), aunque tengan contrato: un
+      // piloto de satélite siempre quiere dar el salto a un oficial
+      // (FACTORY_TEAM_APPEAL) y la fábrica paga más. El satélite cubre
+      // después su plaza (Fase 2/3). Tus pilotos no se tocan.
+      if (t.tier === "Fábrica") {
+        const satCand = (teamsByCategory[ck] || [])
+          .filter((st) => st.id !== t.id && st.tier !== "Fábrica" && st.id !== categoriesData[ck]?.excludeTeamId)
+          .flatMap((st) => st.riders.map((x) => ({ x, st })))
+          .filter(({ x }) => !lockedRiderIds.has(x.id) && !x.isNewTeamThisSeason && !x.retiring && x.id !== r.id)
+          .map((c) => ({ ...c, score: scoreCandidateForTeam(perceivedRiderForAI(c.x, t), t, { categoryKey: ck, teamBudget: t.budget }) }))
+          .sort((a, b) => b.score - a.score)[0];
+        if (satCand && satCand.score > ownScore + FACTORY_POACH_MARGIN && (!bestOutside || satCand.score >= bestOutside.score)
+          && (!promo || satCand.score >= promo.score)) {
+          const offeredSalary = Math.max(satCand.x.salary || 0, Math.round(computeSalary(satCand.x, CATEGORY_DATA[ck].scale) * (1.2 + Math.random() * 0.2)));
+          if (offeredSalary <= t.budget && wouldRiderJoin(satCand.x, t, ck, offeredSalary, {
+            fromCategoryKey: ck, fromTier: satCand.st.tier, bikeAvgOffered: bikeAvgOf(t), currentBikeAvg: bikeAvgOf(satCand.st),
+          })) {
+            teamsByCategory[ck] = teamsByCategory[ck].map((st) => (st.id === satCand.st.id ? { ...st, riders: st.riders.filter((x) => x.id !== satCand.x.id) } : st));
+            pool.push({ ...r, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(t) });
+            const { _awaitingPromotion, ...cleanSat } = satCand.x;
+            const newRider = { ...cleanSat, contractYears: proposedContractYears(satCand.x), salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
+            kept.push(newRider);
+            log[ck].push({ type: "fichaje", riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text: tx("{0} da el salto de {1} al equipo oficial {2}", newRider.name, teamDisplayName(satCand.st), teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
+            log[ck].push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} deja {1}: la fábrica apuesta por {2}", r.name, teamDisplayName(t), newRider.name), category: CATEGORY_DATA[ck].label });
+            return;
+          }
         }
       }
 
