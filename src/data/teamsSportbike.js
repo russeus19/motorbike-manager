@@ -30,7 +30,7 @@ export const SPORTBIKE_TEAMS_DATA = [
   { name: "MTM Kawasaki", nameTemplate: "{sponsor} MTM Kawasaki", logoId: "mtm_kawasaki_spb", tier: "Puntero", slots: 2, manufacturer: "Kawasaki", color: "#4CAF50",
     bike: { aero: 60, chasis: 61, motor: 60, freno: 60, electronica: 61 }, budget: 340000,
     riders: [
-      { name: "Xavier Artigas", photoId: 164, nat: "🇪🇸", age: 23, potential: 76, tecnica: 57, ritmo: 58, adelantamientos: 65, mental: 64, adaptabilidad: 60, fisico: 62, number: 34 },
+      { name: "Xavier Artigas", photoId: 164, nat: "🇪🇸", age: 23, potential: 76, tecnica: 68, ritmo: 69, adelantamientos: 70, mental: 68, adaptabilidad: 64, fisico: 65, number: 34 },
       { name: "Loris Veneman", photoId: 165, nat: "🇳🇱", age: 20, potential: 76, tecnica: 57, ritmo: 55, adelantamientos: 59, mental: 60, adaptabilidad: 53, fisico: 52, number: 71 },
     ] },
 
