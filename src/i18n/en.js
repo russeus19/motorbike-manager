@@ -3116,4 +3116,5 @@ export const EN = {
   "Que me asignen una marca": "Assign me a manufacturer",
   "{0} da el salto de {1} al equipo oficial {2}": "{0} steps up from {1} to the factory team {2}",
   "{0} deja {1}: la fábrica apuesta por {2}": "{0} leaves {1}: the factory bets on {2}",
+  "Carrera profesional": "Career",
 };

@@ -130,7 +130,7 @@ import { ownRiderPlansToRetire, retirementNoticesAfterGp } from "./utils/riderRe
 import { seedInitialBikeConfidence } from "./utils/bikeConfidence.js";
 import { balanceOfPerformanceAfterGp, equalizeRegulatedBikes, regulationsFor, rolloverScale } from "./utils/bikeRegulations.js";
 import { concessionRulesFor, concessionsAfterGp } from "./utils/motogpConcessions.js";
-import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
+import { backfillGameHistories, buildSeasonArchiveEntry, repairCareerArchiveTeams, repairCareerSeasonDrift } from "./utils/seasonArchive.js";
 import { buildLiveRaceSimulation, referenceLapSeconds } from "./utils/liveRace.js";
 import { standingRow } from "./utils/raceLog.js";
 import { applyLoanEvents, endAllLoans, loanCopy, loanCost, makeLoanContext } from "./utils/riderLoans.js";
@@ -1051,7 +1051,7 @@ export default function MotorbikeManager() {
     // faltaban en el historial de cada piloto (y endereza las dañadas por
     // un ascenso de Modo Carrera)
     setGame((g) => {
-      const repaired = syncRiderAges(repairLostRiderAges(backfillGameHistories(repairCareerSeasonDrift(g))));
+      const repaired = syncRiderAges(repairLostRiderAges(backfillGameHistories(repairCareerArchiveTeams(repairCareerSeasonDrift(g)))));
       // Equipos con motos de una marca que ya no está en MotoGP: a otra marca (utils/manufacturerEntries.js)
       const { rehomeNotes = [], ...rehomed } = rehomeOrphanMotoGpTeams(repaired);
       return rehomeNotes.length ? { ...rehomed, notifications: mergeNotificationItems(rehomed.notifications, rehomeNotes.map((text) => ({ type: "market", category: "motogp", text })), rehomed.category) } : rehomed;
@@ -1421,6 +1421,7 @@ export default function MotorbikeManager() {
       const ts = Object.fromEntries(Object.entries(teamStandings || {}).map(([id, v]) => [remapTeamId(id), v]));
       goToMarketWith({ ...offer.team, id: "player" }, newRivals, ts, otherCategories, category, {
         riderStandings, riderWins, riderPodiums, marketNegotiations: remappedNegs,
+        archivePlayer: { category, teamName: teamDisplayName(playerTeam) },
       });
       return;
     }
@@ -1476,6 +1477,7 @@ export default function MotorbikeManager() {
     goToMarketWith(newPlayerTeam, newRivals, ts, nextOtherCats, newCategory, {
       riderStandings: newCatState.riderStandings || {}, riderWins: newCatState.riderWins || {}, riderPodiums: newCatState.riderPodiums || {},
       marketNegotiations: remappedNegs,
+      archivePlayer: { category, teamName: teamDisplayName(playerTeam) },
     });
   }
 
@@ -5054,7 +5056,13 @@ export default function MotorbikeManager() {
     Object.entries(ctxOtherCategories).forEach(([k, v]) => {
       archiveCategoriesData[k] = { teams: v.teams, riderStandings: v.riderStandings, teamStandings: v.teamStandings, riderWins: v.riderWins, riderPodiums: v.riderPodiums };
     });
-    setSeasonArchive([...seasonArchive, buildSeasonArchiveEntry(seasonNumber, archiveCategoriesData, { category: ctxCategory, teamId: "player", teamName: teamDisplayName(ctxPlayerTeam) })]);
+    // Bug corregido: tras aceptar en modo carrera una oferta de otro equipo,
+    // el cambio de equipo se hace antes de este paso y la temporada que
+    // acaba se archivaba con el equipo NUEVO: en Mi trayectoria parecía que
+    // te habías unido a él un año antes. Se archiva con el equipo (y la
+    // categoría) con los que la corriste.
+    const archivePlayer = ctxOverride.archivePlayer || { category: ctxCategory, teamName: teamDisplayName(ctxPlayerTeam) };
+    setSeasonArchive([...seasonArchive, buildSeasonArchiveEntry(seasonNumber, archiveCategoriesData, { category: archivePlayer.category, teamId: "player", teamName: archivePlayer.teamName })]);
 
     // Root-cause fix: a full snapshot of every rider that exists right
     // now, taken before anything moves. Compared at the very end of this
