@@ -337,6 +337,25 @@ export function contractYearsPreference(rider, categoryKey, years) {
 
 export const FACTORY_TEAM_APPEAL = 0.2;
 
+/* Al subir de categoría, lo que espera cobrar no es su sueldo de abajo:
+   sabe lo que se paga arriba. Antes la referencia era lo que cobraba
+   abajo, y cualquier piloto de Moto2 firmaba por MotoGP por su sueldo de
+   Moto2 (un 40-70 % menos de lo justo arriba). */
+export const UPWARD_SALARY_FLOOR = 0.75;
+/* Lo máximo que suma ir a un equipo de más prestigio (lo mismo que un 60 % más de sueldo) */
+const GAP_APPEAL_CAP = 0.3;
+
+/** Sueldo con el que el piloto compara una oferta: el suyo; al bajar de
+ * categoría, lo que se paga allí; al subir, al menos una parte de lo que
+ * se paga arriba. */
+export function joinSalaryReference(rider, categoryKey, fromCategoryKey = categoryKey) {
+  const delta = categoryRankDelta(categoryKey, fromCategoryKey);
+  const destFair = computeSalary(rider, CATEGORY_DATA[categoryKey]?.scale ?? 1);
+  if (delta < 0) return Math.max(1, Math.min(rider.salary || Infinity, destFair));
+  if (delta > 0) return Math.max(1, rider.salary || 0, Math.round(destFair * UPWARD_SALARY_FLOOR));
+  return rider.salary || 1;
+}
+
 export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = {}) {
   const { fromCategoryKey = categoryKey, bikeAvgOffered = 60, currentBikeAvg = 60, isUnemployed = false, seasonsUnsigned = 0, isRenewal = false, years = null } = ctx;
   const personality = riderPersonality(rider);
@@ -364,15 +383,16 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   const gap = teamPrestige - riderPrestige;
   // Y para renovar en su propio equipo pesa poco: quien ya está a gusto
   // en un proyecto (Álex Márquez en Gresini) no lo deja solo por cartel
-  score += isUnemployed ? Math.max(gap * 0.003, -0.08) : isRenewal ? Math.max(gap * 0.009, -0.12) : gap * 0.009;
+  // Con techo: ir a un equipo mucho más grande atrae mucho, pero no tanto
+  // como para que el sueldo deje de contar (antes un equipo de MotoGP le
+  // sacaba 100 puntos de prestigio a cualquiera de Moto2, sumaba +0,9 y
+  // firmaban todos por su sueldo de Moto2)
+  score += isUnemployed ? Math.max(gap * 0.003, -0.08) : isRenewal ? clamp(gap * 0.009, -0.12, GAP_APPEAL_CAP) : Math.min(gap * 0.009, GAP_APPEAL_CAP);
 
   // Salario: puede compensar un proyecto menos atractivo. Quien baja de
   // categoría sabe que allí se cobra menos: lo compara con lo que se
   // paga en esa categoría, no con su sueldo de arriba
-  const goingDown = categoryRankDelta(categoryKey, fromCategoryKey) < 0;
-  let fairSalary = goingDown
-    ? Math.max(1, Math.min(rider.salary || Infinity, computeSalary(rider, CATEGORY_DATA[categoryKey]?.scale ?? 1)))
-    : (rider.salary || 1);
+  let fairSalary = joinSalaryReference(rider, categoryKey, fromCategoryKey);
   // Sin equipo pide menos (rebaja al parado, utils/riders.js)
   if (isUnemployed) {
     const scale = CATEGORY_DATA[categoryKey]?.scale ?? 1;
@@ -543,7 +563,7 @@ export function wouldRiderJoin(rider, team, categoryKey, offeredSalary, ctx = {}
  * is the main driver; a rider who's clearly their team's standout (not
  * just adequate, genuinely better than their teammate) is harder to
  * prise loose than a squad's weaker seat, even at a fair price. */
-export function computeTeamAcceptScore(rider, team, offerAmount, scale) {
+export function computeTeamAcceptScore(rider, team, offerAmount, scale, extra = 0) {
   const marketValue = computeMarketValue(rider, scale);
   const ratio = offerAmount / Math.max(1, marketValue);
   let score = 0.15;
@@ -553,7 +573,21 @@ export function computeTeamAcceptScore(rider, team, offerAmount, scale) {
   const teammateCA = teammates.length ? Math.max(...teammates.map(overallRating)) : overallRating(rider);
   if (overallRating(rider) > teammateCA + 5) score -= 0.15; // their own standout, harder to release regardless of price
 
-  return clamp(score, 0.03, 0.95);
+  // Una sola forma de decidir para el jugador y para la IA (antes la IA
+  // usaba otra en la que un equipo con dinero aceptaba cualquier oferta):
+  //  - cuantos más años le quedan de contrato, más cuesta (2 años, lo normal)
+  score -= Math.max(0, (rider.contractYears ?? 2) - 2) * 0.04;
+  //  - un equipo que aspira a ganar suelta peor a sus pilotos
+  const ambition = team.expectation ? clamp((15 - team.expectation.min) / 15, 0, 1) : 0.4;
+  score -= (ambition - 0.4) * 0.1;
+  //  - el que va justo de dinero vende antes (y el que va sobrado, no)
+  const budget = team.budget ?? 0;
+  score += budget <= 0 ? 0.12 : clamp(0.12 * (1 - budget / Math.max(1, marketValue * 2)), 0, 0.12);
+  //  - y a un piloto a disgusto se le deja ir más fácil
+  const tier = rider.moraleState?.tier;
+  if (tier === "baja" || tier === "muy_baja" || (rider.teamTrust ?? 0) <= -0.35) score += 0.1;
+
+  return clamp(score + extra, 0.03, 0.95);
 }
 
 /** Contract length for a fresh signing — varies with age and how much
@@ -588,7 +622,8 @@ export const INTEREST_LEVELS = [
  * isUnemployed, isRenewal, fromCategoryKey, offeredRole...).
  */
 export function agentBriefing(rider, team, categoryKey, ctx = {}) {
-  const base = rider.salary || 50000;
+  // (al subir de categoría parte de lo que se paga arriba, no de su sueldo de abajo)
+  const base = Math.max(rider.salary || 50000, ctx.isUnemployed || ctx.isRenewal ? 0 : joinSalaryReference(rider, categoryKey, ctx.fromCategoryKey ?? categoryKey));
   const yearsPref = [1, 2, 3, 4].reduce((best, y) => (contractYearsPreference(rider, categoryKey, y) > contractYearsPreference(rider, categoryKey, best) ? y : best), 2);
   const scoreAt = (salary) => computeJoinScore(rider, team, categoryKey, salary, { ...ctx, years: yearsPref });
   const neutral = scoreAt(base);

@@ -6,7 +6,7 @@ import { perceivedRiderForAI } from "./scouting.js";
 import { bikeAvg } from "./bikeDevelopment.js";
 import { moraleTierInfo } from "./riderMorale.js";
 import { riderPrestigeInterest, teamPrestigeAppeal } from "./prestige.js";
-import { computeContinuityScore, computeJoinScore, continuityToRenewalProbability, isPromisingYoung, proposedContractYears, scoreCandidateForTeam } from "./marketAI.js";
+import { computeContinuityScore, computeJoinScore, computeTeamAcceptScore, continuityToRenewalProbability, isPromisingYoung, proposedContractYears, scoreCandidateForTeam } from "./marketAI.js";
 import { thermometerZone } from "./negotiationDialogue.js";
 import { teamDisplayName } from "./teamNaming.js";
 import { buildSeasonHistoryEntry, plansToRetire, teamExpectationTier } from "./seasonHistory.js";
@@ -341,25 +341,10 @@ function negotiationLeverage(negotiation, side) {
   return 0;
 }
 
-/** How hard a team should fight to keep this rider: their share of the
- * team's season points (a rough, already-available proxy for "cuánto
- * pesa dentro del equipo" and "dificultad para sustituirlo" — no new
- * data needed). */
-function riderImportanceToTeam(rider, team, riderStandings) {
-  const teamTotal = team.riders.reduce((s, r) => s + (riderStandings?.[r.id]?.points || 0), 0);
-  if (teamTotal <= 0) return 0.3;
-  const mine = riderStandings?.[rider.id]?.points || 0;
-  return clamp(mine / teamTotal, 0, 1);
-}
-
 /**
  * The current team's response to a compensation offer for one of their
- * contracted riders. Considers market value, remaining contract, the
- * team's own sporting ambition, its budget situation, and how important
- * the rider is to the team right now (points share, a proxy for how
- * hard they'd be to replace). Never random: every accept/reject/counter
- * is the direct result of this score. `riderStandings` is the current
- * category's season standings map, needed to gauge that importance.
+ * contracted riders (see scoreTeamOfferAcceptance below). Never random:
+ * every accept/reject/counter is the direct result of the score.
  */
 /** Piloto que quiere salir: moral baja o muy baja, o sin confianza en su equipo. */
 export function isUnhappy(rider) {
@@ -368,30 +353,26 @@ export function isUnhappy(rider) {
 }
 
 export function scoreTeamOfferAcceptance(rider, fromTeam, offerAmount, scale, riderStandings, negotiation) {
-  const marketValue = computeMarketValue(rider, scale);
-  const importance = riderImportanceToTeam(rider, fromTeam, riderStandings);
-  const contractLeft = rider.contractYears ?? 0;
-  const expectationAmbition = fromTeam.expectation ? clamp((15 - fromTeam.expectation.min) / 15, 0, 1) : 0.4;
-  const budgetPressure = fromTeam.budget < 0 ? 0.25 : clamp(fromTeam.budget / Math.max(1, marketValue * 4), 0, 0.3);
-  const leverage = negotiation ? negotiationLeverage(negotiation, "team") : 0;
-
-  // How far the offer clears fair value, adjusted for how much the team
-  // actually needs to sell (budget pressure) versus how much it needs to
-  // keep winning (ambition + how important this rider already is), plus
-  // whatever momentum this specific back-and-forth has built up.
-  // Un piloto descontento (moral baja o sin confianza en el equipo) se
-  // deja ir más barato: retenerle a disgusto sale caro
-  const unhappy = isUnhappy(rider);
-  const askingPrice = marketValue * (1 + importance * 0.6 + expectationAmbition * 0.4 + contractLeft * 0.08) * (unhappy ? 0.82 : 1);
-  const ratio = (askingPrice > 0 ? offerAmount / askingPrice : 1) + leverage;
-
-  if (ratio >= 1 || budgetPressure >= 0.28) {
-    return { accept: true, counterAmount: null };
+  // Bug corregido: aquí la "presión de presupuesto" iba al revés (subía
+  // con el dinero que tenía el equipo) y un equipo con caja aceptaba
+  // cualquier oferta, hasta 1.000 € por un piloto con dos años de
+  // contrato. Ahora decide con la misma fórmula que la pantalla de
+  // compensación del jugador (computeTeamAcceptScore), más el impulso de
+  // esta negociación: favorable acepta, dudoso pide lo que le haría
+  // aceptar, frío rechaza.
+  const leverage = negotiation ? negotiationLeverage(negotiation, "team") * 0.6 : 0;
+  const scoreAt = (amount) => computeTeamAcceptScore(rider, fromTeam, amount, scale, leverage);
+  const zone = thermometerZone(scoreAt(offerAmount));
+  if (zone === "favorable") return { accept: true, counterAmount: null };
+  if (zone === "frio") return { accept: false, counterAmount: null };
+  let lo = offerAmount;
+  let hi = Math.max(offerAmount, computeMarketValue(rider, scale)) * 3;
+  if (thermometerZone(scoreAt(hi)) !== "favorable") return { accept: false, counterAmount: null };
+  for (let k = 0; k < 14; k++) {
+    const mid = (lo + hi) / 2;
+    if (thermometerZone(scoreAt(mid)) === "favorable") hi = mid; else lo = mid;
   }
-  if (ratio >= 0.7) {
-    return { accept: false, counterAmount: Math.round(askingPrice) };
-  }
-  return { accept: false, counterAmount: null }; // flat rejection, too far off
+  return { accept: false, counterAmount: Math.round(hi / 1000) * 1000 };
 }
 
 /**

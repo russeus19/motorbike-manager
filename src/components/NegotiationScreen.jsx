@@ -7,7 +7,7 @@ import { BroadcastAlert, RAJ, SectionBar, SlantButton, SlantTag } from "./Broadc
 import { NegCard, NegChoice, NegField, NegFigure, NegLabel, NegQuote, NegotiationModal, ZONE_COLOR } from "./NegotiationKit.jsx";
 import { useNarrow } from "./ProfileShell.jsx";
 import { COLORS } from "../data/colors.js";
-import { agentBriefing, riderPersonality } from "../utils/marketAI.js";
+import { agentBriefing, joinSalaryReference, riderPersonality } from "../utils/marketAI.js";
 import { pickNegotiationLine } from "../utils/negotiationDialogue.js";
 import { computeMarketValue, unemployedFairSalary } from "../utils/riders.js";
 import { teamDisplayName } from "../utils/teamNaming.js";
@@ -40,7 +40,10 @@ export function NegotiationScreen({
 }) {
   const personality = riderPersonality(rider);
   const narrow = useNarrow();
-  const baseFairSalary = rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15);
+  // (al subir de categoría se parte de lo que se paga arriba, no de su sueldo de abajo)
+  const baseFairSalary = isRenewal || !rider.salary
+    ? (rider.salary || Math.round(computeMarketValue(rider, scale || 1) * 0.15))
+    : joinSalaryReference(rider, playerCategoryKey || categoryKey, rider._fromCategoryKey || categoryKey);
   // Sin equipo pide menos (rebaja al parado, utils/riders.js)
   const fairSalary = isUnemployed ? Math.min(baseFairSalary, unemployedFairSalary(rider, scale || 1)) : baseFairSalary;
   // Bug fixed (feature request): the screen gave no hint at all of what
