@@ -152,6 +152,11 @@ export function evolveRider(r, ctx) {
     // just much more slowly — never fully frozen, never at full pace either.
     let delta = Math.round(baseRate * profMult * gapFactor * moraleMult * envMult * idleMultiplier) + randInt(-1, 1);
     if (idleMultiplier < 1 && next.age >= 32 && delta >= 0 && gapFactor <= 0) delta = -randInt(0, 1);
+    // Bug corregido: por debajo de los 30 el techo hacía perder nivel a
+    // quien ya estaba por encima de él (Vietti bajaba de 74 a 65 en cuatro
+    // años con 25). Un piloto joven por encima de su potencial deja de
+    // crecer, pero no se hunde: solo le queda la oscilación de cada año.
+    if (next.age < 30 && gapFactor < 0) delta = randInt(-1, 1);
     // Bug corregido: a partir de los 34 la tasa por edad es negativa, y al
     // multiplicarla por la distancia al techo (también negativa en casi
     // todos los veteranos, que están por encima de su potencial) salía

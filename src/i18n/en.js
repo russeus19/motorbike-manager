@@ -3097,4 +3097,11 @@ export const EN = {
   "{0} deja MotoGP: sus equipos pasan a llevar motos de otras marcas.": "{0} leaves MotoGP: its teams switch to other manufacturers' bikes.",
   "{0} deja MotoGP: tu equipo pasa a llamarse {1} y será cliente de {2} la próxima temporada.": "{0} leaves MotoGP: your team becomes {1} and will be a {2} customer team next season.",
   "{0} pasa a llamarse {1} y llevará motos {2} tras la salida de {3}.": "{0} becomes {1} and will run {2} bikes after {3}'s exit.",
+  "Algo ha fallado en esta pantalla": "Something went wrong on this screen",
+  "La partida se guarda sola al empezar cada ronda y durante los grandes premios, así que lo normal es que no hayas perdido nada. Vuelve al menú y carga tu partida.": "Your game saves itself at the start of every round and during Grands Prix, so you most likely haven't lost anything. Go back to the menu and load your game.",
+  "Si vuelve a pasar en el mismo sitio, copia los detalles y envíalos para poder arreglarlo.": "If it happens again in the same place, copy the details and send them so it can be fixed.",
+  "Volver al menú": "Back to menu",
+  "Recargar el juego": "Reload the game",
+  "Copiar detalles del error": "Copy error details",
+  "Detalles copiados": "Details copied",
 };

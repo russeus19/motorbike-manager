@@ -6,7 +6,7 @@ export const FREE_AGENT_LEGENDS_DATA = [
   { name: "Stefan Bradl", photoId: 81, nat: "🇩🇪", age: 37, potential: 30, tecnica: 80, ritmo: 70, adelantamientos: 62, mental: 78, adaptabilidad: 76, fisico: 60 , prestige: 77 , number: 6 },
   { name: "Pol Espargaró", photoId: 82, nat: "🇪🇸", age: 35, potential: 40, tecnica: 80, ritmo: 74, adelantamientos: 73, mental: 73, adaptabilidad: 71, fisico: 67 , prestige: 89 , number: 44 },
   { name: "Lorenzo Savadori", photoId: 83, nat: "🇮🇹", age: 33, potential: 38, tecnica: 76, ritmo: 70, adelantamientos: 66, mental: 70, adaptabilidad: 68, fisico: 70 , prestige: 65 , number: 32 },
-  { name: "Augusto Fernández", photoId: 84, nat: "🇪🇸", age: 29, potential: 55, tecnica: 78, ritmo: 76, adelantamientos: 75, mental: 71, adaptabilidad: 73, fisico: 71 , prestige: 99 , number: 47 },
+  { name: "Augusto Fernández", photoId: 84, nat: "🇪🇸", age: 29, potential: 74, tecnica: 78, ritmo: 76, adelantamientos: 75, mental: 71, adaptabilidad: 73, fisico: 71 , prestige: 99 , number: 47 },
   { name: "Jonás Folger", photoId: 85, nat: "🇩🇪", age: 33, potential: 35, tecnica: 76, ritmo: 68, adelantamientos: 66, mental: 72, adaptabilidad: 70, fisico: 64 , prestige: 75 , number: 25 },
   { name: "Takaaki Nakagami", photoId: 86, nat: "🇯🇵", age: 34, potential: 30, tecnica: 77, ritmo: 73, adelantamientos: 68, mental: 75, adaptabilidad: 73, fisico: 66 , prestige: 84 , number: 30 },
   // Dennis Foggia: ahora en Moto2 ECh (Team Ciatti - Boscoscuro, data/teamsMoto2ECH.js)
@@ -20,7 +20,7 @@ export const FREE_AGENT_LEGENDS_DATA = [
   { name: "Scott Redding", photoId: 122, nat: "🇬🇧", age: 33, potential: 32, tecnica: 76, ritmo: 74, adelantamientos: 71, mental: 69, adaptabilidad: 69, fisico: 67 , prestige: 91 , number: 45 },
   { name: "Bradley Smith", photoId: 123, nat: "🇬🇧", age: 36, potential: 25, tecnica: 69, ritmo: 66, adelantamientos: 64, mental: 70, adaptabilidad: 66, fisico: 61 , prestige: 66 , number: 38 },
   { name: "Jordi Torres", photoId: 124, nat: "🇪🇸", age: 39, potential: 25, tecnica: 69, ritmo: 67, adelantamientos: 64, mental: 64, adaptabilidad: 64, fisico: 62 , prestige: 55 , number: 81 },
-  { name: "Darryn Binder", photoId: 126, nat: "🇿🇦", age: 28, potential: 45, tecnica: 72, ritmo: 70, adelantamientos: 69, mental: 63, adaptabilidad: 65, fisico: 69 , prestige: 46 , number: 15 },
+  { name: "Darryn Binder", photoId: 126, nat: "🇿🇦", age: 28, potential: 68, tecnica: 72, ritmo: 70, adelantamientos: 69, mental: 63, adaptabilidad: 65, fisico: 69 , prestige: 46 , number: 15 },
   { name: "Noah Dettwiler", photoId: 127, nat: "🇨🇭", age: 19, potential: 60, tecnica: 58, ritmo: 61, adelantamientos: 58, mental: 52, adaptabilidad: 55, fisico: 58 , prestige: 20 , number: 55 },
   // WorldWCR-adjacent free agents — real riders, currently unattached
   // to any team. See utils/riderGeneration.js's female regen system for
