@@ -415,7 +415,9 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // Puntero que espera el ascenso: mientras tenga opciones arriba, ni
   // renueva ni se cambia de equipo en su categoría (marketNegotiations,
   // computeCallUpWaiting)
-  if (ctx.waitingCallUp && catDelta <= 0) return ctx.raw ? -1 : 0.03;
+  // (la estrella de un satélite que espera a una fábrica sí escucha a las
+  // fábricas de su categoría: es justo lo que espera)
+  if (ctx.waitingCallUp && catDelta <= 0 && !(catDelta === 0 && team.tier === "Fábrica" && ctx.fromTier !== "Fábrica")) return ctx.raw ? -1 : 0.03;
   if (catDelta > 0) score += clamp(catDelta * 0.15, 0, 0.35);
   else if (catDelta < 0) {
     // Bajar de categoría rara vez tiene sentido para alguien ya asentado

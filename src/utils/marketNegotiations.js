@@ -511,6 +511,10 @@ function weightedPickFromArray(items, weightFn) {
   return items[items.length - 1];
 }
 
+// Margen con el que una fábrica va a por la estrella de un satélite que
+// espera su llamada (el mismo que en el mercado de fin de temporada)
+const FACTORY_CALL_MARGIN = 8;
+
 export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents, round, totalRounds, seasonNumber, scale, marketNegotiations, standingsByCategory = {}, waitingIds = new Set()) {
   // Con la plantilla del año que viene completa, solo se ficha a alguien
   // claramente mejor que el más flojo de los que siguen (mismo listón
@@ -553,7 +557,11 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       const badKept = plan.softKept.filter((r) => isBadSeason(posById[r.id], gridHere) && !isPromisingYoung(r));
       const prospectsBelow = [lowerKey, CROSS_UP_FROM[categoryKey], ...extraFeeders].filter(Boolean)
         .some((k) => (teamsByCategory[k] || []).some((t) => t.riders.some((r) => waitingIds.has(r.id))));
-      const hunting = !urgent && badKept.length > 0 && prospectsBelow;
+      // Fábrica con una estrella de satélite esperando su llamada que es
+      // claramente mejor que uno de los suyos que acaba contrato
+      const satStarWaiting = buyer.tier === "Fábrica" && plan.softKept.length > 0 && allTeamsHere.some((t) => t.tier !== "Fábrica"
+        && t.riders.some((r) => waitingIds.has(r.id) && plan.softKept.some((x) => overallRating(r) >= overallRating(x) + FACTORY_WAIT_GAP)));
+      const hunting = !urgent && ((badKept.length > 0 && prospectsBelow) || satStarWaiting);
       // Sin plaza libre, cambiar a uno de los tuyos es la excepción
       if (Math.random() > heat * (urgent ? 0.9 : hunting ? 0.45 : 0.12)) return;
       const scoreFor = (r) => scoreCandidateForTeam(perceivedRiderForAI(r, buyer), buyer, { categoryKey, teamBudget: buyer.budget });
@@ -577,7 +585,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       allTeamsHere.forEach((t) => {
         if (t.id === buyer.id) return;
         // (y nunca a quien solo piensa en subir de categoría)
-        t.riders.forEach((r) => { if ((r.contractYears ?? 0) <= 1 && !waitingIds.has(r.id) && isEligibleNextSeason(r, categoryKey)) pool.push({ r, team: t, cat: categoryKey }); });
+        // (salvo la estrella de un satélite que espera justo a una fábrica)
+        const factoryCall = buyer.tier === "Fábrica" && t.tier !== "Fábrica";
+        t.riders.forEach((r) => { if ((r.contractYears ?? 0) <= 1 && (!waitingIds.has(r.id) || factoryCall) && isEligibleNextSeason(r, categoryKey)) pool.push({ r, team: t, cat: categoryKey }); });
       });
       // Ascensos durante la temporada: los mejores de la categoría de
       // abajo que acaban contrato (con plaza libre, o como mejora clara)
@@ -669,7 +679,9 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
         // (ni el veterano que ya ha decidido retirarse a final de año)
         .filter((row) => !plansToRetire(row.r, seasonNumber))
         .map((row) => ({ ...row, s: scoreFor(row.r) + formBonus(row) - badSeasonPenalty(row) }))
-        .filter(({ s, cat }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || ((cat === lowerKey || cat === crossKey || extraFeeders.includes(cat)) && s > weakestBadScore + 4));
+        .filter(({ r, s, cat, team }) => urgent || s > weakestOwnScore + UPGRADE_MARGIN || ((cat === lowerKey || cat === crossKey || extraFeeders.includes(cat)) && s > weakestBadScore + 4)
+          // (la fábrica, por la estrella de un satélite que espera su llamada, con menos margen)
+          || (buyer.tier === "Fábrica" && team && team.tier !== "Fábrica" && waitingIds.has(r.id) && s > weakestOwnScore + FACTORY_CALL_MARGIN));
       if (!candidates.length) return;
       // Cada equipo va a por lo mejor que tiene a su alcance: el encaje
       // (ambición, perfil) decide entre candidatos parecidos, nunca por
@@ -869,8 +881,56 @@ export function computeCallUpWaiting({ teamsByCategory, standingsByCategory, neg
     });
     claimed[higher] = (claimed[higher] || 0) + cands.filter((r) => waiting.has(r.id)).length;
   });
+  // Lo mismo dentro de MotoGP: un piloto de un satélite que va entre los
+  // mejores del campeonato y acaba contrato espera a ver si le llama una
+  // fábrica antes de renovar o de irse a otro satélite. Es decisión suya:
+  // espera mientras haya plazas de fábrica a su alcance (libres, o de
+  // pilotos que acaban contrato y son claramente peores o van fatal), y
+  // con las mismas fechas que los ascensos (70 % del año; 85 % si va entre
+  // los tres primeros). Con una oferta de una fábrica sobre la mesa, sigue
+  // esperando.
+  FACTORY_WAIT_CATEGORIES.forEach((ck) => {
+    const teams = teamsByCategory[ck] || [];
+    const factories = teams.filter((t) => t.tier === "Fábrica" && t.id !== "player" && !t.leavingMotoGP);
+    if (!factories.length) return;
+    const stand = standingsByCategory[ck] || {};
+    const pos = positionsFrom(stand);
+    const grid = teams.reduce((n, t) => n + t.riders.length, 0);
+    const cands = [];
+    teams.forEach((t) => {
+      if (t.tier === "Fábrica") return;
+      t.riders.forEach((r) => {
+        if ((r.contractYears ?? 0) > 1 || closed.has(r.id) || waiting.has(r.id)) return;
+        if ((pos[r.id] ?? 99) > FACTORY_WAIT_TOP) return;
+        if (!isEligibleNextSeason(r, ck)) return;
+        cands.push(r);
+      });
+    });
+    if (!cands.length) return;
+    const factoryIds = new Set(factories.map((f) => f.id));
+    const offerFromFactory = (r) => negs.some((n) => n.riderId === r.id && n.kind === "signing" && n.categoryKey === ck && factoryIds.has(n.toTeamId) && !["failed", "withdrawn", "applied"].includes(n.status));
+    let open = 0;
+    const soft = [];
+    factories.forEach((t) => {
+      const p = nextSeasonPlan(t, negs, stand, pos, seasonNumber, round, totalRounds, waiting, ck);
+      open += Math.max(0, p.freeSeats);
+      p.softKept.forEach((x) => soft.push({ rating: overallRating(x), bad: isBadSeason(pos[x.id], grid) && !isPromisingYoung(x) }));
+    });
+    const lateFor = (r) => totalRounds > 0 && round / totalRounds >= ((pos[r.id] ?? 99) <= 3 ? 0.85 : 0.7);
+    [...cands].sort((a, b) => overallRating(b) - overallRating(a)).forEach((r, i) => {
+      if (offerFromFactory(r)) { waiting.add(r.id); return; }
+      if (lateFor(r)) return;
+      const val = overallRating(r);
+      const upgradable = soft.filter((v) => (v.bad ? v.rating - 3 <= val : v.rating + FACTORY_WAIT_GAP < val)).length;
+      if (open + upgradable - i > 0) waiting.add(r.id);
+    });
+  });
   return waiting;
 }
+// Categorías en las que un piloto de satélite espera a una fábrica, y hasta
+// qué puesto del campeonato se considera que puede aspirar a ella
+const FACTORY_WAIT_CATEGORIES = ["motogp"];
+const FACTORY_WAIT_TOP = 6;
 
 /** Plazas comprometidas para el año que viene de un equipo de la IA:
  * pilotos con contrato que sigue (o renovados) que no se van, más los
@@ -925,18 +985,15 @@ function stableRoll(...parts) {
   return (h % 100000) / 100000;
 }
 
-/* Diferencia de media con la que una fábrica espera por la estrella de un
-   satélite (o la estrella espera a la fábrica) en vez de renovar a mitad
-   de temporada. */
+/* La fábrica no cierra todavía la renovación de uno de los suyos si una
+   estrella de un satélite que es claramente mejor (FACTORY_WAIT_GAP) está
+   esperando su llamada: le guarda la plaza, como el equipo de arriba con
+   los punteros de abajo. */
 const FACTORY_WAIT_GAP = 5;
-function factorySeatInPlay(team, rider, teams) {
-  if (!teams.some((x) => x.tier === "Fábrica")) return false;
+function factoryHoldsSeatFor(team, rider, teams, waitingIds) {
+  if (team.tier !== "Fábrica") return false;
   const ovr = overallRating(rider);
-  if (team.tier === "Fábrica") {
-    // (a los pilotos del jugador no se les puede fichar en el mercado de fin de año)
-    return teams.some((x) => x.tier !== "Fábrica" && x.id !== "player" && x.riders.some((y) => overallRating(y) >= ovr + FACTORY_WAIT_GAP && !y.retiring));
-  }
-  return teams.some((x) => x.tier === "Fábrica" && x.id !== "player" && x.riders.some((y) => (y.contractYears ?? 0) <= 1 && overallRating(y) <= ovr - FACTORY_WAIT_GAP));
+  return teams.some((x) => x.tier !== "Fábrica" && x.riders.some((y) => waitingIds.has(y.id) && overallRating(y) >= ovr + FACTORY_WAIT_GAP));
 }
 
 export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStandings, round, totalRounds, seasonNumber, scale, marketNegotiations, waitingIds = new Set(), prospectTargets = new Set()) {
@@ -995,15 +1052,9 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
       // El que espera el ascenso no quiere oír hablar de renovar (y el
       // equipo lo sabe): ya renovará si arriba no hay hueco
       if (!isThisTestRider && waitingIds.has(r.id)) return;
-      // Fábricas y satélites: antes se renovaba a mitad de temporada y lo
-      // firmado ya no se tocaba en el mercado de fin de año, así que una
-      // fábrica nunca llegaba a fichar a la estrella de un satélite
-      // (los satélites ganaban un tercio de los títulos de MotoGP).
-      //  - La fábrica no renueva todavía a un piloto si en un satélite hay
-      //    otro claramente mejor: espera al mercado (transferMarket, Fase 2).
-      //  - La estrella de un satélite no renueva si una fábrica tiene una
-      //    plaza que se libera con un piloto claramente peor que él.
-      if (!isThisTestRider && factorySeatInPlay(t, r, teams)) return;
+      // La fábrica le guarda la plaza a la estrella de un satélite que
+      // espera su llamada (hasta que la estrella deja de esperar)
+      if (!isThisTestRider && factoryHoldsSeatFor(t, r, teams, waitingIds)) return;
       // Si ya tiene cerradas todas sus plazas para el año que viene, no hay sitio
       if (!isThisTestRider) {
         // Compañeros que siguen: contrato largo o renovación en marcha/hecha
