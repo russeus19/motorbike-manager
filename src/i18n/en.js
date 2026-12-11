@@ -3128,4 +3128,5 @@ export const EN = {
   "Pide renegociar su contrato: cobra €{0} y cree que vale al menos €{1}. Mientras no se lo mejores (renovándole), su moral irá a menos.": "Wants to renegotiate their contract: earns €{0} and believes they're worth at least €{1}. Until you improve it (by renewing), their morale will keep dropping.",
   "{0} da por buena la mejora de su contrato.": "{0} is happy with the improved contract.",
   "{0} pide renegociar su contrato: cobra €{1} y cree que vale al menos €{2}. Si no se lo mejoras (renovación desde su ficha), su moral irá a menos.": "{0} wants to renegotiate their contract: earns €{1} and believes they're worth at least €{2}. If you don't improve it (renew from their profile), their morale will keep dropping.",
+  "{0} deja {1}: el equipo no puede pagarle lo que vale": "{0} leaves {1}: the team can't afford what they're worth",
 };

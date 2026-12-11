@@ -540,7 +540,11 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         points, teammatePoints: teammatePts, tier, riderExpectationVerdict, teamExpectationVerdict,
         crashes, injuriesThisSeason: r.injuriesThisSeason || 0, categoryKey: ck,
       });
-      const teamWantsToRenew = Math.random() < continuityToRenewalProbability(continuity);
+      // Lo que le cabe en la nómina (tope de nómina): si no llega al 80 %
+      // de su sueldo justo, no se le puede renovar
+      const renewFair = computeSalary(r, CATEGORY_DATA[ck].scale);
+      const renewRoom = payrollRoom(t, [r.id]);
+      const teamWantsToRenew = renewRoom >= renewFair * 0.8 && Math.random() < continuityToRenewalProbability(continuity);
       // An ambitious rider only settles for staying a fraction as often
       // as a normal one would — most of the time they'd rather test
       // whether somewhere higher comes calling instead of just taking
@@ -551,7 +555,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
 
       if (teamWantsToRenew && riderWillingToStay) {
         const years = isAmbitious ? 1 : proposedContractYears(r);
-        kept.push({ ...r, contractYears: years, salary: Math.round(computeSalary(r, CATEGORY_DATA[ck].scale) * (0.95 + Math.random() * 0.2)) });
+        kept.push({ ...r, contractYears: years, salary: Math.min(Math.round(renewFair * (0.95 + Math.random() * 0.2)), Math.round(renewRoom)) });
         log[ck].push({ type: "renovacion", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} renueva con {1} ({2} temporada{3})", r.name, teamDisplayName(t), years, years === 1 ? "" : "s"), category: CATEGORY_DATA[ck].label });
         return;
       }
@@ -582,7 +586,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       const isRelegation = lowerKey && isFreeAgentEligibleForCategory(r, lowerKey) && r.age <= 26 && genuinelyPoorResult && ["Mala", "Desastrosa"].includes(evalLabelForRetire);
       // (la bajada de categoría, si llega, se cuenta cuando de verdad ficha
       // abajo, con su equipo nuevo; aquí solo sale de su equipo)
-      if (isRelegation || !teamWantsToRenew) {
+      if (renewRoom < renewFair * 0.8 && !isRelegation) {
+        log[ck].push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} deja {1}: el equipo no puede pagarle lo que vale", r.name, teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
+      } else if (isRelegation || !teamWantsToRenew) {
         log[ck].push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} deja {1} tras una temporada {2}", r.name, teamDisplayName(t), tx(evalLabelForRetire).toLowerCase()), category: CATEGORY_DATA[ck].label });
       } else {
         log[ck].push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} decide no continuar en {1} pese a la renovación ofrecida", r.name, teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
@@ -740,9 +746,12 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         if (_awaitingPromotion === "clausula") { riders.push(clean); return; }
         // Solo si aún le queda sitio: durante el año el equipo, contando
         // con perderle, puede haber cerrado ya sus dos plazas
-        if (nonAwaiting + renewedHere < 2 && riderWantsToStay(clean, t, ck) && Math.random() < 0.8) {
+        const fair26 = computeSalary(clean, CATEGORY_DATA[ck].scale);
+        // (sin contar a los punteros que aún esperan, él incluido)
+        const room26 = payrollRoom(t, t.riders.filter((x) => x._awaitingPromotion === true && !riders.some((y) => y.id === x.id)).map((x) => x.id));
+        if (nonAwaiting + renewedHere < 2 && room26 >= fair26 * 0.8 && riderWantsToStay(clean, t, ck) && Math.random() < 0.8) {
           renewedHere += 1;
-          riders.push({ ...clean, contractYears: 1, salary: Math.round(computeSalary(clean, CATEGORY_DATA[ck].scale) * (1 + Math.random() * 0.15)) });
+          riders.push({ ...clean, contractYears: 1, salary: Math.min(Math.round(fair26 * (1 + Math.random() * 0.15)), Math.round(room26)) });
           log[ck].push({ type: "renovacion", riderId: photoIdFor(clean), personId: clean.id, riderName: clean.name, text: tx("{0} renueva con {1} ({2} temporada{3})", clean.name, teamDisplayName(t), 1, ""), category: CATEGORY_DATA[ck].label });
         } else {
           pool.push({ ...clean, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(t) });

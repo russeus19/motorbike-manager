@@ -701,7 +701,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       // Nunca una oferta que el equipo no pueda pagar (ni que le saque la
       // nómina del tope, contando con los que tienen contrato el año que viene)
       if (riderTerms.salary + (teamOfferAmount || 0) > (buyer.budget || 0)) return;
-      if (riderTerms.salary > payrollRoom(buyer, leavingNextSeason(buyer))) return;
+      if (riderTerms.salary > payrollRoom(buyer, leavingNextSeason(buyer)) - pendingSigningsPayroll(buyer.id, [...marketNegotiations, ...created])) return;
 
       created.push(createNegotiation({
         // (a un agente libre se le cuenta la categoría de la que viene)
@@ -737,6 +737,13 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
    año que viene solo cuentan los que siguen con contrato. */
 function leavingNextSeason(team) {
   return (team.riders || []).filter((r) => (r.contractYears ?? 0) <= 1).map((r) => r.id);
+}
+
+/* Sueldos de los fichajes que un equipo ya tiene cerrados o en marcha para
+   el año que viene: también ocupan nómina */
+function pendingSigningsPayroll(teamId, negotiations) {
+  return (negotiations || []).filter((n) => n.toTeamId === teamId && n.kind === "signing" && n.riderTerms?.role !== "probador"
+    && !["failed", "withdrawn", "applied"].includes(n.status)).reduce((s, n) => s + (n.riderTerms?.salary || 0), 0);
 }
 
 /* Posición de cada piloto en la clasificación. */
@@ -1062,11 +1069,15 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
       // recorte (hasta un 20 %); antes el sueldo solo podía subir
       const fairSalary = Math.max(computeSalary(r, scale), (r.salary || 0) * 0.8);
       const lastSalary = lastTry?.riderTerms?.salary ?? 0;
+      // Tope de nómina: lo que le cabe contando con los que siguen el año que
+      // viene; si no llega al 80 % de su sueldo justo, no hay renovación
+      const room = isThisTestRider ? Infinity : payrollRoom(t, [r.id, ...leavingNextSeason(t)]) - pendingSigningsPayroll(t.id, [...marketNegotiations, ...created]);
+      if (room < computeSalary(r, scale) * 0.8) return;
       const riderTerms = {
         // (cada intento mejora un 10 %, pero con techo: antes se encadenaban
         // subidas sobre contraofertas ya infladas y un piloto podía acabar
         // cobrando el doble de su valor)
-        salary: Math.min(Math.max(Math.round(fairSalary * (1 + Math.random() * 0.15)), Math.round(lastSalary * 1.1)), Math.round(Math.max(computeSalary(r, scale) * 1.3, r.salary || 0))),
+        salary: Math.min(Math.max(Math.round(fairSalary * (1 + Math.random() * 0.15)), Math.round(lastSalary * 1.1)), Math.round(Math.max(computeSalary(r, scale) * 1.3, r.salary || 0)), Math.round(room)),
         years: proposedContractYears(r),
         winBonus: 0,
         titleBonus: 0,
@@ -1752,11 +1763,14 @@ function aiEvaluateTeamCounter(rider, buyerTeam, counterAmount, scale, roundsUse
 function aiEvaluateRiderCounter(rider, buyerTeam, counterTerms, scale, roundsUsed) {
   const fairSalary = computeSalary(rider, scale);
   const ratio = fairSalary > 0 ? counterTerms.salary / fairSalary : 1;
-  const budgetOk = !buyerTeam.budget || counterTerms.salary <= buyerTeam.budget * 0.35;
+  // (y que quepa en el tope de nómina, contando con los que siguen)
+  const room = payrollRoom(buyerTeam, [rider.id, ...leavingNextSeason(buyerTeam)]);
+  const budgetOk = (!buyerTeam.budget || counterTerms.salary <= buyerTeam.budget * 0.35) && counterTerms.salary <= room;
   const forced = roundsUsed >= MAX_NEGOTIATION_ROUNDS;
   if (budgetOk && (ratio <= 1.3 || (forced && ratio <= 1.45))) return { decision: "accept" };
-  if (!forced && budgetOk && ratio <= 1.7) {
-    return { decision: "counter", newTerms: { ...counterTerms, salary: Math.round(fairSalary * clamp(1 + (ratio - 1) * 0.5, 1, 1.4)) } };
+  const counterSalary = Math.min(Math.round(fairSalary * clamp(1 + (ratio - 1) * 0.5, 1, 1.4)), Math.round(room));
+  if (!forced && ratio <= 1.7 && counterSalary > (counterTerms.salary || 0) * 0.7 && counterSalary >= fairSalary * 0.8) {
+    return { decision: "counter", newTerms: { ...counterTerms, salary: counterSalary } };
   }
   return { decision: "withdraw" };
 }
