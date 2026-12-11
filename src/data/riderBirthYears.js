@@ -11,7 +11,7 @@
  *    de WorldSBK (resources.worldsbk.com), 2024-2026.
  *  - MotoGP, Moto2 y Moto3: motogp.com, motorsport.com y motorsport-magazin.com.
  *  - Sueltos: crash.net, Wikipedia, thesportsdb.com, motoplanete.com.
- *  - "conocido": pilotos veteranos sin ficha consultada (fecha ampliamente publicada).
+ *  - "edad publicada": solo hay una edad con fecha en una noticia; el año puede ser ±1.
  *  - "SIN VERIFICAR": no se ha encontrado fecha; se mantiene la edad de los datos.
  *
  * Clave: nombre normalizado (sin tildes, en minúsculas), como realCareers.js.
@@ -162,7 +162,7 @@ export const RIDER_BIRTH_YEARS = {
   "david salvador": 2003, // David Salvador · WorldSBK, lista biográfica de inscritos
   "antonio torres": 2007, // Antonio Torres · WorldSBK, lista biográfica de inscritos
   "jeffrey buis": 2001, // Jeffrey Buis · WorldSBK, lista biográfica de inscritos
-  "ferre fleerackers": 2007, // Ferre Fleerackers · SIN VERIFICAR (edad de los datos)
+  "ferre fleerackers": 2007, // Ferre Fleerackers · edad publicada: 16 años en julio de 2023 (euromoto.racing)
   "xavier artigas": 2003, // Xavier Artigas · WorldSBK, lista de inscritos con fecha de nacimiento
   "loris veneman": 2006, // Loris Veneman · WorldSBK, lista biográfica de inscritos
   "matteo vannucci": 2003, // Matteo Vannucci · WorldSBK, lista biográfica de inscritos
@@ -171,7 +171,7 @@ export const RIDER_BIRTH_YEARS = {
   "elia bartolini": 2003, // Elia Bartolini · WorldSBK, lista biográfica de inscritos
   "carter thompson": 2007, // Carter Thompson · WorldSBK, lista biográfica de inscritos
   "marco gaggi": 2003, // Marco Gaggi · WorldSBK, lista biográfica de inscritos
-  "harrison dessoy": 2006, // Harrison Dessoy · SIN VERIFICAR (edad de los datos)
+  "harrison dessoy": 2006, // Harrison Dessoy · edad publicada: 19 años en julio de 2026 (fletcherssolicitors.co.uk)
   "fenton seabright": 2002, // Fenton Seabright · WorldSBK, lista biográfica de inscritos
   "alvaro fuertes": 2008, // Álvaro Fuertes · SIN VERIFICAR (edad de los datos)
   "jose osuna": 2007, // José Osuna · WorldSBK, lista biográfica de inscritos
@@ -186,7 +186,7 @@ export const RIDER_BIRTH_YEARS = {
   "mirko gennai": 2003, // Mirko Gennai · WorldSBK, lista biográfica de inscritos
   "troy sovicka": 2008, // Troy Sovička · WorldSBK, lista biográfica de inscritos
   "juan risueno": 2007, // Juan Risueño · WorldSBK, lista biográfica de inscritos
-  "julian correa": 2007, // Julian Correa · SIN VERIFICAR (edad de los datos)
+  "julian correa": 2008, // Julian Correa · edad publicada: 13 años en 2022 y 16 en mayo de 2025 (Roadracing World)
   "thomas benetti": 2007, // Thomas Benetti · SIN VERIFICAR (edad de los datos)
   "ioannis peristeras": 2006, // Ioannis Peristeras · SIN VERIFICAR (edad de los datos)
   "gabin cazard": 2008, // Gabin Cazard · SIN VERIFICAR (edad de los datos)
@@ -224,7 +224,7 @@ export const RIDER_BIRTH_YEARS = {
   "avalon lewis": 1992, // Avalon Lewis · WorldSBK, lista biográfica de inscritos
   "birgit scheffer": 1996, // Birgit Scheffer · WorldSBK, lista biográfica de inscritos
   "justine pedemonte": 2007, // Justine Pedemonte · SIN VERIFICAR (edad de los datos)
-  "billee fuller": 2004, // Billee Fuller · SIN VERIFICAR (edad de los datos)
+  "billee fuller": 2003, // Billee Fuller · motoplanete.com (20-09-2003)
   "julie ritaine": 2000, // Julie Ritaine · SIN VERIFICAR (edad de los datos)
   "josephine bruno": 2008, // Josephine Bruno · SIN VERIFICAR (edad de los datos)
   "gabrielly lewis": 2003, // Gabrielly Lewis · SIN VERIFICAR (edad de los datos)
@@ -455,31 +455,31 @@ export const RIDER_BIRTH_YEARS = {
   "kakeru okunuki": 2007, // Kakeru Okunuki · R3Cup xlsx
   "romeo moneyron": 2008, // Romeo Moneyron · R3Cup xlsx
   // Libres al empezar
-  "dani pedrosa": 1985, // Dani Pedrosa · conocido
+  "dani pedrosa": 1985, // Dani Pedrosa · Wikipedia (29-09-1985)
   "cal crutchlow": 1985, // Cal Crutchlow · motorsport.com
   "aleix espargaro": 1989, // Aleix Espargaró · motorsport.com
-  "michele pirro": 1986, // Michele Pirro · conocido
+  "michele pirro": 1986, // Michele Pirro · Wikipedia (05-07-1986)
   "stefan bradl": 1989, // Stefan Bradl · motorsport.com
   "pol espargaro": 1991, // Pol Espargaró · motorsport.com
-  "lorenzo savadori": 1993, // Lorenzo Savadori · conocido
-  "augusto fernandez": 1997, // Augusto Fernández · conocido
-  "jonas folger": 1993, // Jonás Folger · conocido
+  "lorenzo savadori": 1993, // Lorenzo Savadori · Wikipedia (04-04-1993)
+  "augusto fernandez": 1997, // Augusto Fernández · Wikipedia (23-09-1997)
+  "jonas folger": 1993, // Jonás Folger · motoplanete.com (13-08-1993)
   "takaaki nakagami": 1992, // Takaaki Nakagami · motorsport.com
   "xabier zurutuza": 2006, // Xabier Zurutuza · motorsport-magazin.com
   "andrea iannone": 1989, // Andrea Iannone · motorsport.com 2026
   "tito rabat": 1989, // Tito Rabat · motorsport.com
   "scott redding": 1993, // Scott Redding · WorldSBK, lista biográfica de inscritos
-  "bradley smith": 1990, // Bradley Smith · conocido
-  "jordi torres": 1987, // Jordi Torres · conocido
+  "bradley smith": 1990, // Bradley Smith · Wikipedia (28-11-1990)
+  "jordi torres": 1987, // Jordi Torres · Wikipedia (27-08-1987)
   "darryn binder": 1998, // Darryn Binder · motorsport.com
-  "noah dettwiler": 2007, // Noah Dettwiler · SIN VERIFICAR (edad de los datos)
+  "noah dettwiler": 2005, // Noah Dettwiler · Wikipedia (26-04-2005)
   "ornella ongaro": 1990, // Ornella Ongaro · WorldSBK, lista biográfica de inscritos
   "ran yochay": 2002, // Ran Yochay · WorldSBK, lista biográfica de inscritos
   "andrea sibaja": 1992, // Andrea Sibaja · WorldSBK, lista biográfica de inscritos
   "nicole van aswegen": 1986, // Nicole van Aswegen · SIN VERIFICAR (edad de los datos)
   "lena kemmer": 2004, // Lena Kemmer · WorldSBK, lista biográfica de inscritos
   "luna hirano": 1999, // Luna Hirano · WorldSBK, lista biográfica de inscritos
-  "jamie hanks-elliott": 2003, // Jamie Hanks-Elliott · SIN VERIFICAR (edad de los datos)
+  "jamie hanks-elliott": 2003, // Jamie Hanks-Elliott · motoplanete.com (2003)
   "krystal silfa": 2004, // Krystal Silfa · SIN VERIFICAR (edad de los datos)
   "sara varon": 2003, // Sara Varon · WorldSBK, lista biográfica de inscritos
   "jessica howden": 2003, // Jessica Howden · WorldSBK, lista biográfica de inscritos
@@ -487,25 +487,25 @@ export const RIDER_BIRTH_YEARS = {
   "elisabetta monti": 2010, // Elisabetta Monti · SIN VERIFICAR (edad de los datos)
   "ginevra minelli": 2009, // Ginevra Minelli · SIN VERIFICAR (edad de los datos)
   "saidatul zakirah": 2008, // Saidatul Zakirah · SIN VERIFICAR (edad de los datos)
-  "tetsuta nagashima": 1992, // Tetsuta Nagashima · conocido
+  "tetsuta nagashima": 1992, // Tetsuta Nagashima · motoplanete.com (02-07-1992)
   "marcel schrotter": 1993, // Marcel Schrötter · WorldSBK, lista biográfica de inscritos
   "bo bendsneyder": 1999, // Bo Bendsneyder · WorldSBK, lista biográfica de inscritos
   "kaito toba": 2000, // Kaito Toba · WorldSBK, lista biográfica de inscritos
   "niki tuuli": 1995, // Niki Tuuli · WorldSBK, lista biográfica de inscritos 2026
   "luke power": 2004, // Luke Power · WorldSBK, lista biográfica de inscritos
-  "twan smits": 2004, // Twan Smits · SIN VERIFICAR (edad de los datos)
+  "twan smits": 2004, // Twan Smits · edad publicada: 22 años en agosto de 2026 (euromoto.racing)
   "yuki kunii": 2003, // Yuki Kunii · motorsport.com
   "jack kennedy": 1987, // Jack Kennedy · WorldSBK, lista biográfica de inscritos 2026
-  "kevin zannoni": 2001, // Kevin Zannoni · conocido
-  "kadir erbay": 2006, // Kadir Erbay · SIN VERIFICAR (edad de los datos)
+  "kevin zannoni": 2000, // Kevin Zannoni · Wikipedia en alemán / everybodywiki (08-09-2000)
+  "kadir erbay": 2006, // Kadir Erbay · everybodywiki (24-08-2006)
   "martim jesus": 2008, // Martim Jesus · StockECH xlsx
   "dirk geiger": 2002, // Dirk Geiger · WorldSBK, lista biográfica de inscritos 2026
-  "luke stapleford": 1991, // Luke Stapleford · SIN VERIFICAR (edad de los datos)
+  "luke stapleford": 1991, // Luke Stapleford · motoplanete.com (1991)
   "daniel mogeda": 2005, // Daniel Mogeda · WorldSBK, lista biográfica de inscritos
-  "oliver svendsen": 2004, // Oliver Svendsen · SIN VERIFICAR (edad de los datos)
-  "leon haslam": 1983, // Leon Haslam · conocido
-  "kyle ryde": 1997, // Kyle Ryde · SIN VERIFICAR (edad de los datos)
-  "bradley ray": 1997, // Bradley Ray · SIN VERIFICAR (edad de los datos)
+  "oliver svendsen": 2004, // Oliver Svendsen · edad publicada: 22 años en julio de 2026 (euromoto.racing)
+  "leon haslam": 1983, // Leon Haslam · Wikipedia (31-05-1983)
+  "kyle ryde": 1997, // Kyle Ryde · Wikipedia (22-07-1997)
+  "bradley ray": 1997, // Bradley Ray · Wikipedia (16-05-1997)
   "alejandra fernandez": 2009, // Alejandra Fernández · SIN VERIFICAR (edad de los datos)
   "zaqhwan zaidi": 1995, // Zaqhwan Zaidi · WorldSBK, lista biográfica de inscritos
 };

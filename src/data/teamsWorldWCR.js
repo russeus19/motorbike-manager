@@ -132,7 +132,7 @@ export const WORLDWCR_FREE_AGENTS = [
   { name: "Avalon Lewis", photoId: 213, nat: "🇳🇿", age: 34, gender: "F", potential: 40, tecnica: 36, ritmo: 42, adelantamientos: 42, mental: 39, adaptabilidad: 44, fisico: 37, number: 21 },
   { name: "Birgit Scheffer", photoId: 229, nat: "🇳🇱", age: 30, gender: "F", potential: 31, tecnica: 32, ritmo: 30, adelantamientos: 30, mental: 29, adaptabilidad: 21, fisico: 32, number: 61 },
   { name: "Justine Pedemonte", photoId: 203, nat: "🇫🇷", age: 19, gender: "F", potential: 58, tecnica: 36, ritmo: 46, adelantamientos: 38, mental: 38, adaptabilidad: 40, fisico: 36, number: 37 },
-  { name: "Billee Fuller", photoId: 205, nat: "🇳🇿", age: 22, gender: "F", potential: 38, tecnica: 27, ritmo: 35, adelantamientos: 25, mental: 31, adaptabilidad: 30, fisico: 26, number: 29 },
+  { name: "Billee Fuller", photoId: 205, nat: "🇳🇿", age: 23, gender: "F", potential: 38, tecnica: 27, ritmo: 35, adelantamientos: 25, mental: 31, adaptabilidad: 30, fisico: 26, number: 29 },
   { name: "Julie Ritaine", photoId: 217, nat: "🇫🇷", age: 26, gender: "F", potential: 35, tecnica: 34, ritmo: 29, adelantamientos: 30, mental: 32, adaptabilidad: 28, fisico: 27, number: 0 },
   { name: "Josephine Bruno", photoId: 221, nat: "🇮🇹", age: 18, gender: "F", potential: 56, tecnica: 40, ritmo: 39, adelantamientos: 36, mental: 39, adaptabilidad: 34, fisico: 34, number: 80 },
   { name: "Gabrielly Lewis", photoId: 223, nat: "🇧🇷", age: 23, gender: "F", potential: 37, tecnica: 29, ritmo: 33, adelantamientos: 32, mental: 25, adaptabilidad: 25, fisico: 24, number: 0 },

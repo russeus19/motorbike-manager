@@ -21,7 +21,7 @@ export const FREE_AGENT_LEGENDS_DATA = [
   { name: "Bradley Smith", photoId: 123, nat: "🇬🇧", age: 36, potential: 25, tecnica: 69, ritmo: 66, adelantamientos: 64, mental: 70, adaptabilidad: 66, fisico: 61 , prestige: 66 , number: 38 },
   { name: "Jordi Torres", photoId: 124, nat: "🇪🇸", age: 39, potential: 25, tecnica: 69, ritmo: 67, adelantamientos: 64, mental: 64, adaptabilidad: 64, fisico: 62 , prestige: 55 , number: 81 },
   { name: "Darryn Binder", photoId: 126, nat: "🇿🇦", age: 28, potential: 68, tecnica: 72, ritmo: 70, adelantamientos: 69, mental: 63, adaptabilidad: 65, fisico: 69 , prestige: 46 , number: 15 },
-  { name: "Noah Dettwiler", photoId: 127, nat: "🇨🇭", age: 19, potential: 60, tecnica: 58, ritmo: 61, adelantamientos: 58, mental: 52, adaptabilidad: 55, fisico: 58 , prestige: 20 , number: 55 },
+  { name: "Noah Dettwiler", photoId: 127, nat: "🇨🇭", age: 21, potential: 60, tecnica: 58, ritmo: 61, adelantamientos: 58, mental: 52, adaptabilidad: 55, fisico: 58 , prestige: 20 , number: 55 },
   // WorldWCR-adjacent free agents — real riders, currently unattached
   // to any team. See utils/riderGeneration.js's female regen system for
   // how newly-generated rookies get their gender; these are hand-authored
@@ -49,7 +49,7 @@ export const FREE_AGENT_LEGENDS_DATA = [
   { name: "Twan Smits", photoId: 250, nat: "🇳🇱", age: 22, gender: "M", scale: 0.32, potential: 65, tecnica: 51, ritmo: 51, adelantamientos: 54, mental: 56, adaptabilidad: 63, fisico: 61, prestige: 41, number: 85 },
   { name: "Yuki Kunii", photoId: 251, nat: "🇯🇵", age: 23, gender: "M", scale: 0.32, potential: 67, tecnica: 61, ritmo: 62, adelantamientos: 55, mental: 53, adaptabilidad: 59, fisico: 58, prestige: 43, number: 92 },
   { name: "Jack Kennedy", photoId: 252, nat: "🇮🇪", age: 39, gender: "M", scale: 0.25, potential: 54, tecnica: 55, ritmo: 54, adelantamientos: 49, mental: 51, adaptabilidad: 59, fisico: 56, prestige: 39, number: 4 },
-  { name: "Kevin Zannoni", photoId: 253, nat: "🇮🇹", age: 25, gender: "M", scale: 0.32, potential: 60, tecnica: 49, ritmo: 49, adelantamientos: 55, mental: 60, adaptabilidad: 57, fisico: 60, prestige: 40, number: 21 },
+  { name: "Kevin Zannoni", photoId: 253, nat: "🇮🇹", age: 26, gender: "M", scale: 0.32, potential: 60, tecnica: 49, ritmo: 49, adelantamientos: 55, mental: 60, adaptabilidad: 57, fisico: 60, prestige: 40, number: 21 },
   { name: "Kadir Erbay", photoId: 254, nat: "🇹🇷", age: 20, gender: "M", scale: 0.32, potential: 65, tecnica: 48, ritmo: 57, adelantamientos: 51, mental: 52, adaptabilidad: 50, fisico: 48, prestige: 36, number: 41 },
   { name: "Martim Jesus", photoId: 255, nat: "🇵🇹", age: 18, gender: "M", scale: 0.32, potential: 72, tecnica: 57, ritmo: 44, adelantamientos: 56, mental: 54, adaptabilidad: 59, fisico: 48, prestige: 38, number: 58 },
   { name: "Dirk Geiger", photoId: 256, nat: "🇩🇪", age: 24, gender: "M", scale: 0.32, potential: 65, tecnica: 58, ritmo: 61, adelantamientos: 52, mental: 58, adaptabilidad: 56, fisico: 51, prestige: 41, number: 60 },

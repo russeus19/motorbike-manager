@@ -101,7 +101,7 @@ export const SPORTBIKE_TEAMS_DATA = [
     bike: { aero: 43, chasis: 44, motor: 43, freno: 43, electronica: 44 }, budget: 165000,
     riders: [
       { name: "Juan Risueño", photoId: 186, nat: "🇪🇸", age: 19, potential: 50, tecnica: 48, ritmo: 49, adelantamientos: 44, mental: 46, adaptabilidad: 41, fisico: 42, number: 39 },
-      { name: "Julian Correa", photoId: 187, nat: "🇺🇸", age: 19, potential: 50, tecnica: 41, ritmo: 42, adelantamientos: 49, mental: 48, adaptabilidad: 44, fisico: 46, number: 40 },
+      { name: "Julian Correa", photoId: 187, nat: "🇺🇸", age: 18, potential: 50, tecnica: 41, ritmo: 42, adelantamientos: 49, mental: 48, adaptabilidad: 44, fisico: 46, number: 40 },
     ] },
   { name: "MMR", nameTemplate: "{sponsor} MMR", logoId: "mmr_spb", tier: "Independiente", slots: 2, manufacturer: "Aprilia", color: "#f36e49",
     bike: { aero: 42, chasis: 43, motor: 42, freno: 42, electronica: 43 }, budget: 160000,
