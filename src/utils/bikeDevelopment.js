@@ -1,4 +1,4 @@
-import { aiSpendingReserve } from "./economy.js";
+import { aiSpendingReserve, factoryUpkeep, seasonRoundCount } from "./economy.js";
 import { managerProjectCostFactor, managerProjectRiskDelta } from "./managerProfile.js";
 import { AREA_BASE, AREA_PRIMARY_PAIR, AREA_SECONDARY_PAIR, AREA_WEIGHT, BIKE_AREA_KEYS } from "../data/bikeAreas.js";
 import { projectBlockReason, projectGainMult, rolloverScale, specAreas, teamCategoryKey } from "./bikeRegulations.js";
@@ -900,6 +900,14 @@ export function aiConsiderFacilityUpgrade(team, scale, categoryKey = null) {
   const kind = team.staffMembers ? "factory" : (factory.level <= staff.level ? "factory" : "staff");
   const spec = canStartFacilityUpgrade(normalized, kind, normalized.budget, scale);
   if (!spec || spec.money > spare) return normalized;
+  // Una fábrica más grande cuesta más cada GP: solo amplía si, además de
+  // la obra, le sobra para dos temporadas del mantenimiento de más (antes
+  // miraba solo la obra; el nivel medio en Moto2 pasaba de 43 a 65 y el
+  // mantenimiento casi se duplicaba hasta ahogar a los equipos)
+  if (kind === "factory") {
+    const extraUpkeep = factoryUpkeep({ factory: { level: factory.level + spec.gain } }, scale) - factoryUpkeep({ factory }, scale);
+    if (spec.money + extraUpkeep * seasonRoundCount(categoryKey) * 2 > spare) return normalized;
+  }
   const started = startFacilityUpgrade(normalized, kind, spec);
   return { ...started, budget: (normalized.budget || 0) - spec.money };
 }
@@ -919,10 +927,18 @@ export function aiConsiderFacilityUpgrade(team, scale, categoryKey = null) {
  * is raised for this — a rival quietly downsizing its own facilities
  * isn't something the player can act on or needs to track, unlike a
  * sponsor leaving or a promotion, which do surface. */
+// Bug corregido: solo reducía con el presupuesto a 0, pero el propietario
+// no deja que un equipo de la IA baje del 25 % de su presupuesto
+// (raceWeekend.js), así que no lo hacía nunca y se quedaba atrapado en
+// ese suelo pagando una fábrica que no podía mantener. Ahora reduce
+// cuando va justo: por debajo de la mitad de su presupuesto de referencia.
+const AI_DOWNGRADE_BUDGET_SHARE = 0.5;
 export function aiConsiderFacilityDowngrade(team, scale, notifQueue, categoryKey) {
   const { factory, staff } = ensureRD(team);
   const normalized = { ...team, factory, staff };
-  if ((normalized.budget || 0) > 0) return normalized; // not actually struggling this race
+  const target = normalized.budgetTarget ?? 0;
+  const struggling = target > 0 ? (normalized.budget || 0) < target * AI_DOWNGRADE_BUDGET_SHARE : (normalized.budget || 0) <= 0;
+  if (!struggling) return normalized; // not actually struggling this race
   if (Math.random() > 0.12) return normalized;
   const kind = team.staffMembers ? "factory" : (factory.level >= staff.level ? "factory" : "staff");
   const spec = canStartFacilityDowngrade(normalized, kind, scale);
