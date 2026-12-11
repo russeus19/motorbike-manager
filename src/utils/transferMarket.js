@@ -538,7 +538,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         : null;
       const continuity = computeContinuityScore(r, t, {
         points, teammatePoints: teammatePts, tier, riderExpectationVerdict, teamExpectationVerdict,
-        crashes, injuriesThisSeason: r.injuriesThisSeason || 0, categoryKey: ck,
+        crashes, injuriesThisSeason: r.injuriesThisSeason || 0, categoryKey: ck, position: riderPosById?.[r.id],
       });
       // Lo que le cabe en la nómina (tope de nómina): si no llega al 80 %
       // de su sueldo justo, no se le puede renovar
@@ -749,7 +749,10 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         const fair26 = computeSalary(clean, CATEGORY_DATA[ck].scale);
         // (sin contar a los punteros que aún esperan, él incluido)
         const room26 = payrollRoom(t, t.riders.filter((x) => x._awaitingPromotion === true && !riders.some((y) => y.id === x.id)).map((x) => x.id));
-        if (nonAwaiting + renewedHere < 2 && room26 >= fair26 * 0.8 && riderWantsToStay(clean, t, ck) && Math.random() < 0.8) {
+        // (en Moto2, a un veterano de 26 o más fuera de los cinco primeros se
+        // le renueva menos: Moto2 es para formar pilotos)
+        const stay26 = ck === "moto2" && clean.age >= 26 && (riderPosByIdByCategory.moto2?.[clean.id] ?? 99) > 5 ? 0.4 : 0.8;
+        if (nonAwaiting + renewedHere < 2 && room26 >= fair26 * 0.8 && riderWantsToStay(clean, t, ck) && Math.random() < stay26) {
           renewedHere += 1;
           riders.push({ ...clean, contractYears: 1, salary: Math.min(Math.round(fair26 * (1 + Math.random() * 0.15)), Math.round(room26)) });
           log[ck].push({ type: "renovacion", riderId: photoIdFor(clean), personId: clean.id, riderName: clean.name, text: tx("{0} renueva con {1} ({2} temporada{3})", clean.name, teamDisplayName(t), 1, ""), category: CATEGORY_DATA[ck].label });

@@ -624,14 +624,35 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
           const srcTeams = teamsByCategory[srcKey] || [];
           const srcPos = positionsFrom(standingsByCategory[srcKey] || {});
           const gridSize = srcTeams.reduce((n, t) => n + t.riders.length, 0);
+          // Un piloto con nivel de MotoGP (de la mitad buena de la parrilla) y
+          // edad para seguir no se va a WorldSBK a mitad de año: espera al
+          // mercado de fin de temporada, donde MotoGP elige primero. Antes
+          // WorldSBK se llevaba en verano a pilotos de 81-85 con 24-27 años
+          const srcMedian = srcKey === "motogp" ? medianRating(srcTeams) : Infinity;
           srcTeams.forEach((t) => t.riders.forEach((r) => {
             if ((r.contractYears ?? 0) > 1 || waitingIds.has(r.id)) return;
             const seatGone = committedSeatsFor(t, [...marketNegotiations, ...created], srcKey) >= rosterSize(t);
             if (!seatGone && (!isPoorSeason(srcPos[r.id], gridSize) || isPromisingYoung(r))) return;
+            if (r.age <= 31 && overallRating(r) >= srcMedian) return;
             const tagged = { ...r, _fromCategoryKey: srcKey };
             if (isEligibleNextSeason(r, categoryKey)) pool.push({ r: tagged, team: t, cat: srcKey });
           }));
         });
+      }
+      // El salto natural de un veterano de Moto2 sin futuro en MotoGP: al
+      // Superbike (Bulega, Lowes, Vierge, Montella...). Antes casi ninguno
+      // se iba y Moto2 envejecía; desde mitad de año, los de 25 o más que
+      // acaban contrato y no están entre los cinco primeros son candidatos
+      // de WorldSBK y WorldSSP
+      if ((categoryKey === "superbikes" || categoryKey === "supersport") && round / totalRounds >= 0.4) {
+        const m2Pos = positionsFrom(standingsByCategory.moto2 || {});
+        (teamsByCategory.moto2 || []).forEach((t) => t.riders.forEach((r) => {
+          if ((r.contractYears ?? 0) > 1 || waitingIds.has(r.id) || r.age < 25 || (m2Pos[r.id] ?? 99) <= 5) return;
+          if (r.age <= 26 && (r.pa ?? 0) >= 76) return; // (aún puede llegar a MotoGP)
+          if (pool.some((x) => x.r.id === r.id)) return;
+          const tagged = { ...r, _fromCategoryKey: "moto2" };
+          if (isEligibleNextSeason(r, categoryKey)) pool.push({ r: tagged, team: t, cat: "moto2" });
+        }));
       }
       // Lo que está haciendo esta temporada también cuenta (la valoración
       // base solo mira el año pasado): un puntero de ahora se cotiza
@@ -746,6 +767,12 @@ function pendingSigningsPayroll(teamId, negotiations) {
     && !["failed", "withdrawn", "applied"].includes(n.status)).reduce((s, n) => s + (n.riderTerms?.salary || 0), 0);
 }
 
+/* Media de la parrilla (mediana de las medias de sus pilotos) */
+function medianRating(teams) {
+  const v = (teams || []).flatMap((t) => t.riders.map(overallRating)).sort((a, b) => a - b);
+  return v.length ? v[Math.floor(v.length / 2)] : Infinity;
+}
+
 /* Posición de cada piloto en la clasificación. */
 /** Saltos entre escaleras hacia arriba que se dan en el paddock real */
 const CROSS_UP_FROM = { motogp: "superbikes" };
@@ -788,7 +815,7 @@ function aiRenewalIntent(t, r, riderStandings, posById, seasonNumber) {
   const continuity = computeContinuityScore(r, t, {
     points, teammatePoints: teammatePts, tier, riderExpectationVerdict, teamExpectationVerdict: null,
     crashes: r.crashesThisSeason || 0, injuriesThisSeason: r.injuriesThisSeason || 0,
-    categoryKey: t.categoryKey, ageAhead: 1,
+    categoryKey: t.categoryKey, ageAhead: 1, position: posById[r.id],
   });
   return stableRoll(r.id, t.id, seasonNumber) <= continuityToRenewalProbability(continuity, false);
 }

@@ -127,6 +127,12 @@ export function computeContinuityScore(rider, team, ctx) {
   if (rider.age >= 37) score -= 10;
   // En las canteras, quien se pasa de edad sin haber subido deja sitio
   score -= Math.min(42, canteraYearsOver({ age: rider.age + (ctx.ageAhead || 0) }, ctx.categoryKey) * 14);
+  // Moto2 es una categoría de formación: desde los 26, quien no está entre
+  // los cinco primeros deja sitio a los jóvenes. Antes casi todos seguían
+  // (el 82 % de los de 25 o más repetía) y Moto2 envejecía y subía de nivel
+  // temporada a temporada (de 22,9 a 25,4 años de media en cinco)
+  const ageNext = rider.age + (ctx.ageAhead || 0);
+  if (ctx.categoryKey === "moto2" && ageNext >= 26 && !((ctx.position ?? 99) <= 5)) score -= ageNext >= 28 ? 16 : ageNext === 27 ? 11 : 6;
 
   // Evolución durante la temporada — aproximada por el margen de mejora
   // que todavía le queda (un piloto que ya toca su techo aporta menos
@@ -256,6 +262,8 @@ export function scoreCandidateForTeam(rider, team, ctx) {
   if (rider.age >= 40) score -= 22;
   // Un equipo de cantera busca chavales, no a quien ya se ha pasado de edad
   score -= Math.min(30, canteraYearsOver(rider, ctx.categoryKey) * 10);
+  // Moto2 ficha futuro: un veterano cuenta menos
+  if (ctx.categoryKey === "moto2" && rider.age >= 26) score -= rider.age >= 28 ? 8 : 4;
 
   score += ((rider.morale ?? 60) - 50) * 0.08;
   if (Number.isFinite(rider.salary) && teamBudget) {
