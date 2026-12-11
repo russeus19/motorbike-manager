@@ -65,7 +65,8 @@ export function bikeCharacter(team, categoryKey) {
   // Lo desarrollado hacia un lado se queda en la moto: si se hizo a medida
   // de un piloto, el que llegue con otro estilo lo notará
   const dev = b ? clamp((((b.motor ?? 0) + (b.freno ?? 0)) - ((b.chasis ?? 0) + (b.aero ?? 0))) / 2 * 0.15, -1, 1) : 0;
-  return base + dev;
+  // Lo que ha cambiado de carácter la moto de este año (rolloverBike)
+  return base + dev + (team.specDrift || 0);
 }
 
 /** Hasta dónde puede llegar su confianza con esa moto (60-100). */

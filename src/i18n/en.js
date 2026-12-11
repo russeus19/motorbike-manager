@@ -3123,4 +3123,6 @@ export const EN = {
   "{0} deja {1}: la fábrica apuesta por {2}": "{0} leaves {1}: the factory bets on {2}",
   "Carrera profesional": "Career",
   "{0} rechaza la oferta de {1}.": "{0} turns down the offer from {1}.",
+  "{0} asciende de {1} a {2} ({3}); su equipo cobra €{4} por su contrato": "{0} moves up from {1} to {2} ({3}); their team receives €{4} for the contract",
+  "{0} da el salto de {1} al equipo oficial {2}; {1} cobra €{3} por su contrato": "{0} steps up from {1} to the factory team {2}; {1} receives €{3} for the contract",
 };
