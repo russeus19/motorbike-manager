@@ -1,5 +1,5 @@
 import { raceMainRoundsFor } from "../data/categoryCalendar.js";
-import { plansToRetire } from "./seasonHistory.js";
+import { plansToRetire, RETIREMENT_START_AGE } from "./seasonHistory.js";
 
 /* Retirada de los pilotos del jugador.
 
@@ -11,14 +11,14 @@ import { plansToRetire } from "./seasonHistory.js";
    casco, tenga o no contrato. */
 
 /** ¿Ha decidido este piloto tuyo dejarlo a final de temporada? Hasta los
- * 38 cumple el contrato que tenga firmado; a partir de ahí, ni eso. */
+ * 36 cumple el contrato que tenga firmado; a partir de ahí, ni eso. */
 export function ownRiderPlansToRetire(rider, seasonNumber) {
   if (!rider) return false;
   if (rider.retiring) return true;
   const nextAge = (rider.age ?? 0) + 1;
-  if (nextAge < 35) return false;
-  if (nextAge < 39 && (rider.contractYears ?? 0) > 1) return false;
-  return plansToRetire(rider, seasonNumber, 35);
+  if (nextAge < RETIREMENT_START_AGE) return false;
+  if (nextAge < 37 && (rider.contractYears ?? 0) > 1) return false;
+  return plansToRetire(rider, seasonNumber, RETIREMENT_START_AGE);
 }
 
 /** Primera ronda (semana del calendario principal) en la que se anuncian

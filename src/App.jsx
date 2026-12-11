@@ -5396,7 +5396,7 @@ export default function MotorbikeManager() {
       // Y un piloto joven (regen o real) que ya ha corrido, tras tres
       // temporadas en blanco, cuelga el casco (si no, la bolsa se llena de
       // pilotos sin futuro que nunca se retiran: shouldRetire solo mira
-      // a partir de los 35)
+      // a partir de los 33)
       const youngGivesUp = (bumped.age ?? 30) < 35 && bumped.seasonsUnsigned >= 3;
       if (youngGivesUp || shouldRetire(bumped, retireCtx)) {
         retiredIds.add(bumped.id);

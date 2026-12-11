@@ -98,7 +98,7 @@ export function instantiateTeams(categoryKey) {
 // Potencial por niveles. El tope del sorteo normal es 86: un fenómeno
 // (87-95) no sale de aquí, sino como mucho uno por clase y no todas las
 // temporadas (ver generateRookieClass).
-//   base 45% · proyecto 35% · talento 20%  → media ~66
+//   base 40% · proyecto 35% · talento 25%  → media ~68
 // Antes la media era 57 (la cantera real del juego tiene 69) y, como
 // además se generaban justo los que hacían falta, todos tenían asiento:
 // las categorías de abajo se llenaban de pilotos flojos y no había
@@ -107,8 +107,8 @@ export function instantiateTeams(categoryKey) {
 export const PHENOM_POTENTIAL = [87, 95];
 function rollRookiePotential() {
   const roll = Math.random();
-  if (roll < 0.45) return randInt(50, 64); // base: la mayoría se queda por el camino
-  if (roll < 0.80) return randInt(65, 75); // proyecto: puede subir una o dos categorías
+  if (roll < 0.40) return randInt(50, 64); // base: la mayoría se queda por el camino
+  if (roll < 0.75) return randInt(65, 75); // proyecto: puede subir una o dos categorías
   return randInt(76, 86); // talento: candidato a llegar arriba
 }
 
@@ -229,14 +229,17 @@ export function makeRookie(scale, categoryKey, gender = "M", opts = {}) {
  *
  * Los debutantes van a la bolsa de libres: el director deportivo los
  * ve (en parte) en su panel y el mercado los ficha como a cualquiera. */
+// extra: novatos de más cada año, haya o no huecos (los equipos eligen y
+// en partidas largas no se agota el talento). phenom: probabilidad de que
+// la hornada de esa cantera traiga un fenómeno (potencial 87-95): ~1,5 al
+// año entre todas (antes uno como mucho, y solo la mitad de los años).
 const ENTRY_CLASSES = {
-  moto4ec: { turnover: 0.3, min: 6, max: 18, fallback: 12 },
-  moto3junior: { turnover: 0.1, min: 2, max: 8, fallback: 4 },
-  r3cup: { turnover: 0.15, min: 3, max: 9, fallback: 5 },
-  worldwcr: { turnover: 0.08, min: 2, max: 5, fallback: 3 },
+  moto4ec: { turnover: 0.3, min: 6, max: 18, fallback: 12, extra: 4, phenom: 0.6 },
+  moto3junior: { turnover: 0.1, min: 2, max: 8, fallback: 4, extra: 2, phenom: 0.45 },
+  r3cup: { turnover: 0.15, min: 3, max: 9, fallback: 5, extra: 2, phenom: 0.3 },
+  worldwcr: { turnover: 0.08, min: 2, max: 5, fallback: 3, extra: 1, phenom: 0.2 },
 };
 const MIXED_LADDER_FEMALE_SHARE = 0.08;
-const PHENOM_CHANCE_PER_CLASS = 0.5;
 
 /** Relevo que ya espera en la bolsa para una cantera: pilotos libres que
  * el año que viene aún podrán correr en ella. Cada piloto cuenta para una
@@ -270,7 +273,7 @@ export function entryBenchFor(categoryKey, freeAgents) {
 
 function rookieClassSize(categoryKey, cfg, ctx) {
   const teams = ctx?.teamsByCategory?.[categoryKey];
-  if (!teams?.length) return clamp(cfg.fallback + randInt(-1, 1), cfg.min, cfg.max);
+  if (!teams?.length) return clamp(cfg.fallback + randInt(-1, 1), cfg.min, cfg.max) + (cfg.extra || 0);
   const seats = teams.reduce((sum, t) => sum + rosterSize(t), 0);
   const riders = teams.flatMap((t) => t.riders || []);
   const emptySeats = Math.max(0, seats - riders.length);
@@ -281,20 +284,19 @@ function rookieClassSize(categoryKey, cfg, ctx) {
   // los reales, con un mínimo fijo por cantera: se generaban 23-30 al año
   // con decenas de pilotos sin equipo en la bolsa)
   // Un 30 % más de los que hacen falta: los equipos eligen
-  return clamp(Math.round(expected * ROOKIE_SURPLUS - waiting), 0, Math.round(cfg.max * ROOKIE_SURPLUS));
+  return clamp(Math.round(expected * ROOKIE_SURPLUS - waiting), 0, Math.round(cfg.max * ROOKIE_SURPLUS)) + (cfg.extra || 0);
 }
 const ROOKIE_SURPLUS = 1.3;
 
 export function generateRookieClass(seasonNumber, ctx = null) {
   const sizes = {};
   Object.entries(ENTRY_CLASSES).forEach(([ck, cfg]) => { sizes[ck] = rookieClassSize(ck, cfg, ctx); });
-  const total = Object.values(sizes).reduce((a, n) => a + n, 0);
-  const phenomAt = total > 0 && Math.random() < PHENOM_CHANCE_PER_CLASS ? randInt(0, total - 1) : -1;
   const rookies = [];
   Object.entries(sizes).forEach(([ck, n]) => {
+    const phenomAt = n > 0 && Math.random() < (ENTRY_CLASSES[ck].phenom || 0) ? randInt(0, n - 1) : -1;
     for (let i = 0; i < n; i++) {
       const gender = ck === "worldwcr" || Math.random() < MIXED_LADDER_FEMALE_SHARE ? "F" : "M";
-      const rookie = makeRookie(CATEGORY_DATA[ck].scale, ck, gender, { phenom: rookies.length === phenomAt });
+      const rookie = makeRookie(CATEGORY_DATA[ck].scale, ck, gender, { phenom: i === phenomAt });
       rookies.push({ ...rookie, _rookieClassSeason: seasonNumber, _rookieClassSharedCategories: [ck] });
     }
   });
