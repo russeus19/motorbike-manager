@@ -3104,4 +3104,5 @@ export const EN = {
   "Recargar el juego": "Reload the game",
   "Copiar detalles del error": "Copy error details",
   "Detalles copiados": "Details copied",
+  "Carrera profesional": "Career",
 };

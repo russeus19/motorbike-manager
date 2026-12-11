@@ -254,7 +254,7 @@ export function CareerHistoryPanel({ career, accent }) {
     return [txj("{0} ({1})", h.teamName, cat), h.position ? ordinal(h.position) : null, mainGradeLabel(h.grade), dec].filter(Boolean).join(" · ");
   };
   return (
-    <Panel title={tx("Carrera")} icon={Landmark} accent={accent}>
+    <Panel title={tx("Carrera profesional")} icon={Landmark} accent={accent}>
       <div className="flex items-end justify-between gap-2 mb-1.5">
         <span className="text-sm" style={{ color: COLORS.text }}>{txj("Reputación · {0}", reputationLabel(career.reputation))}</span>
         <span className="text-lg font-bold leading-none" style={{ ...DISPLAY, color: accent }}>{career.reputation}</span>
