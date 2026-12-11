@@ -75,6 +75,10 @@ export function needsTeamCompensation(rider, fromTeamId, toTeamId) {
   // negociación del jugador) un piloto en su último año firma para la
   // temporada siguiente sin traspaso — el contrato acaba antes de que el
   // fichaje se aplique. Solo hay que pagar si le quedan más años.
+  // Designado para quedar libre: su equipo ya le ha dejado ir (y pagó la
+  // rescisión). Antes las ofertas por él se quedaban esperando a que el
+  // jugador aceptara una compensación, y el piloto perdía otros equipos.
+  if (rider.releasedAtSeasonEnd) return false;
   return (rider.contractYears ?? 0) > 1;
 }
 
@@ -1813,6 +1817,12 @@ export function resolvePendingNegotiations(negotiations, round, resolveCtx) {
 
     negotiationLog(`(${neg.id}) tick — status=${status}, rider=${neg.riderName}, buyer=${neg.toTeamName}, rounds=${roundsUsed}`);
 
+    // Partidas guardadas: una oferta por un piloto vuestro designado para
+    // quedar libre que seguía esperando vuestra respuesta pasa directa a él
+    if (status === "pending_team" && neg.fromTeamId === "player" && rider.releasedAtSeasonEnd) {
+      status = "pending_rider";
+      teamOfferAmount = null;
+    }
     if (status === "pending_team" && teamOfferAmount != null && neg.fromTeamId !== "player") {
       const fromTeam = findTeam(neg.fromTeamId, originCat);
       const result = fromTeam ? scoreTeamOfferAcceptance(rider, fromTeam, teamOfferAmount, scale, riderStandings, neg) : { accept: true, counterAmount: null };
