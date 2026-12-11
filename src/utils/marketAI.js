@@ -132,7 +132,7 @@ export function computeContinuityScore(rider, team, ctx) {
   // (el 82 % de los de 25 o más repetía) y Moto2 envejecía y subía de nivel
   // temporada a temporada (de 22,9 a 25,4 años de media en cinco)
   const ageNext = rider.age + (ctx.ageAhead || 0);
-  if (ctx.categoryKey === "moto2" && ageNext >= 26 && !((ctx.position ?? 99) <= 5)) score -= ageNext >= 28 ? 16 : ageNext === 27 ? 11 : 6;
+  if (ctx.categoryKey === "moto2" && ageNext >= 26 && !((ctx.position ?? 99) <= 5)) score -= ageNext >= 28 ? 22 : ageNext === 27 ? 15 : 8;
 
   // Evolución durante la temporada — aproximada por el margen de mejora
   // que todavía le queda (un piloto que ya toca su techo aporta menos
@@ -263,7 +263,7 @@ export function scoreCandidateForTeam(rider, team, ctx) {
   // Un equipo de cantera busca chavales, no a quien ya se ha pasado de edad
   score -= Math.min(30, canteraYearsOver(rider, ctx.categoryKey) * 10);
   // Moto2 ficha futuro: un veterano cuenta menos
-  if (ctx.categoryKey === "moto2" && rider.age >= 26) score -= rider.age >= 28 ? 8 : 4;
+  if (ctx.categoryKey === "moto2" && rider.age >= 26) score -= rider.age >= 28 ? 10 : 5;
 
   score += ((rider.morale ?? 60) - 50) * 0.08;
   if (Number.isFinite(rider.salary) && teamBudget) {

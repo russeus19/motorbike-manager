@@ -751,7 +751,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         const room26 = payrollRoom(t, t.riders.filter((x) => x._awaitingPromotion === true && !riders.some((y) => y.id === x.id)).map((x) => x.id));
         // (en Moto2, a un veterano de 26 o más fuera de los cinco primeros se
         // le renueva menos: Moto2 es para formar pilotos)
-        const stay26 = ck === "moto2" && clean.age >= 26 && (riderPosByIdByCategory.moto2?.[clean.id] ?? 99) > 5 ? 0.4 : 0.8;
+        const stay26 = ck === "moto2" && clean.age >= 26 && (riderPosByIdByCategory.moto2?.[clean.id] ?? 99) > 5 ? 0.3 : 0.8;
         if (nonAwaiting + renewedHere < 2 && room26 >= fair26 * 0.8 && riderWantsToStay(clean, t, ck) && Math.random() < stay26) {
           renewedHere += 1;
           riders.push({ ...clean, contractYears: 1, salary: Math.min(Math.round(fair26 * (1 + Math.random() * 0.15)), Math.round(room26)) });
@@ -801,8 +801,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
 
     let signed = null;
     for (const { r } of ranked) {
-      const offeredSalary = Math.round(unemployedFairSalary(r, CATEGORY_DATA[categoryKey].scale) * (1 + Math.random() * 0.15));
-      if (offeredSalary > team.budget || offeredSalary > payrollRoom(team)) continue;
+      const fairFree = unemployedFairSalary(r, CATEGORY_DATA[categoryKey].scale);
+      const offeredSalary = fitOffer(Math.round(fairFree * (1 + Math.random() * 0.15)), Math.min(team.budget, payrollRoom(team)), fairFree);
+      if (offeredSalary == null) continue;
       const accepted = wouldRiderJoin(r, team, categoryKey, offeredSalary, {
         fromCategoryKey: r._fromCategoryKey || categoryKey, bikeAvgOffered, currentBikeAvg: r._fromBikeAvg ?? bikeAvgOffered,
         isUnemployed: true, seasonsUnsigned: r.seasonsUnsigned || 0,
@@ -1014,7 +1015,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
 
         for (const { r } of ranked) {
           const bikeAvgOffered = bikeAvgOf(liveTeam);
-          const offeredSalary = Math.round(unemployedFairSalary(r, CATEGORY_DATA[ck].scale) * (1.1 + Math.random() * 0.2));
+          let offeredSalary = Math.round(unemployedFairSalary(r, CATEGORY_DATA[ck].scale) * (1.1 + Math.random() * 0.2));
           // Bug fixed: releasing your OWN rider mid-contract to make
           // room used to be completely free — no cost at all, even
           // though poaching an equivalent rider FROM another team
@@ -1026,7 +1027,9 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           // able to afford BOTH that and the new rider's salary — not
           // just have the new salary nudge their score down a little.
           const releaseCost = fireRiderCost(weakest);
-          if (releaseCost + offeredSalary > liveTeam.budget || offeredSalary > payrollRoom(liveTeam, [weakest.id])) continue;
+          const offered35 = fitOffer(offeredSalary, Math.min(liveTeam.budget - releaseCost, payrollRoom(liveTeam, [weakest.id])), unemployedFairSalary(r, CATEGORY_DATA[ck].scale));
+          if (offered35 == null) continue;
+          offeredSalary = offered35;
           const accepted = wouldRiderJoin(r, liveTeam, ck, offeredSalary, {
             fromCategoryKey: r._fromCategoryKey || ck, bikeAvgOffered, currentBikeAvg: r._fromBikeAvg ?? bikeAvgOffered,
             isUnemployed: true, seasonsUnsigned: r.seasonsUnsigned || 0,
@@ -1162,6 +1165,17 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
   });
 
   return { teamsByCategory, pool, retiredRiders };
+}
+
+/* Lo que un equipo puede ofrecer a un libre: lo que quería ofrecerle o, si
+   no le cabe (caja o tope de nómina), lo que le cabe, siempre que llegue al
+   60 % de su sueldo justo; si no, nada. Antes, si no le cabía lo que quería,
+   ni lo intentaba, y un piloto de 90 de media sin sitio acababa en WorldSBK
+   en vez de aceptar cobrar menos por seguir en MotoGP (ya decide él si le
+   compensa: wouldRiderJoin mira el sueldo). */
+function fitOffer(desired, affordable, fair) {
+  const offer = Math.min(desired, Math.floor(affordable));
+  return offer >= fair * 0.6 && offer > 0 ? Math.round(offer) : null;
 }
 
 function bikeAvgOf(team) {
