@@ -111,7 +111,7 @@ export function buildEntries(teamsList, ctx = null) {
       // Su jefe de mecánicos (el del puesto: un sustituto hereda el del titular)
       const crew = crewChiefForRider(t, r.seatOwnerId || r.id);
       const conf = ctx ? bikeConfidenceNow(r, t, ctx) : (r.bikeConf?.v ?? null);
-      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: seatBike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf), raceDataMod: raceDataModOf(r, ctx), baseMod: setupBaseModOf(r, ctx), formMod: seasonFormMod(r, ctx?.seasonNumber) });
+      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: seatBike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf), raceDataMod: raceDataModOf(r, ctx), baseMod: setupBaseModOf(r, ctx) });
     });
   });
   return entries;
@@ -263,7 +263,7 @@ export function simulateQualifying(entries, circuit, isWet, roundsLeftInSeason, 
       const riderFit = circuitRiderFit(r, circuit.riderWeight);
       circuitMod = clamp(bikeFit * BIKE_CIRCUIT_FIT_WEIGHT, -5, 5) + clamp(riderFit * RIDER_CIRCUIT_FIT_WEIGHT, -8, 8);
     }
-    const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + (r.baseMod || 0) + (r.formMod || 0) + Math.random() * 12;
+    const pace = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + (r.baseMod || 0) + Math.random() * 12;
 
     let injuryResult = null;
     if (crashed) {
@@ -327,29 +327,6 @@ function raceDataModOf(rider, ctx) {
   const d = rider?.testRaceData;
   if (!d || !ctx || ctx.categoryKey !== "motogp" || d.season !== ctx.seasonNumber) return 0;
   return (ctx.round ?? 0) < d.untilRound ? d.value || 0 : 0;
-}
-
-/* Forma de la temporada: cada piloto tiene años mejores y peores que no
-   salen de sus atributos (Bagnaia en 2025, Quartararo de 2021 a 2022, el
-   Mir campeón de 2020). Es fija para todo el año y la misma en cualquier
-   pantalla: sale de un sorteo con su id y la temporada, sin guardar nada.
-   Sin ella, el mejor conjunto piloto+moto ganaba el título el 70-85% de
-   las veces y en su mejor edad encadenaba títulos (Cano, seis seguidos
-   con hasta 357 puntos de ventaja). En ritmo: σ ≈ SEASON_FORM_SIGMA,
-   como mucho ±2,5σ. */
-export const SEASON_FORM_SIGMA = 1.2;
-function hashUnit(str) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
-  return ((h >>> 0) % 100000) / 100000;
-}
-export function seasonFormMod(rider, seasonNumber) {
-  if (!rider || seasonNumber == null) return 0;
-  const id = String(rider.id);
-  // Suma de cuatro uniformes: casi una normal, sin colas absurdas
-  const z = [1, 2, 3, 4].reduce((s, k) => s + hashUnit(`${id}|${seasonNumber}|forma${k}`), 0) - 2;
-  return Math.round(clamp(z * Math.sqrt(3) * SEASON_FORM_SIGMA, -2.5 * SEASON_FORM_SIGMA, 2.5 * SEASON_FORM_SIGMA) * 100) / 100;
 }
 
 /** La base de puesta a punto elegida en Buriram (MotoGP): ritmo en
@@ -429,7 +406,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     }
 
     const gridBonus = gridPositionById ? computeGridBonus(gridPositionById[r.id]) : 0;
-    const preRoll = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + (r.raceDataMod || 0) + (r.baseMod || 0) + (r.formMod || 0) - leveInjuryPenalty + gridBonus;
+    const preRoll = skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + ((isWet ? r.crewWet : r.crewDry) || 0) + (r.confMod || 0) + (r.raceDataMod || 0) + (r.baseMod || 0) - leveInjuryPenalty + gridBonus;
     if (preRoll > bestPreRoll) { bestPreRoll = preRoll; poleRiderId = r.id; }
 
     let dnfCause = null;
@@ -475,7 +452,7 @@ export function simulateEntries(entries, circuit, isWet, roundsLeftInSeason, gri
     // related but not identical (someone can post the fastest lap
     // chasing a win they don't get, or on a late charge after a bad
     // start). Never rolled for anyone who didn't finish.
-    const bestLapRoll = crashed ? -Infinity : skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + (r.confMod || 0) + (r.formMod || 0) + Math.random() * 20;
+    const bestLapRoll = crashed ? -Infinity : skill * 0.5 + r.bikeAvgVal * 0.35 + circuitMod + (r.confMod || 0) + Math.random() * 20;
     return { ...r, perf, preRoll, crashed, dnfCause, injuryResult, bestLapRoll, ...(tyre ? { tyres: { front: tyre.front, rear: tyre.rear } } : {}), ...(liveRisk ? { liveRisk } : {}) };
   });
   // Puesto "esperado" de cada uno: el que le tocaría por su ritmo real

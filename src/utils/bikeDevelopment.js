@@ -1119,12 +1119,6 @@ export function projectNextBike(team, categoryKey, devScaleOverride, preConcept 
   return out;
 }
 
-/* Deriva del carácter de la moto nueva cada invierno (ver rolloverBike). En
-   la escala del carácter de la marca (Yamaha -1, Ducati +0,8, KTM +1,2). */
-const SPEC_DRIFT_SIGMA = 0.7;
-const SPEC_DRIFT_CARRY = 0.4;
-const SPEC_DRIFT_MAX = 1.6;
-
 export function rolloverBike(team, categoryKey, devScaleOverride, gridRank) {
   const { techBase, factory, staff } = ensureRD(team);
   // WorldWCR es monomarca (misma Yamaha R7 para todos): un margen
@@ -1163,18 +1157,9 @@ export function rolloverBike(team, categoryKey, devScaleOverride, gridRank) {
   }
   // Las instalaciones envejecen: mantenerse arriba exige seguir invirtiendo
   const factoryAging = factory.level > 80 ? 2 : factory.level > 60 ? 1 : 0;
-  // Carácter de la moto nueva: cada invierno la moto cambia un poco de
-  // carácter (un motor más brusco, otro reparto de pesos, otro chasis) y a
-  // un piloto le puede ir mejor o peor que la del año anterior (Bagnaia
-  // con la GP25). Se suma al carácter de la marca (utils/bikeConfidence.js)
-  // y arrastra algo del año anterior.
-  const specDrift = devScale > 0
-    ? Math.round(clamp((team.specDrift || 0) * SPEC_DRIFT_CARRY + (Math.random() + Math.random() + Math.random() - 1.5) * 2 * SPEC_DRIFT_SIGMA, -SPEC_DRIFT_MAX, SPEC_DRIFT_MAX) * 100) / 100
-    : team.specDrift || 0;
   return {
     ...team,
     bike: newBike,
-    specDrift,
     newBikeConcept: concept,
     devFund: null, // fondo de I+D nuevo con la temporada nueva
     wildcardsUsed: 0,
