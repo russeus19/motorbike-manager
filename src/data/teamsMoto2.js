@@ -8,7 +8,7 @@ export const MOTO2_TEAMS_DATA = [
   { name: "Elf Marc VDS Racing Team", nameTemplate: "{sponsor} Marc VDS Racing Team", logoId: "marc_vds", tier: "Puntero", slots: 2, manufacturer: "Boscoscuro", color: "#facd01",
     bike: { aero: 85, chasis: 85, motor: 85, freno: 84, electronica: 85 }, budget: 2500000,
     riders: [
-      { name: "Arón Canet", photoId: 25, nat: "🇪🇸", age: 27, potential: 78, tecnica: 83, ritmo: 82, adelantamientos: 81, mental: 72, adaptabilidad: 75, fisico: 75 , number: 44 },
+      { name: "Arón Canet", photoId: 25, nat: "🇪🇸", age: 27, potential: 73, tecnica: 78, ritmo: 76, adelantamientos: 76, mental: 64, adaptabilidad: 70, fisico: 72 , number: 44 },
       { name: "Deniz Öncü", photoId: 26, nat: "🇹🇷", age: 23, potential: 74, tecnica: 76, ritmo: 74, adelantamientos: 76, mental: 62, adaptabilidad: 65, fisico: 72 , number: 53 },
     ] },
   { name: "Sync Group SpeedRS Team", nameTemplate: "{sponsor} SpeedRS Team", logoId: "speedrs", tier: "Independiente", slots: 1, manufacturer: "Boscoscuro", color: "#0086cb",
@@ -21,7 +21,7 @@ export const MOTO2_TEAMS_DATA = [
     bike: { aero: 63, chasis: 63, motor: 63, freno: 62, electronica: 63 }, budget: 1500000,
     riders: [
       { name: "Jorge Navarro", photoId: 29, nat: "🇪🇸", age: 30, potential: 25, tecnica: 74, ritmo: 70, adelantamientos: 72, mental: 72, adaptabilidad: 70, fisico: 66 , number: 9 },
-      { name: "Álex Escrig", photoId: 30, nat: "🇪🇸", age: 22, potential: 68, tecnica: 68, ritmo: 64, adelantamientos: 66, mental: 62, adaptabilidad: 60, fisico: 66 , number: 11 },
+      { name: "Álex Escrig", photoId: 30, nat: "🇪🇸", age: 22, potential: 74, tecnica: 75, ritmo: 74, adelantamientos: 72, mental: 67, adaptabilidad: 65, fisico: 70 , number: 11 },
     ] },
   { name: "CFMoto Inde Aspar Team", nameTemplate: "{sponsor} {secondary} Aspar Team", logoId: "cfmoto_aspar_moto2", tier: "Puntero", slots: 2, manufacturer: "Kalex", color: "#0099c2",
     bike: { aero: 86, chasis: 86, motor: 86, freno: 85, electronica: 86 }, budget: 2500000,
