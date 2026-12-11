@@ -715,7 +715,7 @@ export function maybeGenerateAIInitiatedNegotiations(teamsByCategory, freeAgents
       const fairSalary = Math.max(computeSalary(rider, catScale), fromCat && fromCat !== categoryKey ? 0 : Math.min(rider.salary || 0, computeSalary(rider, catScale) * 1.4));
       const riderTerms = {
         salary: Math.round(fairSalary * (0.95 + Math.random() * 0.25)),
-        years: proposedContractYears(rider),
+        years: proposedContractYears(rider, categoryKey),
         winBonus: 0,
         titleBonus: 0,
       };
@@ -1105,7 +1105,7 @@ export function maybeGenerateAIRenewalNegotiations(teams, categoryKey, riderStan
         // subidas sobre contraofertas ya infladas y un piloto podía acabar
         // cobrando el doble de su valor)
         salary: Math.min(Math.max(Math.round(fairSalary * (1 + Math.random() * 0.15)), Math.round(lastSalary * 1.1)), Math.round(Math.max(computeSalary(r, scale) * 1.3, r.salary || 0)), Math.round(room)),
-        years: proposedContractYears(r),
+        years: proposedContractYears(r, categoryKey),
         winBonus: 0,
         titleBonus: 0,
         ...(isThisTestRider ? { role: "probador" } : {}),
@@ -1166,7 +1166,7 @@ export function maybeGenerateIncomingOffer(playerTeam, rivalTeams, category, rou
       const fairSalary = computeSalary(rider, targetScale);
       const riderTerms = {
         salary: Math.round(fairSalary * (1 + Math.random() * 0.3)),
-        years: proposedContractYears(rider),
+        years: proposedContractYears(rider, targetCat),
         winBonus: 0,
         titleBonus: 0,
       };
@@ -1205,7 +1205,7 @@ export function maybeGenerateIncomingOffer(playerTeam, rivalTeams, category, rou
   const fairSalary = computeSalary(rider, scale);
   const riderTerms = {
     salary: Math.round(fairSalary * (1 + Math.random() * 0.3)),
-    years: proposedContractYears(rider),
+    years: proposedContractYears(rider, category),
     winBonus: 0,
     titleBonus: 0,
   };

@@ -460,7 +460,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           feesPaid += promoFee;
           pool.push({ ...r, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(t) });
           const { _awaitingPromotion, ...cleanPromo } = promo.x;
-          const newRider = { ...cleanPromo, contractYears: proposedContractYears(promo.x), salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
+          const newRider = { ...cleanPromo, contractYears: proposedContractYears(promo.x, ck), salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
           kept.push(newRider);
           log[ck].push({ type: "ascenso", riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text: promoFee ? tx("{0} asciende de {1} a {2} ({3}); su equipo cobra €{4} por su contrato", newRider.name, CATEGORY_DATA[promo.lk].label, CATEGORY_DATA[ck].label, teamDisplayName(t), promoFee.toLocaleString()) : tx("{0} asciende de {1} a {2} ({3})", newRider.name, CATEGORY_DATA[promo.lk].label, CATEGORY_DATA[ck].label, teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
           log[ck].push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} deja {1}: el equipo apuesta por {2}, que sube de {3}", r.name, teamDisplayName(t), newRider.name, CATEGORY_DATA[promo.lk].label), category: CATEGORY_DATA[ck].label });
@@ -492,7 +492,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
             feesPaid += satFee;
             pool.push({ ...r, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOf(t) });
             const { _awaitingPromotion, ...cleanSat } = satCand.x;
-            const newRider = { ...cleanSat, contractYears: proposedContractYears(satCand.x), salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
+            const newRider = { ...cleanSat, contractYears: proposedContractYears(satCand.x, ck), salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
             kept.push(newRider);
             log[ck].push({ type: "fichaje", riderId: photoIdFor(newRider), personId: newRider.id, riderName: newRider.name, text: satFee ? tx("{0} da el salto de {1} al equipo oficial {2}; {1} cobra €{3} por su contrato", newRider.name, teamDisplayName(satCand.st), teamDisplayName(t), satFee.toLocaleString()) : tx("{0} da el salto de {1} al equipo oficial {2}", newRider.name, teamDisplayName(satCand.st), teamDisplayName(t)), category: CATEGORY_DATA[ck].label });
             log[ck].push({ type: "salida", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} deja {1}: la fábrica apuesta por {2}", r.name, teamDisplayName(t), newRider.name), category: CATEGORY_DATA[ck].label });
@@ -520,7 +520,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         if (accepted) {
           pool = pool.filter((x) => x.id !== bestOutside.p.id);
           pool.push({ ...r, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOffered });
-          const years = proposedContractYears(bestOutside.p);
+          const years = proposedContractYears(bestOutside.p, ck);
           const { _fromCategoryKey, _fromBikeAvg, ...cleanRider } = bestOutside.p;
           const newRider = { ...cleanRider, contractYears: years, salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
           stripRiderFromAllRosters(teamsByCategory, newRider.id, ck, teamId);
@@ -554,7 +554,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       const riderWillingToStay = teamWantsToRenew ? ((riderWantsToStay(r, t, ck) || !hasBetterSeat(r, t, ck)) && (!isAmbitious || Math.random() < 0.25)) : false;
 
       if (teamWantsToRenew && riderWillingToStay) {
-        const years = isAmbitious ? 1 : proposedContractYears(r);
+        const years = isAmbitious ? 1 : proposedContractYears(r, ck);
         kept.push({ ...r, contractYears: years, salary: Math.min(Math.round(renewFair * (0.95 + Math.random() * 0.2)), Math.round(renewRoom)) });
         log[ck].push({ type: "renovacion", riderId: photoIdFor(r), personId: r.id, riderName: r.name, text: tx("{0} renueva con {1} ({2} temporada{3})", r.name, teamDisplayName(t), years, years === 1 ? "" : "s"), category: CATEGORY_DATA[ck].label });
         return;
@@ -720,7 +720,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
         const clauseFee = contractBuyoutFee(rider, lower);
         payFee(teamsByCategory, lower, fromTeamId, clauseFee);
         payFee(teamsByCategory, higher, teamId, -clauseFee);
-        const years = proposedContractYears(rider);
+        const years = proposedContractYears(rider, higher);
         const { _awaitingPromotion, ...riderClean } = rider;
         const newRider = { ...riderClean, contractYears: years, salary: signedSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
         applyRiderToTeam(teamsByCategory, higher, teamId, newRider);
@@ -831,7 +831,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
 
     if (signed) {
       pool = pool.filter((r) => r.id !== signed.rider.id);
-      const years = proposedContractYears(signed.rider);
+      const years = proposedContractYears(signed.rider, categoryKey);
       const { _fromCategoryKey, _fromBikeAvg, ...cleanRider } = signed.rider;
       const newRider = { ...cleanRider, contractYears: years, salary: signed.salary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
       stripRiderFromAllRosters(teamsByCategory, newRider.id, categoryKey, teamId);
@@ -919,7 +919,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
       }
       if (forced) {
         pool = pool.filter((r) => r.id !== forced.id);
-        const years = proposedContractYears(forced);
+        const years = proposedContractYears(forced, categoryKey);
         const offeredSalary = Math.round(computeSalary(forced, CATEGORY_DATA[categoryKey].scale) * (1 + Math.random() * 0.15));
         const { _fromCategoryKey, _fromBikeAvg, ...cleanRider } = forced;
         const newRider = { ...cleanRider, contractYears: years, salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
@@ -1037,7 +1037,7 @@ export function resolveSeasonMarketAcrossCategories(categoriesData, freeAgentPoo
           if (!accepted) continue;
           pool = pool.filter((x) => x.id !== r.id);
           pool.push({ ...weakest, seasonsUnsigned: 0, _fromCategoryKey: ck, _fromBikeAvg: bikeAvgOffered });
-          const years = proposedContractYears(r);
+          const years = proposedContractYears(r, ck);
           const { _fromCategoryKey, _fromBikeAvg, ...cleanRider } = r;
           const newRider = { ...cleanRider, contractYears: years, salary: offeredSalary, isNewTeamThisSeason: true, seasonsUnsigned: 0 };
           stripRiderFromAllRosters(teamsByCategory, newRider.id, ck, teamId);

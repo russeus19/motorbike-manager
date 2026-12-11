@@ -604,8 +604,12 @@ export function computeTeamAcceptScore(rider, team, offerAmount, scale, extra = 
 
 /** Contract length for a fresh signing — varies with age and how much
  * a team believes in the project, not a flat number for everyone. */
-export function proposedContractYears(rider) {
+export function proposedContractYears(rider, categoryKey = null) {
   if (rider.age >= 32) return 1;
+  // En Moto2, desde los 25, de año en año: es una categoría de paso y el
+  // equipo vuelve a decidir cada temporada (antes los contratos de 2-3 años
+  // de los veteranos hacían que la parrilla envejeciera)
+  if (categoryKey === "moto2" && rider.age >= 25) return 1;
   if (rider.age <= 22 && (rider.pa ?? 0) - overallRating(rider) >= 12) return randInt(2, 3);
   return randInt(1, 2);
 }
