@@ -43,6 +43,10 @@ export function potentialGrowthByAge(age) {
 }
 
 
+/* Ritmo de desarrollo durante un despegue tardío (la temporada en que llega
+   y la siguiente) */
+const BLOOM_GROWTH = 2.2;
+
 export function profileMultiplier(profile, age) {
   switch (profile) {
     case "explosivo": return age <= 23 ? 1.6 : age <= 27 ? 0.6 : 0.3;
@@ -129,9 +133,14 @@ export function evolveRider(r, ctx) {
   // Antes casi solo fallaba hacia abajo: de los que empezaban con 17-20
   // años, el 35-40 % se quedaba más de 5 puntos por debajo de su
   // potencial y solo el 4-5 % lo superaba por más de 5.
-  else if (r.age >= 21 && r.age <= 25 && Math.random() < (r.growthProfile === "tardio" ? 0.09 : 0.025) * idleMultiplier) {
-    const d = Math.max(3, Math.round(randInt(5, 10) * clamp((100 - r.pa) / 30, 0.3, 1)));
+  // El despegue además acelera su desarrollo esta temporada y la siguiente
+  // (BLOOM_GROWTH): sin eso, con 22-25 años se crece tan despacio que el
+  // salto de potencial apenas llegaba a notarse en su nivel real.
+  let bloomNow = false;
+  if (!events.length && !(r.bloomBoost > 0) && r.age >= 21 && r.age <= 25 && Math.random() < (r.growthProfile === "tardio" ? 0.10 : 0.03) * idleMultiplier) {
+    const d = Math.max(4, Math.round(randInt(6, 12) * clamp((100 - r.pa) / 30, 0.3, 1)));
     eventDelta += d;
+    bloomNow = true;
     events.push(tx("Despegue tardío (+{0} potencial)", d));
   }
   if (Math.random() < (r.morale <= 35 ? 0.10 : 0.04) * idleMultiplier) {
@@ -162,7 +171,8 @@ export function evolveRider(r, ctx) {
 
   const newPA = clamp(r.pa + normalDelta + eventDelta, 1, 100);
   const newMorale = clamp(r.morale + moraleDelta, 0, 100);
-  const profMult = profileMultiplier(r.growthProfile, r.age);
+  const bloomActive = bloomNow || r.bloomBoost > 0;
+  const profMult = profileMultiplier(r.growthProfile, r.age) * (bloomActive ? BLOOM_GROWTH : 1);
   const envMult = 0.85 + (teamBikeAvgVal / 100) * 0.3;
   const moraleMult = 0.7 + (newMorale / 100) * 0.6;
 
@@ -176,6 +186,7 @@ export function evolveRider(r, ctx) {
   const next = {
     ...r, age: r.age + 1, seasonPoints: 0, pa: newPA, morale: newMorale,
     recentWins, recentPodiums, winsSnap: totW, podiumsSnap: totP,
+    bloomBoost: bloomNow ? 1 : 0,
     moraleState: { ...(r.moraleState || {}), score: newMorale, tier: moraleTierForScore(newMorale) },
   };
   ATTRS.forEach((attr) => {
