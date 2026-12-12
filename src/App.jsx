@@ -2404,14 +2404,19 @@ export default function MotorbikeManager() {
     setGame((g) => {
       if (!g?.playerTeam) return g;
       const season = g.seasonNumber ?? 1;
-      const upd = (r) => {
-        if (!r || r.id !== riderId || (r.lastTalk?.season === season && r.lastTalk?.round === round)) return r;
-        talked = true;
-        return applyTalk(r, kind, { standings: riderStandings, season, round, managerAttrs: g.manager?.attrs }).rider;
-      };
-      let talked = false;
-      const next = { ...g, playerTeam: { ...g.playerTeam, riders: g.playerTeam.riders.map(upd), testRider: upd(g.playerTeam.testRider) } };
-      return talked ? bumpManagerActivity(next, "talks") : next;
+      const pt = g.playerTeam;
+      // El mismo piloto puede estar dos veces: el probador y su copia como
+      // sustituto de un lesionado. La ficha muestra la copia, y antes la
+      // charla solo se apuntaba al probador: en pantalla no cambiaba nada y
+      // los botones parecían no responder. Ahora se hace sobre el que se ve
+      // y se copia el resultado a todas sus apariciones.
+      const shown = findInTeamRoster(pt, riderId);
+      if (!shown || (shown.lastTalk?.season === season && shown.lastTalk?.round === round)) return g;
+      const t = applyTalk(shown, kind, { standings: riderStandings, season, round, managerAttrs: g.manager?.attrs }).rider;
+      const sync = (r) => (r?.id === riderId ? { ...r, lastTalk: t.lastTalk, morale: t.morale, moraleState: t.moraleState, teamTrust: t.teamTrust } : r);
+      const substitutes = pt.substitutes ? Object.fromEntries(Object.entries(pt.substitutes).map(([owner, sub]) => [owner, sync(sub)])) : undefined;
+      const next = { ...g, playerTeam: { ...pt, riders: pt.riders.map(sync), testRider: sync(pt.testRider), ...(substitutes ? { substitutes } : {}) } };
+      return bumpManagerActivity(next, "talks");
     });
   }
 
