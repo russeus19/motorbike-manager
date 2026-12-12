@@ -24,7 +24,7 @@ function disposeObjects(root, sharedMap = null) {
 
 /** Solo presentación. La simulación, el reloj del directo y el HUD viven en LiveRace. */
 export function RaceTrack3D(props) {
-  const { track, model, fill = false, header } = props;
+  const { track, model, fill = false, header, category } = props;
   const host = useRef(null);
   const latest = useRef(props);
   useLayoutEffect(() => { latest.current = props; });
@@ -76,7 +76,7 @@ export function RaceTrack3D(props) {
           riders?.cancel();
           disposeObjects(bikes, textures.shadeMap); // La vegetación sigue usando esta sombra.
           roster = new Set(current.rows.map(r => r.id));
-          riders = addRiders(bikes, model, current.rows, textures.shadeMap);
+          riders = addRiders(bikes, model, current.rows, textures.shadeMap, category);
         }
         road.setWet(current.isWet);
         const { pit, pose } = direct(current, size, now);
@@ -104,7 +104,7 @@ export function RaceTrack3D(props) {
       renderer.forceContextLoss();
       canvas.remove();
     };
-  }, [model, track]);
+  }, [model, track, category]);
 
   return (
     <div className={fill ? "absolute inset-0 overflow-hidden" : "relative w-full overflow-hidden"}

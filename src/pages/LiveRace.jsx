@@ -629,7 +629,7 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
     <div className="fixed inset-0 overflow-hidden select-none" style={{ zIndex: 60, background: "#0C0F13", height: "100dvh" }}>
       {is3D ? (
         <Suspense fallback={map2D}>
-          <RaceTrack3D {...mapProps} onUnavailable={() => setUnavailable(true)} />
+          <RaceTrack3D {...mapProps} category={category} onUnavailable={() => setUnavailable(true)} />
         </Suspense>
       ) : map2D}
 

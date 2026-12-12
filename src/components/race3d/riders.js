@@ -1,49 +1,9 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createBikes } from "./bikeModel.js";
 import { COLORS } from "../../data/colors.js";
 import { placeRider, riderAngle } from "../../utils/trackModel.js";
 
 const numberFiles = new Set(__RIDER_NUMBER_FILES__);
-
-// Dos mallas instanciadas para toda la parrilla: pintura del equipo y piezas comunes.
-// Eje X hacia delante, eje Y hacia arriba, ruedas de 66 cm de diámetro.
-function bikeParts() {
-  const painted = [], fixed = [];
-  function part(geometry, x, y, z, tint, tilt = 0) {
-    geometry.rotateZ(tilt).translate(x, y, z);
-    if (tint == null) painted.push(geometry);
-    else {
-      const colors = new Float32Array(geometry.attributes.position.count * 3);
-      const c = new THREE.Color(tint);
-      for (let i = 0; i < colors.length; i += 3) c.toArray(colors, i);
-      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-      fixed.push(geometry);
-    }
-  }
-  const ellipsoid = (x, y, z) => new THREE.SphereGeometry(1, 8, 6).scale(x, y, z);
-  for (const x of [-0.71, 0.71]) {
-    part(new THREE.CylinderGeometry(0.33, 0.33, 0.18, 12).rotateX(Math.PI / 2), x, 0.33, 0, 0x14171b);
-    part(new THREE.CylinderGeometry(0.21, 0.21, 0.19, 10).rotateX(Math.PI / 2), x, 0.33, 0, 0x73808b);
-  }
-  part(new THREE.BoxGeometry(1.39, 0.12, 0.15), -0.02, 0.39, 0, 0x353c42);
-  part(ellipsoid(0.58, 0.32, 0.29), 0.12, 0.57, 0);
-  part(ellipsoid(0.33, 0.20, 0.32), 0.6, 0.83, 0);
-  part(ellipsoid(0.25, 0.14, 0.21), 0.55, 0.95, 0, 0x233d50);
-  part(new THREE.BoxGeometry(0.63, 0.12, 0.28), -0.59, 0.83, 0, null, -0.21);
-  part(ellipsoid(0.38, 0.19, 0.21), -0.12, 1.02, 0, null, 0.38);
-  part(ellipsoid(0.29, 0.11, 0.15), -0.16, 1.115, 0, 0x202533, 0.38);
-  part(new THREE.BoxGeometry(0.22, 0.06, 0.3), -0.82, 0.91, 0, 0x1e222b, -0.2);
-  part(new THREE.BoxGeometry(0.03, 0.04, 0.23), -0.93, 0.93, 0, 0xff483a);
-  part(new THREE.CylinderGeometry(0.065, 0.08, 0.5, 8), -0.48, 0.46, 0.23, 0x93969d, 1.3);
-  for (const side of [-1, 1]) {
-    part(ellipsoid(0.25, 0.1, 0.09), -0.16, 0.67, side * 0.25, 0x1c222d, -0.68);
-    part(ellipsoid(0.2, 0.08, 0.07), 0.18, 0.97, side * 0.25, null, -0.53);
-  }
-  part(ellipsoid(0.17, 0.16, 0.16), 0.26, 1.2, 0, 0xf6f5ee);
-  part(ellipsoid(0.176, 0.057, 0.164), 0.26, 1.20, 0);
-  part(ellipsoid(0.115, 0.073, 0.15), 0.35, 1.21, 0, 0x12202b);
-  return [mergeGeometries(painted), mergeGeometries(fixed)];
-}
 
 function badge(rider) {
   const { info, id } = rider;
@@ -101,21 +61,28 @@ function ring(scene, color) {
   return mesh;
 }
 
-function lean(model, row) {
-  if (row.status !== "running" || row.pitBlend) return 0;
-  const i = Math.floor(row.progress * model.n) % model.n;
+function cornerAngle(model, i) {
   const [x, z] = model.normals[(i + model.n - 1) % model.n];
   const [u, v] = model.normals[(i + 1) % model.n];
   return THREE.MathUtils.clamp((x * v - z * u) * 2.3, -0.85, 0.85);
 }
 
-export function addRiders(scene, model, roster, shadeMap = null) {
-  const [fairing, parts] = bikeParts();
-  const paint = new THREE.InstancedMesh(fairing, new THREE.MeshPhongMaterial({ specular: 0x64676c, shininess: 44 }), roster.length);
-  const chassis = new THREE.InstancedMesh(parts, new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x252731, shininess: 24 }), roster.length);
+function lean(model, row) {
+  if (row.status !== "running" || row.pitBlend) return 0;
+  const f = ((row.progress % 1 + 1) % 1) * model.n;
+  const i = Math.floor(f);
+  return THREE.MathUtils.lerp(cornerAngle(model, i), cornerAngle(model, i + 1), f - i);
+}
+
+const helmetPaint = [0xffc124, 0x15dfed, 0xf6f7fa, 0xff5427, 0xc3f334, 0xff4090, 0x48a4ff];
+
+export function addRiders(scene, model, roster, shadeMap = null, category) {
+  const [distant, close] = createBikes(roster, category);
+  // Con radios de 33 y 31 cm ambas ruedas repiten su fase cada 31 vueltas traseras.
+  const spinPeriod = 2 * Math.PI * (category === "motogp" ? 31 : 1);
   const shadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 3.4).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: shadeMap, color: 0x080e17, transparent: true, opacity: 0.84, depthWrite: false }), roster.length);
-  const batches = [paint, chassis, shadow];
+  const batches = [distant, close, shadow];
   for (const batch of batches) {
     batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     batch.frustumCulled = false;
@@ -124,12 +91,18 @@ export function addRiders(scene, model, roster, shadeMap = null) {
   const entries = new Map(roster.map((row, i) => {
     const sign = badge(row);
     scene.add(sign.sprite);
-    return [row.id, { ...sign, i, color: new THREE.Color(row.info.teamColor || "#888888") }];
+    const color = new THREE.Color(row.info.teamColor || "#888888");
+    const helmet = new THREE.Color(helmetPaint[Math.abs(parseInt(row.info.number, 10) || i) % helmetPaint.length]);
+    return [row.id, { ...sign, i, color, helmet }];
   }));
+  const ordered = new Array(roster.length);
   const leader = ring(scene, COLORS.gold);
   const halos = [];
   const transform = new THREE.Object3D();
   const eye = new THREE.Vector3();
+  const bounds = new THREE.Sphere(new THREE.Vector3(), 1.6);
+  const frustum = new THREE.Frustum();
+  const view = new THREE.Matrix4();
   const crashed = new THREE.Color(0x535967);
   function render(props, camera, size, pit, now) {
     const { rows, leaderId, playerRiderIds = [], accent, focusId } = props;
@@ -137,29 +110,52 @@ export function addRiders(scene, model, roster, shadeMap = null) {
     const pulse = (now % 1600) / 1600;
     leader.visible = false;
     let active = 0;
-    for (const raw of rows) {
+    distant.count = close.count = 0;
+    if (focusId != null) frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const row of rows) ordered[entries.get(row.id).i] = row;
+    for (const raw of ordered) {
       const row = placeRider(model, raw, pit);
-      const { i, sprite, color } = entries.get(row.id);
+      const entry = entries.get(row.id);
+      const { i, sprite, color, helmet } = entry;
       const x = row.x * model.metersPerUnit, z = row.y * model.metersPerUnit;
       const out = row.status === "crashed", player = playerRiderIds.includes(row.id);
       const yaw = -riderAngle(model, row) * Math.PI / 180;
-      // Ni el enfriamiento ni la parrilla se pueden reconstruir solo con progress.
-      transform.position.set(x, out ? 0.29 : 0.055, z);
-      transform.rotation.set(out ? 1.47 : lean(model, row), yaw, 0, "YXZ");
-      transform.scale.setScalar(1);
-      transform.updateMatrix();
-      paint.setMatrixAt(i, transform.matrix);
-      chassis.setMatrixAt(i, transform.matrix);
-      paint.setColorAt(i, out ? crashed : color);
-      transform.position.y = 0.052;
-      transform.rotation.x = 0;
+      const distance = -eye.set(x, 0, z).applyMatrix4(camera.matrixWorldInverse).z;
+      const mpp = px * Math.max(0.1, distance);
+      // Las coordenadas y el rumbo se leen siempre del mismo fotograma que en 2D.
+      // Solo la geometría cercana recibe el detalle de frenos, aletas y equipación.
+      // En la vuelta de enfriamiento progress permanece fijo, pero la moto sigue rodando.
+      if (row.status === "finished" && entry.cooling) {
+        entry.spin -= Math.hypot(x - entry.x, z - entry.z) / 0.33;
+      } else {
+        entry.spin = -row.progress * model.lengthM / 0.33;
+      }
+      entry.cooling = row.status === "finished";
+      entry.x = x;
+      entry.z = z;
+      bounds.center.set(x, 0.68, z);
+      if (focusId == null || (distance < 550 && frustum.intersectsSphere(bounds))) {
+        const batch = focusId != null && distance > 0 && mpp < 0.035 ? close : distant;
+        const slot = batch.count++;
+        const tilt = lean(model, row);
+        transform.position.set(x, out ? 0.29 : 0.03 + 0.1 * (1 - Math.cos(tilt)), z);
+        transform.rotation.set(out ? 1.47 : tilt, yaw, 0, "YXZ");
+        transform.scale.setScalar(1);
+        transform.updateMatrix();
+        batch.setMatrixAt(slot, transform.matrix);
+        batch.setColorAt(slot, out ? crashed : color);
+        const spin = entry.spin % spinPeriod;
+        const attributes = batch.geometry.attributes;
+        attributes.motion.setXYZ(slot, spin, tilt / 0.85, i);
+        attributes.helmetColor.setXYZ(slot, helmet.r, helmet.g, helmet.b);
+      }
+      transform.position.set(x, 0.052, z);
+      transform.rotation.set(0, yaw, 0, "YXZ");
       transform.scale.set(1.15, 1, 0.42);
       transform.updateMatrix();
       shadow.setMatrixAt(i, transform.matrix);
 
       // Mantener los dorsales legibles aunque la moto mida menos de un píxel.
-      const distance = -eye.set(x, 0, z).applyMatrix4(camera.matrixWorldInverse).z;
-      const mpp = px * Math.max(0.1, distance);
       const near = mpp < 0.085;
       const width = (near ? 38 : size.w < 640 ? 17 : 26) * (player ? 1.12 : 1);
       sprite.visible = distance > 0 && (focusId == null || distance < 240 || player || row.id === leaderId);
@@ -187,7 +183,13 @@ export function addRiders(scene, model, roster, shadeMap = null) {
     }
     for (let i = active; i < halos.length; i++) halos[i].visible = false;
     for (const batch of batches) batch.instanceMatrix.needsUpdate = true;
-    if (paint.instanceColor) paint.instanceColor.needsUpdate = true;
+    for (const batch of [distant, close]) {
+      batch.visible = batch.count > 0;
+      if (!batch.visible) continue;
+      batch.instanceColor.needsUpdate = true;
+      batch.geometry.attributes.motion.needsUpdate = true;
+      batch.geometry.attributes.helmetColor.needsUpdate = true;
+    }
   }
   return { render, cancel() { for (const entry of entries.values()) entry.cancel(); } };
 }
