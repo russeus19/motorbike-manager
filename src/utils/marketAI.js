@@ -516,7 +516,10 @@ export function computeJoinScore(rider, team, categoryKey, offeredSalary, ctx = 
   // mal le repele más todavía, una que ya pintaba bien le entusiasma más.
   if (personality === "Ambicioso") score += clamp(gap * 0.005, -0.15, 0.15);
   else if (personality === "Profesional") score += clamp((salaryRatio - 1) * 0.35, -0.15, 0.3);
-  else if (personality === "Tranquilo") score -= 0.1;
+  // Tranquilo: le cuesta moverse, y por eso mismo prefiere quedarse donde
+  // está (antes el -0,1 valía también al renovar con su propio equipo, y
+  // era al que más le costaba renovar)
+  else if (personality === "Tranquilo") score += isRenewal ? 0.1 : -0.1;
   else if (personality === "Trabajador") {
     const currentTopRating = (team.riders && team.riders.length) ? Math.max(...team.riders.map(overallRating)) : overallRating(rider);
     const wouldBeTopSeat = overallRating(rider) >= currentTopRating - 3;

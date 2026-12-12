@@ -615,7 +615,7 @@ export function passesCrossoverGate(rider, targetCategoryKey, seasonNumber = 1) 
    category a rider has ever raced in — the game's existing stand-in for
    "palmarés"/sporting prestige, since there's no separate prestige field
    on a rider. */
-function careerTotal(record) {
+export function careerTotal(record) {
   return Object.values(record || {}).reduce((s, v) => s + v, 0);
 }
 
@@ -719,8 +719,15 @@ export function riderPedigree(rider) {
     const lvl = CHAMPIONSHIP_LEVEL[last.cat];
     stars += lvl * (last.pos === 1 ? 0.35 : last.pos === 2 ? 0.25 : last.pos === 3 ? 0.2 : last.pos <= 5 ? 0.12 : last.pos <= 10 ? 0.05 : 0);
   }
-  // Victorias y podios en la partida (aún sin título)
-  stars += clamp(careerTotal(rider?.careerWins) * 0.01 + careerTotal(rider?.careerPodiums) * 0.004, 0, 0.25);
+  // Victorias y podios en la partida (aún sin título): solo lo reciente.
+  // Antes contaban los totales de toda la carrera y no caducaban nunca, así
+  // que el cartel (y el sueldo) de un veterano solo podía subir. Ahora cada
+  // temporada valen la mitad (recentWins/recentPodiums, riderEvolution.js);
+  // hasta el primer cambio de temporada, la mitad del total, que es lo mismo
+  // que antes.
+  const rw = rider?.recentWins ?? careerTotal(rider?.careerWins) * 0.5;
+  const rp = rider?.recentPodiums ?? careerTotal(rider?.careerPodiums) * 0.5;
+  stars += clamp(rw * 0.02 + rp * 0.008, 0, 0.25);
   return clamp(stars, 0, 1.2);
 }
 

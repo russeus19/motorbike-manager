@@ -1,6 +1,6 @@
 import { ATTRS, PHYSICAL_ATTRS } from "../data/attributes.js";
 import { clamp, randInt } from "./random.js";
-import { computeMarketValue, computeSalary } from "./riders.js";
+import { careerTotal, computeMarketValue, computeSalary } from "./riders.js";
 import { tx } from "../i18n/index.js";
 import { moraleTierForScore } from "./riderMorale.js";
 
@@ -168,8 +168,14 @@ export function evolveRider(r, ctx) {
 
   const before = {};
   // La moral de fin de temporada es la de partida del año siguiente
+  // Victorias y podios recientes (para el cartel, utils/riders.js): lo de
+  // esta temporada entero y lo anterior a la mitad cada año
+  const totW = careerTotal(r.careerWins), totP = careerTotal(r.careerPodiums);
+  const recentWins = Math.round(((r.recentWins ?? 0) * 0.5 + Math.max(0, totW - (r.winsSnap ?? 0))) * 10) / 10;
+  const recentPodiums = Math.round(((r.recentPodiums ?? 0) * 0.5 + Math.max(0, totP - (r.podiumsSnap ?? 0))) * 10) / 10;
   const next = {
     ...r, age: r.age + 1, seasonPoints: 0, pa: newPA, morale: newMorale,
+    recentWins, recentPodiums, winsSnap: totW, podiumsSnap: totP,
     moraleState: { ...(r.moraleState || {}), score: newMorale, tier: moraleTierForScore(newMorale) },
   };
   ATTRS.forEach((attr) => {
