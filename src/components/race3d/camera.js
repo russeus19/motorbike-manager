@@ -19,14 +19,20 @@ function overview(model, layout, height, pit) {
     minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
   }
   const x = (minX + maxX) * scale / 2, z = (minZ + maxZ) * scale / 2;
-  const yaw = (freeH > freeW ? -1 : -81) * RAD;
+  // El norte del mapa (−Z) queda arriba incluso al abrir el muro de boxes.
+  const yaw = -90 * RAD;
+  const edgeM = layout.bigScreen ? 10 : 7;
+  const marginPx = layout.bigScreen ? 17 : 8;
   const dx = Math.cos(yaw), dz = Math.sin(yaw);
   let distance = 1;
   for (const [u, v] of points) {
     const a = u * scale - x, b = v * scale - z;
     const ahead = dx * a + dz * b;
     const across = Math.abs(dx * b - dz * a);
-    const fit = Math.max((across + 10) / (freeW / 2 - 17), (Math.abs(ahead * Math.sin(pitch)) + 10) / (freeH / 2 - 17));
+    const fit = Math.max(
+      (across + edgeM) / (freeW / 2 - marginPx),
+      (Math.abs(ahead * Math.sin(pitch)) + edgeM) / (freeH / 2 - marginPx),
+    );
     distance = Math.max(distance, fit * focal - ahead * Math.cos(pitch));
   }
   return { x, z, y: 0, yaw, pitch, distance, fov, zoom: 1 };

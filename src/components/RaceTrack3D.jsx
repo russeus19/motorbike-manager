@@ -2,18 +2,20 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { COLORS } from "../data/colors.js";
 import { tx } from "../i18n/index.js";
-import { addTrack } from "./race3d/track.js";
+import { addTrack, loadTrackTextures } from "./race3d/track.js";
 import { addRiders } from "./race3d/riders.js";
 import { createDirector } from "./race3d/camera.js";
 
-function disposeObjects(root) {
+function disposeObjects(root, sharedMap = null) {
   const resources = new Set();
   root.traverse(object => {
     if (object.isInstancedMesh) resources.add(object);
     if (object.geometry) resources.add(object.geometry);
     if (object.material) {
       resources.add(object.material);
-      if (object.material.map) resources.add(object.material.map);
+      for (const map of [object.material.map, object.material.lightMap, object.material.bumpMap]) {
+        if (map && map !== sharedMap) resources.add(map);
+      }
     }
   });
   for (const resource of resources) resource.dispose();
@@ -44,7 +46,8 @@ export function RaceTrack3D(props) {
     node.appendChild(canvas);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera();
-    const road = addTrack(scene, model);
+    const textures = loadTrackTextures();
+    const road = addTrack(scene, model, textures);
     const direct = createDirector(model, track, camera, road.updatePit);
     const bikes = new THREE.Group();
     scene.add(bikes);
@@ -71,9 +74,9 @@ export function RaceTrack3D(props) {
         // Una misma parrilla puede cambiar de orden, de estado y de líder en cada fotograma.
         if (!roster || roster.size !== current.rows.length || current.rows.some(r => !roster.has(r.id))) {
           riders?.cancel();
-          disposeObjects(bikes);
+          disposeObjects(bikes, textures.shadeMap); // La vegetación sigue usando esta sombra.
           roster = new Set(current.rows.map(r => r.id));
-          riders = addRiders(bikes, model, current.rows);
+          riders = addRiders(bikes, model, current.rows, textures.shadeMap);
         }
         road.setWet(current.isWet);
         const { pit, pose } = direct(current, size, now);

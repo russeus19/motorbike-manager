@@ -39,6 +39,29 @@ test("El plano general encaja todos los circuitos y sus boxes entre las capas de
   }
 });
 
+test("Buriram conserva la orientación del mapa 2D con y sin el muro de boxes", () => {
+  const track = TRACKS.thailand;
+  const model = buildTrackModel(track);
+  const camera = new THREE.PerspectiveCamera();
+  const direct = createDirector(model, track, camera, () => {});
+  // Al abrir el muro, la zona disponible pasa de apaisada a vertical.
+  const size = { w: 1280, h: 900 };
+  for (const right of [16, 420, 16]) {
+    const insets = { ...desktop.insets, right };
+    const { pose } = direct({ fill: true, rows: [], insets }, size, 0);
+    assert.equal(pose.yaw, -Math.PI / 2);
+    const project = i => {
+      const [x, z] = model.pts[i];
+      return new THREE.Vector3(x, 0, z).multiplyScalar(model.metersPerUnit).project(camera);
+    };
+    const left = project(320), rightEnd = project(310);
+    assert.ok(left.x < rightEnd.x);
+    assert.ok(project(24).y > left.y);
+    // El tramo inferior tiene un pequeño desnivel en el dibujo original.
+    assert.ok(Math.abs(left.y - rightEnd.y) * size.h / 2 < 0.5);
+  }
+});
+
 test("Las matrices de las motos conservan las coordenadas y el rumbo del mapa 2D", async (t) => {
   t.after(() => {
     delete globalThis.__RIDER_NUMBER_FILES__;

@@ -5,30 +5,53 @@ import { gridPosition, pointAt } from "../../utils/trackModel.js";
 export const TRACK_WIDTH = 13;
 const HALF = TRACK_WIDTH / 2;
 
-function texture(grass) {
-  // Texturas repetibles de grano fino para el césped y el asfalto.
-  const n = 256;
-  const data = new Uint8Array(n * n * 4);
-  let seed = 117;
-  for (let i = 0; i < n * n; i++) {
-    seed = (1664525 * seed + 1013904223) >>> 0;
-    const k = (seed >>> 27) - 16 + (grass && (i & 128) ? 6 : 0);
-    data.set(grass ? [72 + k, 120 + k, 80 + k, 255] : [235 + k, 235 + k, 235 + k, 255], i * 4);
+// Imágenes locales con mipmaps. La escala grande permanece visible en el plano
+// general y la segunda capa aporta detalle cerca de la moto.
+export function loadTrackTextures() {
+  const loader = new THREE.TextureLoader();
+  function tile(url, repeat = 1) {
+    const map = loader.load(url.href);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(repeat, repeat);
+    map.anisotropy = 4;
+    return map;
   }
-  const map = new THREE.DataTexture(data, n, n);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  if (grass) map.repeat.set(460, 460);
-  map.generateMipmaps = true;
-  map.minFilter = THREE.LinearMipmapLinearFilter;
-  map.magFilter = THREE.LinearFilter;
-  map.needsUpdate = true;
-  return map;
+  return {
+    turf: tile(new URL("./textures/turf.webp", import.meta.url), 20),
+    detail: tile(new URL("./textures/meadow.webp", import.meta.url), 3200),
+    asphalt: tile(new URL("./textures/asphalt.webp", import.meta.url)),
+    canopy: tile(new URL("./textures/trees.webp", import.meta.url)),
+    shadeMap: tile(new URL("./textures/shade.webp", import.meta.url)),
+    mineral: tile(new URL("./textures/mineral.webp", import.meta.url)),
+  };
 }
 
-function grass() {
-  const map = texture(true);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(32000, 32000), new THREE.MeshBasicMaterial({ map, depthWrite: false }));
+function grass(model, { turf = null, detail = null }) {
+  // El terreno se oscurece gradualmente al alejarse del asfalto. Este color
+  // se calcula una sola vez en la malla, sin un pase de posprocesado.
+  const base = new THREE.PlaneGeometry(32000, 32000, 48, 48);
+  const pos = base.attributes.position;
+  const colors = [], scale = model.metersPerUnit;
+  const center = new THREE.Box2().setFromPoints(model.pts.map(([x, z]) => new THREE.Vector2(x, z)))
+    .getCenter(new THREE.Vector2()).multiplyScalar(scale);
+  // Más vértices en el centro para resolver las proximidades de la pista.
+  const warp = v => v * (0.09 + 0.91 * (v / 16000) ** 2);
+  const points = model.pts.map(([x, z]) => ({ x: x * scale, z: z * scale }));
+  for (let i = 0; i < pos.count; i++) {
+    const x = center.x + warp(pos.getX(i)), z = center.y - warp(pos.getY(i));
+    pos.setXYZ(i, x, -z, 0);
+    base.attributes.uv.setXY(i, x / 32000, z / 32000);
+    let distance2 = 420 ** 2;
+    for (const p of points) distance2 = Math.min(distance2, (x - p.x) ** 2 + (z - p.z) ** 2);
+    const shade = THREE.MathUtils.smoothstep(distance2, 30 ** 2, 420 ** 2);
+    colors.push(0.9 - shade * 0.67, 1 - shade * 0.58, 1.08 - shade * 0.24);
+  }
+  base.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const ground = new THREE.Mesh(base, new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    map: turf, lightMap: detail, lightMapIntensity: Math.PI * 1.95, depthWrite: false,
+  }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.07;
   // Dibujar el fondo primero evita que el gran plano oculte la pista en móviles.
@@ -36,14 +59,8 @@ function grass() {
   return ground;
 }
 
-// Una sola malla por material. Los vértices se expresan directamente en metros.
-function applyRoadUV(geometry) {
-  const pos = geometry.attributes.position;
-  if (!geometry.hasAttribute("uv")) geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2));
-  for (let i = 0; i < pos.count; i++) geometry.attributes.uv.setXY(i, pos.getX(i) / 9, pos.getZ(i) / 9);
-  geometry.attributes.uv.needsUpdate = true;
-}
-
+// Una sola malla por material. La coordenada longitudinal del asfalto sigue
+// los metros de la vuelta para que el caucho siempre apunte en el sentido de marcha.
 function surface() {
   const vertices = [], colors = [], indices = [];
   const color = new THREE.Color();
@@ -56,19 +73,32 @@ function surface() {
       for (let k = 0; k < 4; k++) colors.push(color.r, color.g, color.b);
     }
   }
-  function mesh(material) {
+  function mesh(material, uv) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
     if (colors.length) geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
     geometry.setIndex(indices);
-    if (material.map) applyRoadUV(geometry);
+    if (material.map) {
+      // Proyección en metros para el árido, la grava y el desgaste de la pintura.
+      const coords = uv || [];
+      if (!uv) {
+        for (let i = 0; i < vertices.length; i += 3) {
+          const x = vertices[i], y = vertices[i + 1], z = vertices[i + 2];
+          coords.push((x + y) / 5, (z + y) / 5);
+        }
+      }
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(coords, 2));
+    }
     geometry.computeVertexNormals();
     return new THREE.Mesh(geometry, material);
   }
   return { quad, mesh };
 }
 
-function roadMeshes(model, asphalt) {
+function roadMeshes(model, asphalt, mineral) {
+  const roadUV = [];
+  const repeats = Math.round(model.lengthM / 32);
+  let progress = 0;
   const road = surface(), paint = surface();
   const { pts, n, normals, metersPerUnit: scale, curvature } = model;
   const vertex = (i, off, h = 0) => [
@@ -95,33 +125,46 @@ function roadMeshes(model, asphalt) {
     band(road, -HALF, HALF);
     const bend = Math.max(curvature[i], curvature[j]);
     const ds = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) * scale;
+    const next = progress + ds * repeats / model.lengthM;
+    roadUV.push(0, progress, 1, progress, 1, next, 0, next);
+    progress = next;
     const steps = Math.max(1, Math.round(ds / 3));
     for (const sign of [-1, 1]) {
       band(paint, sign * (HALF - 0.26), sign * HALF, 0xf6f6ed, 0.025);
-      band(paint, sign * HALF, sign * (HALF + 2.8), 0x347d69, -0.01);
+      band(paint, sign * HALF, sign * (HALF + 2.8), 0x097e78, -0.01);
+      band(paint, sign * (HALF + 2.8), sign * (HALF + 3.1), 0x21544e, -0.02);
       const side = sides[sign < 0 ? 0 : 1];
       const a = side[i], b = side[j];
       if (a.runOff || b.runOff) {
         paint.quad(vertex(i, sign * 10, -0.05), vertex(i, sign * (10 + a.runOff), -0.05),
-          vertex(j, sign * (10 + b.runOff), -0.05), vertex(j, sign * 10, -0.05), 0xc3ac88);
+          vertex(j, sign * (10 + b.runOff), -0.05), vertex(j, sign * 10, -0.05), 0xcfb695);
       }
       if (a.barrier && b.barrier) {
         const wall = (bottom, top, color) => paint.quad(vertex(i, a.offset, bottom), vertex(i, a.offset, top),
           vertex(j, b.offset, top), vertex(j, b.offset, bottom), color);
-        wall(-0.09, 0.85, i % 6 < 3 ? 0x275f63 : 0xf3f4ea);
-        wall(0.85, 1.12, 0x8c979d);
+        wall(-0.09, 0.18, 0x29383d);
+        wall(0.18, 0.94, i % 6 < 3 ? 0x136b75 : 0xd7e0e0);
+        wall(0.94, 1.12, 0x52636c);
+        paint.quad(vertex(i, a.offset, -0.04), vertex(j, b.offset, -0.04),
+          vertex(j, b.offset - sign * 0.95, -0.04), vertex(i, a.offset - sign * 0.95, -0.04), 0x304738);
         paint.quad(vertex(i, a.offset, 1.12), vertex(j, b.offset, 1.12),
           vertex(j, b.offset + sign, 1.12), vertex(i, a.offset + sign, 1.12), 0xcbd1ce);
       }
       if (bend < 0.0035) continue;
       // El número de muestras de cada circuito es distinto. Alternamos cada ~3 m.
-      const edge = (off, k) => {
-        const a = vertex(i, off * sign, 0.03), b = vertex(j, off * sign, 0.03);
+      const edge = (off, k, height) => {
+        const a = vertex(i, off * sign, height), b = vertex(j, off * sign, height);
         return a.map((v, axis) => v + (b[axis] - v) * k / steps);
       };
       for (let k = 0; k < steps; k++) {
-        paint.quad(edge(HALF, k), edge(HALF + 1.65, k), edge(HALF + 1.65, k + 1), edge(HALF, k + 1),
-          (stripe + k) % 2 ? 0xf6f4e9 : 0xd83931);
+        const white = (stripe + k) % 2;
+        const kerb = (start, end, low, high, color) => paint.quad(
+          edge(HALF + start, k, low), edge(HALF + end, k, high),
+          edge(HALF + end, k + 1, high), edge(HALF + start, k + 1, low), color,
+        );
+        kerb(0, 0.18, 0.026, 0.075, white ? 0xc3cad1 : 0x9c202a);
+        kerb(0.18, 1.54, 0.075, 0.075, white ? 0xfaf8f1 : 0xe52e33);
+        kerb(1.54, 1.65, 0.075, 0, white ? 0x878d91 : 0x81202d);
       }
     }
     stripe += steps;
@@ -149,7 +192,9 @@ function roadMeshes(model, asphalt) {
         (i + j) % 2 ? 0xfafaf8 : 0x101419);
     }
   }
-  return [road.mesh(asphalt), paint.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }))];
+  const finish = new THREE.MeshBasicMaterial({ map: mineral, vertexColors: true, side: THREE.DoubleSide });
+  if (mineral) finish.color.setScalar(1.56);
+  return [road.mesh(asphalt, roadUV), paint.mesh(finish)];
 }
 
 // El pit lane de RaceTrackMap cambia de separación con el zoom. Se actualiza el
@@ -166,6 +211,13 @@ function pitRibbon(scene, scale, asphalt) {
     if (!geometry.hasAttribute("position")) {
       const count = points.length * 2;
       geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+      const uv = new THREE.BufferAttribute(new Float32Array(count * 2), 2);
+      for (let i = 0; i < points.length; i++) {
+        const along = i * 0.25;
+        uv.setXY(2 * i, 0, along);
+        uv.setXY(2 * i + 1, 1, along);
+      }
+      geometry.setAttribute("uv", uv);
       const normals = new Float32Array(count * 3), indices = [];
       for (let i = 0; i < count; i++) normals[i * 3 + 1] = 1;
       for (let i = 0; i < count - 2; i += 2) indices.push(i, i + 1, i + 3, i, i + 3, i + 2);
@@ -181,20 +233,22 @@ function pitRibbon(scene, scale, asphalt) {
       pos.setXYZ(2 * i + 1, x * scale - dz * half, -0.025, z * scale + dx * half);
     });
     pos.needsUpdate = true;
-    applyRoadUV(geometry);
   };
 }
 
-export function addTrack(scene, model) {
+export function addTrack(scene, model, textures = {}) {
   const sky = new THREE.Color(0xc9dce4);
   scene.background = sky;
-  const ground = grass();
+  const ground = grass(model, textures);
   scene.fog = new THREE.Fog(sky, 100, 550);
-  const asphalt = new THREE.MeshPhongMaterial({ side: THREE.DoubleSide, map: texture(false) });
-  const sun = new THREE.DirectionalLight(0xfff0d7, 1.6);
-  sun.position.set(-80, 120, 45);
-  scene.add(ground, ...roadMeshes(model, asphalt), new THREE.HemisphereLight(0xfafcff, 0xa2aba3, 1.8), sun);
-  addTrees(scene, model);
+  const asphalt = new THREE.MeshPhongMaterial({
+    side: THREE.DoubleSide, map: textures.asphalt || null, bumpMap: textures.asphalt || null,
+    bumpScale: 0.014,
+  });
+  const sun = new THREE.DirectionalLight(0xffedcd, 2.25);
+  sun.position.set(-90, 92, 48);
+  scene.add(ground, ...roadMeshes(model, asphalt, textures.mineral || null), new THREE.HemisphereLight(0xddefff, 0xa49a93, 1.65), sun);
+  addTrees(scene, model, textures);
   const ribbon = pitRibbon(scene, model.metersPerUnit, asphalt);
   const garages = addGarages(scene, model);
   const updatePit = lane => {
@@ -205,11 +259,13 @@ export function addTrack(scene, model) {
   function setWet(isWet) {
     if (wet === !!isWet) return;
     wet = !!isWet;
-    asphalt.color.set(wet ? 0x212e39 : 0x43484d);
-    asphalt.specular.set(wet ? 0x6a839f : 0x13181b);
+    asphalt.color.set(wet ? 0x8aa7bb : 0xf1f4f8);
+    sun.intensity = wet ? 1.55 : 2.25;
+    asphalt.bumpScale = wet ? 0.008 : 0.014;
+    asphalt.specular.set(wet ? 0x6f859d : 0x1b1f26);
     asphalt.shininess = wet ? 42 : 5;
-    ground.material.color.set(wet ? 0xaab8bc : 0xffffff);
-    sky.set(wet ? 0x8c9daa : 0xc9dce4);
+    ground.material.color.set(wet ? 0xa8becd : 0xffffff);
+    sky.set(wet ? 0x8d9da9 : 0xc9e1ef);
     scene.fog.color.copy(sky);
   }
   return { setWet, updatePit };

@@ -109,12 +109,12 @@ function lean(model, row) {
   return THREE.MathUtils.clamp((x * v - z * u) * 2.3, -0.85, 0.85);
 }
 
-export function addRiders(scene, model, roster) {
+export function addRiders(scene, model, roster, shadeMap = null) {
   const [fairing, parts] = bikeParts();
-  const paint = new THREE.InstancedMesh(fairing, new THREE.MeshLambertMaterial(), roster.length);
-  const chassis = new THREE.InstancedMesh(parts, new THREE.MeshLambertMaterial({ vertexColors: true }), roster.length);
-  const shadow = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0x13181c, transparent: true, opacity: 0.48, depthWrite: false }), roster.length);
+  const paint = new THREE.InstancedMesh(fairing, new THREE.MeshPhongMaterial({ specular: 0x64676c, shininess: 44 }), roster.length);
+  const chassis = new THREE.InstancedMesh(parts, new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x252731, shininess: 24 }), roster.length);
+  const shadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 3.4).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: shadeMap, color: 0x080e17, transparent: true, opacity: 0.84, depthWrite: false }), roster.length);
   const batches = [paint, chassis, shadow];
   for (const batch of batches) {
     batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
