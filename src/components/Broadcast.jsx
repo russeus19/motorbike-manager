@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useNumberSrc } from "./useNumberSrc.js";
 import { COLORS } from "../data/colors.js";
-import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { ChampionshipLogo, hasChampionshipLogo } from "./ChampionshipLogo.jsx";
 
 /* Piezas comunes del grafismo "de retransmisión" (fin de temporada y
@@ -75,18 +74,16 @@ export function SectionBar({ children, color = COLORS.gold, count, Icon }) {
 }
 
 /** Dorsal enorme y apagado de fondo. Si el piloto tiene gráfico de
-    dorsal propio (public/assets/numbers/<id>.png) se usa ese; si no, o si
-    falla la carga, el número en texto. `imgSize` es el lado del gráfico
+    dorsal propio (public/assets/numbers/<id>.png) se usa ese; si no, el
+    común con la tipografía de WorldSSP (useNumberSrc), y si falla, el
+    número en texto. `imgSize` es el lado del gráfico
     (cuadrado, con el número centrado). */
 export function GhostNumber({ number, riderId = null, imgSize = 220, imgOpacity = 0.2, className = "", imgClassName = "", style = {} }) {
-  const original = riderId ? `/assets/numbers/${riderId}.png` : null;
-  const [src, setSrc] = useState(original ? webpOf(original) : null);
-  const [broken, setBroken] = useState(false);
-  useEffect(() => { setSrc(original ? webpOf(original) : null); setBroken(false); }, [original]);
-  if (src && !broken) {
+  const { src, failed, onError } = useNumberSrc(riderId, number);
+  if (src && !failed) {
     return (
       <img src={src} alt="" aria-hidden width={imgSize} height={imgSize} decoding="async" draggable={false}
-        onError={() => { if (!retryOriginal(src, original, setSrc)) setBroken(true); }}
+        onError={onError}
         className={`absolute select-none pointer-events-none object-contain ${imgClassName}`}
         style={{ width: imgSize, height: imgSize, opacity: imgOpacity, transform: "skewX(-8deg)" }} />
     );

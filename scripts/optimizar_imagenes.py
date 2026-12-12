@@ -29,7 +29,7 @@ TARGETS = [
     ("staff", {"max_side": 400}, True),             # personal técnico: reales y caras genéricas (regen/)
     ("bikes", {"max_width": 800}, False),           # fichas y portadas de equipo
     ("teams", {"max_side": 256}, False),
-    ("numbers", {"max_side": 256}, False),
+    ("numbers", {"max_side": 256}, True),          # también los comunes por número (std/)
     ("manufacturer-bike-reveal", {"max_width": 1920}, False),
     ("circuits", {"max_width": 1920}, True),        # fotos de fondo de cada circuito
     (".", {"max_width": 1920}, False),              # fondos del menú principal

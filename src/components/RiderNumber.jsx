@@ -1,9 +1,5 @@
-import { useState, useEffect } from "react";
-import { retryOriginal, webpOf } from "../utils/imageSrc.js";
 import { tx } from "../i18n/index.js";
-
-const NUMBER_BASE = "/assets/numbers";
-const DEFAULT_NUMBER = `${NUMBER_BASE}/default.png`;
+import { useNumberSrc } from "./useNumberSrc.js";
 
 /**
  * Renders a rider's real race number graphic — each design is personal
@@ -14,9 +10,9 @@ const DEFAULT_NUMBER = `${NUMBER_BASE}/default.png`;
  * Adding a rider's number later is a pure asset drop: put the PNG at
  * `public/assets/numbers/<id>.png` (e.g. `r7.png`) — no code changes.
  *
- * If the rider has no dorsal graphic yet, or the image fails to load,
- * it falls back to a generic numbered badge using `rider.number`
- * instead of a broken image icon.
+ * If the rider has no dorsal graphic yet, it uses the common-typeface
+ * dorsal for that number (useNumberSrc); only if that fails too, a
+ * generic numbered badge using `rider.number`.
  *
  * Usage: <RiderNumber rider={rider} size={32} />
  * or:    <RiderNumber riderId={rider.id} number={rider.number} size={24} />
@@ -44,22 +40,9 @@ const DEFAULT_NUMBER = `${NUMBER_BASE}/default.png`;
 export function RiderNumber({ rider, riderId, number, size = 32, className = "", plain = false, categoryKey = null, alignStart = false }) {
   const resolvedId = riderId || rider?.photoId || rider?.id || null;
   const resolvedNumber = number ?? rider?.number ?? null;
-  const original = resolvedId ? `${NUMBER_BASE}/${resolvedId}.png` : null;
-  const initialSrc = original ? webpOf(original) : DEFAULT_NUMBER;
-  const [src, setSrc] = useState(initialSrc);
+  const { src, failed, onError } = useNumberSrc(resolvedId, resolvedNumber);
 
-  useEffect(() => {
-    setSrc(resolvedId ? webpOf(`${NUMBER_BASE}/${resolvedId}.png`) : DEFAULT_NUMBER);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedId]);
-
-  const [broken, setBroken] = useState(false);
-
-  useEffect(() => {
-    setBroken(false);
-  }, [resolvedId]);
-
-  if (broken || !resolvedId) {
+  if (failed) {
     if (!Number.isFinite(resolvedNumber)) return null;
     const isSupersport = categoryKey === "supersport";
     return (
@@ -89,7 +72,7 @@ export function RiderNumber({ rider, riderId, number, size = 32, className = "",
       decoding="async"
       className={className}
       style={{ width: size, height: size, objectFit: "contain", flexShrink: 0 }}
-      onError={() => { if (!retryOriginal(src, original, setSrc)) setBroken(true); }}
+      onError={onError}
     />
   );
 }
