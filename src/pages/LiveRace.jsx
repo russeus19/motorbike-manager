@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, CloudDrizzle, CloudRain, Expand, FastForward, Flag, Maximize2, Minimize, Pause, Play, Radio, Sun, Wrench, X } from "lucide-react";
 import { RAJ, SCANLINES, textOnColor, withAlpha } from "../components/Broadcast.jsx";
 import { COLORS } from "../data/colors.js";
@@ -15,6 +15,14 @@ import { applyLiveAdjustments } from "../utils/liveRace.js";
 import { LIMITS_PENALTY, LIMITS_WARNING, LONG_LAP_SECONDS, RIDE_MODES, TEAMMATE_BATTLE_CRASH, applyTeamOrders, longLapIssuedText, teammateBattleLaps, RIDE_MODE_BY_KEY, finishRide, kindLoss, kindOf, pickTyre, pitEventText, planAiRace, projectRide, rollLap, stockAfter, tyreKindPhrase, wetnessAt } from "../utils/tyreStrategy.js";
 import { TYRE_KIND_LABEL } from "../data/tyres.js";
 import { TyreDot } from "./TyreStrategy.jsx";
+
+const VIEW_KEY = "mbman-live-race-view";
+const RaceTrack3D = lazy(() => import("../components/RaceTrack3D.jsx").catch(() => ({ default: ViewUnavailable })));
+
+function ViewUnavailable({ onUnavailable }) {
+  useEffect(() => { onUnavailable(); }, [onUnavailable]);
+  return null;
+}
 
 const TICK_MS = 550;
 
@@ -549,6 +557,18 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const wide = vp.w >= 1024;
   const fs = useFullscreen();
   const [pitOpen, setPitOpen] = useState(() => !!pitWall && typeof window !== "undefined" && window.innerWidth >= 1024);
+  const [view3D, setView3D] = useState(() => {
+    try { return window.localStorage.getItem(VIEW_KEY) === "3D"; }
+    catch { return false; }
+  });
+  const [unavailable, setUnavailable] = useState(false);
+  const is3D = view3D && !unavailable;
+  const toggleView = () => {
+    setView3D(!is3D);
+    setUnavailable(false);
+    try { window.localStorage.setItem(VIEW_KEY, is3D ? "2D" : "3D"); }
+    catch { /* La selección sigue funcionando sin almacenamiento. */ }
+  };
   const [logOpen, setLogOpen] = useState(false);
   // Grafismo de caída: rótulo del piloto y bandera amarilla con el sector
   // Rótulos de caída: uno por piloto; si caen varios a la vez se apilan
@@ -602,10 +622,16 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
     bottom: pitBottomBar ? 64 : 16,
   };
 
+  const mapProps = { fill: true, insets, track, model, rows: state.rows, leaderId, playerRiderIds, accent: color, isWet: wetNow, focusId };
+  const map2D = <RaceTrackMap {...mapProps} />;
+
   return (
     <div className="fixed inset-0 overflow-hidden select-none" style={{ zIndex: 60, background: "#0C0F13", height: "100dvh" }}>
-      <RaceTrackMap fill insets={insets} track={track} model={model} rows={state.rows} leaderId={leaderId}
-        playerRiderIds={playerRiderIds} accent={color} isWet={wetNow} focusId={focusId} />
+      {is3D ? (
+        <Suspense fallback={map2D}>
+          <RaceTrack3D {...mapProps} onUnavailable={() => setUnavailable(true)} />
+        </Suspense>
+      ) : map2D}
 
       {/* Arriba a la izquierda: vueltas; debajo, la torre de tiempos */}
       <div className="absolute flex flex-col gap-2" style={{ left: towerLeft, top: towerTop, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
@@ -634,6 +660,10 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
               {paused ? <Play size={14} /> : <Pause size={14} />}
             </button>
             <SpeedMenu speed={speed} paused={paused} finished={finished} accent={color} onSpeed={(sp) => { onSpeed(sp); onPause(false); }} />
+            <HudButton compact onClick={toggleView} active={is3D}
+              title={unavailable ? tx("Vista 3D no disponible. Reintentar") : is3D ? tx("Cambiar a vista 2D") : tx("Cambiar a vista 3D")}>
+              <span className="text-sm font-bold italic" style={{ fontFamily: RAJ }}>{is3D ? tx("2D") : tx("3D")}</span>
+            </HudButton>
             <CameraSelector riders={cameraRiders} focusId={focusId} onChange={onFocus} accent={color} showNames={lvl < 1} showGeneral={lvl < 3} />
             <span data-spacer="1" className="flex-1" style={{ minWidth: 4 }} />
             <HudButton onClick={() => setLogOpen((v) => !v)} active={logOpen} title={tx("Dirección de carrera")}><Radio size={15} /></HudButton>
@@ -692,7 +722,7 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
 function HudButton({ children, onClick, active, title, compact }) {
   return (
     <button onClick={onClick} title={title} aria-label={title} aria-pressed={!!active}
-      className={`flex-shrink-0 flex items-center justify-center h-9 ${compact ? "w-8" : "w-9"} transition hover:brightness-125`}
+      className={`flex-shrink-0 flex items-center justify-center h-9 ${compact ? "w-7 sm:w-8" : "w-9"} transition hover:brightness-125`}
       style={{ background: active ? "rgba(255,255,255,0.14)" : HUD_BG, color: active ? COLORS.text : COLORS.muted, boxShadow: `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%)", backdropFilter: "blur(6px)" }}>
       {children}
     </button>

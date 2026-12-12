@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COLORS } from "../data/colors.js";
-import { pointAt } from "../utils/trackModel.js";
+import { CAMERA_TRANSITION_MS, cameraEase, pitLaneAtScale, placeRider, pointAt, riderAngle, trackLayout, trackZoom } from "../utils/trackModel.js";
 import { tx } from "../i18n/index.js";
 
 /**
@@ -12,14 +12,9 @@ import { tx } from "../i18n/index.js";
  *
  * Solo dibuja: las posiciones llegan ya calculadas (utils/trackModel.js).
  */
-const CAMERA_ZOOM_DESKTOP = 3.2;
-const CAMERA_ZOOM_MOBILE = 2.6;
-const CAMERA_TRANSITION_MS = 650;
-
 export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = [], accent, isWet, header, focusId = null, fill = false, insets = null }) {
   const wrapRef = useRef(null);
   const [px, setPx] = useState({ w: 720, h: 480 });
-  const pxWidth = px.w;
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -33,21 +28,13 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
   }, []);
 
   const [, , vbW, vbH] = track.viewBox;
-  // Modo inmersivo (fill): el mapa cubre todo su contenedor y el trazado
-  // se encaja en el hueco que dejan libre los rótulos (insets, en px)
-  const ins = { left: 0, top: 0, right: 0, bottom: 0, ...(insets || {}) };
-  const freeW = Math.max(120, px.w - ins.left - ins.right);
-  const freeH = Math.max(120, px.h - ins.top - ins.bottom);
-  const u0 = fill
-    ? Math.max(vbW / Math.max(60, freeW - 36), vbH / Math.max(60, freeH - 36))
-    : vbW / Math.max(240, pxWidth); // unidades del dibujo por píxel, en plano general
+  const { ins, freeW, freeH, u0, bigScreen } = trackLayout(track, px, fill, insets);
   const pad = 18 * u0;
   const full = { x: -pad, y: -pad, w: vbW + 2 * pad, h: vbH + 2 * pad };
-  const bigScreen = fill ? Math.min(freeW, freeH) >= 420 : pxWidth >= 520;
 
   // Cámara: plano general o zoom siguiendo a un piloto, con transición suave
   const focusRow = focusId ? rows.find((r) => r.id === focusId) : null;
-  const targetZoom = focusRow ? (bigScreen ? CAMERA_ZOOM_DESKTOP : CAMERA_ZOOM_MOBILE) : 1;
+  const targetZoom = trackZoom(focusRow, bigScreen);
   const target = focusRow ? { x: focusRow.x, y: focusRow.y } : { x: full.x + full.w / 2, y: full.y + full.h / 2 };
   // Al cambiar de plano se hace una transición corta desde donde estaba
   // la cámara; después sigue al piloto sin retraso.
@@ -64,7 +51,7 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
   let transitioning = false;
   if (transRef.current) {
     const k = Math.min(1, (now - transRef.current.t0) / CAMERA_TRANSITION_MS);
-    const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    const e = cameraEase(k);
     const f = transRef.current.from;
     camRef.current = { x: f.x + (target.x - f.x) * e, y: f.y + (target.y - f.y) * e, zoom: f.zoom + (targetZoom - f.zoom) * e };
     if (k >= 1) transRef.current = null; else transitioning = true;
@@ -134,65 +121,15 @@ export function RaceTrackMap({ track, model, rows, leaderId, playerRiderIds = []
   const asphalt = isWet ? "#1E2A36" : "#2A2F38";
   const edge = isWet ? "#5C7D99" : "#596273";
 
-  // Calle de boxes: sale de debajo de la pista, corre paralela a la recta
-  // de meta con el mismo estilo que el trazado y vuelve a entrar. Se
-  // coloca en el lado que deja más sitio y se acerca si no cabe.
   const pit = useMemo(() => {
-    if (!model.pit) return null;
-    const { entry, exit } = model.pit;
-    const N = 64;
-    const samples = [];
-    for (let k = 0; k <= N; k++) {
-      const d = entry + ((exit - entry) * k) / N;
-      const [x, y] = pointAt(model, d);
-      const [nx, ny] = smoothNormal(model, d);
-      samples.push({ x, y, nx, ny, b: pitRamp(d, entry, exit) });
-    }
-    const n = model.n;
-    const i0 = Math.floor((((entry % 1) + 1) % 1) * n) - Math.round(n * 0.03);
-    const span = Math.ceil((exit - entry) * n) + Math.round(n * 0.06);
-    const inWindow = (j) => ((j - i0) % n + n) % n <= span;
-    const clearance = (side, off) => {
-      let min = Infinity;
-      samples.forEach((p) => {
-        if (p.b < 0.5) return;
-        const x = p.x + p.nx * side * off * p.b;
-        const y = p.y + p.ny * side * off * p.b;
-        for (let j = 0; j < n; j++) {
-          if (inWindow(j)) continue;
-          const q = model.pts[j];
-          min = Math.min(min, Math.hypot(q[0] - x, q[1] - y));
-        }
-      });
-      return min;
-    };
-    const need = (8.5 + 4.75 + 3) * ut; // medio trazado + medio pit lane + hueco
-    let best = null;
-    [19, 16, 13.5].some((k) => {
-      const off = k * ut;
-      [model.pit.side, -model.pit.side].forEach((side) => {
-        const c = clearance(side, off);
-        if (!best || c > best.c) best = { side, off, c };
-      });
-      return best.c >= need;
-    });
-    const { side, off } = best;
-    const pts = samples.map((p) => [p.x + p.nx * side * off * p.b, p.y + p.ny * side * off * p.b]);
-    const d = "M" + pts.map((q) => `${q[0].toFixed(2)} ${q[1].toFixed(2)}`).join(" L");
-    // Garajes: marcas cortas por fuera del tramo recto del pit lane
-    const garages = samples.filter((p, k) => p.b >= 0.999 && k % 3 === 0).map((p) => {
-      const o1 = off + 5.5 * ut, o2 = off + 8.5 * ut;
-      return { x1: p.x + p.nx * side * o1, y1: p.y + p.ny * side * o1, x2: p.x + p.nx * side * o2, y2: p.y + p.ny * side * o2 };
-    });
-    return { side, off, d, garages };
+    const lane = pitLaneAtScale(model, ut);
+    if (!lane) return null;
+    const d = "M" + lane.points.map((q) => `${q[0].toFixed(2)} ${q[1].toFixed(2)}`).join(" L");
+    return { ...lane, d };
   }, [model, ut]);
   // La etiqueta S1 va al lado contrario del pit lane
   const s1Side = pit && pit.side === -1 ? 1 : -1;
-  const placed = rows.map((r) => {
-    if (!r.pitBlend || !pit) return r;
-    const [nx, ny] = smoothNormal(model, r.progress);
-    return { ...r, x: r.x + nx * pit.side * pit.off * r.pitBlend, y: r.y + ny * pit.side * pit.off * r.pitBlend };
-  });
+  const placed = rows.map((r) => placeRider(model, r, pit));
   const drawOrder = [...placed].sort((a, b) => weight(a) - weight(b));
   function weight(r) {
     if (playerRiderIds.includes(r.id)) return 3;
@@ -289,13 +226,7 @@ function RiderMarker({ r, model, u, markerR, uid, isPlayer, isLeader, accent }) 
   const R = isPlayer ? markerR * 1.12 : markerR;
 
   // Punta de dirección: hacia dónde avanza la moto
-  let ang = 0;
-  if (!out) {
-    const f = ((r.progress % 1) + 1) % 1;
-    const [ax, ay] = pointAt(model, f);
-    const [bx, by] = pointAt(model, f + 0.006);
-    ang = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
-  }
+  const ang = riderAngle(model, r);
 
   return (
     <g transform={`translate(${r.x} ${r.y})`} opacity={done ? 0.4 : out ? 0.8 : 1}>
@@ -360,26 +291,4 @@ export function TrackMapHeader({ gpName, lap, laps, isWet, damp = false, finishe
       </div>
     </div>
   );
-}
-
-/** Normal del trazado suavizada (media de los puntos vecinos), para que el pit lane no haga picos. */
-function smoothNormal(model, frac) {
-  const n = model.n;
-  const i = Math.floor((((frac % 1) + 1) % 1) * n) % n;
-  let x = 0, y = 0;
-  for (let k = -4; k <= 4; k++) {
-    const [a, b] = model.normals[(i + k + n) % n];
-    x += a; y += b;
-  }
-  const len = Math.hypot(x, y) || 1;
-  return [x / len, y / len];
-}
-
-/** 0 en pista, 1 en la calle de boxes, con transición suave a la entrada y a la salida. */
-function pitRamp(d, entry, exit) {
-  const ramp = (x) => x * x * (3 - 2 * x);
-  if (d < entry || d > exit) return 0;
-  if (d < entry * 0.6) return ramp((d - entry) / (-0.4 * entry));
-  if (d > exit * 0.6) return ramp((exit - d) / (0.4 * exit));
-  return 1;
 }

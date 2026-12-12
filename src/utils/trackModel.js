@@ -1,5 +1,5 @@
 /**
- * Modelo de pista para la vista 2D de carrera.
+ * Modelo de pista para las vistas 2D y 3D de carrera.
  *
  * La simulación del juego ya decide el resultado y, vuelta a vuelta,
  * la diferencia de cada piloto con el líder (utils/liveRace.js). Este
@@ -103,7 +103,7 @@ export function buildTrackModel(track) {
     .slice(0, Math.max(4, Math.round(n / 40)))
     .map(([, i]) => i);
 
-  const model = { n, pts, normals, F, W, minRatio, metersPerUnit, lengthM: track.lengthKm * 1000, lapTimeNatural, brakeSpots, speeds: v };
+  const model = { n, pts, normals, curvature: smooth, F, W, minRatio, metersPerUnit, lengthM: track.lengthKm * 1000, lapTimeNatural, brakeSpots, speeds: v };
   model.pit = buildPitLane(model);
   return model;
 }
@@ -152,6 +152,121 @@ export function pointAt(model, frac, lateralM = 0) {
   return [x + normals[i][0] * off, y + normals[i][1] * off];
 }
 
+const CAMERA_ZOOM_DESKTOP = 3.2;
+const CAMERA_ZOOM_MOBILE = 2.6;
+export const CAMERA_TRANSITION_MS = 650;
+
+export function cameraEase(k) {
+  return k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+}
+
+export function trackZoom(focusRow, bigScreen) {
+  return focusRow ? (bigScreen ? CAMERA_ZOOM_DESKTOP : CAMERA_ZOOM_MOBILE) : 1;
+}
+
+// La calle de boxes depende de la escala del mapa, incluso en la vista 3D.
+export function trackLayout(track, px, fill, insets) {
+  const [, , vbW, vbH] = track.viewBox;
+  // Modo inmersivo (fill): el mapa cubre todo su contenedor y el trazado
+  // se encaja en el hueco que dejan libre los rótulos (insets, en px)
+  const ins = { left: 0, top: 0, right: 0, bottom: 0, ...(insets || {}) };
+  const freeW = Math.max(120, px.w - ins.left - ins.right);
+  const freeH = Math.max(120, px.h - ins.top - ins.bottom);
+  const u0 = fill
+    ? Math.max(vbW / Math.max(60, freeW - 36), vbH / Math.max(60, freeH - 36))
+    : vbW / Math.max(240, px.w); // unidades del dibujo por píxel, en plano general
+  const bigScreen = fill ? Math.min(freeW, freeH) >= 420 : px.w >= 520;
+  return { ins, freeW, freeH, u0, bigScreen };
+}
+
+/** Normal del trazado suavizada (media de los puntos vecinos), para que el pit lane no haga picos. */
+function smoothNormal(model, frac) {
+  const n = model.n;
+  const i = Math.floor((((frac % 1) + 1) % 1) * n) % n;
+  let x = 0, y = 0;
+  for (let k = -4; k <= 4; k++) {
+    const [a, b] = model.normals[(i + k + n) % n];
+    x += a; y += b;
+  }
+  const len = Math.hypot(x, y) || 1;
+  return [x / len, y / len];
+}
+
+/** 0 en pista, 1 en la calle de boxes, con transición suave a la entrada y a la salida. */
+function pitRamp(d, entry, exit) {
+  const ramp = (x) => x * x * (3 - 2 * x);
+  if (d < entry || d > exit) return 0;
+  if (d < entry * 0.6) return ramp((d - entry) / (-0.4 * entry));
+  if (d > exit * 0.6) return ramp((exit - d) / (0.4 * exit));
+  return 1;
+}
+
+/** Las dos vistas usan los mismos puntos, lado y separación de la calle de boxes. */
+export function pitLaneAtScale(model, ut) {
+  if (!model.pit) return null;
+  const { entry, exit } = model.pit;
+  const N = 64;
+  const samples = [];
+  for (let k = 0; k <= N; k++) {
+    const d = entry + ((exit - entry) * k) / N;
+    const [x, y] = pointAt(model, d);
+    const [nx, ny] = smoothNormal(model, d);
+    samples.push({ x, y, nx, ny, b: pitRamp(d, entry, exit) });
+  }
+  const n = model.n;
+  const i0 = Math.floor((((entry % 1) + 1) % 1) * n) - Math.round(n * 0.03);
+  const span = Math.ceil((exit - entry) * n) + Math.round(n * 0.06);
+  const inWindow = (j) => ((j - i0) % n + n) % n <= span;
+  const clearance = (side, off) => {
+    let min = Infinity;
+    samples.forEach((p) => {
+      if (p.b < 0.5) return;
+      const x = p.x + p.nx * side * off * p.b;
+      const y = p.y + p.ny * side * off * p.b;
+      for (let j = 0; j < n; j++) {
+        if (inWindow(j)) continue;
+        const q = model.pts[j];
+        min = Math.min(min, Math.hypot(q[0] - x, q[1] - y));
+      }
+    });
+    return min;
+  };
+  const need = (8.5 + 4.75 + 3) * ut; // medio trazado + medio pit lane + hueco
+  let best = null;
+  [19, 16, 13.5].some((k) => {
+    const off = k * ut;
+    [model.pit.side, -model.pit.side].forEach((side) => {
+      const c = clearance(side, off);
+      if (!best || c > best.c) best = { side, off, c };
+    });
+    return best.c >= need;
+  });
+  const { side, off } = best;
+  const pts = samples.map((p) => [p.x + p.nx * side * off * p.b, p.y + p.ny * side * off * p.b]);
+  // Garajes: marcas cortas por fuera del tramo recto del pit lane
+  const garages = samples.filter((p, k) => p.b >= 0.999 && k % 3 === 0).map((p) => {
+    const o1 = off + 5.5 * ut, o2 = off + 8.5 * ut;
+    return { x1: p.x + p.nx * side * o1, y1: p.y + p.ny * side * o1, x2: p.x + p.nx * side * o2, y2: p.y + p.ny * side * o2 };
+  });
+  return { side, off, points: pts, garages };
+}
+
+/** Mantiene x e y de la simulación, incluidas parrilla, caída y vuelta de enfriamiento. */
+export function placeRider(model, r, pit) {
+  if (!r.pitBlend || !pit) return r;
+  const [nx, ny] = smoothNormal(model, r.progress);
+  return { ...r, x: r.x + nx * pit.side * pit.off * r.pitBlend, y: r.y + ny * pit.side * pit.off * r.pitBlend };
+}
+
+/** Dirección del marcador en grados, sobre el plano del trazado. */
+export function riderAngle(model, r) {
+  if (r.status === "crashed") return 0;
+  const f = ((r.progress % 1) + 1) % 1;
+  const [ax, ay] = pointAt(model, f);
+  const [bx, by] = pointAt(model, f + 0.006);
+  return (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+}
+
 /* ---------------- Línea de tiempo de cada piloto ---------------- */
 
 function hashString(s) {
@@ -164,6 +279,15 @@ const GRID_COLUMNS = 3;
 const GRID_ROW_M = 9;
 const GRID_COL_M = 4.5;
 const LAUNCH_S = 3;
+
+export function gridPosition(gridIdx) {
+  const row = Math.floor(gridIdx / GRID_COLUMNS);
+  const col = gridIdx % GRID_COLUMNS;
+  return {
+    gridDistM: 6 + row * GRID_ROW_M + (col === 1 ? GRID_ROW_M / 3 : col === 2 ? (2 * GRID_ROW_M) / 3 : 0),
+    gridLateralM: (col - 1) * GRID_COL_M,
+  };
+}
 
 /**
  * A partir de los fotogramas por vuelta de buildLiveRaceSimulation
@@ -195,15 +319,12 @@ export function buildRaceTimeline(model, frames, laps, lapSeconds, stopsById = n
       const frac = spot / model.n;
       crash = { lap: crashLap, frac };
     }
-    const row = Math.floor(gridIdx / GRID_COLUMNS);
-    const col = gridIdx % GRID_COLUMNS;
     return {
       id: rd.info.id,
       info: rd.info,
       T,
       crash,
-      gridDistM: 6 + row * GRID_ROW_M + (col === 1 ? GRID_ROW_M / 3 : col === 2 ? (2 * GRID_ROW_M) / 3 : 0),
-      gridLateralM: (col - 1) * GRID_COL_M,
+      ...gridPosition(gridIdx),
       finishTime: crashed ? null : T[laps],
       // Paradas en boxes: segundos perdidos al cruzar la línea k (vuelta k + 1)
       stops: stopsById?.[rd.info.id] || null,
@@ -293,11 +414,7 @@ function pitBlendAt(model, rider, progress) {
   const c = Math.round(progress);
   if (!rider.stops[c]) return 0;
   const d = progress - c;
-  if (d < entry || d > exit) return 0;
-  const ramp = (x) => x * x * (3 - 2 * x);
-  if (d < entry * 0.6) return ramp((d - entry) / (-0.4 * entry));
-  if (d > exit * 0.6) return ramp((exit - d) / (exit * 0.4));
-  return 1;
+  return pitRamp(d, entry, exit);
 }
 
 /**
