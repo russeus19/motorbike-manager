@@ -267,10 +267,18 @@ function FaceCarousel({ faces, photo, onPick, accent }) {
   const go = (d) => { if (n) onPick(faces[(idx + d + n) % n]); };
   const startX = useRef(null);
   const stripRef = useRef(null);
+  // Centra la miniatura elegida moviendo SOLO la tira, en horizontal, y solo
+  // cuando cambia la cara o la lista. Antes usaba scrollIntoView, que también
+  // mueve la página, y con cada repintado (la lista se crea de nuevo cada
+  // vez): al sumar un atributo, la página saltaba hasta el carrusel.
+  const listKey = faces.join("|");
   useEffect(() => {
-    const el = stripRef.current?.querySelector(`[data-i="${idx}"]`);
-    el?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-  }, [idx, faces]);
+    const strip = stripRef.current;
+    const el = strip?.querySelector(`[data-i="${idx}"]`);
+    if (!strip || !el) return;
+    const left = el.offsetLeft - strip.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2;
+    strip.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  }, [idx, listKey]);
   if (!n) return <p className="text-sm" style={{ color: COLORS.muted }}>{tx("No hay caras para esta combinación.")}</p>;
   const side = (d) => faces[(idx + d + n) % n];
   return (

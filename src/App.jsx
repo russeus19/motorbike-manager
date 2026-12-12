@@ -147,6 +147,9 @@ import { tx, tGp, setLanguage, takeLanguageResume } from "./i18n/index.js";
 // Partida que se reabre tras cambiar de idioma (se lee una sola vez)
 let languageResumeOnce = null;
 import { ManagerCreateScreen, ManagerSelectScreen } from "./pages/ManagerProfileScreens.jsx";
+
+/* Pantallas de menú: al entrar en cualquiera se empieza desde arriba */
+const MENU_PHASES = new Set(["home", "slotpick-new", "loadslots", "manager-select", "manager-create", "manager-edit", "setup", "career-name", "career-picker", "career-offers"]);
 import { closeCareerSeason, evaluateAfterGp, generateManagerOffers, initCareer, objectiveStatus, offerEntriesFromGame, planSeason, playerResultCounts, seasonForm, startNewJob, startUnemployment } from "./utils/managerCareer.js";
 import { evaluateChallenges, resolveEventOption, rollCareerEvent, startChallenge } from "./utils/careerEvents.js";
 import { CareerAutoSimOverlay } from "./components/CareerBoardPanel.jsx";
@@ -182,6 +185,13 @@ function freshCategoryState(k, seasonNumber = 1) {
 export default function MotorbikeManager() {
   const [resumeTab, setResumeTab] = useState(null);
   const [phase, setPhase] = useState("home"); // home | loadslots | setup | career-name | career-picker | season | result | seasonend | career-offers | market
+  // Las pantallas de menú (elegir partida, mánager, equipo...) se abren
+  // siempre desde arriba. Antes conservaban el scroll de la anterior: al
+  // elegir un mánager bajando por la lista, la elección de equipo empezaba
+  // a media página.
+  useEffect(() => {
+    if (MENU_PHASES.has(phase)) window.scrollTo(0, 0);
+  }, [phase]);
 
   // Pre-game "draft" state — only used by the setup/career-name screens
   // before a game object exists.
