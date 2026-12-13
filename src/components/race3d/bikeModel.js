@@ -4,9 +4,7 @@ import { sponsorSheet, INK_SPLIT } from "./sponsorSheet.js";
 import { bodywork } from "./bodywork.js";
 import { grandPrix, FRONT_RADIUS } from "./grandPrix.js";
 import { grandPrixRider } from "./gpRider.js";
-import { motorcycle } from "./motorcycle.js";
 import { KIT_SIZE, paintLeathers } from "./riderKit.js";
-import { fitRacingSuit } from "./racingSuit.js";
 import { addBrakePose } from "./ridingPose.js";
 
 // Una textura para el dorsal de la espalda, el cuero y la tinta del frontal.
@@ -71,7 +69,6 @@ function bikeMaterial(roster, category) {
   const material = new THREE.MeshPhongMaterial({
     vertexColors: true, map, specular: 0x5c636e, shininess: 54,
   });
-  if (category === "motogp") material.defines = { ...material.defines, GP_RIDER: 1 };
   const sponsors = sponsorSheet(roster, category);
   material.userData.sponsorSlots = sponsors.slots;
   if (sponsors.map) {
@@ -83,7 +80,7 @@ function bikeMaterial(roster, category) {
       shader.uniforms.sponsorMap = { value: sponsors.map };
       shader.uniforms.sponsorGrid = { value: sponsors.grid };
     }
-    shader.uniforms.frontRadius = { value: category === "motogp" ? FRONT_RADIUS : 0.33 };
+    shader.uniforms.frontRadius = { value: FRONT_RADIUS };
     shader.uniforms.columns = { value: columns };
     const sheet = material.map.image;
     shader.uniforms.sheet = { value: new THREE.Vector3(sheet.width, sheet.height, 128 * columns) };
@@ -102,9 +99,7 @@ function bikeMaterial(roster, category) {
       attribute vec3 motion;
       attribute vec3 helmetColor;
       varying float gloss;
-      #ifdef GP_RIDER
-        attribute float headWeight;
-      #endif
+      attribute float headWeight;
       // La cabeza compensa parte de la inclinación y mira hacia el interior.
       vec3 aimHelmet(vec3 v, float lean) {
         vec2 a = vec2(-0.35, -0.15) * lean;
@@ -138,7 +133,7 @@ function bikeMaterial(roster, category) {
         vMapUv.y = 1.0 - vMapUv.y;
         kit = vec4(helmetColor, uv.x < -1.5 ? 1.0 : (uv.x < 0.0 ? -1.0 : 0.0));
         if (jersey) kit = vec4(instanceColor,-2.0);
-        if (front) kit = vec4(face,position.y,-3.0);
+        if (front) kit = vec4(face,0.0,-3.0);
         if (lower) kit = vec4(uv.x-12.0,uv.y,min(finish.y,0.0),-4.0);
       `)
       .replace("#include <color_vertex>", `
@@ -156,11 +151,7 @@ function bikeMaterial(roster, category) {
         float c = cos(phase), s = sin(phase);
         mat2 spin = mat2(c, s, -s, c);
         if (rig.z != 0.0) objectNormal.xy = spin * objectNormal.xy;
-        #ifdef GP_RIDER
-          bool helmet = headWeight > 0.5;
-        #else
-          bool helmet = rig.x > 0.20;
-        #endif
+        bool helmet = headWeight > 0.5;
         if (helmet) objectNormal = aimHelmet(objectNormal, motion.y);
         float leg = abs(brakeDelta.w) > 2.0 ? sign(brakeDelta.w) : 0.0;
         float weight = leg == 0.0 ? riding.x : max(0.0, leg * riding.y);
@@ -197,11 +188,6 @@ function bikeMaterial(roster, category) {
         } else if (kit.w < -2.5) {
           // La pintura permanece opaca incluso en los huecos de los números.
           float alpha = max(abs(kit.x-.5),abs(kit.y-.5)) < .5 ? texel.a : 0.0;
-          #ifndef GP_RIDER
-            // El molde compartido por las otras categorías se cierra por
-            // debajo de la admisión. Evitar la segunda proyección sobre el reverso.
-            if (kit.z < .868) alpha = 0.0;
-          #endif
           diffuseColor.rgb *= mix(vColor,texel.rgb,alpha);
         } else if (kit.w < -1.5) {
           // Dorsal del mono.
@@ -257,31 +243,28 @@ function bikeMaterial(roster, category) {
   return { material, setNumber };
 }
 
-export function bikeGeometry(detail, category) {
+// Todos los campeonatos usan el mismo prototipo. La categoría solo interviene en la librea.
+export function bikeGeometry(detail) {
   const g = bodywork(detail);
   // Rangos contiguos para articular al piloto a partir de la propia malla
   // de carrera. No se crean geometrías extra mientras nadie se cae.
   const parts = [];
   g.joint = (name, side = 0) => parts.push({ name, side, start: g.vertexCount });
-  if (category === "motogp") grandPrix(g);
-  else motorcycle(g);
+  grandPrix(g);
   const helmetStart = grandPrixRider(g);
   const geometry = g.build();
   geometry.userData.parts = parts;
-  if (category !== "motogp") fitRacingSuit(geometry);
   addBrakePose(geometry);
-  if (category === "motogp") {
-    const mask = new Uint8Array(geometry.attributes.position.count);
-    mask.fill(1, helmetStart);
-    geometry.setAttribute("headWeight", new THREE.BufferAttribute(mask, 1));
-  }
+  const mask = new Uint8Array(geometry.attributes.position.count);
+  mask.fill(1, helmetStart);
+  geometry.setAttribute("headWeight", new THREE.BufferAttribute(mask, 1));
   return geometry;
 }
 
 export function createBikes(roster, category) {
   const { material, setNumber } = bikeMaterial(roster, category);
   const batch = detail => {
-    const geometry = bikeGeometry(detail, category);
+    const geometry = bikeGeometry(detail);
     for (const name of ["motion", "helmetColor", "riding"]) {
       geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(roster.length * 3), 3)
         .setUsage(THREE.DynamicDrawUsage));

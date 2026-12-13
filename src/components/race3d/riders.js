@@ -83,9 +83,9 @@ const helmetPaint = [0xffc124, 0x15dfed, 0xf6f7fa, 0xff5427, 0xc3f334, 0xff4090,
 
 export function addRiders(scene, model, roster, shadeMap = null, category) {
   const [distant, close, setNumber] = createBikes(roster, category);
-  // Con radios de 33 y 31 cm ambas ruedas repiten su fase cada 31 vueltas traseras.
   const posture = ridingProfile(model), riding = new THREE.Vector3();
-  const spinPeriod = 2 * Math.PI * (category === "motogp" ? 31 : 1);
+  // Con radios de 33 y 31 cm ambas ruedas repiten su fase cada 31 vueltas traseras.
+  const spinPeriod = 2 * Math.PI * 31;
   const shadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 3.4).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: shadeMap, color: 0x080e17, transparent: true, opacity: 0.84, depthWrite: false }), roster.length);
   const batches = [distant, close, shadow];

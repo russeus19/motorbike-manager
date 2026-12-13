@@ -72,7 +72,7 @@ export function bodywork(detail) {
 
   // Perfil longitudinal [x, y, radio vertical, semiancho, z, luz].
   // Con "bend" la sección gira con la tangente local (mangas, botas y tubos).
-  function loft(profile, finish, sides = 12, exponent = 1, bend = false, caps = true, uvAt = null, printAt = null) {
+  function loft(profile, finish, sides = 12, exponent = 1, bend = false, caps = true, uvAt = null) {
     const n = detail ? sides : 6;
     const rows = profile.map(([x, y, h, w, z = 0, shade], j) => {
       const prev = profile[Math.max(0, j - 1)], next = profile[Math.min(profile.length - 1, j + 1)];
@@ -85,7 +85,7 @@ export function bodywork(detail) {
         return [x - ax * u - ay * az * v, y + ay * u - ax * az * v, z + bz * v, shade];
       });
     });
-    skin(rows, finish, { caps: caps && detail, uvAt: detail ? uvAt : null, printAt });
+    skin(rows, finish, { caps: caps && detail, uvAt: detail ? uvAt : null });
   }
   function rod(a, b, r, finish, end = r, sides = 8) {
     const section = ([x, y, z], radius) => [x, y, radius, radius, z];

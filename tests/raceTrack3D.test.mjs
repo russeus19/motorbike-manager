@@ -13,6 +13,7 @@ import { venuePlan, occupies } from "../src/components/race3d/grandstands.js";
 import { raceSponsors } from "../src/components/race3d/advertising.js";
 import { buildEntries } from "../src/utils/raceSimulation.js";
 import { applyLiveAdjustments, buildLiveRaceSimulation } from "../src/utils/liveRace.js";
+import { CATEGORY_DATA } from "../src/data/categories.js";
 import { MOTOGP_TEAMS_DATA } from "../src/data/teamsMotoGP.js";
 
 const mobile = { w: 360, h: 800, insets: { left: 164, right: 16, top: 56, bottom: 64 } };
@@ -152,8 +153,8 @@ test("El seguimiento tarda 650 ms y la lluvia y los cambios de cámara reutiliza
 
 test("La moto mantiene sus dimensiones y puntos de apoyo en ambos niveles de detalle", async () => {
   const { bikeGeometry } = await import("../src/components/race3d/bikeModel.js");
-  for (const category of ["motogp", "superbikes"]) for (const detail of [false, true]) {
-    const geometry = bikeGeometry(detail, category);
+  for (const detail of [false, true]) {
+    const geometry = bikeGeometry(detail);
     const { position, rig, uv } = geometry.attributes;
     for (const attr of Object.values(geometry.attributes)) {
       assert.equal(attr.count, position.count);
@@ -172,7 +173,7 @@ test("La moto mantiene sus dimensiones y puntos de apoyo en ambos niveles de det
       if (x !== 0) radii.set(x, Math.max(radii.get(x) ?? 0, position.getY(i) / 2));
     }
     const axles = Array.from(radii, ([x, r]) => [Math.round(100 * x), Math.round(100 * r)]);
-    assert.deepEqual(axles, category === "motogp" ? [[-72, 33], [72, 31]] : [[-71, 33], [71, 33]]);
+    assert.deepEqual(axles, [[-72, 33], [72, 31]]);
     for (const turn of [-1, 0, 1]) {
       const tilt = turn * 0.85;
       let min = Infinity;
@@ -192,6 +193,31 @@ test("La moto mantiene sus dimensiones y puntos de apoyo en ambos niveles de det
     }
     geometry.dispose();
   }
+});
+
+test("Todas las categorías usan la moto y los apoyos de MotoGP en ambos niveles de detalle", async t => {
+  const { bikeGeometry, createBikes } = await import("../src/components/race3d/bikeModel.js");
+  globalThis.document = { createElement: () => ({ getContext: () => ({
+    strokeText() {}, fillText() {}, clearRect() {},
+  }) }) };
+  t.after(() => { delete globalThis.document; });
+  const reference = [bikeGeometry(false), bikeGeometry(true)];
+  for (const category of [...Object.keys(CATEGORY_DATA), undefined]) {
+    const [far, near] = createBikes([{ info: { number: 27 } }], category);
+    for (const [level, mesh] of [far, near].entries()) {
+      const expected = reference[level], actual = mesh.geometry;
+      assert.deepEqual(actual.index.array, expected.index.array, category);
+      assert.deepEqual(actual.userData.parts, expected.userData.parts, category);
+      for (const [name, attribute] of Object.entries(expected.attributes)) {
+        assert.deepEqual(actual.getAttribute(name).array, attribute.array, category + " / " + name);
+      }
+      actual.dispose();
+      mesh.dispose();
+    }
+    near.material.map.dispose();
+    near.material.dispose();
+  }
+  for (const geometry of reference) geometry.dispose();
 });
 
 test("Al cambiar de plano se conservan el dorsal y la posición y solo giran las ruedas si se avanza", async (t) => {
@@ -321,7 +347,7 @@ test("El piloto de MotoGP mantiene los apoyos y desplaza el casco y la rodilla i
       assert.ok(hand && foot && knee);
     }
     if (!studio) {
-      const bike = bikeGeometry(detail, "motogp");
+      const bike = bikeGeometry(detail);
       const mask = bike.getAttribute("headWeight");
       assert.equal(mask.array.indexOf(1), mask.count - (position.count - start));
       assert.equal(mask.array.lastIndexOf(0), mask.array.indexOf(1) - 1);
@@ -329,9 +355,6 @@ test("El piloto de MotoGP mantiene los apoyos y desplaza el casco y la rodilla i
     }
     model.dispose();
   }
-  const sbk = bikeGeometry(true, "superbikes");
-  assert.equal(sbk.hasAttribute("headWeight"), false);
-  sbk.dispose();
 });
 
 test("El piano queda en el interior y la grava en el exterior en ambos sentidos", () => {
@@ -620,8 +643,8 @@ test("La cámara de caída mantiene las dos piezas a la vista y respeta las paus
 
 test("El mono usa ocho piezas y las frenadas articulan al piloto sin desplazar manillares ni ruedas", async () => {
   const { bikeGeometry } = await import("../src/components/race3d/bikeModel.js");
-  for (const category of ["motogp","superbikes"]) for (const detail of [true,false]) {
-    const mesh = bikeGeometry(detail,category);
+  for (const detail of [true,false]) {
+    const mesh = bikeGeometry(detail);
     const { position, brakeDelta, uv } = mesh.attributes;
     const { parts } = mesh.userData;
     const tiles = new Set();
@@ -689,7 +712,7 @@ test("El gesto de frenada es continuo al pasar por meta y recoge el pie antes de
 test("El casco se recoge detrás de la cúpula y el cambio de detalle conserva el perfil del piloto", async () => {
   const { bikeGeometry } = await import("../src/components/race3d/bikeModel.js");
   const profiles = [false,true].map(detail=>{
-    const mesh = bikeGeometry(detail,"motogp");
+    const mesh = bikeGeometry(detail);
     const {position,brakeDelta} = mesh.attributes;
     const {parts} = mesh.userData;
     const point = new THREE.Vector3(), delta = new THREE.Vector3();
@@ -725,7 +748,7 @@ test("El casco se recoge detrás de la cúpula y el cambio de detalle conserva e
 
 test("La joroba comparte la malla del mono y forma una sola cresta detrás de la nuca", async () => {
   const { bikeGeometry } = await import("../src/components/race3d/bikeModel.js");
-  const mesh = bikeGeometry(true, "motogp");
+  const mesh = bikeGeometry(true);
   const { position, uv } = mesh.attributes;
   const [torso, next] = mesh.userData.parts;
   const adjacent = new Map(), profile = [];
@@ -773,57 +796,55 @@ test("Un contrato secundario sin principal conserva su espacio y las bajas dejan
 
 test("Las letras se leen en ambos costados y el patrocinador secundario queda debajo", async () => {
   const { bikeGeometry } = await import("../src/components/race3d/bikeModel.js");
-  for (const cat of ["motogp","superbikes"]) {
-    const mesh = bikeGeometry(true, cat);
-    const { position, finish } = mesh.attributes;
-    const { parts } = mesh.userData;
-    // Medir el centro de cada logo sobre sus triángulos, interpolando en UV.
-    function at(start, end, side, u, v) {
-      const lower = start===0 && v>.65;
-      const coordsAt = i => lower
-        ? new THREE.Vector3(mesh.attributes.uv.getX(i)-12, mesh.attributes.uv.getY(i), 0)
-        : new THREE.Vector3(finish.getZ(i), finish.getW(i), 0);
-      const point = i => new THREE.Vector3().fromBufferAttribute(position,i);
-      for (let k=0; k<mesh.index.count; k+=3) {
-        const [a,b,c] = mesh.index.array.subarray(k,k+3);
-        if (a<start || a>=end || (side && side*position.getZ(a)<=0)) continue;
-        const triangle = new THREE.Triangle(coordsAt(a), coordsAt(b), coordsAt(c));
-        const coords = new THREE.Vector3(u,v,0);
-        if (!triangle.containsPoint(coords)) continue;
-        const f = triangle.getBarycoord(coords, new THREE.Vector3());
-        return point(a).multiplyScalar(f.x).addScaledVector(point(b),f.y).addScaledVector(point(c),f.z);
-      }
-      assert.fail("Zona de impresión incompleta en "+cat);
+  const mesh = bikeGeometry(true);
+  const { position, finish } = mesh.attributes;
+  const { parts } = mesh.userData;
+  // Medir el centro de cada logo sobre sus triángulos, interpolando en UV.
+  function at(start, end, side, u, v) {
+    const lower = start===0 && v>.65;
+    const coordsAt = i => lower
+      ? new THREE.Vector3(mesh.attributes.uv.getX(i)-12, mesh.attributes.uv.getY(i), 0)
+      : new THREE.Vector3(finish.getZ(i), finish.getW(i), 0);
+    const point = i => new THREE.Vector3().fromBufferAttribute(position,i);
+    for (let k=0; k<mesh.index.count; k+=3) {
+      const [a,b,c] = mesh.index.array.subarray(k,k+3);
+      if (a<start || a>=end || (side && side*position.getZ(a)<=0)) continue;
+      const triangle = new THREE.Triangle(coordsAt(a), coordsAt(b), coordsAt(c));
+      const coords = new THREE.Vector3(u,v,0);
+      if (!triangle.containsPoint(coords)) continue;
+      const f = triangle.getBarycoord(coords, new THREE.Vector3());
+      return point(a).multiplyScalar(f.x).addScaledVector(point(b),f.y).addScaledVector(point(c),f.z);
     }
-    const panels = [[0,parts[0].start,1], [0,parts[0].start,-1], [parts[0].start,parts[1].start,0]];
-    parts.forEach(({name,start,side}, i) => {
-      if (name==="thigh") panels.push([start,parts[i+1].start,side]);
-    });
-    assert.equal(panels.length,5);
-    for (const [start,end,side] of panels) {
-      const center = (u,v) => at(start,end,side,u,v);
-      const left = center(.2,.34), right = center(.8,.34);
-      assert.ok(side ? side*(right.x-left.x)>0 : right.z>left.z);
-      const spacing = center(.5,.34).y-center(.5,.81).y;
-      assert.ok(spacing>0);
-      if (start===0) {
-        // Comprobar el sentido real del dibujo con la moto mirando a +X.
-        // Desde la otra cámara la lectura se invierte, el extremo alto no.
-        const width = (u,v) => {
-          const rear = center(side>0 ? u : 1-u, v);
-          const nose = center(side>0 ? 1-u : u, v);
-          assert.ok(rear.x<nose.x && rear.y>nose.y+.035, "Sube hacia el colín");
-          return nose.x-rear.x;
-        };
-        const main = width(.06,.34), second = width(.22,.81);
-        assert.ok(main>(cat === "motogp" ? .35 : .29), "El principal cubre el panel superior");
-        assert.ok(second>(cat === "motogp" ? .31 : .27), "El secundario cruza la quilla");
-        assert.ok(main>second, "El principal sigue siendo mayor");
-        assert.ok(spacing>.18, "Las marcas ocupan zonas separadas del carenado");
-      }
-    }
-    mesh.dispose();
+    assert.fail("Zona de impresión incompleta");
   }
+  const panels = [[0,parts[0].start,1], [0,parts[0].start,-1], [parts[0].start,parts[1].start,0]];
+  parts.forEach(({name,start,side}, i) => {
+    if (name==="thigh") panels.push([start,parts[i+1].start,side]);
+  });
+  assert.equal(panels.length,5);
+  for (const [start,end,side] of panels) {
+    const center = (u,v) => at(start,end,side,u,v);
+    const left = center(.2,.34), right = center(.8,.34);
+    assert.ok(side ? side*(right.x-left.x)>0 : right.z>left.z);
+    const spacing = center(.5,.34).y-center(.5,.81).y;
+    assert.ok(spacing>0);
+    if (start===0) {
+      // Comprobar el sentido real del dibujo con la moto mirando a +X.
+      // Desde la otra cámara la lectura se invierte, el extremo alto no.
+      const width = (u,v) => {
+        const rear = center(side>0 ? u : 1-u, v);
+        const nose = center(side>0 ? 1-u : u, v);
+        assert.ok(rear.x<nose.x && rear.y>nose.y+.035, "Sube hacia el colín");
+        return nose.x-rear.x;
+      };
+      const main = width(.06,.34), second = width(.22,.81);
+      assert.ok(main>.35, "El principal cubre el panel superior");
+      assert.ok(second>.31, "El secundario cruza la quilla");
+      assert.ok(main>second, "El principal sigue siendo mayor");
+      assert.ok(spacing>.18, "Las marcas ocupan zonas separadas del carenado");
+    }
+  }
+  mesh.dispose();
 });
 
 test("Sin fichero de imagen se escribe el nombre y se respeta la jerarquía del contrato", async t => {
@@ -846,26 +867,24 @@ test("Sin fichero de imagen se escribe el nombre y se respeta la jerarquía del 
 
 test("El dorsal se imprime sobre el testero y el colín queda libre", async () => {
   const { bikeGeometry } = await import("../src/components/race3d/bikeModel.js");
-  for (const cat of ["motogp","superbikes"]) {
-    const mesh = bikeGeometry(true, cat);
-    const { uv, position, finish } = mesh.attributes;
-    const front = new THREE.Box3();
-    const first = mesh.userData.parts[0].start;
-    for (let i=0; i<first; i++) {
-      const u = uv.getX(i), v = uv.getY(i);
-      if (position.getX(i)<-.48) assert.equal(u,-1,"Colín sin placa");
-      if (u<0 || u>9) continue;
-      assert.ok(u>4 && position.getX(i)>.39,"Solo se proyecta en el morro");
-      assert.equal(finish.getY(i),1,"La superficie bajo la tinta recibe la pintura del equipo");
-      if (u<6 || u>7 || v<0 || v>1 || (cat!=="motogp" && position.getY(i)<.868)) continue;
-      const point = new THREE.Vector3().fromBufferAttribute(position,i);
-      assert.ok(Math.abs((u-6.5)*(cat==="motogp"?.319:.26)+point.z)<1e-5,"Legible de frente");
-      front.expandByPoint(point);
-    }
-    const size = front.getSize(new THREE.Vector3());
-    assert.ok(size.z>.21 && Math.hypot(size.x,size.y)>.07,"El dorsal abarca el ancho y la pendiente disponibles");
-    mesh.dispose();
+  const mesh = bikeGeometry(true);
+  const { uv, position, finish } = mesh.attributes;
+  const front = new THREE.Box3();
+  const first = mesh.userData.parts[0].start;
+  for (let i=0; i<first; i++) {
+    const u = uv.getX(i), v = uv.getY(i);
+    if (position.getX(i)<-.48) assert.equal(u,-1,"Colín sin placa");
+    if (u<0 || u>9) continue;
+    assert.ok(u>4 && position.getX(i)>.39,"Solo se proyecta en el morro");
+    assert.equal(finish.getY(i),1,"La superficie bajo la tinta recibe la pintura del equipo");
+    if (u<6 || u>7 || v<0 || v>1) continue;
+    const point = new THREE.Vector3().fromBufferAttribute(position,i);
+    assert.ok(Math.abs((u-6.5)*.319+point.z)<1e-5,"Legible de frente");
+    front.expandByPoint(point);
   }
+  const size = front.getSize(new THREE.Vector3());
+  assert.ok(size.z>.21 && Math.hypot(size.x,size.y)>.07,"El dorsal abarca el ancho y la pendiente disponibles");
+  mesh.dispose();
 });
 
 test("El morro comparte la imagen del dorsal, sin rectángulo de fondo ni descargas duplicadas", async t => {
@@ -914,7 +933,7 @@ test("El morro comparte la imagen del dorsal, sin rectángulo de fondo ni descar
 
 test("Los dos conductos de MotoGP comparten la proyección del carenado sin aplanar las salidas", async () => {
   const { bikeGeometry } = await import("../src/components/race3d/bikeModel.js");
-  const mesh = bikeGeometry(true, "motogp");
+  const mesh = bikeGeometry(true);
   const { position, finish, uv } = mesh.attributes;
   for (const side of [-1,1]) {
     const upper = [], lower = [];
