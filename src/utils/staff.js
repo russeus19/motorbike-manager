@@ -26,6 +26,7 @@ import { REGEN_FACE_REGION_BY_NAT, STAFF_REGEN_FACES, STAFF_FACE_REGION } from "
 import { clamp, pick, randInt } from "./random.js";
 import { tx } from "../i18n/index.js";
 import { rosterSize } from "./riders.js";
+import { teamDisplayName } from "./teamNaming.js";
 
 /** Un jefe de mecánicos por plaza de piloto (2, o las plazas reales del
  * equipo: 1 a 3 en Moto3 Junior y algunos de WorldSBK/WSSP/WCR). */
@@ -560,7 +561,8 @@ export function rollStaffPoachOffer(playerTeam, playerCategoryKey, flatTeams, ex
       id: `poach-${m.id}-${Date.now().toString(36)}`,
       memberId: m.id,
       teamId: suitor.team.id,
-      teamName: suitor.team.name,
+      // El nombre que se ve (con el patrocinador de esta temporada), no el interno
+      teamName: teamDisplayName(suitor.team),
       categoryKey: suitor.categoryKey,
       salary: Math.round(offeredInTheirScale / 1000) * 1000,
       matchSalary: Math.max(matchSalary, (m.salary || 0) + 5000),
