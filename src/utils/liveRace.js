@@ -46,13 +46,23 @@ function pickRiderFields(r) {
  * for that lap (frame 0 is the grid/start, frame `laps` matches the
  * final classification exactly).
  */
-export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [], tyreCurves = null) {
+export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [], tyreCurves = null, gridPositionById = null) {
   const finishers = [...classification.filter((r) => !r.crashed)].sort((a, b) => a.position - b.position);
   const crashedRiders = classification.filter((r) => r.crashed);
+  // Vuelta 0 = parrilla: cada piloto sale desde su puesto de
+  // clasificación, no desde el de llegada. El pequeño extra por puesto
+  // desempata a los de atrás (a partir del 15º la diferencia ya no crece).
+  const gridRank = {};
+  if (gridPositionById) {
+    [...classification]
+      .sort((a, b) => (gridPositionById[a.id] ?? 999) - (gridPositionById[b.id] ?? 999) || (a.position ?? 999) - (b.position ?? 999))
+      .forEach((r, i) => { gridRank[r.id] = i; });
+  }
+  const startGapFor = (idx) => Math.min(idx * 0.35, 5) + idx * 0.01;
 
   const trajectories = {};
   finishers.forEach((r, idx) => {
-    const startGap = Math.min(idx * 0.35, 5);
+    const startGap = startGapFor(gridRank[r.id] ?? idx);
     const finalGap = r.gapSeconds ?? 0;
     // Riders close together at the finish get more back-and-forth
     // wobble than ones separated by a huge gap — a few tenths apart
@@ -69,8 +79,8 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
   // went down — a mild, mostly-flat trajectory around their grid-based
   // starting gap, just enough to feel alive before they vanish.
   crashedRiders.forEach((r) => {
-    const idx = (r.gridPosition ?? r.position ?? finishers.length + 1) - 1;
-    const startGap = Math.min(idx * 0.35, 5);
+    const idx = gridRank[r.id] ?? (r.gridPosition ?? r.position ?? finishers.length + 1) - 1;
+    const startGap = startGapFor(idx);
     trajectories[r.id] = buildGapTrajectory(Math.max(1, r.laps), startGap, startGap, 1.2);
   });
 

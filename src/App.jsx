@@ -3751,7 +3751,7 @@ export default function MotorbikeManager() {
 
     const classification = buildClassificationDisplay(base.results, circuitProfile, null, category, cfg.isSprint);
     const liveLaps = classification[0]?.laps ?? laps;
-    const liveSim = buildLiveRaceSimulation(classification, liveLaps, playerIds);
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, playerIds, null, pendingQualifying.gridByCategory?.[category]);
     const pick = (ids) => Object.fromEntries(ids.filter((id) => riders[id]).map((id) => [id, riders[id]]));
 
     const managed = {
@@ -3926,7 +3926,7 @@ export default function MotorbikeManager() {
 
     const classification = buildClassificationDisplay(sprintResults, circuitProfile, null, category, true);
     const liveLaps = classification[0]?.laps ?? Math.round((circuitProfile.records?.[category]?.laps ?? 20) / 2);
-    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx));
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx), gridByCategory[category]);
 
     setGame((g) => (g ? {
       ...g,
@@ -4021,7 +4021,7 @@ export default function MotorbikeManager() {
 
     const classification = buildClassificationDisplay(raceResults, circuitProfile, null, category, false);
     const liveLaps = classification[0]?.laps ?? (circuitProfile.records?.[category]?.laps ?? 20);
-    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx));
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx), gridByCategory[category]);
 
     setGame((g) => (g ? {
       ...g,
@@ -4081,7 +4081,7 @@ export default function MotorbikeManager() {
 
     const classification = buildClassificationDisplay(sprintResults, circuitProfile, null, category, true);
     const liveLaps = classification[0]?.laps ?? Math.round((circuitProfile.records?.[category]?.laps ?? 20) / 2);
-    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx));
+    const liveSim = buildLiveRaceSimulation(classification, liveLaps, newPlayerTeam.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx), gridByCategory[category]);
 
     setGame((g) => (g ? {
       ...g,
@@ -4376,7 +4376,7 @@ export default function MotorbikeManager() {
 
     const playedClassification = classificationByCategory[category] || [];
     const liveLaps = playedClassification[0]?.laps ?? (CIRCUIT_PROFILES[round].records?.[category]?.laps ?? 22);
-    const liveSim = buildLiveRaceSimulation(playedClassification, liveLaps, playerTeamAfterSponsors.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx));
+    const liveSim = buildLiveRaceSimulation(playedClassification, liveLaps, playerTeamAfterSponsors.riders.map((r) => r.id), tyreCurvesFrom(strat?.tyreCtx), pendingQualifying?.gridByCategory?.[category]);
 
     const salaryCost = teamSalaryCost(playerTeamAfterSponsors, category);
     // Personal técnico y mantenimiento de la Fábrica
