@@ -45,15 +45,22 @@ export function buildTrackModel(track) {
     const a = Math.hypot(q[0] - p[0], q[1] - p[1]);
     const b = Math.hypot(r[0] - q[0], r[1] - q[1]);
     const c = Math.hypot(r[0] - p[0], r[1] - p[1]);
-    const area2 = Math.abs((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    const area2 = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
     const kUnits = a * b * c > 0 ? (2 * area2) / (a * b * c) : 0;
     kappa[i] = kUnits / metersPerUnit;
   }
-  // suavizado de la curvatura
+  // El perfil de velocidad usa el módulo como antes. El signo distingue
+  // el interior de cada curva, también cuando se enlazan dos de distinto sentido.
+  const signedCurvature = new Array(n);
   const smooth = kappa.map((_, i) => {
-    let s = 0;
-    for (let j = -3; j <= 3; j++) s += kappa[(i + j + n) % n];
-    return s / 7;
+    let magnitude = 0, turn = 0;
+    for (let j = -3; j <= 3; j++) {
+      const k = kappa[(i + j + n) % n];
+      magnitude += Math.abs(k);
+      turn += k;
+    }
+    signedCurvature[i] = turn / 7;
+    return magnitude / 7;
   });
 
   const vLim = smooth.map((kv) => Math.min(V_MAX, kv > 1e-6 ? Math.sqrt(A_LAT / kv) : V_MAX));
@@ -103,7 +110,8 @@ export function buildTrackModel(track) {
     .slice(0, Math.max(4, Math.round(n / 40)))
     .map(([, i]) => i);
 
-  const model = { n, pts, normals, curvature: smooth, F, W, minRatio, metersPerUnit, lengthM: track.lengthKm * 1000, lapTimeNatural, brakeSpots, speeds: v };
+  const model = { n, pts, normals, curvature: smooth, signedCurvature, F, W, minRatio, metersPerUnit, lengthM: track.lengthKm * 1000, lapTimeNatural, brakeSpots, speeds: v };
+  model.line = racingLine(signedCurvature, model.lengthM);
   model.pit = buildPitLane(model);
   return model;
 }
@@ -149,7 +157,11 @@ export function pointAt(model, frac, lateralM = 0) {
   const y = pts[i][1] + (pts[j][1] - pts[i][1]) * t;
   if (!lateralM) return [x, y];
   const off = lateralM / metersPerUnit;
-  return [x + normals[i][0] * off, y + normals[i][1] * off];
+  // Misma interpolación que la cinta de pista. El desplazamiento no salta
+  // al cambiar de segmento en mitad de una curva.
+  const nx = normals[i][0] + (normals[j][0] - normals[i][0]) * t;
+  const ny = normals[i][1] + (normals[j][1] - normals[i][1]) * t;
+  return [x + nx * off, y + ny * off];
 }
 
 const CAMERA_ZOOM_DESKTOP = 3.2;
@@ -254,16 +266,17 @@ export function pitLaneAtScale(model, ut) {
 /** Mantiene x e y de la simulación, incluidas parrilla, caída y vuelta de enfriamiento. */
 export function placeRider(model, r, pit) {
   if (!r.pitBlend || !pit) return r;
-  const [nx, ny] = smoothNormal(model, r.progress);
+  const [nx, ny] = smoothNormal(model, r.trackProgress ?? r.progress);
   return { ...r, x: r.x + nx * pit.side * pit.off * r.pitBlend, y: r.y + ny * pit.side * pit.off * r.pitBlend };
 }
 
-/** Dirección del marcador en grados, sobre el plano del trazado. */
-export function riderAngle(model, r) {
+/** La moto sigue la tangente local. Solo la cámara anticipa la curva. */
+export function riderAngle(model, r, lookAhead = false) {
   if (r.status === "crashed") return 0;
-  const f = ((r.progress % 1) + 1) % 1;
-  const [ax, ay] = pointAt(model, f);
-  const [bx, by] = pointAt(model, f + 0.006);
+  const f = ((r.trackProgress ?? r.progress) % 1 + 1) % 1;
+  const start = lookAhead ? f : f - 0.003;
+  const [ax, ay] = pointAt(model, start);
+  const [bx, by] = pointAt(model, start + 0.006);
   return (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
 }
 
@@ -278,6 +291,7 @@ function hashString(s) {
 const GRID_COLUMNS = 3;
 const GRID_ROW_M = 9;
 const GRID_COL_M = 4.5;
+const SLOT_M = 2.8; // longitud de la moto y margen entre filas compactas
 const LAUNCH_S = 3;
 
 export function gridPosition(gridIdx) {
@@ -298,8 +312,17 @@ export function buildRaceTimeline(model, frames, laps, lapSeconds, stopsById = n
   const finalIds = new Set((frames[laps]?.order || []).map((r) => r.id));
   const riders = {};
   frames.forEach((frame, lap) => {
-    frame.order.forEach((r) => {
-      if (!riders[r.id]) riders[r.id] = { info: r, gaps: [], lastLap: 0 };
+    // La simulación puede asignar el mismo tiempo a todo el fondo de la
+    // parrilla (tope de 5 s). Solo escalonar la representación del grupo
+    // si no cabe en paralelo. Los tiempos oficiales T no se modifican.
+    let queue = 0;
+    frame.order.forEach((r, i) => {
+      if (!riders[r.id]) riders[r.id] = { info: r, gaps: [], stagger: [], lastLap: 0 };
+      if (i) {
+        const dt = Math.abs((r.gap ?? 0) - (frame.order[i - 1].gap ?? 0));
+        queue = Math.max(0, queue + SLOT_M - 35 * dt);
+      }
+      riders[r.id].stagger[lap] = Math.max(0, queue - (GRID_COLUMNS - 1) * SLOT_M);
       riders[r.id].gaps[lap] = r.gap;
       riders[r.id].lastLap = lap;
     });
@@ -319,7 +342,14 @@ export function buildRaceTimeline(model, frames, laps, lapSeconds, stopsById = n
       const frac = spot / model.n;
       crash = { lap: crashLap, frac };
     }
+    const seed = hashString(String(rd.info.id) + ":line");
     return {
+      // La columna de salida fija el lado preferente, el piloto matiza el
+      // punto de giro y la amplitud sin introducir ruido en cada fotograma.
+      stagger: rd.stagger,
+      preference: ((gridIdx % GRID_COLUMNS) - 1 + (seed - 0.5) * 0.9) / 1.45,
+      apexShift: (seed - 0.5) * 10 / model.lengthM,
+      lineScale: 0.91 + 0.18 * hashString("apex:" + rd.info.id),
       id: rd.info.id,
       info: rd.info,
       T,
@@ -417,6 +447,82 @@ function pitBlendAt(model, rider, progress) {
   return pitRamp(d, entry, exit);
 }
 
+// Se resuelve sobre el fotograma, sin memoria del render anterior. Saltar a
+// una vuelta, cambiar de velocidad o reanudar produce las mismas trazadas.
+const ROAD_LIMIT = 4.95; // deja 1,55 m para el piloto inclinado y el borde
+const PASS_GAP = 2.15;
+
+function racingLine(turns, length) {
+  // Abrirse en la frenada, buscar el vértice y volver al exterior a la salida.
+  const n = turns.length;
+  const reach = Math.max(1, Math.round(68 * n / length));
+  const bend = turns.map(k => Math.max(-1, Math.min(1, k * 65)));
+  const at = i => bend[((i % n) + n) % n];
+  const target = bend.map((k, i) => 3.6 * k - 1.35 * (at(i - reach) + at(i + reach)));
+  return target.map((k, i) => {
+    const smooth = (target[(i + n - 1) % n] + 2 * k + target[(i + 1) % n]) / 4;
+    return Math.max(-3.2, Math.min(3.2, smooth));
+  });
+}
+
+function preferredLine(model, r) {
+  const pos = (((r.trackProgress + r.apexShift) % 1 + 1) % 1) * model.n;
+  const i = Math.floor(pos);
+  const a = model.line[i], b = model.line[(i + 1) % model.n];
+  const racing = (a + (b - a) * (pos - i)) * r.lineScale + r.preference * 0.65;
+  const launch = Math.min(1, Math.max(0, r.progress * model.lengthM / 230));
+  const blend = launch * launch * (3 - 2 * launch);
+  return (r.gridLateralM + (racing - r.gridLateralM) * blend) * (1 - (r.pitBlend || 0));
+}
+
+function placeTraffic(model, rows) {
+  // El orden lateral es estable aunque se invierta el orden de carrera.
+  // Los dos sentidos de propagación reparten el espacio entre los pilotos
+  // y evitan que al esquivar a uno empujemos a un tercero fuera de pista.
+  const bikes = rows.filter(r => r.status !== "crashed")
+    .sort((a, b) => a.preference - b.preference || a.gridDistM - b.gridDistM)
+    .map(row => {
+      const ideal = preferredLine(model, row);
+      const bound = ROAD_LIMIT - 2.35 * (row.pitBlend || 0);
+      return { row, bound, left: ideal, right: ideal, min: -bound, max: bound, before: [] };
+    });
+
+  for (let j = 0; j < bikes.length; j++) {
+    const b = bikes[j];
+    for (let i = 0; i < j; i++) {
+      const a = bikes[i];
+      // Distancia circular, también al cruzar la meta o doblar a otro piloto.
+      const laps = b.row.trackProgress - a.row.trackProgress;
+      const d = Math.abs(laps - Math.round(laps)) * model.lengthM;
+      if (d >= 18) continue;
+      // Cuando uno entra en boxes, las dos trayectorias ya se separan.
+      const pit = Math.abs((a.row.pitBlend || 0) - (b.row.pitBlend || 0));
+      // Dejar el hueco completo antes de llegar a la rueda del rival y
+      // cerrarlo progresivamente una vez rebasado, sin intercambiar lados.
+      const gap = PASS_GAP * (1 - (Math.max(0, d - 2.95) / 3.8) ** 2) - 25 * pit;
+      if (gap < -2 * ROAD_LIMIT) continue;
+      b.before.push({ a, gap });
+      b.left = Math.max(b.left, a.left + gap);
+      b.min = Math.max(b.min, a.min + gap);
+    }
+  }
+  for (let i = bikes.length - 1; i >= 0; i--) {
+    const b = bikes[i];
+    for (const { a, gap } of b.before) {
+      a.right = Math.min(a.right, b.right - gap);
+      a.max = Math.min(a.max, b.max - gap);
+    }
+  }
+  for (const { row, bound, left, right, min, max } of bikes) {
+    // Si hay más de cinco en paralelo, repartir proporcionalmente el
+    // ancho disponible entre las dos restricciones, sin rebasar los bordes.
+    const lateral = min > max ? bound * (min + max) / (2 * bound + min - max)
+      : Math.max(min, Math.min(max, (left + right) * 0.5));
+    row.lateralM = lateral;
+    [row.x, row.y] = pointAt(model, row.trackProgress, lateral);
+  }
+}
+
 /**
  * Estado de la carrera en el instante t (segundos de carrera):
  * posición en pantalla y clasificación en directo de cada piloto.
@@ -429,8 +535,8 @@ export function raceStateAt(model, timeline, t) {
       const k = Math.min(1, Math.max(0, t / r.T[0]));
       const distM = r.gridDistM * (1 - k * k);
       const frac = -distM / model.lengthM;
-      const [x, y] = pointAt(model, frac, r.gridLateralM);
-      return { ...r, x, y, progress: frac, status: "grid" };
+      const trackProgress = frac - (r.stagger[0] || 0) * k * k / model.lengthM;
+      return { ...r, trackProgress, progress: frac, status: "grid" };
     }
     if (r.crash && t >= r.crash.time) {
       const [x, y] = pointAt(model, r.crash.frac);
@@ -439,14 +545,17 @@ export function raceStateAt(model, timeline, t) {
     if (r.finishTime != null && t >= r.finishTime) {
       // vuelta de enfriamiento: siguen rodando, más despacio
       const cool = ((t - r.finishTime) / (lapSeconds * 2.2)) % 1;
-      const [x, y] = pointAt(model, cool);
-      return { ...r, x, y, progress: laps, status: "finished" };
+      const trackProgress = cool - (r.stagger[laps] || 0) / model.lengthM;
+      return { ...r, trackProgress, progress: laps, status: "finished" };
     }
     const progress = progressAt(model, r, lapSeconds, t);
-    const fade = Math.max(0, 1 - progress * 8); // la columna de parrilla se deshace en la primera recta
-    const [x, y] = pointAt(model, progress % 1, r.gridLateralM * fade);
-    return { ...r, x, y, progress, status: "running", pitBlend: pitBlendAt(model, r, progress) };
+    const lap = Math.floor(progress);
+    const f = progress - lap;
+    const stagger = (r.stagger[lap] || 0) * (1 - f) + (r.stagger[lap + 1] || 0) * f;
+    const trackProgress = progress - stagger / model.lengthM;
+    return { ...r, trackProgress, progress, status: "running", pitBlend: pitBlendAt(model, r, progress) };
   });
+  placeTraffic(model, rows);
 
   const order = [...rows].sort((a, b) => {
     const rank = (r) => (r.status === "finished" ? 0 : r.status === "crashed" ? 2 : 1);

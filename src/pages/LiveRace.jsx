@@ -470,6 +470,10 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
   // Con el clima cambiante, la pista va mojada o seca según la vuelta del líder
   const waterNow = managed ? wetnessAt(managed.weather, Math.max(1, state.leaderLap)) : (isWet ? 1 : 0);
   const wetNow = waterNow >= 0.5;
+  const weather = managed?.weather;
+  const drying = weather?.changeLap != null && state.leaderLap >= weather.changeLap
+    && (weather.startW ?? (weather.startWet ? 1 : 0)) > 0;
+  const rainNow = drying ? 0 : waterNow;
   const leaderId = state.order[0]?.id;
   const leader = state.order[0];
   const raceProgress = finished ? 1 : Math.min(1, Math.max(0, (leader?.progress ?? 0) / laps));
@@ -480,7 +484,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
       category={category} plansById={plans} projectionsById={projections}
       kind={kind} gpName={gpName} trackName={String(circuitName || "").split("—")[1]?.trim() || gpName}
       track={track} model={model} state={state} board={board} laps={laps} leaderId={leaderId}
-      playerRiderIds={playerRiderIds} accent={accent} wetNow={wetNow} damp={waterNow > 0.05 && !wetNow}
+      playerRiderIds={playerRiderIds} accent={accent} wetNow={wetNow} waterNow={waterNow} rainNow={rainNow} damp={waterNow > 0.05 && !wetNow}
       finished={finished} raceProgress={raceProgress} focusId={focusId} onFocus={setFocusId}
       cameraRiders={timeline.riders.filter((r) => playerRiderIds.includes(r.id))}
       speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused}
@@ -551,7 +555,7 @@ function useViewport() {
   return vp;
 }
 
-function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary }) {
+function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary }) {
   const vp = useViewport();
   const narrow = vp.w < 640;
   const wide = vp.w >= 1024;
@@ -629,7 +633,8 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
     <div className="fixed inset-0 overflow-hidden select-none" style={{ zIndex: 60, background: "#0C0F13", height: "100dvh" }}>
       {is3D ? (
         <Suspense fallback={map2D}>
-          <RaceTrack3D {...mapProps} category={category} onUnavailable={() => setUnavailable(true)} />
+          <RaceTrack3D {...mapProps} category={category} water={waterNow} rain={rainNow}
+            paused={paused || finished} onUnavailable={() => setUnavailable(true)} />
         </Suspense>
       ) : map2D}
 

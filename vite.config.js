@@ -7,6 +7,9 @@ export default defineConfig({
   // Los recursos públicos no se importan en el bundle. Conocer los dorsales
   // disponibles evita peticiones 404 para pilotos generados o sin diseño propio.
   define: {
+    __SPONSOR_FILES__: JSON.stringify(
+      readdirSync(new URL("./public/assets/sponsors/", import.meta.url)).filter(name => /\.(webp|png)$/i.test(name)),
+    ),
     __RIDER_NUMBER_FILES__: JSON.stringify(
       readdirSync(new URL("./public/assets/numbers/", import.meta.url)).filter(name => name.endsWith(".webp")),
     ),

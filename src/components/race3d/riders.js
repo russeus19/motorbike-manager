@@ -69,7 +69,8 @@ function cornerAngle(model, i) {
 
 function lean(model, row) {
   if (row.status !== "running" || row.pitBlend) return 0;
-  const f = ((row.progress % 1 + 1) % 1) * model.n;
+  const progress = row.trackProgress ?? row.progress;
+  const f = ((progress % 1 + 1) % 1) * model.n;
   const i = Math.floor(f);
   return THREE.MathUtils.lerp(cornerAngle(model, i), cornerAngle(model, i + 1), f - i);
 }

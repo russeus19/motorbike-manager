@@ -96,6 +96,8 @@ export function buildEntries(teamsList, ctx = null) {
   const allowedWildcards = new Set([...wildcardTeams.filter((t) => t.id === "player"), ...wildcardTeams.filter((t) => t.id !== "player")].slice(0, WILDCARDS_PER_GP).map((t) => t.id));
   teamsList.forEach((t) => {
     const teamAvg = bikeAvg(t.bike);
+    // Solo los nombres, sin copiar al directo las condiciones de los contratos.
+    const teamSponsors = t.sponsors && [t.sponsors.main?.name, t.sponsors.secondary?.name].filter(Boolean);
     raceLineup(t).forEach((r) => {
       if (r.wildcard && !allowedWildcards.has(t.id)) return;
       if (seen.has(r.id)) return;
@@ -111,7 +113,7 @@ export function buildEntries(teamsList, ctx = null) {
       // Su jefe de mecánicos (el del puesto: un sustituto hereda el del titular)
       const crew = crewChiefForRider(t, r.seatOwnerId || r.id);
       const conf = ctx ? bikeConfidenceNow(r, t, ctx) : (r.bikeConf?.v ?? null);
-      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, bikeAvgVal: bAvg, bike: seatBike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf), raceDataMod: raceDataModOf(r, ctx), baseMod: setupBaseModOf(r, ctx) });
+      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, teamSponsors, bikeAvgVal: bAvg, bike: seatBike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf), raceDataMod: raceDataModOf(r, ctx), baseMod: setupBaseModOf(r, ctx) });
     });
   });
   return entries;

@@ -4,6 +4,8 @@ import { COLORS } from "../data/colors.js";
 import { tx } from "../i18n/index.js";
 import { addTrack, loadTrackTextures } from "./race3d/track.js";
 import { addRiders } from "./race3d/riders.js";
+import { addAdvertising } from "./race3d/advertising.js";
+import { addWeather } from "./race3d/weather.js";
 import { createDirector } from "./race3d/camera.js";
 
 function disposeObjects(root, sharedMap = null) {
@@ -48,10 +50,12 @@ export function RaceTrack3D(props) {
     const camera = new THREE.PerspectiveCamera();
     const textures = loadTrackTextures();
     const road = addTrack(scene, model, textures);
+    const weather = addWeather(scene, model, road);
     const direct = createDirector(model, track, camera, road.updatePit);
     const bikes = new THREE.Group();
-    scene.add(bikes);
-    let roster = null, riders = null;
+    const signs = new THREE.Group();
+    scene.add(bikes, signs);
+    let roster = null, riders = null, ads = null;
     const size = { w: 0, h: 0 };
     const resize = () => {
       const { width, height } = node.getBoundingClientRect();
@@ -73,15 +77,17 @@ export function RaceTrack3D(props) {
       if (size.w && size.h) {
         // Una misma parrilla puede cambiar de orden, de estado y de líder en cada fotograma.
         if (!roster || roster.size !== current.rows.length || current.rows.some(r => !roster.has(r.id))) {
+          ads?.cancel();
+          disposeObjects(signs);
+          ads = addAdvertising(signs, model, road, current.rows, category);
           riders?.cancel();
           disposeObjects(bikes, textures.shadeMap); // La vegetación sigue usando esta sombra.
           roster = new Set(current.rows.map(r => r.id));
           riders = addRiders(bikes, model, current.rows, textures.shadeMap, category);
         }
-        road.setWet(current.isWet);
         const { pit, pose } = direct(current, size, now);
-        scene.fog.near = Math.max(90, pose.distance * 2);
-        scene.fog.far = scene.fog.near + 480;
+        ads?.update(pit, camera);
+        weather.update(current, camera, size, pose, now);
         riders.render(current, camera, size, pit, now);
         renderer.render(scene, camera);
       }
@@ -99,6 +105,7 @@ export function RaceTrack3D(props) {
       window.removeEventListener("resize", resize);
       canvas.removeEventListener("webglcontextlost", onLost);
       riders?.cancel();
+      ads?.cancel();
       disposeObjects(scene);
       renderer.dispose();
       renderer.forceContextLoss();

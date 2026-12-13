@@ -1,3 +1,4 @@
+import { occupies } from "./grandstands.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -14,7 +15,7 @@ function treeShape() {
   return mergeGeometries([side, side.clone().rotateY(Math.PI / 2), top]);
 }
 
-export function addTrees(scene, model, { canopy = null, shadeMap = null }) {
+export function addTrees(scene, model, { canopy = null, shadeMap = null }, sites = []) {
   const { pts, n, normals, metersPerUnit: scale, pit } = model;
   let seed = Math.round(model.lengthM);
   const random = () => ((seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296);
@@ -36,6 +37,7 @@ export function addTrees(scene, model, { canopy = null, shadeMap = null }) {
       const x = pts[i][0] * scale + off * nx + along * nz;
       const z = pts[i][1] * scale + off * nz - along * nx;
       if (clearance.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < p.r2)) continue;
+      if (sites.some(site => occupies(site, x, z, 9))) continue;
       trees.push({ x, z, h: 6 + random() * 10 });
     }
   }

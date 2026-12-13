@@ -30,8 +30,10 @@ function buildGapTrajectory(laps, startGap, finalGap, amplitude) {
   });
 }
 
-function pickRiderFields(r) {
-  return { id: r.id, name: r.name, teamName: r.teamName, teamColor: r.teamColor, number: r.number, photoId: r.photoId, nat: r.nat, gender: r.gender };
+function pickRiderFields(r, lap = 0) {
+  // Basta con guardar la publicidad en la parrilla, incluso al recalcular la estrategia.
+  return { ...(lap === 0 && r.teamSponsors ? { teamSponsors: r.teamSponsors } : {}),
+    id: r.id, name: r.name, teamName: r.teamName, teamColor: r.teamColor, number: r.number, photoId: r.photoId, nat: r.nat, gender: r.gender };
 }
 
 /**
@@ -94,8 +96,8 @@ function framesFromTrajectories(riders, trajectories, laps, playerRiderIds, extr
   for (let lap = 0; lap <= laps; lap++) {
     const rows = [];
     riders.forEach((r) => {
-      if (r.crashLap == null) rows.push({ ...pickRiderFields(r), gap: trajectories[r.id][lap] });
-      else if (lap <= r.crashLap) rows.push({ ...pickRiderFields(r), gap: trajectories[r.id][Math.min(lap, trajectories[r.id].length - 1)] });
+      if (r.crashLap == null) rows.push({ ...pickRiderFields(r, lap), gap: trajectories[r.id][lap] });
+      else if (lap <= r.crashLap) rows.push({ ...pickRiderFields(r, lap), gap: trajectories[r.id][Math.min(lap, trajectories[r.id].length - 1)] });
     });
     rows.sort((a, b) => a.gap - b.gap);
     const events = [];

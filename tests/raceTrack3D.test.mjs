@@ -3,10 +3,16 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { TRACKS } from "../src/data/circuitPaths/tracks.js";
 import {
-  buildRaceTimeline, buildTrackModel, pitLaneAtScale, placeRider, raceStateAt, riderAngle, timeAtProgress,
+  buildRaceTimeline, buildTrackModel, pitLaneAtScale, placeRider, pointAt, raceStateAt, riderAngle, timeAtProgress,
 } from "../src/utils/trackModel.js";
 import { createDirector } from "../src/components/race3d/camera.js";
 import { addTrack, TRACK_WIDTH } from "../src/components/race3d/track.js";
+import { addWeather } from "../src/components/race3d/weather.js";
+import { venuePlan, occupies } from "../src/components/race3d/grandstands.js";
+import { raceSponsors } from "../src/components/race3d/advertising.js";
+import { buildEntries } from "../src/utils/raceSimulation.js";
+import { applyLiveAdjustments, buildLiveRaceSimulation } from "../src/utils/liveRace.js";
+import { MOTOGP_TEAMS_DATA } from "../src/data/teamsMotoGP.js";
 
 const mobile = { w: 360, h: 800, insets: { left: 164, right: 16, top: 56, bottom: 64 } };
 const desktop = { w: 1280, h: 720, insets: { left: 184, right: 420, top: 56, bottom: 16 } };
@@ -122,9 +128,12 @@ test("El seguimiento tarda 650 ms y la lluvia y los cambios de cámara reutiliza
   assert.ok(Math.abs(v(0).distanceTo(v(1)) - TRACK_WIDTH) < 0.001);
   road.setWet(false);
   const dry = asphalt.material.color.getHex(), shine = asphalt.material.shininess;
+  assert.equal(asphalt.material.specular.getHex(), 0);
   road.setWet(true);
   assert.ok(asphalt.material.color.getHex() < dry);
   assert.ok(asphalt.material.shininess > shine);
+  assert.ok(asphalt.material.specular.b > 0 && asphalt.material.specular.b < 0.035);
+  assert.ok(asphalt.material.shininess <= 20);
   const camera = new THREE.PerspectiveCamera();
   const direct = createDirector(model, track, camera, road.updatePit);
   const { rows } = raceStateAt(model, timelineFor(model), 95);
@@ -317,4 +326,171 @@ test("El piloto de MotoGP mantiene los apoyos y desplaza el casco y la rodilla i
   const sbk = bikeGeometry(true, "superbikes");
   assert.equal(sbk.hasAttribute("headWeight"), false);
   sbk.dispose();
+});
+
+test("El piano queda en el interior y la grava en el exterior en ambos sentidos", () => {
+  for (const dir of [-1, 1]) {
+    const points = Array.from({ length: 120 }, (_, i) => {
+      const a = dir * Math.PI * i / 60;
+      return [90 * Math.cos(a), 90 * Math.sin(a)];
+    });
+    const model = buildTrackModel({ points, lengthKm: 2 * Math.PI * 0.09 });
+    const scene = new THREE.Scene();
+    addTrack(scene, model);
+    const paint = scene.children.find(o => o.geometry?.type === "BufferGeometry" && o.material.vertexColors);
+    const pos = paint.geometry.attributes.position;
+    const radial = height => Array.from({ length: pos.count }, (_, i) => i)
+      .filter(i => Math.abs(pos.getY(i) - height) < 1e-5)
+      .map(i => Math.hypot(pos.getX(i), pos.getZ(i)));
+    const kerbs = radial(0.075), gravel = radial(-0.05);
+    assert.ok(kerbs.length && gravel.length);
+    assert.ok(kerbs.every(r => r < 90 - TRACK_WIDTH / 2));
+    assert.ok(gravel.every(r => r > 90 + TRACK_WIDTH / 2));
+    scene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  }
+});
+
+test("Al cambiar de líder se abre hueco antes del cruce y se conserva el lado durante el pase", () => {
+  for (const track of Object.values(TRACKS)) {
+    const model = buildTrackModel(track);
+    const frames = [[0, .35], [0, 1.7], [1.57, 0]].map(gaps => ({
+      order: gaps.map((gap, i) => ({ id: String(i), gap })).sort((a, b) => a.gap - b.gap),
+    }));
+    const timeline = buildRaceTimeline(model, frames, 2, 90);
+    // Hallar el instante del adelantamiento sin consultar la posición de dibujo.
+    let a = 95, b = 183;
+    for (let i = 0; i < 32; i++) {
+      const mid = (a + b) / 2;
+      if (raceStateAt(model, timeline, mid).order[0].id === "0") a = mid;
+      else b = mid;
+    }
+    const at = raceStateAt(model, timeline, a);
+    let last = null;
+    for (let step = -160; step <= 160; step++) {
+      const t = a + step / 40;
+      const { rows: [blue, red] } = raceStateAt(model, timeline, t);
+      if (Math.abs(blue.progress - red.progress) * model.lengthM < 3) {
+        assert.ok(red.lateralM - blue.lateralM >= 2, track.id);
+        assert.ok(Math.hypot(red.x - blue.x, red.y - blue.y) * model.metersPerUnit > 1.8, track.id);
+      }
+      if (last) assert.ok(Math.abs(last.lateralM - red.lateralM) < .35, track.id);
+      last = red;
+    }
+    assert.deepEqual(raceStateAt(model, timeline, a), at);
+    assert.equal(raceStateAt(model, timeline, b).order[0].id, "1");
+    assert.equal(timeline.endTime, 184.57);
+  }
+});
+
+test("Parrilla, grupo compacto y paso por meta mantienen sitio sin alterar el cronometraje", () => {
+  const model = buildTrackModel(TRACKS.thailand);
+  const frames = Array.from({ length: 3 }, () => ({
+    order: Array.from({ length: 22 }, (_, i) => ({ id: String(i), gap: Math.min(i * .35, 5) })),
+  }));
+  const timeline = buildRaceTimeline(model, frames, 2, 90);
+  const initial = raceStateAt(model, timeline, 0);
+  for (const row of initial.rows) assert.equal(row.lateralM, row.gridLateralM);
+  for (const t of [3, 5, 7.8, 8, 8.1, 10, 30, 50, 93, 97.9, 98, 182.9, 183, 187.9, 188]) {
+    const state = raceStateAt(model, timeline, t);
+    for (const [i, r] of state.rows.entries()) {
+      assert.ok(Math.abs(r.lateralM) <= TRACK_WIDTH / 2 - 1.5);
+      if (r.status === "running") {
+        assert.ok(Math.abs(timeAtProgress(model, r, 90, r.progress) - t) < 1e-7);
+      }
+      for (const other of state.rows.slice(0, i)) {
+        const d = Math.hypot(r.x - other.x, r.y - other.y) * model.metersPerUnit;
+        assert.ok(d > 1.5, `${t} s, ${r.id} y ${other.id} a ${d} m`);
+      }
+    }
+  }
+  assert.equal(timeline.endTime, 188);
+});
+
+test("El eje de la moto sigue la tangente de la curva y la cámara sigue anticipando el giro", () => {
+  const model = buildTrackModel(TRACKS.jerez);
+  const pivot = model.curvature.indexOf(Math.max(...model.curvature));
+  const row = { status: "running", progress: pivot / model.n };
+  const [nx, ny] = model.normals[pivot];
+  const yaw = riderAngle(model, row) * Math.PI / 180;
+  assert.ok(Math.abs(Math.cos(yaw) * nx + Math.sin(yaw) * ny) < .05);
+  const from = pointAt(model, row.progress), to = pointAt(model, row.progress + .006);
+  const camera = Math.atan2(to[1] - from[1], to[0] - from[0]) * 180 / Math.PI;
+  assert.ok(Math.abs(riderAngle(model, row, true) - camera) < 1e-8);
+});
+
+test("Al doblar a un piloto justo en meta la separación se calcula entre vueltas distintas", () => {
+  const model = buildTrackModel(TRACKS.misano);
+  const frames = Array.from({ length: 5 }, (_, lap) => ({
+    order: [{ id: "A", gap: 0 }, { id: "B", gap: lap ? 90 : 0.4 }],
+  }));
+  const timeline = buildRaceTimeline(model, frames, 4, 90);
+  const { rows: [a, b] } = raceStateAt(model, timeline, 183);
+  assert.equal(a.progress - b.progress, 1);
+  assert.ok(Math.hypot(a.x - b.x, a.y - b.y) * model.metersPerUnit > 2);
+});
+
+test("Las tribunas dejan libres el trazado y las escapatorias en los 27 circuitos", () => {
+  for (const track of Object.values(TRACKS)) {
+    const model = buildTrackModel(track);
+    const sites = venuePlan(model);
+    assert.ok(sites.filter(site => !site.main).length >= 4, track.id);
+    for (const side of [-1, 1]) {
+      assert.ok(sites.some(site => site.main && site.side !== side), track.id);
+    }
+    for (const site of sites) {
+      assert.ok(model.pts.every(([x, z]) => !occupies(site, x * model.metersPerUnit,
+        z * model.metersPerUnit, site.main ? 18 : 33)), track.id);
+    }
+  }
+});
+
+test("El directo conserva los contratos de la parrilla al recalcular la estrategia", () => {
+  const team = { ...MOTOGP_TEAMS_DATA[0], sponsors: { main: { name: "Nueva marca" }, secondary: { name: "Lenovo" } } };
+  const entries = buildEntries([team]).map((r, i) => ({ ...r, position: i + 1, gapSeconds: i }));
+  assert.ok(entries.length);
+  const { frames } = buildLiveRaceSimulation(entries, 3);
+  assert.deepEqual(frames[0].order[0].teamSponsors, ["Nueva marca", "Lenovo"]);
+  assert.ok(!("teamSponsors" in frames[1].order[0]));
+  const adjusted = applyLiveAdjustments(frames, 3, [], {});
+  const model = buildTrackModel(TRACKS.jerez);
+  const timeline = buildRaceTimeline(model, adjusted, 3, 90);
+  const { rows } = raceStateAt(model, timeline, 120);
+  assert.deepEqual(raceSponsors([...rows, ...rows], "motogp"), ["Nueva marca", "Lenovo"]);
+  const info = { teamName: "Ducati Lenovo Team" };
+  assert.deepEqual(raceSponsors([{ info }], "motogp"), ["Lenovo", "NetApp"]);
+  assert.deepEqual(raceSponsors([{ info: { ...info, teamSponsors: [] } }], "motogp"), []);
+  assert.deepEqual(raceSponsors([{ info }], "superbikes"), []);
+});
+
+test("La lluvia se pausa, deja estela al secarse y respeta boxes, caídas y el plano general", () => {
+  const model = buildTrackModel(TRACKS.jerez);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const road = addTrack(scene, model);
+  const { update, rain, spray } = addWeather(scene, model, road);
+  const { rows } = raceStateAt(model, timelineFor(model), 45);
+  const r = rows[0];
+  camera.position.set(r.x * model.metersPerUnit, 4, r.y * model.metersPerUnit);
+  const props = { rows: [r, { ...r, status: "grid" }, { ...r, status: "crashed" }, { ...r, pitBlend: 1 }],
+    rain: 1, water: 1 };
+  const follow = { distance: 10 };
+  update(props, camera, mobile, follow, 0);
+  update(props, camera, mobile, follow, 50);
+  assert.ok(rain.visible && spray.visible);
+  assert.ok(rain.geometry.instanceCount < 700);
+  assert.equal(spray.count, 10);
+  const time = rain.material.uniforms.clock.value;
+  const frozen = spray.instanceMatrix.array.slice();
+  assert.ok(frozen.every(Number.isFinite));
+  update({ ...props, paused: true }, camera, mobile, follow, 3000);
+  assert.equal(rain.material.uniforms.clock.value, time);
+  assert.deepEqual(spray.instanceMatrix.array, frozen);
+  const wet = { ...props, water: .45, rain: 0 };
+  for (let t = 3100; t <= 6000; t += 100) update(wet, camera, mobile, follow, t);
+  assert.ok(!rain.visible && spray.visible && spray.count > 0);
+  update(wet, camera, mobile, { distance: 1900 }, 6100);
+  assert.ok(!spray.visible);
+  for (let t = 6200; t <= 9000; t += 100) update({ rows, isWet: false }, camera, mobile, follow, t);
+  assert.ok(!spray.visible && !rain.visible);
+  assert.equal(scene.fog.near, 90);
 });

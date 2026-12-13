@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { addGarages, addTrees } from "./scenery.js";
+import { addStands, venuePlan } from "./grandstands.js";
 import { gridPosition, pointAt } from "../../utils/trackModel.js";
 
 export const TRACK_WIDTH = 13;
@@ -95,21 +96,22 @@ function surface() {
   return { quad, mesh };
 }
 
-function roadMeshes(model, asphalt, mineral) {
+function roadMeshes(model, asphalt, mineral, boards) {
   const roadUV = [];
   const repeats = Math.round(model.lengthM / 32);
   let progress = 0;
   const road = surface(), paint = surface();
-  const { pts, n, normals, metersPerUnit: scale, curvature } = model;
+  const { pts, n, normals, metersPerUnit: scale, signedCurvature } = model;
   const vertex = (i, off, h = 0) => [
     pts[i][0] * scale + normals[i][0] * off, h, pts[i][1] * scale + normals[i][1] * off,
   ];
   // La escapatoria se ensancha en el exterior de las curvas. Las barreras
   // dejan libres la recta de boxes y las secciones que pasan muy juntas.
+  const bends = signedCurvature.map((k, i) => (k + signedCurvature[(i + 1) % n]) / 2);
   const sides = [-1, 1].map(sign => pts.map((_, i) => {
-    const a = normals[(i + n - 2) % n], b = normals[(i + 2) % n];
-    const outside = sign * (a[1] * b[0] - a[0] * b[1]) > 0;
-    const runOff = outside ? Math.min(17, Math.max(0, curvature[i] - 0.002) * 1500) : 0;
+    // Cerrar la grava en la inflexión para que no cruce al lado del piano.
+    const outside = sign * bends[i] < 0 && sign * bends[(i + n - 1) % n] < 0;
+    const runOff = outside ? Math.min(17, Math.max(0, Math.abs(signedCurvature[i]) - 0.002) * 1500) : 0;
     const offset = sign * (17 + runOff);
     const [x, , z] = vertex(i, offset);
     const inPit = i / n <= model.pit.exit + 0.012 || i / n >= 1 + model.pit.entry - 0.012;
@@ -123,7 +125,6 @@ function roadMeshes(model, asphalt, mineral) {
       vertex(i, a, h), vertex(i, b, h), vertex(j, b, h), vertex(j, a, h), color,
     );
     band(road, -HALF, HALF);
-    const bend = Math.max(curvature[i], curvature[j]);
     const ds = Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) * scale;
     const next = progress + ds * repeats / model.lengthM;
     roadUV.push(0, progress, 1, progress, 1, next, 0, next);
@@ -140,6 +141,13 @@ function roadMeshes(model, asphalt, mineral) {
           vertex(j, sign * (10 + b.runOff), -0.05), vertex(j, sign * 10, -0.05), 0xcfb695);
       }
       if (a.barrier && b.barrier) {
+        // Reservar tramos consecutivos del muro exterior, evitando el pit lane.
+        const panel = i % 11;
+        if (sign * bends[i] < .0008 && panel < 6 && (a.runOff || b.runOff || sign === (i % 22 < 11 ? 1 : -1))) {
+          const left = vertex(i, a.offset, 1.12), right = vertex(j, b.offset, 1.12);
+          boards.push({ a: sign > 0 ? right : left, b: sign > 0 ? left : right,
+            start: !panel || boards.at(-1)?.side !== sign || boards.at(-1)?.i !== i - 1, i, side: sign });
+        }
         const wall = (bottom, top, color) => paint.quad(vertex(i, a.offset, bottom), vertex(i, a.offset, top),
           vertex(j, b.offset, top), vertex(j, b.offset, bottom), color);
         wall(-0.09, 0.18, 0x29383d);
@@ -150,7 +158,7 @@ function roadMeshes(model, asphalt, mineral) {
         paint.quad(vertex(i, a.offset, 1.12), vertex(j, b.offset, 1.12),
           vertex(j, b.offset + sign, 1.12), vertex(i, a.offset + sign, 1.12), 0xcbd1ce);
       }
-      if (bend < 0.0035) continue;
+      if (sign * bends[i] < 0.0035) continue;
       // El número de muestras de cada circuito es distinto. Alternamos cada ~3 m.
       const edge = (off, k, height) => {
         const a = vertex(i, off * sign, height), b = vertex(j, off * sign, height);
@@ -243,30 +251,69 @@ export function addTrack(scene, model, textures = {}) {
   scene.fog = new THREE.Fog(sky, 100, 550);
   const asphalt = new THREE.MeshPhongMaterial({
     side: THREE.DoubleSide, map: textures.asphalt || null, bumpMap: textures.asphalt || null,
-    bumpScale: 0.014,
+    bumpScale: 0.012, specular: 0x000000,
   });
+  const moisture = { value: new THREE.Vector3() };
+  if (textures.asphalt) {
+    // Mismo material y UV métricas en pista y boxes. Película irregular
+    // de agua e impactos próximos, sin reflejos de espejo ni otro pase.
+    asphalt.onBeforeCompile = shader => {
+      shader.uniforms.moisture = moisture;
+      shader.fragmentShader = "uniform vec3 moisture;\n" + shader.fragmentShader.replace("#include <map_fragment>", `
+        #include <map_fragment>
+        if (moisture.x > 0.001) {
+          vec2 m = vMapUv * vec2(13.0, 32.0);
+          float puddle = sin(2.4 * m.x + sin(m.y)) + sin(3.0 * m.y + 1.5 * m.x);
+          float edge = smoothstep(0.12, 0.5, abs(vMapUv.x - 0.5));
+          float damp = smoothstep(1.38 - edge, 2.0, puddle);
+          diffuseColor.rgb += moisture.x * vec3(0.011, 0.014, 0.017) * (damp + 0.35 * edge);
+          if (moisture.y > 0.01 && vViewPosition.z < 24.0) {
+            vec2 grid = m * 2.5;
+            float seed = fract(sin(dot(floor(grid), vec2(27.1, 132.7))) * 1387.91);
+            float age = fract(moisture.z * 2.8 + seed);
+            vec2 center = 0.2 + 0.6 * fract(vec2(7.7, 19.3) * seed);
+            float radius = length(fract(grid) - center);
+            float splash = 1.0 - smoothstep(0.02, 0.09, abs(radius - age * 0.4));
+            float fade = 1.0 - smoothstep(8.0, 24.0, vViewPosition.z);
+            diffuseColor.rgb += vec3(0.07) * splash * fade * moisture.y * max(0.0, 1.0 - 4.0 * age);
+          }
+        }
+      `);
+    };
+  }
   const sun = new THREE.DirectionalLight(0xffedcd, 2.25);
   sun.position.set(-90, 92, 48);
-  scene.add(ground, ...roadMeshes(model, asphalt, textures.mineral || null), new THREE.HemisphereLight(0xddefff, 0xa49a93, 1.65), sun);
-  addTrees(scene, model, textures);
+  const boards = [];
+  const [road, markings] = roadMeshes(model, asphalt, textures.mineral || null, boards);
+  scene.add(ground, road, markings, new THREE.HemisphereLight(0xddefff, 0xa49a93, 1.65), sun);
+  const sites = venuePlan(model);
+  addTrees(scene, model, textures, sites);
+  const stands = textures.asphalt ? addStands(scene, sites, model.metersPerUnit) : null;
   const ribbon = pitRibbon(scene, model.metersPerUnit, asphalt);
   const garages = addGarages(scene, model);
   const updatePit = lane => {
     ribbon(lane);
     garages(lane);
+    stands?.(lane);
   };
-  let wet;
-  function setWet(isWet) {
-    if (wet === !!isWet) return;
-    wet = !!isWet;
-    asphalt.color.set(wet ? 0x8aa7bb : 0xf1f4f8);
-    sun.intensity = wet ? 1.55 : 2.25;
-    asphalt.bumpScale = wet ? 0.008 : 0.014;
-    asphalt.specular.set(wet ? 0x6f859d : 0x1b1f26);
-    asphalt.shininess = wet ? 42 : 5;
-    ground.material.color.set(wet ? 0xa8becd : 0xffffff);
-    sky.set(wet ? 0x8d9da9 : 0xc9e1ef);
+  const brightness = markings.material.color.r;
+  let wet, cloud;
+  const storm = new THREE.Color(0x92a3b2), damp = new THREE.Color(0x829baa);
+  function setWet(water, rain = water, time = 0) {
+    const w = Number(water || 0), c = Math.max(Number(rain || 0), w * .48);
+    moisture.value.set(w, Number(rain || 0), time);
+    if (wet === w && cloud === c) return;
+    wet = w;
+    cloud = c;
+    asphalt.color.set(0xdadddf).lerp(damp, wet);
+    sun.intensity = 2.25 - .97 * cloud;
+    asphalt.bumpScale = .012 - .004 * wet;
+    asphalt.specular.set(0x1a232b).multiplyScalar(wet);
+    asphalt.shininess = 5 + 13 * wet;
+    markings.material.color.setScalar(brightness * (1 - .34 * cloud));
+    ground.material.color.setRGB(1 - .63 * cloud, 1 - .52 * cloud, 1 - .4 * cloud);
+    sky.set(0xc9e1ef).lerp(storm, cloud);
     scene.fog.color.copy(sky);
   }
-  return { setWet, updatePit };
+  return { setWet, updatePit, boards, sites };
 }

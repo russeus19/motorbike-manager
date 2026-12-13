@@ -82,7 +82,7 @@ export function createDirector(model, track, camera, updatePit) {
     let target = general;
     if (focus) {
       const row = placeRider(model, focus, pit);
-      const yaw = riderAngle(model, row) * RAD;
+      const yaw = riderAngle(model, row, true) * RAD;
       const scale = model.metersPerUnit;
       const aspect = Math.min(layout.freeW, layout.freeH) / size.h;
       target = {
