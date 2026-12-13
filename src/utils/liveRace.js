@@ -50,15 +50,17 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
   const finishers = [...classification.filter((r) => !r.crashed)].sort((a, b) => a.position - b.position);
   const crashedRiders = classification.filter((r) => r.crashed);
   // Vuelta 0 = parrilla: cada piloto sale desde su puesto de
-  // clasificación, no desde el de llegada. El pequeño extra por puesto
-  // desempata a los de atrás (a partir del 15º la diferencia ya no crece).
+  // clasificación, no desde el de llegada. Toda la parrilla cabe en 5 s:
+  // con muchos pilotos se acorta el hueco por puesto en vez de amontonar
+  // a los de atrás en el mismo tiempo (se reordenaban nada más salir).
   const gridRank = {};
   if (gridPositionById) {
     [...classification]
       .sort((a, b) => (gridPositionById[a.id] ?? 999) - (gridPositionById[b.id] ?? 999) || (a.position ?? 999) - (b.position ?? 999))
       .forEach((r, i) => { gridRank[r.id] = i; });
   }
-  const startGapFor = (idx) => Math.min(idx * 0.35, 5) + idx * 0.01;
+  const gridStep = Math.min(0.35, 5 / Math.max(1, classification.length - 1));
+  const startGapFor = (idx) => idx * gridStep;
 
   const trajectories = {};
   finishers.forEach((r, idx) => {
