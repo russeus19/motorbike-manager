@@ -235,8 +235,19 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
     }
     testRiderBack = tr;
   }
+  // ¿Sigue de baja el titular después de este GP? (su baja se descuenta
+  // más abajo, con los pilotos)
+  const ownerOutAfterThisGp = (owner) => !!(owner?.injury?.sidelined && owner.injury.gpRemaining - 1 > 0);
   Object.entries({ ...substitutes }).forEach(([ownerId, subOriginal]) => {
     const subResult = teamResults.find((x) => x.seatOwnerId === ownerId);
+    const ownerNow = afterAI.riders.find((r) => r.id === ownerId);
+    // Sustituto de un titular sano que no ha corrido: sobra (partidas en las
+    // que se fichó uno cuando el titular ya volvía). Vuelve a su sitio
+    if (!subResult && !(ownerNow?.injury?.sidelined && ownerNow.injury.gpRemaining > 0)) {
+      releaseSub(subOriginal);
+      delete substitutes[ownerId];
+      return;
+    }
     let sub = subOriginal;
     if (subResult) {
       sub = bumpCareerStats(sub, categoryKey, subResult.position, subResult.crashed, subResult.points, false, subResult);
@@ -265,6 +276,12 @@ export function processTeamAfterRace(team, raceResults, categoryKey, ctx, poolRe
         sub = { ...sub, injury: null };
       } else {
         sub = { ...sub, injury: { ...sub.injury, gpRemaining } };
+        if (sub.injury.sidelined && !ownerOutAfterThisGp(afterAI.riders.find((r) => r.id === ownerId))) {
+          // El titular vuelve en el próximo GP: no hace falta otro sustituto
+          releaseSub(sub);
+          delete substitutes[ownerId];
+          return;
+        }
         if (sub.injury.sidelined) {
           // The substitute themselves is now genuinely out — they go
           // back to the free-agent pool (still injured, so nobody else
