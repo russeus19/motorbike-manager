@@ -4701,12 +4701,7 @@ export default function MotorbikeManager() {
     startMotoGpPreseason(grid[0]);
   }, [game?.preseasonTestsPending, phase, category, round, playerTeam?.id]);
 
-  // TEMPORAL (rama 3D): los test de invierno los hace el equipo solo para
-  // llegar antes a las carreras. Quitar antes de pasar a master.
-  const SKIP_WINTER_TESTS = true;
-
   function startMotoGpTest(eventId, team, tally, roundNow, forceAuto = false) {
-    if (SKIP_WINTER_TESTS && MOTOGP_TESTS[eventId]?.phase === "pre") forceAuto = true;
     const satellite = isRestrictedMotoGpSatellite(team, "motogp", motogpSeatTiers);
     // Las piezas de partidas de antes de los test aún no tienen horquilla
     const withEst = (list, key) => (list || []).map((p) => (p.est ? p : { ...p, est: makeEstimate(p[key], benchWidth(team)) }));
