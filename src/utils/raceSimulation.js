@@ -97,7 +97,8 @@ export function buildEntries(teamsList, ctx = null) {
   teamsList.forEach((t) => {
     const teamAvg = bikeAvg(t.bike);
     // Solo los nombres, sin copiar al directo las condiciones de los contratos.
-    const teamSponsors = t.sponsors && [t.sponsors.main?.name, t.sponsors.secondary?.name].filter(Boolean);
+    // Guardar el hueco del principal si solo queda el contrato secundario.
+    const teamSponsors = t.sponsors && [t.sponsors.main?.name ?? null, t.sponsors.secondary?.name ?? null];
     raceLineup(t).forEach((r) => {
       if (r.wildcard && !allowedWildcards.has(t.id)) return;
       if (seen.has(r.id)) return;

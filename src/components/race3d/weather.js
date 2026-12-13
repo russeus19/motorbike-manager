@@ -52,7 +52,7 @@ function rainfall() {
 }
 
 // Niebla atomizada con bordes irregulares. El mapa se genera una sola vez.
-function sprayMap() {
+export function sprayMap() {
   const size = 64, data = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {
     const x = (i % size - 31.5) / 32, y = (Math.floor(i / size) - 31.5) / 32;

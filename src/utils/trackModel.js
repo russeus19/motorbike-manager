@@ -330,7 +330,10 @@ export function buildRaceTimeline(model, frames, laps, lapSeconds, stopsById = n
   const gridOrder = [...(frames[0]?.order || [])];
 
   const list = Object.values(riders).map((rd) => {
-    const crashed = !finalIds.has(rd.info.id);
+    // En la última vuelta no existe otro fotograma donde desaparezca el
+    // piloto. El evento explícito sigue indicando el abandono de esa vuelta.
+    const event = frames[rd.lastLap]?.events?.find(e => e?.kind === "crash" && e.riderId === rd.info.id);
+    const crashed = !!event || !finalIds.has(rd.info.id);
     const gridIdx = Math.max(0, gridOrder.findIndex((r) => r.id === rd.info.id));
     const T = rd.gaps.map((g, lap) => LAUNCH_S + lap * lapSeconds + (g ?? 0));
     let crash = null;
@@ -340,7 +343,8 @@ export function buildRaceTimeline(model, frames, laps, lapSeconds, stopsById = n
       const spots = model.brakeSpots;
       const spot = spots[Math.floor(hashString(rd.info.id) * spots.length)];
       const frac = spot / model.n;
-      crash = { lap: crashLap, frac };
+      const cause = event?.cause || rd.info.dnfCause || "crash";
+      crash = { lap: crashLap, frac, cause, seed: hashString(rd.info.id + ":fall") };
     }
     const seed = hashString(String(rd.info.id) + ":line");
     return {
@@ -365,7 +369,16 @@ export function buildRaceTimeline(model, frames, laps, lapSeconds, stopsById = n
   });
   const finishers = list.filter((r) => r.finishTime != null);
   const endTime = finishers.length ? Math.max(...finishers.map((r) => r.finishTime)) : LAUNCH_S + laps * lapSeconds;
-  return { riders: list, laps, lapSeconds, endTime };
+  const timeline = { riders: list, laps, lapSeconds, endTime };
+  // La simulación conserva el punto oficial de abandono. Guardar aparte el
+  // último apoyo real, con la separación del tráfico incluso en un adelantamiento.
+  for (const rider of list) {
+    if (!rider.crash) continue;
+    const before = raceStateAt(model, timeline, rider.crash.time - 1e-5).rows.find(r => r.id === rider.id);
+    const { x, y, lateralM, trackProgress, pitBlend } = before;
+    rider.crash.origin = { x, y, lateralM, trackProgress, pitBlend };
+  }
+  return timeline;
 }
 
 function lapDelta(model, rider, lap, lapSeconds) {
@@ -540,7 +553,7 @@ export function raceStateAt(model, timeline, t) {
     }
     if (r.crash && t >= r.crash.time) {
       const [x, y] = pointAt(model, r.crash.frac);
-      return { ...r, x, y, progress: r.crash.lap - 1 + r.crash.frac, status: "crashed" };
+      return { ...r, x, y, progress: r.crash.lap - 1 + r.crash.frac, status: "crashed", secondsOut: t - r.crash.time };
     }
     if (r.finishTime != null && t >= r.finishTime) {
       // vuelta de enfriamiento: siguen rodando, más despacio

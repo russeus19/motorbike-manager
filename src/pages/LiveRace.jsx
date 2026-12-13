@@ -484,7 +484,8 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
       category={category} plansById={plans} projectionsById={projections}
       kind={kind} gpName={gpName} trackName={String(circuitName || "").split("—")[1]?.trim() || gpName}
       track={track} model={model} state={state} board={board} laps={laps} leaderId={leaderId}
-      playerRiderIds={playerRiderIds} accent={accent} wetNow={wetNow} waterNow={waterNow} rainNow={rainNow} damp={waterNow > 0.05 && !wetNow}
+      playerRiderIds={playerRiderIds} accent={accent} wetNow={wetNow} waterNow={waterNow} rainNow={rainNow}
+      raceRate={lapSeconds / SECONDS_PER_LAP_X1} weather={weather} damp={waterNow > 0.05 && !wetNow}
       finished={finished} raceProgress={raceProgress} focusId={focusId} onFocus={setFocusId}
       cameraRiders={timeline.riders.filter((r) => playerRiderIds.includes(r.id))}
       speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused}
@@ -555,7 +556,7 @@ function useViewport() {
   return vp;
 }
 
-function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary }) {
+function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, raceRate, weather, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary }) {
   const vp = useViewport();
   const narrow = vp.w < 640;
   const wide = vp.w >= 1024;
@@ -634,6 +635,7 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
       {is3D ? (
         <Suspense fallback={map2D}>
           <RaceTrack3D {...mapProps} category={category} water={waterNow} rain={rainNow}
+            raceRate={raceRate} waterAtLap={lap => weather ? wetnessAt(weather, lap) : waterNow}
             paused={paused || finished} onUnavailable={() => setUnavailable(true)} />
         </Suspense>
       ) : map2D}

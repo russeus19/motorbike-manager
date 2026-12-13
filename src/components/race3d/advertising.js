@@ -1,23 +1,17 @@
 import * as THREE from "three";
-import { INITIAL_SPONSORS_BY_CATEGORY } from "../../data/initialSponsors.js";
+import { teamSponsorNames, sponsorFile, logoProbe } from "./sponsorArt.js";
 import { sponsorId } from "../../utils/sponsorAssets.js";
 
 const backgrounds = {
   monster_energy: "#101114", lenovo: "#e60012", eneos: "#ac1626", netapp: "#1262ae",
   red_bull: "#f7f8fa", castrol: "#f7f8fa", pramac: "#f7f8fa", prima: "#f7f8fa",
 };
-const files = new Set(typeof __SPONSOR_FILES__ === "undefined" ? [] : __SPONSOR_FILES__);
 
-// Una ausencia explícita de contratos es distinta de una partida anterior
-// a la inclusión de los patrocinios en los datos de la parrilla.
 export function raceSponsors(rows, category) {
   const brands = new Map();
   for (const { info } of rows) {
     if (!info) continue;
-    const seed = INITIAL_SPONSORS_BY_CATEGORY[category]?.[info.teamName];
-    const names = info.teamSponsors ?? [seed?.main, seed?.secondary];
-    for (const contract of names) {
-      const name = typeof contract === "string" ? contract : contract?.name;
+    for (const name of teamSponsorNames(info, category)) {
       const id = sponsorId(name);
       if (id && !brands.has(id)) brands.set(id, name);
     }
@@ -37,10 +31,7 @@ function atlas(names) {
   texture.anisotropy = 4;
   const images = [];
   const dark = ["#101825", "#063d81", "#10161e", "#941429"];
-  const swatch = document.createElement("canvas");
-  swatch.width = 96;
-  swatch.height = 48;
-  const probe = swatch.getContext("2d", { willReadFrequently: true });
+  const measure = logoProbe();
   names.forEach((name, i) => {
     const x = (i % COLS) * W, y = Math.floor(i / COLS) * H;
     const id = sponsorId(name);
@@ -50,32 +41,18 @@ function atlas(names) {
     ctx.font = "italic 900 48px Arial, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(name, x + W / 2, y + 64, W - 44);
-    const file = [id + ".webp", id + ".png"].find(f => files.has(f));
+    const file = sponsorFile(id);
     if (!file) return;
     const logo = new Image();
     images.push(logo);
     logo.onload = () => {
-      // Recortar el margen transparente y medir la tinta del logo para
-      // elegir un fondo con contraste, sin modificar el recurso original.
-      probe.clearRect(0, 0, 96, 48);
-      probe.drawImage(logo, 0, 0, 96, 48);
-      const rgba = probe.getImageData(0, 0, 96, 48).data;
-      let l = 96, r = 0, t = 48, b = 0, lum = 0, pixels = 0;
-      for (let p = 0; p < rgba.length; p += 4) {
-        if (rgba[p + 3] < 90) continue;
-        const u = p / 4 % 96, v = Math.floor(p / 384);
-        l = Math.min(l, u); r = Math.max(r, u + 1);
-        t = Math.min(t, v); b = Math.max(b, v + 1);
-        lum += .21 * rgba[p] + .72 * rgba[p + 1] + .07 * rgba[p + 2];
-        pixels++;
-      }
-      if (!pixels) return;
-      const sx = logo.width / 96, sy = logo.height / 48;
-      const w = (r - l) * sx, h = (b - t) * sy;
+      const bounds = measure(logo);
+      if (!bounds) return;
+      const { w, h, light } = bounds;
       const fit = Math.min((W - 44) / w, (H - 20) / h);
-      ctx.fillStyle = backgrounds[id] || (lum / pixels < 117 ? "#f8f9fa" : dark[i % dark.length]);
+      ctx.fillStyle = backgrounds[id] || (light < 117 ? "#f8f9fa" : dark[i % dark.length]);
       ctx.fillRect(x, y, W, H);
-      ctx.drawImage(logo, l * sx, t * sy, w, h, x + (W - w * fit) / 2, y + (H - h * fit) / 2, w * fit, h * fit);
+      ctx.drawImage(logo, bounds.x, bounds.y, w, h, x + (W - w * fit) / 2, y + (H - h * fit) / 2, w * fit, h * fit);
       texture.needsUpdate = true;
     };
     logo.src = "/assets/sponsors/" + file;

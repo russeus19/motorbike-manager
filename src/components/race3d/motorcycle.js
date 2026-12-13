@@ -1,3 +1,4 @@
+import { sidePrint } from "./sponsorSheet.js";
 import { black, carbon, graphite, paint, silver, white } from "./bodywork.js";
 
 const gold = [0xf4ae3f, 0.9];
@@ -139,17 +140,20 @@ function shell({ loft, detail, skin }) {
   loft([[-0.959, 0.944, 0.001, 0.001], [-0.958, 0.944, 0.012, 0.067],
     [-0.949, 0.944, 0.011, 0.074]], [0xff3527, 0.38], 12, 0.35);
   // Frontal, toma de aire y cúpula ahumada.
+  // Proyección sobre la zona pintada entre la cúpula y la admisión.
+  const frontUV = (u,v,x,y,z) => [6.5-z/.26, (.927-y+.41*(x-.75))/.113];
   loft([[0.42, 0.824, 0.059, 0.154], [0.537, 0.842, 0.118, 0.187],
     [0.67, 0.845, 0.109, 0.184], [0.795, 0.843, 0.083, 0.154],
-    [0.879, 0.844, 0.047, 0.093], [0.887, 0.847, 0.004, 0.058]], paint, 16, 0.73);
+    [0.879, 0.844, 0.047, 0.093], [0.887, 0.847, 0.004, 0.058]], paint, 16, 0.73, false, true, frontUV);
   loft([[0.51, 0.977, 0.074, 0.137], [0.527, 0.975, 0.08, 0.153],
     [0.584, 0.961, 0.082, 0.153], [0.721, 0.928, 0.031, 0.118], [0.766, 0.915, 0.007, 0.089]], smoked, 16);
   for (const s of sides) {
     // Tomar cada franja del mismo perfil evita láminas superpuestas al alejar la cámara.
+    const printAt = sidePrint(s, [.27,.553,.348,12], [.068,.278,.512,9]);
     const panel = (lines, finish) => skin(lines.map(([y, back, nose, width]) =>
       [[back, y, s * (width - 0.047), 0.54], [back + 0.031, y, s * (width - 0.007)],
         [back * 0.42 + nose * 0.58, y, s * width], [nose - 0.037, y, s * (width - 0.017)],
-        [nose, y, s * (width - 0.076), 0.58]]), finish, { closed: false, reverse: s < 0 });
+        [nose, y, s * (width - 0.076), 0.58]]), finish, { closed: false, reverse: s < 0, printAt });
     const f = [
       [0.19, -0.19, 0.272, 0.132], [0.26, -0.221, 0.343, 0.165],
       [0.318, -0.177, 0.367, 0.177], [0.34, -0.116, 0.378, 0.181],
@@ -166,7 +170,7 @@ function shell({ loft, detail, skin }) {
     if (!detail) continue;
     // Gráfica lateral a lo largo de la superficie inclinada.
     const flank = (x, y, w, width) => [[x - width, y, s * (w - 0.002)], [x, y, s * w], [x + width, y, s * (w - 0.004)]];
-    const side = { closed: false, reverse: s < 0 };
+    const side = { closed: false, reverse: s < 0, printAt };
     skin([flank(0.047, 0.347, 0.187, 0.051), flank(0.229, 0.493, 0.21, 0.063),
       flank(0.408, 0.606, 0.249, 0.032)], carbon, side);
     skin([flank(0.123, 0.348, 0.189, 0.012), flank(0.308, 0.489, 0.208, 0.014),
@@ -174,7 +178,7 @@ function shell({ loft, detail, skin }) {
     // Branquias bajo los semimanillares, aletas dobles y estabilizadores del colín.
     for (const d of [0, 0.061]) {
       loft([[0.145 + d, 0.565, 0, 0, s * 0.239], [0.192 + d, 0.609, 0.034, 0.009, s * 0.243],
-        [0.244 + d, 0.657, 0.015, 0.008, s * 0.256], [0.255 + d, 0.668, 0, 0, s * 0.256]], carbon, 8, 0.5);
+        [0.244 + d, 0.657, 0.015, 0.008, s * 0.256], [0.255 + d, 0.668, 0, 0, s * 0.256]], carbon, 8, 0.5, false, true, null, printAt);
     }
     for (const d of [0, 0.058]) {
       loft([[0.48, 0.735 + d, 0.006, 0.062, s * 0.268], [0.577, 0.716 + d, 0.014, 0.074, s * 0.264],
@@ -189,11 +193,6 @@ function shell({ loft, detail, skin }) {
   }
   if (detail) {
     loft([[0.86, 0.842, 0.027, 0.081], [0.89, 0.844, 0.024, 0.076], [0.892, 0.845, 0, 0]], black, 12, 0.48);
-    const plate = (x, y, w) => [[x, y - 0.003, -w], [x, y, 0], [x, y - 0.003, w]];
-    skin([plate(0.849, 0.913, 0.067), plate(0.789, 0.936, 0.076), plate(0.692, 0.969, 0.084)], white,
-      { closed: false, reverse: true, number: true });
-    skin([plate(-0.9, 0.994, 0.082), plate(-0.8, 0.988, 0.095), plate(-0.676, 0.966, 0.092)], white,
-      { closed: false, number: true });
   }
 }
 

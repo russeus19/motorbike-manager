@@ -1,4 +1,5 @@
 import { CAMERA_TRANSITION_MS, cameraEase, pitLaneAtScale, placeRider, riderAngle, trackLayout, trackZoom } from "../../utils/trackModel.js";
+import { ease } from "./incidents.js";
 
 const RAD = Math.PI / 180;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -54,7 +55,7 @@ function setView(camera, pose, size, layout) {
 // La cámara cambia de plano, pero las posiciones que se dibujan jamás se interpolan.
 export function createDirector(model, track, camera, updatePit) {
   let layout, general, pit, lastScale, pose, transition, previousId = null, key;
-  return (props, size, now) => {
+  return (props, size, now, event) => {
     const { rows, focusId, insets, fill } = props;
     const nextKey = [size.w, size.h, fill, insets?.left, insets?.top, insets?.right, insets?.bottom].join("/");
     if (key !== nextKey) {
@@ -82,13 +83,33 @@ export function createDirector(model, track, camera, updatePit) {
     let target = general;
     if (focus) {
       const row = placeRider(model, focus, pit);
-      const yaw = riderAngle(model, row, true) * RAD;
+      const yaw = event ? event.site.viewYaw : riderAngle(model, row, true) * RAD;
       const scale = model.metersPerUnit;
       const aspect = Math.min(layout.freeW, layout.freeH) / size.h;
       target = {
         x: row.x * scale + 2.8 * Math.cos(yaw), z: row.y * scale + 2.8 * Math.sin(yaw), y: 0.55,
         yaw, pitch: 23 * RAD, distance: Math.max(10, 5.2 / aspect), fov: 51, zoom,
       };
+      if (event) {
+        // El encuadre abre espacio entre piloto y moto sin seguir el giro
+        // del chasis. El resto de cámaras conserva su trayectoria normal.
+        const { site, age, bike, body } = event;
+        const u = ease(age / .65);
+        target.x = lerp(bike.x + 2.8 * Math.cos(yaw), (bike.x + body.x) / 2, u);
+        target.z = lerp(bike.z + 2.8 * Math.sin(yaw), (bike.z + body.z) / 2, u);
+        target.yaw = yaw + turn(yaw, site.failure ? bike.yaw : site.yaw) * u;
+        if (!site.failure) {
+          const arc = ease(age / 2.1);
+          target.yaw += site.sign * (.86 * u - .44 * arc);
+          target.y = lerp(.55, .38, u) + (site.high ? .69 * Math.sin(Math.PI * ease(age / 1.46)) : 0);
+          target.pitch = (23 + 4 * arc - 6 * (u - arc)) * RAD;
+          const crop = layout.freeW / size.h;
+          const across = Math.abs((body.x - bike.x) * Math.sin(target.yaw) - (body.z - bike.z) * Math.cos(target.yaw));
+          const fit = (3.45 + across) / (.80 * crop);
+          target.distance = lerp(target.distance, Math.max(6.35 + .35 * arc, fit), u);
+          target.fov = 51 - 6 * u;
+        }
+      }
     }
     if (transition && k < 1) {
       const { from } = transition;

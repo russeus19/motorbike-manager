@@ -33,6 +33,7 @@ function buildGapTrajectory(laps, startGap, finalGap, amplitude) {
 function pickRiderFields(r, lap = 0) {
   // Basta con guardar la publicidad en la parrilla, incluso al recalcular la estrategia.
   return { ...(lap === 0 && r.teamSponsors ? { teamSponsors: r.teamSponsors } : {}),
+    ...(lap === 0 && (r.cause || r.dnfCause) ? { dnfCause: r.cause || r.dnfCause } : {}),
     id: r.id, name: r.name, teamName: r.teamName, teamColor: r.teamColor, number: r.number, photoId: r.photoId, nat: r.nat, gender: r.gender };
 }
 
@@ -88,7 +89,7 @@ export function buildLiveRaceSimulation(classification, laps, playerRiderIds = [
 
   const riders = [
     ...finishers.map((r) => ({ ...pickRiderFields(r), crashLap: null })),
-    ...crashedRiders.map((r) => ({ ...pickRiderFields(r), crashLap: r.laps })),
+    ...crashedRiders.map((r) => ({ ...pickRiderFields(r), cause: r.dnfCause, crashLap: r.laps })),
   ];
   const frames = framesFromTrajectories(riders, trajectories, laps, playerRiderIds);
   return { laps, frames, playerRiderIds };
@@ -143,7 +144,7 @@ function framesFromTrajectories(riders, trajectories, laps, playerRiderIds, extr
       const text = r.cause === "mechanical" || r.cause === "electrical"
         ? tx("Vuelta {0}: avería en la moto de {1} — abandona la carrera.", lap, r.name)
         : tx("Vuelta {0}: caída de {1} — abandona la carrera.", lap, r.name);
-      events.push({ text, riderId: r.id, kind: "crash", lap });
+      events.push({ text, riderId: r.id, kind: "crash", lap, cause: r.cause || "crash" });
     });
 
     if (extraEvents?.[lap]) events.push(...extraEvents[lap]);
@@ -180,7 +181,7 @@ export function applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjustByI
     const adj = adjustById?.[r.id];
     if (adj?.D) trajectories[r.id] = trajectories[r.id].map((g, lap) => g + (adj.D[Math.min(lap, adj.D.length - 1)] ?? 0));
     const baseCrash = lastLap[r.id] < laps ? lastLap[r.id] : null;
-    return { ...pickRiderFields(r), crashLap: adj?.crashLap ?? baseCrash, cause: adj?.cause ?? extra.causes?.[r.id] ?? null };
+    return { ...pickRiderFields(r), crashLap: adj?.crashLap ?? baseCrash, cause: adj?.cause ?? extra.causes?.[r.id] ?? r.dnfCause ?? null };
   });
   return framesFromTrajectories(riders, trajectories, laps, playerRiderIds, extra.events);
 }

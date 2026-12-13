@@ -85,10 +85,11 @@ export function RaceTrack3D(props) {
           roster = new Set(current.rows.map(r => r.id));
           riders = addRiders(bikes, model, current.rows, textures.shadeMap, category);
         }
-        const { pit, pose } = direct(current, size, now);
+        const incidents = riders.incidents(current);
+        const { pit, pose } = direct(current, size, now, incidents.get(current.focusId));
         ads?.update(pit, camera);
         weather.update(current, camera, size, pose, now);
-        riders.render(current, camera, size, pit, now);
+        riders.render(current, camera, size, pit, now, incidents);
         renderer.render(scene, camera);
       }
       frame = requestAnimationFrame(draw);

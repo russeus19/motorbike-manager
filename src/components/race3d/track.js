@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { vergeAt } from "./incidents.js";
 import { addGarages, addTrees } from "./scenery.js";
 import { addStands, venuePlan } from "./grandstands.js";
 import { gridPosition, pointAt } from "../../utils/trackModel.js";
@@ -110,9 +111,7 @@ function roadMeshes(model, asphalt, mineral, boards) {
   const bends = signedCurvature.map((k, i) => (k + signedCurvature[(i + 1) % n]) / 2);
   const sides = [-1, 1].map(sign => pts.map((_, i) => {
     // Cerrar la grava en la inflexión para que no cruce al lado del piano.
-    const outside = sign * bends[i] < 0 && sign * bends[(i + n - 1) % n] < 0;
-    const runOff = outside ? Math.min(17, Math.max(0, Math.abs(signedCurvature[i]) - 0.002) * 1500) : 0;
-    const offset = sign * (17 + runOff);
+    const { runOff, offset } = vergeAt(model, i, sign);
     const [x, , z] = vertex(i, offset);
     const inPit = i / n <= model.pit.exit + 0.012 || i / n >= 1 + model.pit.entry - 0.012;
     const barrier = !inPit && !pts.some(([u, v]) => (x - u * scale) ** 2 + (z - v * scale) ** 2 < 14 ** 2);

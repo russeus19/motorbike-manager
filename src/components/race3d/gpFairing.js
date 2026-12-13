@@ -1,4 +1,5 @@
-import { black, carbon, graphite, paint, silver, white } from "./bodywork.js";
+import { sidePrint } from "./sponsorSheet.js";
+import { black, carbon, graphite, paint, silver } from "./bodywork.js";
 
 // Coordenadas de las estaciones del molde en mm. X longitudinal, Y altura,
 // Z distancia al plano de simetría. Las dos mitades comparten los vértices del eje.
@@ -79,7 +80,11 @@ function nose(g, n, numbers) {
   // Dejar libre la sección interior del ram-air. El conducto prolonga esa misma
   // arista y gira hacia la caja del filtro, sin ningún polígono delante de la boca.
   const omit = (i,j) => i>=7*n && i<13*n && j>=5*n && j<9*n;
-  panel(g,full,paint,false,{omit});
+  // El dorsal se imprime en la superficie original entre cúpula y admisión.
+  // El eje horizontal visto de frente apunta a -Z. La ligera compensación
+  // de altura sigue la pendiente de la ceja hacia los dos extremos.
+  const frontUV = (u,v,x,y,z) => [6.5-z/.319, (.942-y+.046*Math.abs(z))/.161];
+  panel(g,full,paint,false,{omit,uvAt:numbers ? frontUV : null});
   screen(g,n,full);
 
   // Contorno horario visto desde el frontal.
@@ -116,12 +121,6 @@ function nose(g, n, numbers) {
     panel(g, [back,back.map(([x,y,z])=>[x+20,y-12,z-26*s]),
       back.map(([x,y,z])=>[x+54,y-22,z-64*s])],carbon,s<0);
   }
-  if (numbers) {
-    // El dorsal sigue la pendiente y la curvatura transversal de la frente.
-    const sticker = full.slice(n,4*n+1).reverse().map(row=>row.slice(8*n,12*n+1)
-      .map(([x,y,z])=>[x+1.9,y+1.9,z]));
-    panel(g,sticker,white,true,{number:true});
-  }
   if (g.studio) {
     for (const k of [-5,-4,-3,0,3,4,5]) {
       const [x,y,z] = full[1][(10+k)*n];
@@ -155,18 +154,18 @@ const flank = [
   [[-383,181,81],[-358,126,91],[-166,120,105],[78,117,112],[226,116,117],[316,116,119],[383,120,111],[368,130,86]],
 ];
 
-function fairSide(g, n, s) {
+function fairSide(g, n, s, printAt) {
   const turn = r => s<0 ? r.map(flopped) : r;
   const u = g.studio ? n : 1;
   const full = smooth(flank.map(turn),u,n);
   const forward = curve(brow.map(row=>row.at(-1)),n);
   for (let i=0;i<=3*n;i++) full[i][7*u]=s<0?flopped(forward[7*n+i]):forward[7*n+i];
   const open = (i,j) => i>=4*u && i<5*u && ((j>=4*n && j<7*n)||(j>=11*n && j<14*n));
-  panel(g,full,paint,s>0,{omit:open});
+  panel(g,full,paint,s>0,{omit:open,printAt});
   const border = full.map(row=>row.at(-1));
   const returns = border.map(([x,y,z])=>[[x,y,z],[x-9,y,z-s*18],
     [Math.min(x-21,401+(y-418)*.27),y,z*.76]]);
-  panel(g,returns,paint,s>0);
+  panel(g,returns,paint,s>0,{printAt});
   const liner = returns.map(row=>{
     const [x,y,z]=row.at(-1);
     return [[x,y,z],[x-20,y,z*.4],[x-26,y,0]];
@@ -185,7 +184,7 @@ function fairSide(g, n, s) {
     const back = [-57-t*326,290-109*t, s*(143-62*t)];
     return [[x,y,z],mix([x,y,z],back,.5),back];
   });
-  panel(g,fill,paint,s<0);
+  panel(g,fill,paint,s<0,{printAt});
   const lip=fill.map(row=>row.at(-1));
   panel(g,[lip,lip.map(([x,y,z])=>[x+9,y-6,z*.6]),lip.map(([x,y])=>[x+14,y-6,0])],paint,s>0);
   const rear = full.slice(0,10*n+1).map(r=>r[0]);
@@ -193,23 +192,25 @@ function fairSide(g, n, s) {
   const tank = full[0];
   panel(g,[tank,tank.map(([x,y,z])=>[x-4,y+2,z-s*12]),tank.map(([x,y,z])=>[x-8,y,z-s*41])],paint,s<0);
 
+  // El interior de las salidas recibe menos luz, incluida la tinta.
+  const recess = [...black,-.40];
   for (const [low,high] of [[4,7],[11,14]]) {
     const contour = full[low*n].slice(4*u,5*u);
     for(let i=low*n;i<high*n;i++) contour.push(full[i][5*u]);
     for(let j=5*u;j>4*u;j--) contour.push(full[high*n][j]);
     for(let i=high*n;i>low*n;i--) contour.push(full[i][4*u]);
     const depth = (d,shade) => contour.map(([x,y,z])=>mm([x+d*.36,y,(z-d*s),shade]));
-    g.skin([depth(0,1),depth(3,.5),depth(12,.17),depth(34,.09)],carbon,{reverse:s>0});
+    g.skin([depth(0,1),depth(3,.5),depth(12,.17),depth(34,.09)],carbon,{reverse:s>0,printAt});
     const shadow = full.slice(low*n,high*n+1).map(row=>row.slice(4*u,5*u+1)
       .map(([x,y,z])=>[x+34*.36,y,z-s*34]));
-    panel(g,shadow,black,s>0);
+    panel(g,shadow,recess,s>0,{printAt});
   }
 
   // Salida auxiliar triangular entre los dos canales.
   panel(g,[
     [[155,423,207],[163,426,208],[223,407,214]],
     [[151,389,205],[159,386,206],[222,404,214]],
-  ].map(turn),black,s>0);
+  ].map(turn),recess,s>0,{printAt});
   if (g.studio) {
     // Junta inferior pintada y cierres rápidos.
     const line = full[15*n].slice(0,7*n+1);
@@ -257,7 +258,7 @@ const lower = [
   [533,601,262,105,5], [547,614,259,108,5], [548,621,245,110,5],
   [555,632,201,114,8],
 ];
-function wing(g, s, path) {
+function wing(g, s, path, printAt) {
   const section = g.studio ?
     [[0,0],[.025,.58],[.09,.86],[.26,1],[.57,.79],[.94,.39],[1,.09],[.97,-.13],
       [.63,-.25],[.33,-.55],[.13,-.78],[.04,-.58]] :
@@ -269,7 +270,7 @@ function wing(g, s, path) {
     return section.map(([u,t])=>mm([x-u*chord,y-h*t*Math.sin(angle)+u*9,
       (z+h*t*Math.cos(angle))*s]));
   });
-  g.skin(rows,carbon,{reverse:s>0});
+  g.skin(rows,carbon,{reverse:s>0,printAt});
 }
 
 export function fairing(g, numbers) {
@@ -280,9 +281,12 @@ export function fairing(g, numbers) {
   const n = g.studio ? 4 : 2;
   nose(g,n,numbers);
   for (const s of pair) {
-    fairSide(g,n,s);
+    // Las aristas, paredes y fondos de las salidas comparten el dibujo
+    // con el carenado. Los huecos conservan su geometría y profundidad.
+    const printAt = sidePrint(s, [.215,.506,.422,13], [.16,.255,.58,11]);
+    fairSide(g,n,s,printAt);
     wing(g,s,upper);
-    wing(g,s,lower);
+    wing(g,s,lower,printAt);
   }
 }
 

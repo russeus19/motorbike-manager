@@ -1,5 +1,5 @@
 import { fairing, curve } from "./gpFairing.js";
-import { black, carbon, graphite, paint, silver, white } from "./bodywork.js";
+import { black, carbon, graphite, paint, silver } from "./bodywork.js";
 
 // Prototipo común de MotoGP. Los dos perfiles fijan la distancia entre ejes
 // y las cotas verticales. La anchura se estima con las vistas frontal y trasera.
@@ -211,7 +211,7 @@ function chassis(g) {
   exhaust(g);
 }
 
-function seatAndTank({ loft, detail, skin, rod, studio }, numbers) {
+function seatAndTank({ loft, detail, skin, rod, studio }) {
   // Base de carbono, colín ascendente, tope lumbar y asiento.
   loft([[-0.878, 0.892, 0.04, 0.064], [-0.758, 0.878, 0.056, 0.109],
     [-0.621, 0.833, 0.064, 0.13], [-0.463, 0.724, 0.085, 0.121],
@@ -276,10 +276,6 @@ function seatAndTank({ loft, detail, skin, rod, studio }, numbers) {
       }
     }
   }
-  if (numbers) {
-    const row = (x, y) => [[x, y - 0.003, -0.053], [x, y, 0], [x, y - 0.003, 0.053]];
-    skin([row(-0.807, 0.959), row(-0.736, 0.963), row(-0.654, 0.962)], white, { closed: false, number: true });
-  }
 }
 
 
@@ -298,7 +294,7 @@ export function grandPrix(g, numbers = true, studio = false) {
       [[a[0],a[1],r,r,a[2]],[b[0],b[1],end,end,b[2]]], mat, Math.max(5,sides-1),1,true,r>=.02);
   }
   chassis(g);
-  seatAndTank(g, numbers);
+  seatAndTank(g);
   fairing(g,numbers);
 }
 
