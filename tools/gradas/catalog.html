@@ -1,0 +1,20 @@
+<dialog id="studio" aria-label="Catálogo de gradas">
+<div class="studioTop spread"><div><div class="overline" id="studioLabel">MODELOS DE GRADA</div><h2 id="modelTitle">Principal</h2></div>
+<div class="group"><button id="leave" aria-label="Cancelar">Cancelar</button><button id="apply" class="primary">Aplicar</button></div></div>
+<div class="studioGrid">
+<div class="visual"><div class="modeLine spread"><div class="kind"><button id="solo" aria-pressed="true">Grada</button><button id="trackView" aria-pressed="false">En pista</button></div>
+<div class="group"><button id="zoomOut3" aria-label="Alejar">−</button><button id="zoomIn3" aria-label="Acercar">+</button><button id="home3" aria-label="Restablecer vista" title="Restablecer vista">↺</button></div></div>
+<div class="scene3"><canvas id="canvas3" aria-label="Grada en 3D. Arrastra para girar."></canvas><div id="fallback3" hidden><img alt="Vista de la grada" id="fallbackImg"><p>Activa WebGL 2 para ver los ajustes en directo.</p></div></div>
+<div class="viewHints spread"><span id="spanLabel"></span><span>Arrastra para girar</span></div></div>
+<div class="catalog" id="tiles" aria-label="Tipos de grada"></div>
+<div class="options">
+<label class="choice" for="modelType">Modelo</label>
+<select id="modelType"></select>
+<p id="desc"></p>
+<div class="param"><label for="nrows">Filas</label><output id="nr"></output><input id="nrows" type="range" min="3" max="28" step="1"></div>
+<div class="param"><label for="altitude">Altura</label><output id="ht"></output><input id="altitude" type="range" min="2" max="19" step="0.5"></div>
+<div class="param"><label for="occupation">Ocupación</label><output id="occ"></output><input id="occupation" type="range" min="0" max="100" step="1"></div>
+<div class="spread sw"><label for="paint3" id="colorLabel">Color de los asientos</label><input id="paint3" type="color"></div>
+<label class="spread adshow" for="signs3">Publicidad frontal<input type="checkbox" id="signs3"></label>
+<p id="adNote">En carrera se usan los patrocinadores de la parrilla.</p>
+</div></div></dialog>

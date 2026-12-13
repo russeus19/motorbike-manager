@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { sponsorId } from "../../utils/sponsorAssets.js";
-import { logoProbe, sponsorFile, teamSponsorNames } from "./sponsorArt.js";
+import { logoProbe, sponsorFile, teamLogoFile, teamSponsorNames } from "./sponsorArt.js";
 
 const W = 256, H = 176;
 // El margen transparente deja espacio para el filtrado entre dos equipos.
@@ -63,16 +63,30 @@ function imprint(ctx, x, y, place, name, dark, art) {
   return w;
 }
 
+// Solo el carenado y el mono sustituyen dos contratos vacíos por el logo
+// de la escudería. Un contrato secundario por sí solo conserva su posición.
+function livery(info, category) {
+  const names = teamSponsorNames(info, category);
+  if (names.some(Boolean)) return names.map(name => {
+    if (!name) return null;
+    const file = sponsorFile(sponsorId(name));
+    return { name, url: file && "/assets/sponsors/" + file };
+  });
+  const file = teamLogoFile(info, category);
+  if (!file && !info.teamName) return null;
+  return [{ name: info.teamName || "", url: file && "/assets/teams/" + file }, null];
+}
+
 // Un solo atlas compartido por los dos niveles de detalle y por las caídas.
 // El índice 0 omite la impresión, los demás son estables al reordenar la carrera.
 export function sponsorSheet(roster, category) {
   const teams = new Map();
   const slots = roster.map(({info}) => {
-    const names = teamSponsorNames(info, category);
-    if (!names.some(Boolean)) return 0;
+    const marks = livery(info, category);
+    if (!marks) return 0;
     const paint = info.teamColor || "#888888";
-    const key = JSON.stringify([paint, ...names]);
-    if (!teams.has(key)) teams.set(key, { names, paint, slot: teams.size+1 });
+    const key = JSON.stringify([paint, ...marks]);
+    if (!teams.has(key)) teams.set(key, { marks, paint, slot: teams.size+1 });
     return teams.get(key).slot;
   });
   if (!teams.size) return { slots };
@@ -85,7 +99,7 @@ export function sponsorSheet(roster, category) {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const jobs = new Map();
-  for (const { names, paint, slot } of teams.values()) {
+  for (const { marks, paint, slot } of teams.values()) {
     const x = (slot-1)%columns*W, y = Math.floor((slot-1)/columns)*H;
     const { r, g, b } = new THREE.Color(paint).convertLinearToSRGB();
     const dark = .21*r + .72*g + .07*b < .59;
@@ -94,21 +108,21 @@ export function sponsorSheet(roster, category) {
     // Un logo principal cuadrado puede ser más estrecho que el secundario
     // apaisado. Recalcular el límite inferior aunque carguen en otro orden.
     function draw(i) {
-      if (!names[i]) return;
+      if (!marks[i]) return;
       if (i===0) {
-        mainWidth = imprint(ctx,x,y,places[0],names[0],dark,art[0]);
+        mainWidth = imprint(ctx,x,y,places[0],marks[0].name,dark,art[0]);
         return;
       }
       const width = Math.min(places[1].width, mainWidth*.79);
-      imprint(ctx,x,y,{ ...places[1], width },names[1],dark,art[1]);
+      imprint(ctx,x,y,{ ...places[1], width },marks[1].name,dark,art[1]);
     }
-    names.forEach((name, i) => {
-      if (!name) return;
+    marks.forEach((mark, i) => {
+      if (!mark) return;
       draw(i); // Usar el nombre hasta que esté disponible la imagen.
-      const file = sponsorFile(sponsorId(name));
-      if (!file) return;
-      if (!jobs.has(file)) jobs.set(file, []);
-      jobs.get(file).push((logo, crop) => {
+      const { url } = mark;
+      if (!url) return;
+      if (!jobs.has(url)) jobs.set(url, []);
+      jobs.get(url).push((logo, crop) => {
         art[i] = { logo, crop };
         draw(i);
         if (i===0) draw(1);
@@ -117,7 +131,7 @@ export function sponsorSheet(roster, category) {
   }
   const measure = jobs.size ? logoProbe() : null;
   const pending = new Set();
-  for (const [file, draws] of jobs) {
+  for (const [url, draws] of jobs) {
     const logo = new Image();
     pending.add(logo);
     logo.onerror = () => pending.delete(logo);
@@ -128,7 +142,7 @@ export function sponsorSheet(roster, category) {
       for (const draw of draws) draw(logo, crop);
       map.needsUpdate = true;
     };
-    logo.src = "/assets/sponsors/" + file;
+    logo.src = url;
   }
   map.addEventListener("dispose", () => {
     for (const logo of pending) logo.onload = logo.onerror = null;

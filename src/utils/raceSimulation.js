@@ -114,7 +114,7 @@ export function buildEntries(teamsList, ctx = null) {
       // Su jefe de mecánicos (el del puesto: un sustituto hereda el del titular)
       const crew = crewChiefForRider(t, r.seatOwnerId || r.id);
       const conf = ctx ? bikeConfidenceNow(r, t, ctx) : (r.bikeConf?.v ?? null);
-      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, teamSponsors, bikeAvgVal: bAvg, bike: seatBike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf), raceDataMod: raceDataModOf(r, ctx), baseMod: setupBaseModOf(r, ctx) });
+      entries.push({ ...r, teamId: t.id, teamName: teamDisplayName(t), teamColor: t.color, teamLogoId: t.logoId, teamSponsors, bikeAvgVal: bAvg, bike: seatBike, crewDry: crewPaceMod(crew, false), crewWet: crewPaceMod(crew, true), confMod: confidencePaceMod(conf), raceDataMod: raceDataModOf(r, ctx), baseMod: setupBaseModOf(r, ctx) });
     });
   });
   return entries;

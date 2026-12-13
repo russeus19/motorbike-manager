@@ -33,6 +33,7 @@ function buildGapTrajectory(laps, startGap, finalGap, amplitude) {
 function pickRiderFields(r, lap = 0) {
   // Basta con guardar la publicidad en la parrilla, incluso al recalcular la estrategia.
   return { ...(lap === 0 && r.teamSponsors ? { teamSponsors: r.teamSponsors } : {}),
+    ...(lap === 0 && r.teamLogoId ? { teamLogoId: r.teamLogoId } : {}),
     ...(lap === 0 && (r.cause || r.dnfCause) ? { dnfCause: r.cause || r.dnfCause } : {}),
     id: r.id, name: r.name, teamName: r.teamName, teamColor: r.teamColor, number: r.number, photoId: r.photoId, nat: r.nat, gender: r.gender };
 }

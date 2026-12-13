@@ -1,3 +1,4 @@
+import { bannerPanels } from "./standModel.js";
 import * as THREE from "three";
 import { teamSponsorNames, sponsorFile, logoProbe } from "./sponsorArt.js";
 import { sponsorId } from "../../utils/sponsorAssets.js";
@@ -104,13 +105,12 @@ export function addAdvertising(scene, model, road, rows, category) {
     next();
   }
   for (const s of road.sites) {
-    if (!s.main) continue;
+    if (!s.ads) continue;
     const start = index.length;
-    const corner = u => [s.x + s.nz * u - s.nx * .23, .09, s.z - s.nx * u - s.nz * .23];
-    for (let i = 0; i < 3; i++) {
-      span(corner(s.width * (.5 - i / 3)), corner(s.width * (.5 - (i + 1) / 3)), 1.24);
-      next();
-    }
+    bannerPanels(s.profile, (a,b,h,i) => {
+      if (i%5===0) next();
+      panel(a,b,h);
+    });
     sections.push({ start, end: index.length, stand: s });
   }
   for (const { a, b, start } of road.boards) {

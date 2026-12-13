@@ -8,6 +8,10 @@ import { addAdvertising } from "./race3d/advertising.js";
 import { addWeather } from "./race3d/weather.js";
 import { createDirector } from "./race3d/camera.js";
 
+// El editor exporta gradas.json. Sin este archivo se mantiene la distribución automática.
+const plans = import.meta.glob("../data/gradas.json", { eager: true, import: "default" });
+const circuits = plans["../data/gradas.json"]?.circuits;
+
 function disposeObjects(root, sharedMap = null) {
   const resources = new Set();
   root.traverse(object => {
@@ -49,7 +53,7 @@ export function RaceTrack3D(props) {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera();
     const textures = loadTrackTextures();
-    const road = addTrack(scene, model, textures);
+    const road = addTrack(scene, model, textures, circuits?.[track.id]);
     const weather = addWeather(scene, model, road);
     const direct = createDirector(model, track, camera, road.updatePit);
     const bikes = new THREE.Group();
@@ -87,6 +91,7 @@ export function RaceTrack3D(props) {
         }
         const incidents = riders.incidents(current);
         const { pit, pose } = direct(current, size, now, incidents.get(current.focusId));
+        road.updateStandView?.(camera.position, pose);
         ads?.update(pit, camera);
         weather.update(current, camera, size, pose, now);
         riders.render(current, camera, size, pit, now, incidents);

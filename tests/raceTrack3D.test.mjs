@@ -480,10 +480,13 @@ test("El directo conserva los contratos de la parrilla al recalcular la estrateg
   const { frames } = buildLiveRaceSimulation(entries, 3);
   assert.deepEqual(frames[0].order[0].teamSponsors, ["Nueva marca", "Lenovo"]);
   assert.ok(!("teamSponsors" in frames[1].order[0]));
+  assert.equal(frames[0].order[0].teamLogoId, team.logoId);
+  assert.ok(!("teamLogoId" in frames[1].order[0]));
   const adjusted = applyLiveAdjustments(frames, 3, [], {});
   const model = buildTrackModel(TRACKS.jerez);
   const timeline = buildRaceTimeline(model, adjusted, 3, 90);
   const { rows } = raceStateAt(model, timeline, 120);
+  assert.equal(rows[0].info.teamLogoId, team.logoId);
   assert.deepEqual(raceSponsors([...rows, ...rows], "motogp"), ["Nueva marca", "Lenovo"]);
   const info = { teamName: "Ducati Lenovo Team" };
   assert.deepEqual(raceSponsors([{ info }], "motogp"), ["Lenovo", "NetApp"]);
@@ -779,7 +782,7 @@ test("La joroba comparte la malla del mono y forma una sola cresta detrás de la
   mesh.dispose();
 });
 
-test("Un contrato secundario sin principal conserva su espacio y las bajas dejan el mono limpio", async () => {
+test("Un contrato secundario sin principal conserva su espacio sin reactivar contratos antiguos", async () => {
   const { teamSponsorNames } = await import("../src/components/race3d/sponsorArt.js");
   const team = { ...MOTOGP_TEAMS_DATA[0], sponsors: { main:null, secondary:{ name:"Marca local" } } };
   const entries = buildEntries([team]).map((r, i) => ({ ...r, position:i+1, gapSeconds:i }));

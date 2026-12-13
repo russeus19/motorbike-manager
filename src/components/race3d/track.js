@@ -97,7 +97,7 @@ function surface() {
   return { quad, mesh };
 }
 
-function roadMeshes(model, asphalt, mineral, boards) {
+export function roadMeshes(model, asphalt, mineral, boards) {
   const roadUV = [];
   const repeats = Math.round(model.lengthM / 32);
   let progress = 0;
@@ -206,7 +206,7 @@ function roadMeshes(model, asphalt, mineral, boards) {
 
 // El pit lane de RaceTrackMap cambia de separación con el zoom. Se actualiza el
 // mismo buffer al mover la cámara o redimensionar, sin reconstruir el circuito.
-function pitRibbon(scene, scale, asphalt) {
+export function pitRibbon(scene, scale, asphalt) {
   const geometry = new THREE.BufferGeometry();
   const pit = new THREE.Mesh(geometry, asphalt);
   pit.frustumCulled = false;
@@ -243,7 +243,7 @@ function pitRibbon(scene, scale, asphalt) {
   };
 }
 
-export function addTrack(scene, model, textures = {}) {
+export function addTrack(scene, model, textures = {}, layout) {
   const sky = new THREE.Color(0xc9dce4);
   scene.background = sky;
   const ground = grass(model, textures);
@@ -285,7 +285,7 @@ export function addTrack(scene, model, textures = {}) {
   const boards = [];
   const [road, markings] = roadMeshes(model, asphalt, textures.mineral || null, boards);
   scene.add(ground, road, markings, new THREE.HemisphereLight(0xddefff, 0xa49a93, 1.65), sun);
-  const sites = venuePlan(model);
+  const sites = venuePlan(model, layout);
   addTrees(scene, model, textures, sites);
   const stands = textures.asphalt ? addStands(scene, sites, model.metersPerUnit) : null;
   const ribbon = pitRibbon(scene, model.metersPerUnit, asphalt);
@@ -293,7 +293,7 @@ export function addTrack(scene, model, textures = {}) {
   const updatePit = lane => {
     ribbon(lane);
     garages(lane);
-    stands?.(lane);
+    stands?.updatePit(lane);
   };
   const brightness = markings.material.color.r;
   let wet, cloud;
@@ -314,5 +314,5 @@ export function addTrack(scene, model, textures = {}) {
     sky.set(0xc9e1ef).lerp(storm, cloud);
     scene.fog.color.copy(sky);
   }
-  return { setWet, updatePit, boards, sites };
+  return { setWet, updatePit, updateStandView: stands?.updateView, boards, sites };
 }

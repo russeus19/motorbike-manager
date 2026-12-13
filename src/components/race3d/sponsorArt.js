@@ -1,6 +1,9 @@
+import { CATEGORY_DATA } from "../../data/categories.js";
+import { teamDisplayName } from "../../utils/teamNaming.js";
 import { INITIAL_SPONSORS_BY_CATEGORY } from "../../data/initialSponsors.js";
 
 const files = new Set(typeof __SPONSOR_FILES__ === "undefined" ? [] : __SPONSOR_FILES__);
+const teamFiles = new Set(typeof __TEAM_LOGO_FILES__ === "undefined" ? [] : __TEAM_LOGO_FILES__);
 const nameOf = contract => typeof contract === "string" ? contract : contract?.name || null;
 
 // Los huecos son significativos. La lista vacía es un equipo sin contratos.
@@ -18,6 +21,16 @@ export function teamSponsorNames(info, category) {
 
 export function sponsorFile(id) {
   return [id + ".webp", id + ".png"].find(f => files.has(f));
+}
+
+// En repeticiones anteriores al guardado del identificador solo queda el
+// nombre de la parrilla, que puede haber perdido el patrocinador del título.
+export function teamLogoFile(info, category) {
+  const id = info.teamLogoId || (info.teamName && CATEGORY_DATA[category]?.teams.find(team =>
+    team.name === info.teamName || teamDisplayName(team) === info.teamName
+  )?.logoId);
+  if (!id) return;
+  return [id + ".webp", id + ".png"].find(file => teamFiles.has(file));
 }
 
 // Recortar una sola vez por imagen. Conservar su proporción y medir el
