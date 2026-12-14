@@ -2093,8 +2093,9 @@ export default function MotorbikeManager() {
       const { loanNotes, ...clean } = applyLoanEvents(withSub, [{ type: "start", rider: copy, toCat: g.category, toTeamId: "player", toTeamName, ownerName: owner?.name }], g.loanRequests || []);
       return clean;
     });
-    if (fromTransition) goToSeasonPreseasonOrSubstitute({ ...playerTeam, substitutes: { ...(playerTeam.substitutes || {}), [riderId]: copy } });
-    else setPhase("season");
+    const withLoan = { ...playerTeam, substitutes: { ...(playerTeam.substitutes || {}), [riderId]: copy } };
+    if (fromTransition) goToSeasonPreseasonOrSubstitute(withLoan);
+    else goToSeasonOrOfferSubstitute(withLoan, false, pendingSubstitution.skipIds ?? []);
   }
 
   // Paquetes de mejoras de MotoGP: a quién le llegan antes o después.
@@ -3774,7 +3775,7 @@ export default function MotorbikeManager() {
   // (modos, paradas y abandonos) y, con ella, la de la IA rehacen la
   // clasificación; se gastan los juegos de neumáticos y el runner de la
   // sesión la aplica como siempre.
-  function applyManagedOutcome(managed, outcome, baseFrames) {
+  function applyManagedOutcome(managed, outcome, baseFrames, orders = []) {
     const { sessionKey, base, isWet, weather, roundsLeft, riders, aiRiders, ctx, seed, isSprint } = managed;
     const circuitProfile = pendingQualifying?.circuitProfile;
     const pointsTable = MANAGED_SESSION[sessionKey].points;
@@ -3799,7 +3800,7 @@ export default function MotorbikeManager() {
     baseFrames.forEach((f, lap) => f.order.forEach((r) => { (gaps[r.id] ||= [])[lap] = r.gap; }));
     const team = applyTeamOrders({
       ids, gaps, D: Object.fromEntries(ids.map((id) => [id, players[id].D])),
-      crash: Object.fromEntries(ids.map((id) => [id, players[id].crashLap])), orders: outcome?.orders ?? [], laps: ctx.laps,
+      crash: Object.fromEntries(ids.map((id) => [id, players[id].crashLap])), orders, laps: ctx.laps,
     });
     ids.forEach((id) => { players[id].D = players[id].D.map((d, l) => d + (team.extra[id]?.[l] ?? 0)); });
     // La IA, con la misma semilla y lo que hicieron tus pilotos: lo mismo que se vio en el directo
@@ -3966,7 +3967,7 @@ export default function MotorbikeManager() {
       return;
     }
     if (pendingLiveRace?.managed) {
-      applyManagedOutcome(pendingLiveRace.managed, outcome?.byRider ?? null, pendingLiveRace.frames);
+      applyManagedOutcome(pendingLiveRace.managed, outcome?.byRider ?? null, pendingLiveRace.frames, outcome?.orders ?? []);
       return;
     }
     const kind = pendingLiveRace?.kind;
@@ -4471,9 +4472,9 @@ export default function MotorbikeManager() {
      that injury happened (mid-season, end of last season, signed while
      already hurt during the market...). The origin never matters; only
      whether they're still out and uncovered right now. */
-  function findRiderNeedingSubstitute(team) {
+  function findRiderNeedingSubstitute(team, skipIds = []) {
     if (!team) return null;
-    return team.riders.find((r) => r.injury && r.injury.sidelined && r.injury.gpRemaining > 0 && !(team.substitutes || {})[r.id]) || null;
+    return team.riders.find((r) => r.injury && r.injury.sidelined && r.injury.gpRemaining > 0 && !(team.substitutes || {})[r.id] && !skipIds.includes(r.id)) || null;
   }
 
   /** A MotoGP factory team's own test rider steps in automatically the
@@ -4493,12 +4494,14 @@ export default function MotorbikeManager() {
     return true;
   }
 
-  function goToSeasonOrOfferSubstitute(team, fromTransition = false) {
+  // skipIds: lesionados para los que ya decidiste correr sin sustituto en
+  // esta misma tanda (si caen los dos titulares, se pregunta por cada uno)
+  function goToSeasonOrOfferSubstitute(team, fromTransition = false, skipIds = []) {
     if (team.riders.length < rosterSize(team)) {
       setPhase("complete-roster");
       return;
     }
-    const rider = findRiderNeedingSubstitute(team);
+    const rider = findRiderNeedingSubstitute(team, skipIds);
     if (rider) {
       // The team's own test rider steps in automatically — no player
       // choice involved, exactly the point of having one on the books
@@ -4512,10 +4515,10 @@ export default function MotorbikeManager() {
         const updatedTeam = { ...team, substitutes: { ...(team.substitutes || {}), [rider.id]: { ...tr, isNewTeamThisSeason: true } } };
         setPlayerTeam(() => updatedTeam);
         pushNotifications([{ type: "market", category, riderId: photoIdFor(tr), text: tx("{0}, piloto probador de {1}, sustituye a {2} mientras dure su lesión.", tr.name, teamDisplayName(team), rider.name) }]);
-        goToSeasonOrOfferSubstitute(updatedTeam, fromTransition);
+        goToSeasonOrOfferSubstitute(updatedTeam, fromTransition, skipIds);
         return;
       }
-      setPendingSubstitution({ teamId: team.id, riderId: rider.id, riderName: rider.name, fromTransition });
+      setPendingSubstitution({ teamId: team.id, riderId: rider.id, riderName: rider.name, fromTransition, skipIds });
       setPhase("substitute-select");
       return;
     }
@@ -4966,17 +4969,18 @@ export default function MotorbikeManager() {
     if (fromTransition) {
       goToSeasonPreseasonOrSubstitute(updatedTeam);
     } else {
-      setPhase("season");
+      goToSeasonOrOfferSubstitute(updatedTeam, false, pendingSubstitution.skipIds ?? []);
     }
   }
 
   function skipSubstitute() {
     const fromTransition = pendingSubstitution?.fromTransition;
+    const skipIds = [...(pendingSubstitution?.skipIds ?? []), pendingSubstitution?.riderId].filter(Boolean);
     setPendingSubstitution(null);
     if (fromTransition) {
       goToSeasonPreseasonOrSubstitute(playerTeam, true);
     } else {
-      setPhase("season");
+      goToSeasonOrOfferSubstitute(playerTeam, false, skipIds);
     }
   }
 

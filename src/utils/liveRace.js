@@ -182,7 +182,9 @@ export function applyLiveAdjustments(baseFrames, laps, playerRiderIds, adjustByI
   });
   const riders = Object.values(info).map((r) => {
     const adj = adjustById?.[r.id];
-    if (adj?.D) trajectories[r.id] = trajectories[r.id].map((g, lap) => g + (adj.D[Math.min(lap, adj.D.length - 1)] ?? 0));
+    // La vuelta 0 es la parrilla: los ajustes (modos, neumáticos, órdenes)
+    // empiezan a contar con la carrera, nunca mueven a nadie de su puesto de salida
+    if (adj?.D) trajectories[r.id] = trajectories[r.id].map((g, lap) => (lap === 0 ? g : g + (adj.D[Math.min(lap, adj.D.length - 1)] ?? 0)));
     const baseCrash = lastLap[r.id] < laps ? lastLap[r.id] : null;
     return { ...pickRiderFields(r), crashLap: adj?.crashLap ?? baseCrash, cause: adj?.cause ?? extra.causes?.[r.id] ?? r.dnfCause ?? null };
   });
