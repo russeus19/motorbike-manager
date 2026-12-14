@@ -141,7 +141,11 @@ export function rollInjury(r, circuit, isWet, roundsLeftInSeason) {
   const wetFactor = isWet ? 0.06 : 0;
   const severityPush = clamp(speedFactor + ageFactor + fisicoFactor + crashFactor + wetFactor, -0.25, 0.55);
 
-  const noneWeight = clamp(70 - severityPush * 70, 22, 85);
+  // Sin lesión en ~85 % de las caídas (antes ~70 %): con el número de
+  // caídas del juego salían ~17 bajas y ~55 GP perdidos por temporada en
+  // MotoGP, más que en 2023, la peor temporada reciente (9 pilotos se
+  // perdieron carreras). Así quedan ~9 bajas y ~31 GP perdidos.
+  const noneWeight = clamp(86 - severityPush * 50, 60, 94);
   const remainder = 100 - noneWeight;
   const weights = {
     none: noneWeight,
