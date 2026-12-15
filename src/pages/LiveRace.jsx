@@ -129,6 +129,10 @@ function ClassicLiveRaceScreen({ pendingLiveRace, accent, onFinish }) {
 
 // Segundos reales que dura una vuelta a velocidad x1
 const SECONDS_PER_LAP_X1 = 6;
+// Salida: la parrilla formada con los semáforos antes de arrancar (segundos
+// reales a x1; a x4/x10 se acorta). Sin esto la parrilla apenas se veía:
+// la primera vuelta dura 6 s y a los dos segundos ya iban por media vuelta.
+const START_HOLD_S = 3;
 const BOARD_REFRESH_MS = 200;
 
 function kindShort(kind) {
@@ -252,6 +256,10 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
   const [ticker, setTicker] = useState([]);
   const tickerRef = useRef(null);
   const timeRef = useRef(savedRef.current?.t ?? 0);
+  // Solo al empezar la carrera (no al reanudar una guardada ni si ya se saltó)
+  const holdRef = useRef(timeRef.current === 0 && !savedRef.current?.skipped ? START_HOLD_S : 0);
+  const [startLights, setStartLights] = useState(() => (holdRef.current > 0 ? 0 : null));
+  const lightsRef = useRef(holdRef.current > 0 ? 0 : null);
   const speedRef = useRef(1);
   const [paused, setPaused] = useState(false);
   const lastBoardRef = useRef(0);
@@ -401,6 +409,17 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
     const step = (now) => {
       const dtReal = Math.min(0.1, (now - last) / 1000);
       last = now;
+      if (holdRef.current > 0) {
+        // Parrilla formada: se encienden los cinco semáforos y, al apagarse, salen
+        if (speedRef.current > 0) holdRef.current = Math.max(0, holdRef.current - dtReal * Math.max(1, speedRef.current));
+        const lit = holdRef.current > 0 ? Math.min(5, Math.floor(((START_HOLD_S - holdRef.current) / START_HOLD_S) * 6)) : null;
+        if (lit !== lightsRef.current) { lightsRef.current = lit; setStartLights(lit); }
+        if (holdRef.current > 0) {
+          if (now - lastBoardRef.current > BOARD_REFRESH_MS) { lastBoardRef.current = now; publishBoard(stateRef.current, now); }
+          raf = requestAnimationFrame(step);
+          return;
+        }
+      }
       const rate = (lapSeconds / SECONDS_PER_LAP_X1) * speedRef.current;
       timeRef.current = Math.min(timeline.endTime, timeRef.current + dtReal * rate);
       const st = raceStateAt(model, timeline, timeRef.current);
@@ -428,6 +447,9 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
   // faltan con los modos pedidos (y sus sorteos) antes de ir al final.
   const [skipRequested, setSkipRequested] = useState(() => !!savedRef.current?.skipped);
   const skipToEnd = () => {
+    holdRef.current = 0;
+    lightsRef.current = null;
+    setStartLights(null);
     if (managed) {
       const next = { ...plansRef.current };
       managedIds.forEach((id) => {
@@ -489,7 +511,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
       finished={finished} raceProgress={raceProgress} focusId={focusId} onFocus={setFocusId}
       cameraRiders={timeline.riders.filter((r) => playerRiderIds.includes(r.id))}
       speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused}
-      onCta={finished ? finish : skipToEnd} ticker={ticker}
+      onCta={finished ? finish : skipToEnd} ticker={ticker} startLights={startLights}
       pitWall={managed && pitRiders.length ? (
         <PitWall riders={pitRiders}
           board={board} plans={plans} projections={projections} laps={laps} onMode={setMode} onPit={setPit} onLongLap={setLongLap}
@@ -556,7 +578,7 @@ function useViewport() {
   return vp;
 }
 
-function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, raceRate, weather, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary }) {
+function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, raceRate, weather, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary, startLights = null }) {
   const vp = useViewport();
   const narrow = vp.w < 640;
   const wide = vp.w >= 1024;
@@ -639,6 +661,17 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
             paused={paused || finished} onUnavailable={() => setUnavailable(true)} />
         </Suspense>
       ) : map2D}
+
+      {/* Salida: cinco semáforos rojos que se encienden y se apagan a la vez */}
+      {startLights != null && (
+        <div className="absolute flex items-center" aria-hidden="true"
+          style={{ left: "50%", top: topH + 8, transform: "translateX(-50%)", gap: narrow ? 6 : 9, padding: narrow ? "6px 9px" : "8px 12px", background: "rgba(8,9,12,0.86)", borderRadius: 6, pointerEvents: "none", zIndex: 5 }}>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span key={i} style={{ width: narrow ? 16 : 22, height: narrow ? 16 : 22, borderRadius: "50%",
+              background: i < startLights ? "#E10600" : "#2A2D33", boxShadow: i < startLights ? "0 0 10px rgba(225,6,0,0.85)" : "inset 0 1px 2px rgba(0,0,0,0.6)" }} />
+          ))}
+        </div>
+      )}
 
       {/* Arriba a la izquierda: vueltas; debajo, la torre de tiempos */}
       <div className="absolute flex flex-col gap-2" style={{ left: towerLeft, top: towerTop, width: towerW, bottom: pitBottomBar ? 72 : 12, pointerEvents: "none" }}>
