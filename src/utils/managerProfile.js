@@ -183,6 +183,10 @@ export function createManagerProfile({ name, nat, age, photo, background, attrs 
     photo,
     background,
     attrs: { ...attrs },
+    // Con lo que empieza cada partida: la ficha es una plantilla y cada
+    // partida arranca de cero (la edad y los atributos crecen dentro de ella)
+    startAge: age,
+    startAttrs: { ...attrs },
     xp: Object.fromEntries(MANAGER_ATTRS.map((k) => [k, 0])),
     palmares: emptyPalmares(),
     createdAt: Date.now(),
@@ -236,12 +240,16 @@ export async function deleteManagerProfile(id) {
   return list;
 }
 
-/** Copia del perfil que viaja dentro de la partida. */
+/** El mánager con el que empieza una partida nueva: la edad y los
+ * atributos de su ficha, sin experiencia y con el palmarés a cero (el de
+ * todas sus partidas se queda en la ficha). Las fichas anteriores a esto
+ * no guardaban con qué se crearon: empiezan con lo que tienen ahora. */
 export function managerSnapshot(profile) {
   return {
-    id: profile.id, name: profile.name, nat: profile.nat, age: profile.age, photo: profile.photo,
-    background: profile.background, attrs: { ...profile.attrs }, xp: { ...(profile.xp || {}) },
-    palmares: { ...emptyPalmares(), ...(profile.palmares || {}) },
+    id: profile.id, name: profile.name, nat: profile.nat, age: profile.startAge ?? profile.age, photo: profile.photo,
+    background: profile.background, attrs: { ...(profile.startAttrs || profile.attrs) },
+    xp: Object.fromEntries(MANAGER_ATTRS.map((k) => [k, 0])),
+    palmares: emptyPalmares(),
     activity: {},
   };
 }
@@ -324,9 +332,8 @@ function betterPosition(a, b) {
   return b.position < a.position ? b : a;
 }
 
-/** Lleva al perfil guardado lo que ha cambiado en esta partida (la
- * temporada recién cerrada): atributos (nunca baja), experiencia, edad y
- * palmarés sumado. */
+/** Suma al palmarés de la ficha lo de la temporada recién cerrada. La
+ * edad y los atributos no se llevan: son de cada partida. */
 export async function syncProfileAfterSeason(before, after) {
   if (!after?.id) return;
   const list = await loadManagerProfiles();
@@ -345,12 +352,8 @@ export async function syncProfileAfterSeason(before, after) {
     if (i >= 0) teams[i] = { ...teams[i], seasons: teams[i].seasons + d };
     else teams.push({ ...t, seasons: d });
   });
-  const attrs = Object.fromEntries(MANAGER_ATTRS.map((k) => [k, Math.max(stored.attrs?.[k] ?? 0, after.attrs?.[k] ?? 0)]));
   const next = {
     ...stored,
-    attrs,
-    xp: { ...after.xp },
-    age: Math.max(stored.age || 0, after.age || 0),
     palmares: {
       ...sp,
       seasons: add("seasons"), riderTitles: add("riderTitles"), teamTitles: add("teamTitles"), wins: add("wins"), podiums: add("podiums"),

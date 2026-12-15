@@ -146,7 +146,7 @@ export function ManagerProfilePanel({ manager, accent, hideHeader = false }) {
         </div>
       )}
       <p className="text-[11px] mt-3 flex items-center gap-1.5" style={{ color: COLORS.muted }}>
-        <Trophy size={12} /> {tx("El palmarés suma todas las partidas jugadas con este mánager. Los atributos crecen con la experiencia al final de cada temporada.")}
+        <Trophy size={12} /> {tx("Este es el palmarés de esta partida; el de todas tus partidas con este mánager está en su ficha. Los atributos crecen con la experiencia al final de cada temporada.")}
       </p>
     </Panel>
   );

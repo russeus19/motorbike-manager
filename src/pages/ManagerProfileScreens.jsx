@@ -347,7 +347,7 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack, editing = null 
   const [namePlaceholder] = useState(randomManagerNamePlaceholder);
   const [name, setName] = useState(editing?.name ?? "");
   const [nat, setNat] = useState(editing?.nat ?? "🇪🇸");
-  const [age, setAge] = useState(editing?.age ?? 38);
+  const [age, setAge] = useState(editing?.startAge ?? editing?.age ?? 38);
   const [band, setBand] = useState(() => managerFaceInfo(editing?.photo)?.band || faceBandForAge(editing?.age ?? 38));
   // Región de las caras: la de la nacionalidad (si hay caras de ella)
   const [faceRegion, setFaceRegion] = useState(() => managerFaceInfo(editing?.photo)?.region || managerFaceRegionForNat(editing?.nat ?? "🇪🇸") || MANAGER_FACE_REGIONS[0]);
@@ -454,7 +454,7 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack, editing = null 
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
-    await onSave(editing ? { ...editing, name: name.trim(), nat, photo } : createManagerProfile({ name, nat, age, photo, background, attrs }));
+    await onSave(editing ? { ...editing, name: name.trim(), nat, photo, age, startAge: age } : createManagerProfile({ name, nat, age, photo, background, attrs }));
     setSaving(false);
   };
 
@@ -464,7 +464,7 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack, editing = null 
       <button onClick={onBack} className="text-xs mb-4" style={{ color: COLORS.muted }}>{tx("← Volver")}</button>
       <BroadcastHeader Icon={editing ? Pencil : UserPlus} kicker={modeLabel} title={editing ? tx("Editar mánager") : tx("Nuevo mánager")}
         sub={editing
-          ? tx("Corrige su nombre, su nacionalidad o su cara. La trayectoria, los atributos y el palmarés se quedan como están.")
+          ? tx("Corrige su nombre, su nacionalidad, su edad o su cara. La edad es con la que empezará cada partida nueva; la trayectoria, los atributos y el palmarés se quedan como están.")
           : tx("Tu trayectoria marca de dónde partes; los puntos libres, en qué destacas. El resto lo ganarás temporada a temporada.")} />
 
       <ManagerPreviewHero name={name} nat={nat} age={age} photo={photo} background={background} attrs={attrs} left={editing ? null : left} />
@@ -482,9 +482,9 @@ export function ManagerCreateScreen({ modeLabel, onSave, onBack, editing = null 
             <div>
               <label className="text-[11px] uppercase tracking-wider font-semibold block mb-1.5" style={{ color: COLORS.muted, fontFamily: RAJ }}>{tx("Edad")}</label>
               <div className="flex items-center gap-2">
-                {!editing && <StepButton onClick={() => changeAge(age - 1)} disabled={age <= MANAGER_MIN_AGE} label={tx("Menos")}><Minus size={14} /></StepButton>}
-                <span className={`${editing ? "" : "w-12 text-center"} text-2xl font-bold italic leading-none`} style={DISPLAY}>{age}</span>
-                {!editing && <StepButton onClick={() => changeAge(age + 1)} disabled={age >= MANAGER_MAX_AGE} label={tx("Más")}><Plus size={14} /></StepButton>}
+                <StepButton onClick={() => changeAge(age - 1)} disabled={age <= MANAGER_MIN_AGE} label={tx("Menos")}><Minus size={14} /></StepButton>
+                <span className="w-12 text-center text-2xl font-bold italic leading-none" style={DISPLAY}>{age}</span>
+                <StepButton onClick={() => changeAge(age + 1)} disabled={age >= MANAGER_MAX_AGE} label={tx("Más")}><Plus size={14} /></StepButton>
                 <span className="text-xs ml-1" style={{ color: COLORS.muted }}>{tx("años")}</span>
               </div>
             </div>
