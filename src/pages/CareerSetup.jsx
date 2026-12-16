@@ -67,12 +67,40 @@ function offerBadge(o, category) {
 }
 
 /** Una oferta: el equipo, la duración del contrato y lo que cuesta romper el tuyo. */
-function OfferCard({ o, i, category, onAccept }) {
+/* Cómo queda la plantilla de ese equipo para la temporada que viene: quién
+   sigue con contrato, quién lo acaba (y se irá si no le renuevas al llegar)
+   y los fichajes que el equipo ya tenía cerrados. */
+function RosterOutlook({ team, negotiations }) {
+  if (!team?.riders?.length) return null;
+  const outgoing = new Map((negotiations || []).filter((n) => n.fromTeamId === team.id && n.status === "confirmed" && n.kind !== "renewal").map((n) => [n.riderId, n]));
+  const incoming = (negotiations || []).filter((n) => n.toTeamId === team.id && n.kind === "signing" && n.status === "confirmed" && n.riderTerms?.role !== "probador");
+  const line = (r) => {
+    const out = outgoing.get(r.id);
+    if (out) return [txj("se marcha a {0}", out.toTeamName), COLORS.danger];
+    if (r.retiring) return [tx("se retira"), COLORS.danger];
+    if ((r.contractYears ?? 0) <= 1) return [tx("acaba contrato"), COLORS.gold];
+    return [txj("{0} temporadas más", (r.contractYears ?? 0) - 1), "#4CAF7D"];
+  };
+  return (
+    <ul className="mt-2 px-1 space-y-0.5 text-[11px]">
+      {team.riders.map((r) => {
+        const [text, color] = line(r);
+        return <li key={r.id} className="flex justify-between gap-2"><span className="truncate">{r.name}</span><span className="flex-shrink-0" style={{ color }}>{text}</span></li>;
+      })}
+      {incoming.map((n) => (
+        <li key={n.id} className="flex justify-between gap-2"><span className="truncate">{n.riderName}</span><span className="flex-shrink-0" style={{ color: "#4CAF7D" }}>{tx("fichado")}</span></li>
+      ))}
+    </ul>
+  );
+}
+
+function OfferCard({ o, i, category, onAccept, negotiations }) {
   const max = o.maxYears || 3;
   const [years, setYears] = useState(o.years || max);
   return (
     <div>
       <TeamPickCard team={o.team} onClick={() => onAccept({ ...o, years })} delay={i * 60} badge={offerBadge(o, category)} />
+      <RosterOutlook team={o.team} negotiations={negotiations} />
       {o.maxYears && !o.locked && (
         <div className="mt-2 px-1"><YearsPicker max={max} value={years} onChange={setYears} /></div>
       )}
@@ -83,7 +111,7 @@ function OfferCard({ o, i, category, onAccept }) {
   );
 }
 
-export function CareerOffersScreen({ offers, category, onAccept, onDecline, career = null, teamName = "" }) {
+export function CareerOffersScreen({ offers, category, onAccept, onDecline, career = null, teamName = "", negotiations = [] }) {
   const review = career?.review || null;
   const decision = review?.decision;
   const out = career?.status === "fired" || decision === "unemployed";
@@ -96,8 +124,8 @@ export function CareerOffersScreen({ offers, category, onAccept, onDecline, care
   const intro = locked ? tx("Firmaste un precontrato a mitad de temporada. Toca incorporarse.")
     : offers.length === 0
     ? (out ? tx("Ningún equipo te ha llamado. Toca pasar un año fuera y esperar otra oportunidad.") : tx("Nadie te ha ofrecido asiento esta temporada. Seguís con tu equipo actual."))
-    : out ? tx("Con tu reputación, estos son los equipos dispuestos a darte una oportunidad. Si aceptas, heredas su plantilla actual.")
-    : tx("Estos equipos quieren contar contigo como mánager. Si aceptas, heredas su plantilla actual — tus pilotos de ahora se quedan en tu antiguo equipo.");
+    : out ? tx("Con tu reputación, estos son los equipos dispuestos a darte una oportunidad. Si aceptas, heredas su plantilla actual y aún podrás renovar y fichar antes de que se cierre el mercado.")
+    : tx("Estos equipos quieren contar contigo como mánager. Si aceptas, heredas su plantilla actual — tus pilotos de ahora se quedan en tu antiguo equipo — y aún podrás renovar y fichar antes de que se cierre el mercado.");
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
       <style>{TEAM_PICK_CARD_KEYFRAMES}</style>
@@ -106,7 +134,7 @@ export function CareerOffersScreen({ offers, category, onAccept, onDecline, care
       {offers.length > 0 && <SectionBar count={offers.length}>{tx("Ofertas")}</SectionBar>}
       <div className="grid sm:grid-cols-2 gap-4 mb-6">
         {offers.map((o, i) => (
-          <OfferCard key={i} o={o} i={i} category={category} onAccept={onAccept} />
+          <OfferCard key={i} o={o} i={i} category={category} onAccept={onAccept} negotiations={negotiations} />
         ))}
       </div>
       {declineLabel && <SlantButton variant="ghost" onClick={onDecline}>{declineLabel}</SlantButton>}
