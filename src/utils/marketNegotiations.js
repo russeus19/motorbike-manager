@@ -1313,6 +1313,10 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
         const tr = takeTestRider(t, riderId);
         if (tr) return tr;
       }
+      // Tu sustituto llegado de la bolsa de libres (sin cesión): no está en
+      // ninguna plantilla ni en la bolsa mientras te sustituye
+      const sub = Object.values(playerTeam.substitutes || {}).find((s) => s?.id === riderId && !s.loan);
+      if (sub && !nextFreeAgents.some((r) => r.id === riderId)) return { rider: sub, fromTeamName: null, fromTeamObj: null };
       return removeFromPool(riderId);
     }
     const catState = nextOther[categoryKey];
@@ -1371,6 +1375,10 @@ export function applyConfirmedNegotiations({ playerTeam, rivalTeams, otherCatego
     const destCat = neg.toTeamId === "player" ? category : neg.categoryKey;
     const signedRider = {
       ...rider,
+      // Quien estaba cedido deja de estarlo al cambiar de equipo (si no, no
+      // correría con el nuevo: la parrilla se salta a los cedidos)
+      onLoan: null,
+      loan: undefined,
       role: neg.riderTerms?.role === "probador" ? "probador" : "titular",
       contractYears: neg.riderTerms?.years ?? 2,
       // Un equipo de la IA nunca firma más del 60 % por encima del valor

@@ -2475,7 +2475,22 @@ export default function MotorbikeManager() {
 
   function createPlayerOffer(rider, categoryKey, teamOfferAmount, riderTerms, extra = null) {
     if (!playerTeam) return false;
-    const fromTeam = findTeamOwningRider(rider.id, categoryKey);
+    // Un sustituto tuyo no es piloto de tu plantilla: ficharle es un fichaje
+    // desde su equipo de verdad (el que te lo ha cedido) o, si llegó de la
+    // bolsa, como agente libre. Antes contaba como renovación de un piloto
+    // propio, que al cambiar de temporada no se aplicaba a nadie: el acuerdo
+    // salía firmado y el piloto se iba con otro equipo.
+    const subCopy = !playerTeam.riders.some((r) => r.id === rider.id) && playerTeam.testRider?.id !== rider.id
+      ? Object.values(playerTeam.substitutes || {}).find((s) => s?.id === rider.id) || null : null;
+    let fromTeam;
+    if (subCopy?.loan) {
+      categoryKey = subCopy.loan.fromCat;
+      fromTeam = (categoryKey === category ? rivalTeams : otherCategories[categoryKey]?.teams || []).find((t) => t.id === subCopy.loan.fromTeamId) || null;
+    } else if (subCopy) {
+      fromTeam = null;
+    } else {
+      fromTeam = findTeamOwningRider(rider.id, categoryKey);
+    }
     const isRenewal = fromTeam?.id === "player";
     // Bug fixed: this used to block ANY new offer once the player
     // already had 2 titular seats committed for next season — correct
@@ -5138,7 +5153,19 @@ export default function MotorbikeManager() {
     // Fichajes cerrados para vuestro equipo: los pilotos que acaban
     // contrato y no se han renovado dejan su plaza a los que llegan (antes
     // de colocarlos, para que ningún fichaje se quede sin sitio)
-    const incomingSignings = (ctxMarketNegotiations || []).filter((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.status === "confirmed" && n.riderTerms?.role !== "probador").length;
+    // Partidas de antes del arreglo: un sustituto tuyo «renovado» nunca
+    // llegaba a tu plantilla. Si el acuerdo sigue en pie, pasa a ser lo que
+    // era de verdad, un fichaje desde su equipo (o desde la bolsa)
+    const subsById = Object.fromEntries(Object.values(ctxPlayerTeam.substitutes || {}).filter(Boolean).map((s) => [s.id, s]));
+    const negotiationsForTransition = (ctxMarketNegotiations || []).map((n) => {
+      const sub = subsById[n.riderId];
+      if (!sub || n.toTeamId !== "player" || n.kind !== "renewal" || !["confirmed", "applied"].includes(n.status)) return n;
+      if (ctxPlayerTeam.riders.some((r) => r.id === n.riderId) || ctxPlayerTeam.testRider?.id === n.riderId) return n;
+      return sub.loan
+        ? { ...n, kind: "signing", status: "confirmed", fromTeamId: sub.loan.fromTeamId, fromTeamName: sub.loan.fromTeamName, categoryKey: sub.loan.fromCat, fromCategoryKey: sub.loan.fromCat }
+        : { ...n, kind: "signing", status: "confirmed", fromTeamId: null, fromTeamName: null, categoryKey: ctxCategory, fromCategoryKey: null };
+    });
+    const incomingSignings = (negotiationsForTransition || []).filter((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.status === "confirmed" && n.riderTerms?.role !== "probador").length;
     const outgoingIds = new Set((ctxMarketNegotiations || []).filter((n) => n.fromTeamId === "player" && n.status === "confirmed").map((n) => n.riderId));
     const stayingNow = resolvedPlayerRiders.filter((r) => !r.releasedAtSeasonEnd && !r.retiring && !outgoingIds.has(r.id));
     // (las plazas del equipo, no siempre dos: en un equipo de un solo
@@ -5177,8 +5204,10 @@ export default function MotorbikeManager() {
     const standingsByCategory = { [ctxCategory]: ctxRiderStandings };
     Object.entries(ctxOtherCategories).forEach(([k, v]) => { standingsByCategory[k] = v.riderStandings; });
     const afterNegotiations = applyConfirmedNegotiations({
-      playerTeam: playerTeamAfterReleases, rivalTeams: ctxRivalTeams, otherCategories: ctxOtherCategories, category: ctxCategory, marketNegotiations: ctxMarketNegotiations, standingsByCategory, freeAgents,
+      playerTeam: playerTeamAfterReleases, rivalTeams: ctxRivalTeams, otherCategories: ctxOtherCategories, category: ctxCategory, marketNegotiations: negotiationsForTransition, standingsByCategory, freeAgents,
     });
+    // Sustitutos que has fichado para la próxima temporada: no vuelven a la bolsa
+    const signedSubIds = new Set(negotiationsForTransition.filter((n) => afterNegotiations.appliedIds.includes(n.id)).map((n) => n.riderId));
     const playerTeamResolved = afterNegotiations.playerTeam;
     // A MotoGP signing that promised a specific seat tier (see
     // NegotiationScreen.jsx's own isSplitMotoGpTeam comment) needs
@@ -5193,7 +5222,7 @@ export default function MotorbikeManager() {
     // change through before the final setMotogpSeatTiers call.
     const motogpSeatTierPromises = {};
     if (ctxCategory === "motogp") {
-      (ctxMarketNegotiations || []).forEach((neg) => {
+      negotiationsForTransition.forEach((neg) => {
         if (neg.kind !== "signing" || neg.status !== "confirmed" || neg.toTeamId !== "player" || !neg.riderTerms?.bikeTier) return;
         const idx = playerTeamResolved.riders.findIndex((r) => r.id === neg.riderId);
         if (idx < 0) return;
@@ -5356,7 +5385,7 @@ export default function MotorbikeManager() {
     // Substitutes never carry a real contract into a new season either.
     // (tu probador, si acababa el año sustituyendo a un titular, sigue en su
     // puesto de probador: no va además al mercado)
-    const playerSubstitutes = Object.values(ctxPlayerTeam.substitutes || {}).filter((sub) => sub && sub.id !== ctxPlayerTeam.testRider?.id);
+    const playerSubstitutes = Object.values(ctxPlayerTeam.substitutes || {}).filter((sub) => sub && sub.id !== ctxPlayerTeam.testRider?.id && !signedSubIds.has(sub.id));
     if (playerSubstitutes.length) {
       poolFreeAgents = [...poolFreeAgents, ...playerSubstitutes.map((sub) => ({ ...sub, contractYears: 0, isNewTeamThisSeason: false, seasonsUnsigned: 0 }))];
     }
