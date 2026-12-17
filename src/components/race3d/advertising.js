@@ -88,7 +88,7 @@ export function addAdvertising(scene, model, road, rows, category) {
   const { pts, n, normals, metersPerUnit, signedCurvature, lengthM } = model;
   const sections = [];
   let previous = -Infinity;
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; !road.customGantry && i < n; i++) {
     const distance = i * lengthM / n;
     if (i && (distance - previous < 720 || lengthM - distance < 440
       || Math.abs(signedCurvature[i]) > .0008)) continue;
@@ -113,9 +113,9 @@ export function addAdvertising(scene, model, road, rows, category) {
     });
     sections.push({ start, end: index.length, stand: s });
   }
-  for (const { a, b, start } of road.boards) {
+  for (const { a, b, start, height = 2.28 } of road.boards) {
     if (start) next();
-    span(a, b, 2.28);
+    span(a, b, height);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));

@@ -61,9 +61,63 @@ function plates(roster, columns) {
   return { map, setNumber };
 }
 
+// El material de profundidad usa exactamente la misma cinemática que el
+// visible. De lo contrario el pie y el codo proyectan la pose en reposo.
+const rigAttributes=`
+      attribute vec4 brakeDelta;
+      attribute vec3 riding;
+      uniform float frontRadius;
+      attribute vec3 rig;
+      attribute vec3 motion;
+      attribute float headWeight;
+      // La cabeza compensa parte de la inclinación y mira hacia el interior.
+      vec3 aimHelmet(vec3 v, float lean) {
+        vec2 a = vec2(-0.35, -0.15) * lean;
+        vec2 c = cos(a), s = sin(a);
+        v.yz = mat2(c.x, s.x, -s.x, c.x) * v.yz;
+        v.xz = mat2(c.y, -s.y, s.y, c.y) * v.xz;
+        return v;
+      }
+    `;
+const prepareRider=`
+        float radius = rig.z > 0.0 ? frontRadius : 0.33;
+        float phase = motion.x * (0.33 / radius);
+        float c = cos(phase), s = sin(phase);
+        mat2 spin = mat2(c, s, -s, c);
+        bool helmet = headWeight > 0.5;
+        float leg = abs(brakeDelta.w) > 2.0 ? sign(brakeDelta.w) : 0.0;
+        float weight = leg == 0.0 ? riding.x : max(0.0, leg * riding.y);
+        float a = (brakeDelta.w - 4.0 * leg) * weight;
+      `;
+const positionRider=`
+        #include <begin_vertex>
+        if (rig.z != 0.0) {
+          vec2 hub = vec2(rig.z, radius);
+          transformed.xy = hub + spin * (position.xy - hub);
+        }
+        if (helmet) {
+          vec3 pivot = vec3(0.225, 1.142, 0.0);
+          transformed = pivot + aimHelmet(transformed - pivot, motion.y);
+        }
+        transformed += brakeDelta.xyz * weight;
+        // En curva solo abre la rodilla interior.
+        transformed.z += rig.x * motion.y + max(0.0, rig.y * motion.y) * sign(rig.y);
+      `;
+
+function bikeDepth(shape){
+  const depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+  depth.onBeforeCompile=shader=>{
+    shader.uniforms.frontRadius={value:FRONT_RADIUS};
+    Object.assign(shader.uniforms,shape.uniforms);
+    shader.vertexShader=shape.header+rigAttributes+shader.vertexShader.replace(
+      "#include <begin_vertex>",prepareRider+positionRider+shape.position);
+  };
+  return depth;
+}
+
 // Mantener luces, niebla y gestión de color de Three. Solo cambian la pose,
 // la librea y la respuesta al brillo de cada superficie dentro de la misma malla.
-function bikeMaterial(roster, category) {
+function bikeMaterial(roster, category, edition, shape) {
   const columns = Math.max(1, Math.ceil(Math.sqrt(roster.length)));
   const { map, setNumber } = plates(roster, columns);
   const material = new THREE.MeshPhongMaterial({
@@ -75,7 +129,9 @@ function bikeMaterial(roster, category) {
     material.defines = { ...material.defines, TEAM_LOGOS: 1 };
     material.addEventListener("dispose", () => sponsors.map.dispose());
   }
+  const surface=edition?.finishPrototype(material,roster,columns);
   material.onBeforeCompile = shader => {
+    if(surface)Object.assign(shader.uniforms,surface.uniforms,shape.uniforms);
     if (sponsors.map) {
       shader.uniforms.sponsorMap = { value: sponsors.map };
       shader.uniforms.sponsorGrid = { value: sponsors.grid };
@@ -84,30 +140,16 @@ function bikeMaterial(roster, category) {
     shader.uniforms.columns = { value: columns };
     const sheet = material.map.image;
     shader.uniforms.sheet = { value: new THREE.Vector3(sheet.width, sheet.height, 128 * columns) };
-    shader.vertexShader = `
+    shader.vertexShader = (shape?.header || "") + rigAttributes + (surface?.vertex || "") + `
       uniform float columns;
       uniform vec3 sheet;
-      attribute vec4 brakeDelta;
-      attribute vec3 riding;
       varying vec4 kit;
-      uniform float frontRadius;
       attribute vec4 finish;
       #ifdef TEAM_LOGOS
         varying vec3 sponsorUV;
       #endif
-      attribute vec3 rig;
-      attribute vec3 motion;
       attribute vec3 helmetColor;
       varying float gloss;
-      attribute float headWeight;
-      // La cabeza compensa parte de la inclinación y mira hacia el interior.
-      vec3 aimHelmet(vec3 v, float lean) {
-        vec2 a = vec2(-0.35, -0.15) * lean;
-        vec2 c = cos(a), s = sin(a);
-        v.yz = mat2(c.x, s.x, -s.x, c.x) * v.yz;
-        v.xz = mat2(c.y, -s.y, s.y, c.y) * v.xz;
-        return v;
-      }
     ` + shader.vertexShader
       .replace("#include <uv_vertex>", `
         vec2 cell = vec2(mod(motion.z, columns), floor(motion.z / columns));
@@ -142,37 +184,17 @@ function bikeMaterial(roster, category) {
           sponsorUV = vec3(finish.zw, riding.z);
         #endif
         vColor = kit.w > 0.5 ? color * instanceColor : color;
-        if (finish.y > 0.5) vColor *= finish.y > 1.5 ? helmetColor : instanceColor;
+        ${surface?.assign ?? "if (finish.y > 0.5) vColor *= finish.y > 1.5 ? helmetColor : instanceColor;"}
       `)
       .replace("#include <beginnormal_vertex>", `
         #include <beginnormal_vertex>
-        float radius = rig.z > 0.0 ? frontRadius : 0.33;
-        float phase = motion.x * (0.33 / radius);
-        float c = cos(phase), s = sin(phase);
-        mat2 spin = mat2(c, s, -s, c);
+${prepareRider}
         if (rig.z != 0.0) objectNormal.xy = spin * objectNormal.xy;
-        bool helmet = headWeight > 0.5;
         if (helmet) objectNormal = aimHelmet(objectNormal, motion.y);
-        float leg = abs(brakeDelta.w) > 2.0 ? sign(brakeDelta.w) : 0.0;
-        float weight = leg == 0.0 ? riding.x : max(0.0, leg * riding.y);
-        float a = (brakeDelta.w - 4.0 * leg) * weight;
         if (a != 0.0) objectNormal.xy = mat2(cos(a),sin(a),-sin(a),cos(a)) * objectNormal.xy;
       `)
-      .replace("#include <begin_vertex>", `
-        #include <begin_vertex>
-        if (rig.z != 0.0) {
-          vec2 hub = vec2(rig.z, radius);
-          transformed.xy = hub + spin * (position.xy - hub);
-        }
-        if (helmet) {
-          vec3 pivot = vec3(0.225, 1.142, 0.0);
-          transformed = pivot + aimHelmet(transformed - pivot, motion.y);
-        }
-        transformed += brakeDelta.xyz * weight;
-        // En curva solo abre la rodilla interior.
-        transformed.z += rig.x * motion.y + max(0.0, rig.y * motion.y) * sign(rig.y);
-      `);
-    shader.fragmentShader = `
+      .replace("#include <begin_vertex>",positionRider+(shape?.position || ""));
+    shader.fragmentShader = (surface?.fragment || "") + `
       varying float gloss;
       varying vec4 kit;
       #ifdef TEAM_LOGOS
@@ -183,12 +205,13 @@ function bikeMaterial(roster, category) {
     ` + shader.fragmentShader
       .replace("#include <map_fragment>", `
         vec4 texel = texture2D(map, vMapUv);
+        vec3 bodyInk = ${surface?.body ?? "vColor"};
         if (kit.w < -3.5) {
-          diffuseColor.rgb *= vColor;
+          diffuseColor.rgb *= bodyInk;
         } else if (kit.w < -2.5) {
           // La pintura permanece opaca incluso en los huecos de los números.
           float alpha = max(abs(kit.x-.5),abs(kit.y-.5)) < .5 ? texel.a : 0.0;
-          diffuseColor.rgb *= mix(vColor,texel.rgb,alpha);
+          diffuseColor.rgb *= mix(bodyInk,texel.rgb,alpha);
         } else if (kit.w < -1.5) {
           // Dorsal del mono.
           if (texel.a < 0.5 || min(min(texel.r,texel.g),texel.b) < 0.32) discard;
@@ -197,8 +220,9 @@ function bikeMaterial(roster, category) {
         } else if (kit.w > 0.5) {
           diffuseColor.rgb *= texel.r * vColor + texel.g * vec3(0.96,0.975,1.0) + texel.b * kit.rgb;
         } else {
-          diffuseColor.rgb *= vColor;
+          diffuseColor.rgb *= bodyInk;
         }
+        ${surface?.finish ?? ""}
         #ifdef TEAM_LOGOS
           // El cambio de zona entre panel y quilla no debe mezclar
           // píxeles de las dos marcas al elegir el nivel de mipmap.
@@ -225,7 +249,7 @@ function bikeMaterial(roster, category) {
         material.specularStrength *= gloss;
         material.specularShininess = 12.0 + 80.0 * gloss;
       `)
-      .replace("#include <opaque_fragment>", `
+      .replace("#include <opaque_fragment>", surface ? surface.clearcoat+"\n#include <opaque_fragment>" : `
         vec3 viewDir = normalize(vViewPosition);
         vec3 reflected = inverseTransformDirection(reflect(-viewDir, normal), viewMatrix);
         float sky = smoothstep(-0.02, 0.34, reflected.y);
@@ -244,14 +268,16 @@ function bikeMaterial(roster, category) {
 }
 
 // Todos los campeonatos usan el mismo prototipo. La categoría solo interviene en la librea.
-export function bikeGeometry(detail) {
+export function bikeGeometry(detail, edition=null, studio=!!edition && detail) {
   const g = bodywork(detail);
+  g.decals=edition?.decals;
   // Rangos contiguos para articular al piloto a partir de la propia malla
   // de carrera. No se crean geometrías extra mientras nadie se cae.
   const parts = [];
   g.joint = (name, side = 0) => parts.push({ name, side, start: g.vertexCount });
-  grandPrix(g);
-  const helmetStart = grandPrixRider(g);
+  grandPrix(g,true,studio);
+  if(studio)edition.mechanics(g);
+  const helmetStart = grandPrixRider(g,{studio,edition:!!edition});
   const geometry = g.build();
   geometry.userData.parts = parts;
   addBrakePose(geometry);
@@ -261,18 +287,21 @@ export function bikeGeometry(detail) {
   return geometry;
 }
 
-export function createBikes(roster, category) {
-  const { material, setNumber } = bikeMaterial(roster, category);
-  const batch = detail => {
-    const geometry = bikeGeometry(detail);
+export function createBikes(roster, category, edition=null) {
+  const shape=edition?.fairing(roster);
+  const { material, setNumber } = bikeMaterial(roster, category, edition, shape);
+  const depth=shape?bikeDepth(shape):null;
+  const batch = (detail,top=false) => {
+    const geometry = bikeGeometry(detail,edition,top);
     for (const name of ["motion", "helmetColor", "riding"]) {
       geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(roster.length * 3), 3)
         .setUsage(THREE.DynamicDrawUsage));
     }
     const mesh = new THREE.InstancedMesh(geometry, material, roster.length);
-    mesh.name = detail ? "Detalle" : "Distancia";
+    if(depth)mesh.customDepthMaterial=depth;
+    mesh.name = top ? "Primer plano" : detail ? "Detalle" : "Distancia";
     mesh.count = 0;
     return mesh;
   };
-  return [batch(false), batch(true), setNumber];
+  return [batch(false), batch(true), setNumber, edition ? batch(true,true) : null];
 }

@@ -17,6 +17,7 @@ import { TYRE_KIND_LABEL } from "../data/tyres.js";
 import { TyreDot } from "./TyreStrategy.jsx";
 
 const VIEW_KEY = "mbman-live-race-view";
+const Jerez3D = lazy(() => import("../components/race3d/jerez/Jerez3D.jsx").catch(() => ({ default: ViewUnavailable })));
 const RaceTrack3D = lazy(() => import("../components/RaceTrack3D.jsx").catch(() => ({ default: ViewUnavailable })));
 
 function ViewUnavailable({ onUnavailable }) {
@@ -143,7 +144,7 @@ function kindTitle(kind) {
   return kind === "sprint" ? tx("Sprint en directo") : kind === "worldsbk-race1" ? tx("Race 1 en directo") : kind === "worldsbk-superpole" ? tx("Superpole Race en directo") : tx("Carrera en directo");
 }
 
-function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgress, track }) {
+function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgress, track, showcase = false }) {
   const { kind, laps, frames: baseFrames, isWet, playerRiderIds = [], circuitName } = pendingLiveRace;
   const model = useMemo(() => buildTrackModel(track), [track]);
   const lapSeconds = pendingLiveRace.lapSeconds || model.lapTimeNatural;
@@ -249,8 +250,8 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
   const timeline = useMemo(() => buildRaceTimeline(model, frames, laps, lapSeconds, stopsById), [model, frames, laps, lapSeconds, stopsById]);
   const gpName = tx(String(circuitName || "").split("—")[0].trim());
 
-  const [speed, setSpeed] = useState(1);
-  const [focusId, setFocusId] = useState(null);
+  const [speed, setSpeed] = useState(showcase ? 1 / (lapSeconds / SECONDS_PER_LAP_X1) : 1);
+  const [focusId, setFocusId] = useState(showcase ? playerRiderIds[0] : null);
   const [state, setState] = useState(() => raceStateAt(model, timeline, savedRef.current?.t ?? 0));
   const [board, setBoard] = useState(state);
   const [ticker, setTicker] = useState([]);
@@ -502,7 +503,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
 
   const pitRiders = managed ? managedIds.map((id) => ({ id, info: timeline.riders.find((r) => r.id === id)?.info, data: managed.riders[id] })).filter((r) => r.info) : [];
   return (
-    <ImmersiveRace
+    <ImmersiveRace exitPreview={showcase ? onFinish : null}
       category={category} plansById={plans} projectionsById={projections}
       kind={kind} gpName={gpName} trackName={String(circuitName || "").split("—")[1]?.trim() || gpName}
       track={track} model={model} state={state} board={board} laps={laps} leaderId={leaderId}
@@ -578,13 +579,14 @@ function useViewport() {
   return vp;
 }
 
-function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, raceRate, weather, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary, startLights = null }) {
+function ImmersiveRace({ exitPreview, category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, raceRate, weather, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary, startLights = null }) {
   const vp = useViewport();
   const narrow = vp.w < 640;
   const wide = vp.w >= 1024;
   const fs = useFullscreen();
   const [pitOpen, setPitOpen] = useState(() => !!pitWall && typeof window !== "undefined" && window.innerWidth >= 1024);
   const [view3D, setView3D] = useState(() => {
+    if (exitPreview) return true;
     try { return window.localStorage.getItem(VIEW_KEY) === "3D"; }
     catch { return false; }
   });
@@ -593,6 +595,7 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
   const toggleView = () => {
     setView3D(!is3D);
     setUnavailable(false);
+    if (exitPreview) return;
     try { window.localStorage.setItem(VIEW_KEY, is3D ? "2D" : "3D"); }
     catch { /* La selección sigue funcionando sin almacenamiento. */ }
   };
@@ -649,6 +652,9 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
     bottom: pitBottomBar ? 64 : 16,
   };
 
+  const jerez = track.id === "jerez";
+  const View3D = jerez ? Jerez3D : RaceTrack3D;
+  const realtime = jerez ? 1 / raceRate : null;
   const mapProps = { fill: true, insets, track, model, rows: state.rows, leaderId, playerRiderIds, accent: color, isWet: wetNow, focusId };
   const map2D = <RaceTrackMap {...mapProps} />;
 
@@ -656,8 +662,10 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
     <div className="fixed inset-0 overflow-hidden select-none" style={{ zIndex: 60, background: "#0C0F13", height: "100dvh" }}>
       {is3D ? (
         <Suspense fallback={map2D}>
-          <RaceTrack3D {...mapProps} category={category} water={waterNow} rain={rainNow}
-            raceRate={raceRate} waterAtLap={lap => weather ? wetnessAt(weather, lap) : waterNow}
+          <View3D {...mapProps} category={category} water={waterNow} rain={rainNow}
+            raceRate={speed === realtime ? 1 : raceRate}
+            onRealtime={jerez && speed !== realtime ? () => onSpeed(realtime) : null}
+            waterAtLap={lap => weather ? wetnessAt(weather, lap) : waterNow}
             paused={paused || finished} onUnavailable={() => setUnavailable(true)} />
         </Suspense>
       ) : map2D}
@@ -699,7 +707,7 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
               style={{ ...hudChip(paused, color), opacity: finished ? 0.5 : 1 }} title={paused ? tx("Reanudar") : tx("Pausa")} aria-label={paused ? tx("Reanudar") : tx("Pausa")}>
               {paused ? <Play size={14} /> : <Pause size={14} />}
             </button>
-            <SpeedMenu speed={speed} paused={paused} finished={finished} accent={color} onSpeed={(sp) => { onSpeed(sp); onPause(false); }} />
+            <SpeedMenu realtime={realtime} speed={speed} paused={paused} finished={finished} accent={color} onSpeed={(sp) => { onSpeed(sp); onPause(false); }} />
             <HudButton compact onClick={toggleView} active={is3D}
               title={unavailable ? tx("Vista 3D no disponible. Reintentar") : is3D ? tx("Cambiar a vista 2D") : tx("Cambiar a vista 3D")}>
               <span className="text-sm font-bold italic" style={{ fontFamily: RAJ }}>{is3D ? tx("2D") : tx("3D")}</span>
@@ -709,7 +717,8 @@ function ImmersiveRace({ category, plansById, projectionsById, kind, gpName, tra
             <HudButton onClick={() => setLogOpen((v) => !v)} active={logOpen} title={tx("Dirección de carrera")}><Radio size={15} /></HudButton>
             {pitWall && wide && <HudButton onClick={() => setPitOpen((v) => !v)} active={pitOpen} title={tx("Muro de boxes")}><Wrench size={15} /></HudButton>}
             {fs.supported && (lvl < 4 || fs.on) && <HudButton onClick={fs.toggle} active={fs.on} title={fs.on ? tx("Salir de pantalla completa") : tx("Pantalla completa")}>{fs.on ? <Minimize size={15} /> : <Expand size={15} />}</HudButton>}
-            <CtaButton finished={finished} onClick={onCta} compact={lvl >= 2} iconOnly={lvl >= 5} />
+            <CtaButton preview={!!exitPreview} finished={finished} onClick={onCta} compact={lvl >= 2} iconOnly={lvl >= 5} />
+            {exitPreview && <HudButton onClick={exitPreview} title="Volver a la prueba de Jerez"><X size={16} /></HudButton>}
           </>
         )}
       </HudBar>
@@ -1190,7 +1199,7 @@ function hudChip(active, accent) {
 }
 
 /** Velocidad: un botón con la actual; al tocarlo se despliegan las demás hacia abajo */
-function SpeedMenu({ speed, paused, finished, accent, onSpeed }) {
+function SpeedMenu({ realtime, speed, paused, finished, accent, onSpeed }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -1199,7 +1208,7 @@ function SpeedMenu({ speed, paused, finished, accent, onSpeed }) {
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [open]);
-  const label = (sp) => `x${sp === 0.5 ? tx("0,5") : sp}`;
+  const label = (sp) => sp === realtime ? "1:1" : `x${sp === 0.5 ? tx("0,5") : sp}`;
   return (
     <div ref={ref} className="relative flex-shrink-0">
       <button onClick={() => setOpen((v) => !v)} disabled={finished} title={tx("Velocidad")} aria-label={tx("Velocidad")} aria-expanded={open}
@@ -1209,7 +1218,7 @@ function SpeedMenu({ speed, paused, finished, accent, onSpeed }) {
       </button>
       {open && (
         <div className="absolute left-0 flex flex-col gap-1" style={{ top: "calc(100% + 4px)", zIndex: 5 }}>
-          {[0.5, 1, 4, 10].map((sp) => (
+          {[realtime, 0.5, 1, 4, 10].filter(Boolean).map((sp) => (
             <button key={sp} onClick={() => { onSpeed(sp); setOpen(false); }}
               className="h-9 px-2.5 text-sm font-bold italic text-left" style={{ ...hudChip(!paused && speed === sp, accent), minWidth: "100%" }}>
               {label(sp)}
@@ -1221,12 +1230,14 @@ function SpeedMenu({ speed, paused, finished, accent, onSpeed }) {
   );
 }
 
-function CtaButton({ finished, onClick, compact, iconOnly = false }) {
+function CtaButton({ finished, onClick, compact, iconOnly = false, preview = false }) {
+  const title = !finished ? tx("Saltar al resultado") : preview ? "Volver al visor" : tx("Ver resultado");
+  const short = !finished ? null : preview ? "Volver" : tx("Resultado");
   return (
-    <button onClick={onClick} title={finished ? tx("Ver resultado") : tx("Saltar al resultado")} aria-label={finished ? tx("Ver resultado") : tx("Saltar al resultado")}
+    <button onClick={onClick} title={title} aria-label={title}
       className={`flex-shrink-0 h-9 ${compact ? "px-2.5" : "px-4"} flex items-center justify-center gap-1.5 text-sm font-bold uppercase italic tracking-wide whitespace-nowrap transition hover:brightness-110 active:scale-[0.98]`}
       style={{ fontFamily: RAJ, background: finished ? COLORS.gold : HUD_BG, color: finished ? "#12151A" : COLORS.text, boxShadow: finished ? "none" : `inset 0 0 0 1px ${COLORS.rule}`, clipPath: "polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%)" }}>
-      {iconOnly ? null : compact ? (finished ? tx("Resultado") : null) : finished ? tx("Ver resultado") : tx("Saltar al resultado")} {finished ? <ChevronRight size={16} /> : <FastForward size={15} />}
+      {iconOnly ? null : compact ? short : title} {finished ? <ChevronRight size={16} /> : <FastForward size={15} />}
     </button>
   );
 }

@@ -1,0 +1,108 @@
+.jz-view {
+  position:fixed; inset:0; height:100dvh; isolation:isolate; overflow:hidden;
+  color:#fff; font:500 14px/1.2 "MGP Text",Arial,sans-serif;
+  background:#10141b; --hud:#0d121cef; --red:#eb303f; --edge:clamp(16px,2.1vw,38px);
+  color-scheme:dark; user-select:none;
+}
+.jz-stage { position:absolute; inset:0; background:linear-gradient(180deg,#07152740,transparent 22%,transparent 63%,#08101d55 83%,#090f1cea); }
+.jz-clean .jz-stage {background:none}
+.jz-view button,.jz-view select {
+  font:inherit; font-weight:600; color:inherit; cursor:pointer;
+  border:0; padding:0 12px; height:36px; border-radius:6px; background:transparent;
+}
+.jz-view select {padding:0 3px; max-width:100%; min-width:0; text-overflow:ellipsis}
+.jz-view option {background:#121928; color:#fff;}
+.jz-view button {display:inline-flex; align-items:center; justify-content:center; gap:7px; white-space:nowrap; transition:background .16s}
+.jz-view button:hover,.jz-view select:hover {background:#ffffff24}
+.jz-view :focus-visible {outline:2px solid #fff; outline-offset:2px}
+.jz-view svg:not([viewBox^="525"]) {width:17px;height:17px;flex-shrink:0}
+.jz-header {position:absolute; top:var(--edge); left:var(--edge);right:calc(var(--edge) + 52px); display:flex;align-items:flex-start;justify-content:space-between}
+.jz-name {text-shadow:0 2px 6px #00132f66; font-style:italic;line-height:1}
+.jz-kicker {display:flex;align-items:center;font-size:11px;letter-spacing:1.75px;font-weight:700;gap:6px}
+.jz-kicker span {height:10px;width:16px; background:var(--red);transform:skew(-22deg);border-right:4px solid white}
+.jz-name h1 {font:italic 700 clamp(26px,2.65vw,44px)/1.07 "MGP Display",sans-serif; margin-top:4px}
+.jz-name i {font-size:.53em; font-weight:500; margin-left:2px}
+.jz-controls {display:flex;align-items:center;gap:3px}
+.jz-cams,.jz-tools,.jz-hide,.jz-driver {background:var(--hud);box-shadow:0 4px 16px #0e162a29; border-radius:10px; padding:4px}
+.jz-cams {position:absolute;top:var(--edge);left:50%;transform:translateX(-50%);font-size:14px}
+.jz-cams button[aria-pressed=true] {background:white;color:#0c1625}
+.jz-view .jz-hide {position:absolute;top:var(--edge);right:var(--edge);background:var(--hud);height:44px;width:44px; border-radius:10px}
+.jz-view .jz-hide:hover {background:#263346}
+.jz-clean .jz-hide {opacity:.18}
+.jz-clean .jz-hide:hover,.jz-clean .jz-hide:focus-visible {opacity:1}
+.jz-locator {position:absolute;right:var(--edge);bottom:133px;width:clamp(135px,12vw,193px);
+  filter:drop-shadow(0 2px 4px #0007);text-align:center; font:italic 700 16px/1.2 "MGP Text",sans-serif}
+.jz-locator svg {width:90%;margin:auto; margin-bottom:8px}
+.jz-dash {position:absolute; left:var(--edge); bottom:128px}
+.jz-driver {display:flex; align-items:center;gap:7px; border-radius:6px; padding-right:11px; font-style:italic}
+.jz-driver b {font:italic 700 21px/32px "MGP Display",sans-serif; min-width:44px; text-align:center;
+  text-shadow:0 1px 3px #0008; border-radius:4px}
+.jz-driver select {height:32px}
+.jz-driver em {padding-left:9px; border-left:1px solid #ffffff47;font-weight:700}
+.jz-speed {display:flex;align-items:baseline;gap:6px; font-size:17px;text-shadow:0 2px 9px #0c1528a1; font-style:italic}
+.jz-speed strong {font:italic 700 clamp(44px,4.7vw,72px)/1.08 "MGP Display",sans-serif; font-variant-numeric:tabular-nums; min-width:1.56em;}
+.jz-speed span {margin-left:10px; border-left:1px solid #fffa; padding-left:13px;font-size:20px; font-weight:700}
+.jz-bar {position:absolute;bottom:20px;left:var(--edge); right:var(--edge); background:var(--hud);border-radius:11px; padding:7px 16px 10px}
+.jz-seek {position:relative; height:35px; margin:0 7px}
+.jz-seek input {position:absolute;left:0;bottom:0;cursor:ew-resize; width:100%;height:17px; appearance:none; border:0;
+  background:linear-gradient(to right,var(--red) var(--fraction),#505663 var(--fraction)) center/100% 4px no-repeat}
+.jz-seek input::-webkit-slider-thumb {appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #eb303f75}
+.jz-seek input::-moz-range-thumb {background:#fff;border-radius:50%;border:0}
+.jz-view .jz-seek button {position:absolute;top:-2px;transform:translateX(-50%);height:19px;width:22px;padding:0; font-size:11px; color:#b9c3cf}
+.jz-view .jz-seek button[data-active=true] {color:#fff;background:#d82236}
+.jz-playback {gap:7px;margin-top:3px}
+.jz-playback .jz-play {background:var(--red);width:38px; border-radius:8px}
+.jz-playback .jz-play:hover {background:#ff5860}
+.jz-time {white-space:nowrap; font:600 16px/1.2 "MGP Text",sans-serif;font-variant-numeric:tabular-nums}
+.jz-time i {color:#9eabba; font-size:.88em;font-style:normal}
+.jz-spacer {flex:1}
+.jz-view .jz-race {color:#ccc;border-left:1px solid #ffffff21; border-radius:0}
+.jz-playback select {background:#ffffff0b;padding:0 8px}
+.jz-section {display:flex; align-items:center; position:absolute;left:50%;transform:translateX(-50%)}
+.jz-section select {min-width:154px}
+.jz-error {display:flex;align-items:center;flex-direction:column;justify-content:center;gap:18px;padding:20px}
+.jz-error h1 {font-size:28px}
+.jz-error button {background:var(--red)}
+@media(max-width:1120px){
+  .jz-tools span,.jz-cams svg {display:none}
+  .jz-controls button {padding:0 9px}
+}
+.jz-angle {position:absolute; left:var(--edge); top:100px; display:flex; gap:9px; align-items:center;
+  border-radius:8px; padding:8px 12px; background:var(--hud); font-size:14px}
+.jz-angle input {width:clamp(100px,17vw,205px);accent-color:#ff354b;cursor:pointer}
+.jz-angle output {min-width:36px;text-align:right}
+@media(max-width:990px){.jz-angle{top:128px}}
+@media(max-width:970px){
+  .jz-cams {top:77px}
+  .jz-view .jz-detail,.jz-time i,.jz-view .jz-race span {display:none}
+  .jz-locator {width:124px}
+}
+@media(max-width:620px){
+  .jz-view {--edge:10px}
+  .jz-cams {top:65px; width:max-content; max-width:calc(100% - 12px);font-size:clamp(11px,3vw,13px)}
+  .jz-view .jz-cams button {padding:0 clamp(3px,1.3vw,9px)}
+  .jz-angle {top:115px;padding:4px 8px; font-size:12px}
+  .jz-name i,.jz-locator,.jz-playback button[title="Inicio de vuelta"] {display:none}
+  .jz-kicker {font-size:9px;letter-spacing:1px}
+  .jz-playback,.jz-controls {gap:2px}
+  .jz-view .jz-section button,.jz-view .jz-race {padding:0 3px}
+  .jz-section {position:static;transform:none;margin-left:auto}
+  .jz-section select {min-width:0; width:24vw;font-size:12px}
+  .jz-time {font-size:12px; margin-left:4px}
+  .jz-playback select {padding:0 2px}
+  .jz-view .jz-seek button {font-size:9px;width:12px}
+  .jz-bar {padding:6px 6px 7px}
+  .jz-dash {bottom:119px}
+}
+@media(max-height:520px){
+  .jz-view {--edge:9px}
+  .jz-cams {top:9px;font-size:12px}
+  .jz-angle {top:62px;padding:4px 8px; font-size:12px}
+  .jz-name h1 {font-size:22px}
+  .jz-name i,.jz-kicker,.jz-locator,.jz-time i,.jz-seek {display:none}
+  .jz-bar {padding:4px 8px 7px}
+  .jz-dash {bottom:74px}
+  .jz-speed strong {font-size:36px}
+  .jz-driver {font-size:12px}
+  .jz-driver b,.jz-driver select {line-height:24px; height:24px}
+}

@@ -29,7 +29,7 @@ export function incidentEffects(scene, model) {
   const obj = new THREE.Object3D(), tint = new THREE.Color();
   function add(mesh, color, x, y, z, w, h, d) {
     if (mesh.count === mesh.instanceMatrix.count) return;
-    obj.position.set(x, y, z);
+    obj.position.set(x, y + (model.ground?.(x, z) ?? 0), z);
     obj.scale.set(w, h, d);
     obj.updateMatrix();
     mesh.setMatrixAt(mesh.count, obj.matrix);

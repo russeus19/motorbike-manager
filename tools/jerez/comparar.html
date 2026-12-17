@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jerez · Comparador de vueltas</title>
+<meta name="referrer" content="no-referrer">
+<style>
+@font-face{font-family:MGP;src:url("/assets/fonts/MGP/Display/MGPDisplay-Bold.otf");font-weight:700}
+@font-face{font-family:Carrera;src:url("/assets/fonts/MGP/Text/MGPText-Medium.ttf");font-weight:500}
+@font-face{font-family:Carrera;src:url("/assets/fonts/MGP/Text/MGPText-Bold.ttf");font-weight:700}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--red:#ff354b;--steel:#98a7bc;--border:#2c3546;--ink:#f6f7fb}
+body{margin:0;background:#0b0e14;color:var(--ink);font:500 15px/1.35 Carrera,system-ui,sans-serif}
+main{width:min(1850px,96%);margin:auto;padding:clamp(16px,3.8vh,52px) 0}
+a{color:inherit;text-underline-offset:4px}
+button,input,select{cursor:pointer;font:inherit;color:inherit;accent-color:var(--red)}
+button,select{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#1a2130;min-height:37px;border:0;border-radius:7px;padding:0 12px;font-weight:700;white-space:nowrap}
+button:disabled,select:disabled,input:disabled{opacity:.42;cursor:default}
+button:not(:disabled):hover,select:hover{background:#293348}
+:focus-visible{outline:2px solid #73b5ff;outline-offset:3px}
+header,.brand,.modes,.label,.control,.transport,.info,footer{display:flex;align-items:center;gap:12px}
+header,footer,.label,.control,.info{justify-content:space-between}
+.brand{font:bold italic 12px Carrera,system-ui;letter-spacing:1.75px}
+.brand:before{content:"";width:13px;height:11px;background:var(--red);border-right:4px solid white;transform:skewX(-19deg)}
+h1{font:italic 700 clamp(28px,3vw,48px)/1.17 MGP,Arial,sans-serif;margin:7px 0 0}
+h1 small{font-size:.52em;font-weight:700;color:#c3cede}
+.modes{gap:4px;background:#141b28;border:1px solid var(--border);padding:4px;border-radius:10px}
+.modes button{background:none;font-size:14px}
+.modes button[aria-pressed=true]{background:var(--ink);color:#10141a}
+#hitos{max-width:228px;min-height:37px;font-size:14px;padding-right:6px;border:1px solid var(--border)}
+@media(max-width:850px){#hitos{max-width:182px;font-size:12px;padding:0 6px}}
+@media(max-width:680px){#hitos{order:3;max-width:none;width:100%;min-height:32px}header{gap:7px}}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:17px 0 12px}
+.pane{min-width:0;background:#141a26;border:1px solid var(--border);border-radius:11px;overflow:hidden}
+.label{padding:10px 14px;min-height:44px}
+.label strong{display:flex;align-items:center;gap:9px}
+.label strong:before{content:"";width:9px;height:9px;border-radius:50%;background:#57c7ff}
+.pane+ .pane strong:before{background:var(--red)}
+time{font-variant-numeric:tabular-nums;color:#c2ccdf;font:600 14px ui-monospace,Consolas,monospace}
+video{display:block;width:100%;aspect-ratio:16/9;background:#080b10}
+.stage.wipe{grid-template-columns:1fr;position:relative;width:min(100%,108vh);margin-inline:auto;--divider:50%;border:1px solid var(--border);border-radius:11px;overflow:hidden}
+.wipe .pane{grid-area:1/1;border:0;border-radius:0;background:transparent}
+.wipe .pane+ .pane{pointer-events:none}
+.wipe:focus-within{outline:2px solid #73b5ff;outline-offset:3px}
+.wipe .label{position:absolute;z-index:2;top:0;left:0;right:50%;gap:3px}
+.wipe .pane+ .pane .label{left:50%;right:0}
+.wipe video{margin-top:44px}
+.wipe .pane+ .pane video{clip-path:inset(0 0 0 var(--divider))}
+#divider{display:none}
+.wipe #divider{display:block;position:absolute;inset:44px 0 0;width:100%;height:calc(100% - 44px);margin:0;opacity:0;cursor:ew-resize;z-index:5}
+.wipe:after{content:"";position:absolute;left:var(--divider);top:44px;bottom:0;width:2px;background:white;box-shadow:0 0 5px #000;pointer-events:none}
+.wipe:before{content:"↔";position:absolute;left:var(--divider);top:54%;transform:translate(-50%,-50%);z-index:3;font-size:22px;color:#0c1323;background:white;border-radius:50%;width:32px;height:32px;display:grid;place-items:center;pointer-events:none}
+.toolbar{padding:16px 18px;background:#131925;border:1px solid var(--border);border-radius:11px}
+.control{flex-wrap:wrap}
+.transport{gap:6px}
+.transport button{padding:0 11px}
+.transport button svg{width:18px;height:18px;fill:currentColor}
+#play{background:var(--red);width:43px;height:40px}
+#rate{margin-left:5px}
+#loc{font-size:clamp(16px,1.42vw,24px);font-weight:700;font-style:italic}
+#loc i{color:#ff6274;margin-right:8px}
+#stamp{font-size:15px}
+#rail{appearance:none;display:block;margin:18px 0 14px;width:100%;height:5px;border-radius:7px;background:linear-gradient(to right,var(--red) var(--progress,0%),#3c4659 var(--progress,0%))}
+#rail::-webkit-slider-thumb{appearance:none;width:15px;height:15px;border-radius:100%;background:#fff;border:3px solid var(--red)}
+#turns{display:grid;grid-template-columns:repeat(14,1fr);gap:6px}
+#turns button{background:#202839;color:#d4ddeb;padding:0 6px;font-size:14px;min-height:30px}
+#turns button:hover{background:#31415b}
+#turns button[aria-current=true]{background:#fff;color:#111927}
+.info{margin:14px 0 0;color:#c4cede;font-size:14px;align-items:flex-start}
+.info span:last-child{color:#8e9eb6}
+footer{margin-top:15px;align-items:flex-start;color:var(--steel);font-size:13px}
+footer a{text-decoration:none}
+footer a:hover{text-decoration:underline}
+#fallback{padding:15px 0;color:#c4cede;font-size:14px}
+#fallback p{margin:0 0 12px}
+#fallback .sources{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(325px,100%),1fr));gap:10px}
+#fallback label{display:flex;flex-direction:column;gap:8px;cursor:pointer;padding:12px 14px;border:1px dashed #53627a;border-radius:9px;font-weight:700;background:#131925}
+#fallback label:hover{border-color:#f6f7fb}
+#fallback input{color:#b6c4da;font-size:13px;width:100%}
+#fallback input::file-selector-button{border:0;border-radius:6px;color:white;background:#2c3950;cursor:pointer;padding:8px 11px;margin-right:8px}
+#fallback em{color:#8fdbbe;font-style:normal}
+#fallback [data-loaded] label{border-style:solid;border-color:#38836e}
+#fallback+ .stage{margin-top:0}
+@media(max-width:850px){.brand{font-size:10px}.modes button{font-size:12px;padding:0 7px}.label{padding:8px;font-size:13px}#turns{gap:3px}
+.toolbar{padding:12px}.info,footer{flex-wrap:wrap;gap:6px}.control{gap:8px}.info span:last-child{font-size:12px}}
+@media(max-width:680px){header{flex-wrap:wrap}.stage{grid-template-columns:1fr;margin-top:12px;gap:6px}.brand{display:none}header .modes{padding:2px}h1{font-size:22px}.label{min-height:30px;padding:5px 9px}.modes button{min-height:28px}.wipe .label{display:block}.wipe .label strong{font-size:11px}.wipe time{font-size:11px}#turns{grid-template-columns:repeat(7,1fr);gap:5px}#loc{order:-1;width:100%}.control button{min-height:33px;padding:0 9px}#stamp{font-size:12px}#rate{padding:0 5px}#rail{margin:13px 0}.info span:last-child{display:none}}
+@media(max-height:650px) and (min-width:681px){main{padding-top:10px}.stage{margin:10px 0 8px}h1{font-size:26px}.brand{display:none}.label{padding:5px 10px}.toolbar{padding:10px 14px}.info{margin:8px 0 0}#rail{margin:11px 0}.stage.wipe{width:min(94vh,100%)}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div><div class="brand">MOTORBIKE MANAGER</div><h1>Jerez <small>Ángel Nieto</small></h1></div>
+ <select id="hitos" aria-label="Saltar a una referencia visual" disabled>
+   <option value="" selected disabled>Referencias visuales</option>
+   <option value="1.11">Ovni y línea a cuadros</option>
+   <option value="10.68">Pórtico de Michelin</option>
+   <option value="32.76">Sol en Sito Pons</option>
+   <option value="41.48">Frenada de Pedrosa</option>
+   <option value="80.65">Tribuna de Crivillé</option>
+   <option value="93.42">Torre de Lorenzo</option>
+ </select>
+ <div class="modes" role="group" aria-label="Comparación">
+  <button id="pair" aria-pressed="true">Lado a lado</button><button id="wipe" aria-pressed="false">Superponer</button>
+ </div>
+</header>
+<section id="fallback">
+ <p>Selecciona las dos grabaciones. El navegador las reproduce en este equipo. <em>Los archivos permanecen en local.</em></p>
+ <div class="sources">
+  <div id="miss-ref"><label>Vuelta de Alex Lowes · WorldSBK, octubre de 2026<input type="file" id="open-ref" accept="video/mp4,video/webm"></label></div>
+  <div id="miss-game"><label>Vuelta a bordo del juego · 1:40<input type="file" id="open-game" accept="video/mp4"></label></div>
+ </div>
+</section>
+<section class="stage" id="stage">
+ <div class="pane"><div class="label"><strong>Alex Lowes</strong><time id="clock-ref"></time></div><video muted playsinline preload="auto" id="ref" aria-label="Referencia a bordo"></video></div>
+ <div class="pane"><div class="label"><strong>Motorbike Manager</strong><time id="clock-game"></time></div><video muted playsinline preload="auto" id="game" aria-label="Vuelta del juego"></video></div>
+ <input id="divider" aria-label="Desplazar separación" type="range" min="0" max="100" value="50">
+</section>
+<section class="toolbar">
+ <div class="control">
+  <div class="transport">
+   <button id="play" aria-label="Reproducir" title="Espacio" disabled><svg viewBox="0 0 20 20"><path d="M4 2L18 10L4 18Z"/></svg></button>
+   <button id="prev" aria-label="Retroceder un cuarto de segundo" title="−0,25 s" disabled><svg viewBox="0 0 20 20"><path d="M2 3H5V17H2ZM17 3L6 10L17 17Z"/></svg></button>
+   <button id="next" aria-label="Avanzar un cuarto de segundo" title="+0,25 s" disabled><svg viewBox="0 0 20 20"><path d="M15 3H18V17H15ZM3 3L14 10L3 17Z"/></svg></button>
+   <select id="rate" aria-label="Velocidad"><option value=".5">0,5×</option><option value=".75">0,75×</option><option value="1" selected>1×</option></select>
+  </div>
+  <div id="loc">Abre dos vídeos para comparar</div>
+  <time id="stamp"></time>
+ </div>
+ <input id="rail" type="range" min="0" max="99.98" step=".01" value="0" aria-label="Posición en la vuelta" disabled>
+ <nav id="turns" aria-label="Saltar a una curva"></nav>
+ <div class="info"><span id="hint"></span><span>Espacio · pausa &nbsp; ← → · 0,25 s</span></div>
+</section>
+<footer>
+ <div>Sincronización visual aproximada por tramos. La referencia adapta su velocidad a la vuelta de exhibición de 1:40.</div>
+ <a href="https://youtu.be/BxGieCeoT8s" target="_blank" rel="noreferrer">Vídeo de referencia ↗</a>
+ <a id="open3d" href="/?jerez" target="_blank" rel="noreferrer">Ver este punto en 3D ↗</a>
+</footer>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const game=$("game"),ref=$("ref"),rail=$("rail");
+const end=99.98;
+const anchors=[
+ [0,8.98],[1.39,10.36],[4.32,13.87],[6.98,16.76],[11.07,21.64],
+ [14.24,24.95],[16.35,27.56],[18.03,29.52],[20.44,32.27],[22.43,35.27],
+ [26.01,39.55],[27.99,41.45],[31.77,45.46],[35.64,49.57],[37.28,51.57],
+ [41.87,55.82],[43.95,58.93],[47.45,62.07],[51.15,66.84],[53.79,70.28],
+ [56.73,73.30],[61.06,78.58],[65.88,83.66],[69.24,87.33],[71.26,89.67],
+ [72.92,91.74],[77,95.94],[80.44,99.94],[82.54,102.8],[84.14,104.64],
+ [86.84,108.23],[88.71,110.47],[91.95,114.02],[93.33,115.91],[95.43,117.51],[97.98,120.04],[100,122.25]
+];
+const markers=[
+ [0,"Recta de meta","Pasarela de boxes, ventanas del ovni y los dos apoyos perforados."],
+ [6.98,"Expo 92","Compara cómo termina la franja azul al coronar la subida."],
+ [14.24,"Michelin","Observa el pórtico de entrada y las carpas blancas a la salida."],
+ [18.03,"Curva 3","Observa el piano interior y la vista de los edificios de boxes."],
+ [22.43,"Curva 4","Busca la torre a lo lejos y la posición de la moto sobre el piano."],
+ [31.77,"Sito Pons","Observa la ladera de la izquierda y el cambio de rasante al salir."],
+ [47.45,"Dani Pedrosa","Compara la longitud de la frenada y la extensión de la grava."],
+ [53.79,"Curva 7","Fíjate en la inclinación a izquierdas y la apertura hacia el piano exterior."],
+ [61.06,"Aspar","Sigue la curva larga y observa dónde vuelve a levantarse la moto."],
+ [69.24,"Ángel Nieto","Compara las referencias de frenada y el primer giro a derechas."],
+ [72.92,"Peluqui","Observa la salida del segundo giro y la ladera exterior."],
+ [80.44,"Álex Crivillé","Busca el rótulo de la tribuna blanca frente al piano interior."],
+ [84.14,"Ferrari","Compara la velocidad del cambio de apoyo y el lateral del paddock."],
+ [91.95,"Jorge Lorenzo","Busca la torre, el pórtico de Andalucía y la franja verde de la derecha."]
+];
+const fmt=t=>Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0")+"."+String(Math.floor(t*100+.00001)%100).padStart(2,"0");
+const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+function mapped(t){
+ let i=1;
+ while(i<anchors.length-1 && t>anchors[i][0])i++;
+ const [a,x]=anchors[i-1],[b,y]=anchors[i];
+ const slope=(y-x)/(b-a);
+ return [x+slope*(t-a),slope];
+}
+let ready=false,running=false,loop=0,section=-1;
+const buttons=markers.map(([at,name],i)=>{
+ const b=document.createElement("button");
+ b.textContent=i||"Meta";b.title=name;b.disabled=true;
+ b.setAttribute("aria-label",i?"Curva "+i+" · "+name:name);
+ b.onclick=()=>seek(Math.max(0,at-1.42));
+ $("turns").append(b);
+ return b;
+});
+const starts=[0,3.7,10.64,16.46,20.26,28.69,43.73,51.37,57.99,65.98,71.17,77.94,82.43,88.13];
+function show(t){
+ const i=t>95.76?0:t>=36.13&&t<43.73?14:starts.findLastIndex(at=>t>=at);
+ if(section!==i){
+   section=i;
+   const [,name,detail]=i===14?[0,"Recta de atrás","Compara el descenso, el pórtico de Andalucía y la distancia al cartel de 200 m."]:markers[i];
+   $("loc").innerHTML=(i&&i<14&&!name.startsWith("Curva ")? "<i>C"+i+"</i>":"")+name;
+   $("hint").textContent=detail;
+   buttons.forEach((b,j)=>b.setAttribute("aria-current",String(i===j)));
+ }
+ rail.value=t;rail.style.setProperty("--progress",t+"%");
+ $("clock-game").textContent=fmt(t);
+ $("clock-ref").textContent=fmt(ref.currentTime);
+ $("stamp").textContent=fmt(t)+" / 1:40";
+ $("open3d").href="/?jerez&cam=onboard&solo&piloto=73&t="+t.toFixed(3);
+}
+function seek(t){
+ if(!ready)return;
+ t=clamp(t,0,end);
+ game.currentTime=t;
+ ref.currentTime=mapped(t)[0];
+ show(t);
+}
+function tick(){
+ if(!running)return;
+ const t=game.currentTime;
+ if(t>=end || game.ended){pause();seek(end);return;}
+ const [target,slope]=mapped(t),error=target-ref.currentTime;
+ const base=Number($("rate").value);
+ if(Math.abs(error)>.22 && !ref.seeking)ref.currentTime=target;
+ const adjust=base*slope+clamp(error*1.5,-.14,.14);
+ if(Math.abs(ref.playbackRate-adjust)>.018)ref.playbackRate=clamp(adjust,.25,2.25);
+ show(t);loop=requestAnimationFrame(tick);
+}
+function pause(){
+ running=false;cancelAnimationFrame(loop);game.pause();ref.pause();
+ $("play").setAttribute("aria-label","Reproducir");
+ $("play").querySelector("path").setAttribute("d","M4 2L18 10L4 18Z");
+}
+async function toggle(){
+ if(!ready)return;
+ if(running){pause();seek(game.currentTime);return;}
+ if(game.currentTime>=end-.02)seek(0);
+ game.playbackRate=Number($("rate").value);
+ ref.playbackRate=mapped(game.currentTime)[1]*game.playbackRate;
+ try{
+   running=true;
+   $("play").setAttribute("aria-label","Pausar");
+   $("play").querySelector("path").setAttribute("d","M4 2H8V18H4ZM12 2H16V18H12Z");
+   await Promise.all([game.play(),ref.play()]);
+   if(running)tick();
+ }catch(e){if(running){pause();$("hint").textContent="La reproducción se ha interrumpido. Pulsa Reproducir de nuevo.";}}
+}
+function nudge(v){pause();seek(game.currentTime+v);}
+function layout(wipe){
+ $("stage").classList.toggle("wipe",wipe);
+ $("pair").setAttribute("aria-pressed",String(!wipe));
+ $("wipe").setAttribute("aria-pressed",String(wipe));
+}
+$("open3d").onclick=()=>{if(running){pause();seek(game.currentTime);}};
+$("hitos").onchange=e=>{
+  pause();
+  seek(Number(e.target.value));
+  e.target.value="";
+};
+$("pair").onclick=()=>layout(false);
+$("wipe").onclick=()=>layout(true);
+$("divider").oninput=e=>$("stage").style.setProperty("--divider",e.target.value+"%");
+$("rate").onchange=()=>{game.playbackRate=Number($("rate").value);};
+$("play").onclick=toggle;
+$("prev").onclick=()=>nudge(-.25);
+$("next").onclick=()=>nudge(.25);
+rail.oninput=()=>seek(Number(rail.value));
+window.addEventListener("keydown",e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||!ready||e.target.matches("select,input"))return;
+ if(e.code==="Space"){e.preventDefault();toggle();}
+ if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();nudge((e.key==="ArrowLeft"?-1:1)*(e.shiftKey?2:.25));}
+});
+function enable(ok){
+ ready=ok;
+ for(const el of [rail,$("hitos"),$("play"),$("prev"),$("next"),...buttons])el.disabled=!ok;
+}
+for(const v of [game,ref]){
+ const input=$("open-"+v.id),missing=$("miss-"+v.id);
+ v.addEventListener("loadedmetadata",()=>{
+   if(Math.abs(v.duration-(v===game?100:127.2))>1.5){
+     pause();enable(false);
+     delete missing.dataset.loaded;
+     $("loc").textContent=v===game?"Elige la vuelta del juego de 1:40":"Elige la referencia completa de 2:07";
+     return;
+   }
+   missing.dataset.loaded="true";
+   if($("miss-ref").dataset.loaded && $("miss-game").dataset.loaded){
+     enable(true);$("fallback").hidden=true;
+     seek(.42);
+   }
+ });
+ v.addEventListener("error",()=>{
+   pause();enable(false);
+   $("fallback").hidden=false;delete missing.dataset.loaded;
+   section=-1;$("loc").textContent="Revisa el formato de los vídeos";
+ });
+ input.onchange=()=>{
+   if(!input.files.length)return;
+   pause();enable(false);delete missing.dataset.loaded;
+   if(v.src.startsWith("blob:"))URL.revokeObjectURL(v.src);
+   v.src=URL.createObjectURL(input.files[0]);
+ };
+}
+window.addEventListener("pagehide",e=>{
+  if(!e.persisted)for(const v of [game,ref])if(v.src.startsWith("blob:"))URL.revokeObjectURL(v.src);
+});
+</script>
+</body>
+</html>

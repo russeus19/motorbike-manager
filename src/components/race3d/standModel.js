@@ -81,7 +81,7 @@ export function readStands(record, model) {
 
 // El público y las butacas comparten una textura por combinación de color
 // y ocupación. Los pasillos se separan físicamente al generar las filas.
-function audience(style) {
+export function audience(style) {
   const canvas=document.createElement("canvas");
   canvas.width=1024;canvas.height=512;
   const c=canvas.getContext("2d");

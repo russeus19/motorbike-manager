@@ -20,7 +20,7 @@ function surface([x,y,z,h,w,a,occlusion=1],u,s,k=1,raise=0) {
     occlusion*(z ? 1-.34*Math.max(0,-outward)**2 : 1)];
 }
 
-function pattern(g,studio) {
+function pattern(g,studio,edition) {
   const {detail}=g;
   const scale=studio?3:1;
   function skin(grid,material,s=1,closed=false) {
@@ -52,7 +52,7 @@ function pattern(g,studio) {
     }));
     for(let i=1;i<layers.length;i++) skin([rings[i-1],rings[i]],layers[i][2],s,true);
   }
-  return {g,studio,detail,scale,skin,suit,plate};
+  return {g,studio,detail,scale,skin,suit,plate,edition};
 }
 
 // De la cadera al cuello. Las dos últimas cotas son la altura añadida en la
@@ -85,8 +85,8 @@ function backPoint(row,u) {
   return point;
 }
 
-function torso({g,suit,detail,scale},numbers) {
-  g.pose(x=>.073+.081*clip((x+.355)/.41));
+function torso({g,suit,detail,scale,edition},numbers) {
+  g.pose(x=>.073+(edition?.104:.081)*clip((x+.355)/.41));
   // Una sola superficie de cuero desde la pelvis hasta la nuca. La joroba
   // sigue las mismas deformaciones de frenada e inclinación que los hombros.
   const rows=detail ? curve(spine,scale) : spine.filter((_,i)=>i%2===0||i===13||i===17||i===spine.length-1);
@@ -108,7 +108,8 @@ function arm(p,s) {
   const {g,suit,detail,plate}=p;
   const shoulder=y=>clip((y-.79)/.252);
   g.joint?.("arm",s);
-  g.pose((x,y)=>.048+.106*shoulder(y),(x,y)=>s*.069*(1-shoulder(y)));
+  const offset=p.edition?.058:.048, slide=p.edition?.086:.069;
+  g.pose((x,y)=>offset+((p.edition?.177:.154)-offset)*shoulder(y),(x,y)=>s*slide*(1-shoulder(y)));
   suit("arm",[
     [61,1149,155,4,9,-96],[63,1139,171,48,57,-95],[63,1112,179,73,71,-94],
     [59,1072,188,86,83,-98],[54,1034,194,81,81,-99],[48,995,201,73,72,-99],
@@ -122,9 +123,17 @@ function arm(p,s) {
     ],.8,10);
     plate(s,[68,1098,270],41,16,-14,5,[[1,-6],[.91,2,carbon],[0,5,silver]],.69);
   }
+  if(p.edition && p.studio){
+    // Tornillos avellanados, ventilación del hombro y ribete bajo la copa.
+    for(const x of [38,96])plate(s,[x,1098-.25*(x-68),274],4,4,0,4,
+      [[1,-2],[.86,1,silver],[.49,1.3,graphite],[0,.6,black]],1,6);
+    for(let i=0;i<4;i++)plate(s,[39+13*i,1075-i*2.7,270],3,7,-24,4,
+      [[1,-3],[.85,1.8,pad],[0,2.2,black]],.82,5);
+    plate(s,[59,1048,269],38,5,-12,7,[[1,-9],[.95,1,black],[0,2,silver]],.68);
+  }
   g.joint?.("forearm",s);
   const wrist=x=>clip((.211-x)/.191);
-  g.pose(x=>.048*wrist(x),x=>s*.069*wrist(x));
+  g.pose(x=>offset*wrist(x),x=>s*slide*wrist(x));
   suit("sleeve",[
     [-43,791,279,3,11,5,.82],[-25,792,279,42,48,6],[-1,792,279,56,59,7],
     [30,795,277,59,62,10],[70,801,277,62,63,12],[105,808,276,61,60,15],
@@ -134,10 +143,15 @@ function arm(p,s) {
   if(detail) {
     plate(s,[17,795,334],51,33,8,-13,[[1,-17],[.91,0,hide],[.72,7,silver],[0,11,graphite]],.9,12);
   }
+  if(p.edition && p.studio){
+    plate(s,[18,795,344],24,13,9,-11,[[1,-3],[.97,1,black],[0,1.7,carbon]],.67);
+    for(const dx of [-13,-6,1,8,15])plate(s,[18+dx,795,346+dx*.13],1.7,8,-22,-12,
+      [[1,-1],[0,.94,silver]],.84,4);
+  }
   glove(p,s);
 }
 
-function glove({g,suit,plate,detail,studio},s) {
+function glove({g,suit,plate,detail,studio,edition},s) {
   g.pose();
   suit("glove",[
     [173,833,268,49,54,19],[182,838,268,56,57,20],[207,853,269,51,54,22],
@@ -147,6 +161,17 @@ function glove({g,suit,plate,detail,studio},s) {
   ],s,8,.79,hide);
   if (!detail) return;
   plate(s,[210,850,320],31,21,25,-4,[[1,-8],[.91,0,carbon],[0,4,white]],.68,6);
+  if(edition && studio){
+    // Puño con ajuste de velcro y nudillos rígidos sobre el dorso del guante.
+    plate(s,[242,868,316],12,23,21,6,[[1,-9],[.94,1,black],[.76,3,white],[0,5,pad]]);
+    for(let i=0;i<4;i++){
+      const x=332-i*9, y=922-i*.4, z=244+22*i;
+      suit(null,[[x-13,y-5,z,4,6,4],[x,y,z,13,10,0],[x+10,y-2,z,7,7,-24],
+        [x+14,y-6,z,3,4,-35]],s,5,.9,carbon);
+    }
+    for(const x of [286,296,306])plate(s,[x,890,319+(x-286)*.31],2.7,12,22,-11,
+      [[1,-5],[.82,2,graphite],[0,3,white]],.68,6);
+  }
   // Cada dedo se cierra sobre el eje real del semimanillar.
   for(let i=0;i<4;i++) {
     const t=.195+.198*i, x=370-64*t,y=894-26*t,z=221+114*t;
@@ -185,11 +210,19 @@ function leg(p,s) {
     plate(s,[-29,646,310],81,66,-31,17,[[1,-27],[.96,-2,hide],[.78,10,graphite],[.69,11,hide],[0,14,pad]],.88,12);
     plate(s,[-41,627,323],64,42,-37,14,[[1,-7],[.96,6,carbon],[.85,10,black],[.64,15,pad],[0,18,graphite]],.97,16);
   }
+  if(p.edition && p.studio){
+    for(let i=0;i<5;i++){
+      const t=i-2;
+      plate(s,[-40+t*11,627-t*8,340-t*2.6],2.3,13,-37,14,[[1,-2],[0,1.4,black]],.71,5);
+    }
+    for(const x of [-318,-225])plate(s,[x,514+.46*(x+266),292],4,4,0,2,
+      [[1,-4],[.93,2,silver],[0,2.5,black]],1,5);
+  }
   g.joint?.("boot",s);
   boot(p,s);
 }
 
-function boot({g,suit,plate,skin,detail,scale},s) {
+function boot({g,suit,plate,skin,detail,scale,edition,studio},s) {
   g.pose();
   // La parte delantera de la suela descansa a 394 mm sobre la estribera.
   const rows=suit("boot",[
@@ -201,12 +234,19 @@ function boot({g,suit,plate,skin,detail,scale},s) {
   if(!detail) return;
   plate(s,[-358,485,280],43,40,4,0,[[1,-15],[.93,2,hide],[.81,5,white],[.47,7,pad],[0,10,black]],.92,12);
   plate(s,[-201,390,283],36,13,-21,9,[[1,-14],[.92,0,black],[0,4,silver]]);
+  if(edition && studio){
+    plate(s,[-359,485,291],10.5,10.5,4,0,[[1,-2],[.94,1,silver],[.6,2,pad],[0,2,black]],1,8);
+    for(let i=0;i<5;i++)plate(s,[-304+9*i,459-3*i,280],3,14,-24,-4,
+      [[1,-6],[.91,2,graphite],[0,4,white]],.79,4);
+    for(const dx of [-18,18])plate(s,[-201+dx,390-dx*.4,287],3,3,0,9,
+      [[1,-4],[.95,1.6,silver],[0,1.8,black]],1,5);
+  }
   skin(rows.slice(scale,-scale).map(row=>arc(3*scale,t=>
     surface(row,(124+112*t)*rad,s,.73,5))),hide,s);
 }
 
-export function grandPrixRider(g,{studio=false,numbers=true}={}) {
-  const p=pattern(g,studio);
+export function grandPrixRider(g,{studio=false,numbers=true,edition=false}={}) {
+  const p=pattern(g,studio,edition);
   g.joint?.("torso");
   torso(p,numbers);
   for(const s of side) {

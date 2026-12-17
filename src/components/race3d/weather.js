@@ -83,7 +83,7 @@ export function addWeather(scene, model, road) {
     const dt = props.paused || last == null ? 0 : Math.min(.1, Math.max(0, (now - last) / 1000));
     last = now;
     time += dt;
-    const blend = (from, to) => from == null || Math.abs(to - from) < .001 ? to : THREE.MathUtils.damp(from, to, 3, dt);
+    const blend = (from, to) => from == null || props.instantWeather || Math.abs(to - from) < .001 ? to : THREE.MathUtils.damp(from, to, 3, dt);
     water = blend(water, props.water ?? (props.isWet ? 1 : 0));
     intensity = blend(intensity, props.rain ?? (props.isWet ? 1 : 0));
     road.setWet(water, intensity, time);
@@ -120,7 +120,8 @@ export function addWeather(scene, model, road) {
         const width = (.39 + 2.55 * age) * (.56 + sizeM);
         const drift = (i % 2 ? -1 : 1) * width * (.2 + .08 * Math.sin(i * 7.43 + age * 4.1));
         const [x, z] = pointAt(model, f - behind / lengthM, (r.lateralM || 0) + drift);
-        puff.position.set(x * metersPerUnit, .17 + width * (.17 + .045 * Math.sin(9 * i)), z * metersPerUnit);
+        const ground = model.height?.(f - behind / lengthM) ?? 0;
+        puff.position.set(x * metersPerUnit, ground + .17 + width * (.17 + .045 * Math.sin(9 * i)), z * metersPerUnit);
         const fade = 1 - THREE.MathUtils.smoothstep(age, .49, 1);
         puff.scale.set(width * fade, width * .64 * fade, 1);
         puff.updateMatrix();

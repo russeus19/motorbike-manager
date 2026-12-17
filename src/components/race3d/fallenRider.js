@@ -172,8 +172,8 @@ export function fallingPair(scene, source, shadeMap) {
   group.add(bikeMesh, riderMesh, shadows);
   const mat = new THREE.Matrix4(), angles = new THREE.Euler(0, 0, 0, "YXZ");
   const shadow = new THREE.Object3D();
-  function shade(i, x, z, yaw, size, width) {
-    shadow.position.set(x, .054, z);
+  function shade(i, x, z, yaw, size, width, elevation = 0) {
+    shadow.position.set(x, elevation + .054, z);
     shadow.rotation.y = -yaw;
     shadow.scale.set(size, 1, width);
     shadow.updateMatrix();
@@ -187,7 +187,7 @@ export function fallingPair(scene, source, shadeMap) {
     mat.setPosition(bike.x, height, bike.z);
     display(bikeMesh, mat, entry, bike.spin, 0);
     const shift = .48 * Math.sin(bike.roll);
-    shade(0, bike.x - shift * Math.sin(bike.yaw), bike.z + shift * Math.cos(bike.yaw), bike.yaw, 1.14, .45 + .22 * Math.abs(shift));
+    shade(0, bike.x - shift * Math.sin(bike.yaw), bike.z + shift * Math.cos(bike.yaw), bike.yaw, 1.14, .45 + .22 * Math.abs(shift), bike.elevation);
 
     pose(event);
     mat.makeRotationFromEuler(angles.set(body.roll, -body.yaw, body.pitch, "YXZ"));
@@ -195,12 +195,12 @@ export function fallingPair(scene, source, shadeMap) {
     const ground = support(riderMesh, mat) + body.floor;
     const rebound = site.high && body.time > 1.035 && body.time < 1.32
       ? .108 * Math.sin((body.time - 1.035) * 11) : 0;
-    const y = Math.max(ground + rebound, .04 + Math.cos(launch) + body.flight);
+    const y = Math.max(ground + rebound, .04 + Math.cos(launch) + body.flight + (body.elevation || 0));
     const offset = (1 - body.open) * Math.sin(bike.roll) * (site.high ? 1 : 1 - .42 * body.open);
     const x = body.x - offset * Math.sin(bike.yaw), z = body.z + offset * Math.cos(bike.yaw);
     mat.setPosition(x, y, z);
     display(riderMesh, mat, entry, 0, 0);
-    shade(1, x, z, body.yaw, .91, .44);
+    shade(1, x, z, body.yaw, .91, .44, body.elevation);
     shadows.instanceMatrix.needsUpdate = true;
   }
   return { group, draw };

@@ -7,7 +7,7 @@ const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 // Proyectar los extremos en los ejes de la cámara permite encajar el circuito
 // en el rectángulo libre, también cuando el muro de boxes ocupa el lado derecho.
-function overview(model, layout, height, pit) {
+export function overview(model, layout, height, pit) {
   const { freeW, freeH } = layout;
   const scale = model.metersPerUnit;
   const pitch = (freeH > freeW ? 61 : 49) * RAD;
@@ -39,7 +39,7 @@ function overview(model, layout, height, pit) {
   return { x, z, y: 0, yaw, pitch, distance, fov, zoom: 1 };
 }
 
-function setView(camera, pose, size, layout) {
+export function setView(camera, pose, size, layout) {
   const { x, z, y, yaw, pitch, distance, fov } = pose;
   const { ins, freeW, freeH } = layout;
   const arm = distance * Math.cos(pitch);

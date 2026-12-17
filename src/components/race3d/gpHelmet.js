@@ -14,9 +14,9 @@ const profile=[
   [148,-10,41,37,0,0],[152,-10,1,1,0,0],
 ];
 
-export function integralHelmet({g,skin,detail,scale}) {
-  g.pose(.207);
-  const a=-.455, ca=Math.cos(a),sa=Math.sin(a);
+export function integralHelmet({g,skin,detail,scale,edition,studio}) {
+  g.pose(edition?.235:.207);
+  const a=edition?-.207:-.455, ca=Math.cos(a),sa=Math.sin(a);
   const place=(x,y,z,shade=1)=>[225+x*ca-y*sa,1142+y*ca+x*sa,z,shade];
   const rows=curve(profile,scale);
   const point=([y,x,l,w,d,b],az,offset=0)=>{
@@ -64,6 +64,14 @@ export function integralHelmet({g,skin,detail,scale}) {
       arc(rows[start*scale+i],lo*s,hi*s,n,offset)) ,mat,-s);
   }
   for(const s of [-1,1]) {
+    if(edition && studio){
+      // Carenado de las entradas superiores, tiradores y soporte del tear-off.
+      insert(s,10,[[11,22],[10,26],[14,26],[22,27]],carbon,4.4,3);
+      insert(s,10,[[13,21],[14,23],[16,23]],black,5.7,3);
+      insert(s,6,[[54,55],[64,66],[64,67]],silver,4.9,1);
+      const rivet=arc(profile[7],s*62,s*68,4,5.6);
+      skin([rivet,rivet.map(([x,y,z])=>[x+1,y+7,z])],black,-s);
+    }
     // Bordes del visor, canales de la barbilla y extractores de la calota.
     insert(s,2,[[26,33],[50,68],[64,75],[66,71]],paint,3,2);
     insert(s,2,[[43,56],[68,103],[95,107],[96,101]],carbon,4.4,4);

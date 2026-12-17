@@ -72,6 +72,7 @@ function cornerAngle(model, i) {
 }
 
 function lean(model, row) {
+  if (model.lean) return model.lean(row);
   if (row.status !== "running" || row.pitBlend) return 0;
   const progress = row.trackProgress ?? row.progress;
   const f = ((progress % 1 + 1) % 1) * model.n;
@@ -82,13 +83,26 @@ function lean(model, row) {
 const helmetPaint = [0xffc124, 0x15dfed, 0xf6f7fa, 0xff5427, 0xc3f334, 0xff4090, 0x48a4ff];
 
 export function addRiders(scene, model, roster, shadeMap = null, category) {
-  const [distant, close, setNumber] = createBikes(roster, category);
+  const kit=model.raceKit;
+  const [distant, close, setNumber,hero] = createBikes(roster, category, kit);
+  const levels=hero?[distant,close,hero]:[distant,close];
+  const lenses=[];
+  if (model.height) {
+    for (const mesh of levels) {
+      mesh.castShadow = mesh.receiveShadow = true;
+      model.fitBike?.(mesh.geometry, mesh !== distant);
+      if(kit && mesh!==distant)lenses.push(kit.screen(mesh));
+    }
+  }
   const posture = ridingProfile(model), riding = new THREE.Vector3();
   // Con radios de 33 y 31 cm ambas ruedas repiten su fase cada 31 vueltas traseras.
   const spinPeriod = 2 * Math.PI * 31;
   const shadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 3.4).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: shadeMap, color: 0x080e17, transparent: true, opacity: 0.84, depthWrite: false }), roster.length);
-  const batches = [distant, close, shadow];
+  const contacts = kit ? new THREE.InstancedMesh(shadow.geometry,shadow.material,2*roster.length) : null;
+  if(contacts)contacts.name="Contactos de los neumáticos";
+  const batches = [...levels, shadow];
+  if(contacts)batches.push(contacts);
   for (const batch of batches) {
     batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     batch.frustumCulled = false;
@@ -97,8 +111,8 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
   const entries = new Map(roster.map((row, i) => {
     const sign = badge(row, image => setNumber(i, image));
     scene.add(sign.sprite);
-    const color = new THREE.Color(row.info.teamColor || "#888888");
-    const helmet = new THREE.Color(helmetPaint[Math.abs(parseInt(row.info.number, 10) || i) % helmetPaint.length]);
+    const color = new THREE.Color(kit?.bikeColor(row.info) || row.info.teamColor || "#888888");
+    const helmet = new THREE.Color(kit?.capColor(row.info) || helmetPaint[Math.abs(parseInt(row.info.number, 10) || i) % helmetPaint.length]);
     return [row.id, { ...sign, i, color, helmet, sponsor: close.material.userData.sponsorSlots[i] }];
   }));
   const ordered = new Array(roster.length);
@@ -143,7 +157,8 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
     for (const pair of pairs) pair.group.visible = false;
     if (incidentsNow.size && !effects) effects = incidentEffects(scene, model);
     effects?.(incidentsNow, camera, size);
-    distant.count = close.count = 0;
+    for(const level of levels)level.count=0;
+    if(contacts)contacts.count=0;
     if (focusId != null) frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const row of rows) ordered[entries.get(row.id).i] = row;
     for (const raw of ordered) {
@@ -155,8 +170,10 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
       const x = event ? event.bike.x : row.x * model.metersPerUnit;
       const z = event ? event.bike.z : row.y * model.metersPerUnit;
       const out = row.status === "crashed", player = playerRiderIds.includes(row.id);
-      const yaw = event ? -event.bike.yaw : -riderAngle(model, row) * Math.PI / 180;
-      const distance = -eye.set(x, 0, z).applyMatrix4(camera.matrixWorldInverse).z;
+      const yaw = event ? -event.bike.yaw : -(model.heading?.(row) ?? riderAngle(model, row) * Math.PI / 180);
+      const y = event ? model.ground?.(x, z) ?? 0 : model.height?.(row.trackProgress) ?? 0;
+      const grade = event ? 0 : model.grade?.(row.trackProgress) ?? 0;
+      const distance = -eye.set(x, y, z).applyMatrix4(camera.matrixWorldInverse).z;
       const mpp = px * Math.max(0.1, distance);
       // Las coordenadas y el rumbo se leen siempre del mismo fotograma que en 2D.
       // Solo la geometría cercana recibe el detalle de frenos, aletas y equipación.
@@ -169,7 +186,7 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
       entry.cooling = row.status === "finished";
       entry.x = x;
       entry.z = z;
-      bounds.center.set(x, .68, z);
+      bounds.center.set(x, y + .68, z);
       bounds.radius = fallen ? 7 : 1.6;
       const cleared = event && event.age > 6 && row.id !== focusId;
       const visible = !cleared && (focusId == null || (distance < 550 && frustum.intersectsSphere(bounds)));
@@ -178,11 +195,15 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
         pair.draw(event, entry);
         pairCount++;
       } else if (visible && !fallen) {
-        const batch = focusId != null && distance > 0 && mpp < 0.035 ? close : distant;
+        const detailLimit = !model.height ? .035 : row.id === focusId ? .027 : props.lightweight ? .008 : .0125;
+        const featured=hero && !props.lightweight && row.id===focusId && distance>0 && mpp<.0074;
+        const batch = featured ? hero : focusId != null && distance > 0 && mpp < detailLimit ? close : distant;
         const slot = batch.count++;
         const tilt = event ? event.bike.roll : lean(model, row);
-        transform.position.set(x, out && !event ? 0.29 : 0.03 + 0.1 * (1 - Math.cos(tilt)), z);
-        transform.rotation.set(out && !event ? 1.47 : tilt, yaw, 0, "YXZ");
+        const contact = !out && model.tyreContact?.(tilt, batch !== distant);
+        const rise = contact ? contact.rise : out && !event ? 0.29 : 0.03 + 0.1 * (1 - Math.cos(tilt));
+        transform.position.set(x, y + rise, z);
+        transform.rotation.set(out && !event ? 1.47 : tilt, yaw, grade + (contact ? contact.pitch : 0), "YZX");
         transform.scale.setScalar(1);
         transform.updateMatrix();
         batch.setMatrixAt(slot, transform.matrix);
@@ -190,13 +211,28 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
         const spin = (event ? event.bike.spin : entry.spin) % spinPeriod;
         const attributes = batch.geometry.attributes;
         posture(row, tilt, riding);
-        attributes.riding.setXYZ(slot, riding.x, riding.y, batch === close ? entry.sponsor : 0);
+        attributes.riding.setXYZ(slot, riding.x, riding.y, batch !== distant ? entry.sponsor : 0);
         attributes.motion.setXYZ(slot, spin, tilt / 0.85, i);
         attributes.helmetColor.setXYZ(slot, helmet.r, helmet.g, helmet.b);
+        if(contacts && contact && distance<80){
+          // Huella de contacto en el hombro interior. Se mantiene pequeña
+          // al tumbar y acompaña a las dos ruedas en cambios de rasante.
+          transform.rotation.set(0,yaw,grade,"YZX");
+          for(let k=0;k<2;k++){
+            const along=(k===0?-.72:.72)*Math.cos(grade);
+            const side=(k===0?.105:.061)*Math.sin(tilt*1.52)*Math.cos(tilt)*.92;
+            transform.position.set(x+Math.cos(yaw)*along+Math.sin(yaw)*side,
+              y+.013+along*Math.tan(grade),z-Math.sin(yaw)*along+Math.cos(yaw)*side);
+            transform.scale.set(.195,1,k===0?.092:.074);
+            transform.updateMatrix();
+            contacts.setMatrixAt(contacts.count++,transform.matrix);
+          }
+        }
       }
-      transform.position.set(x, 0.052, z);
-      transform.rotation.set(0, yaw, 0, "YXZ");
+      transform.position.set(x, y + 0.052, z);
+      transform.rotation.set(0, yaw, grade, "YZX");
       if (fallen || cleared) transform.scale.setScalar(0);
+      else if(kit)transform.scale.set(.92,1,.34);
       else transform.scale.set(1.15, 1, .42);
       transform.updateMatrix();
       shadow.setMatrixAt(i, transform.matrix);
@@ -204,8 +240,9 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
       // Mantener los dorsales legibles aunque la moto mida menos de un píxel.
       const near = mpp < 0.085;
       const width = (near ? 38 : size.w < 640 ? 17 : 26) * (player ? 1.12 : 1);
-      sprite.visible = !cleared && !fallen && distance > 0 && (focusId == null || distance < 240 || player || row.id === leaderId);
-      sprite.position.set(x, near ? 1.7 + width * mpp * 0.48 : 0.55, z);
+      const numbers = focusId == null || !props.mode || props.mode === "tactical";
+      sprite.visible = numbers && !cleared && !fallen && distance > 0 && (focusId == null || distance < 240 || player || row.id === leaderId);
+      sprite.position.set(x, y + (near ? 1.7 + width * mpp * 0.48 : 0.55), z);
       sprite.scale.setScalar(width * mpp);
       sprite.material.opacity = out ? 0.52 : row.status === "finished" ? 0.53 : 1;
       sprite.renderOrder = player ? 5 : row.id === leaderId ? 4 : out ? 2 : 3;
@@ -213,7 +250,7 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
       const mark = (o, radius) => {
         o.visible = sprite.visible;
         o.material.depthTest = near;
-        o.position.set(x, near ? 0.09 : 0.55, z);
+        o.position.set(x, y + (near ? 0.09 : 0.55), z);
         o.scale.setScalar(near ? radius * 2.45 : width * mpp * radius);
         if (near) o.rotation.set(-Math.PI / 2, 0, 0);
         else o.quaternion.copy(camera.quaternion);
@@ -229,7 +266,8 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
     }
     for (let i = active; i < halos.length; i++) halos[i].visible = false;
     for (const batch of batches) batch.instanceMatrix.needsUpdate = true;
-    for (const batch of [distant, close]) {
+    for(const lens of lenses)lens.count=lens.parent.count;
+    for (const batch of levels) {
       batch.visible = batch.count > 0;
       if (!batch.visible) continue;
       batch.instanceColor.needsUpdate = true;

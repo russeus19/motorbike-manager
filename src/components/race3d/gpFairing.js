@@ -283,7 +283,7 @@ export function fairing(g, numbers) {
   for (const s of pair) {
     // Las aristas, paredes y fondos de las salidas comparten el dibujo
     // con el carenado. Los huecos conservan su geometría y profundidad.
-    const printAt = sidePrint(s, [.215,.506,.422,13], [.16,.255,.58,11]);
+    const printAt = sidePrint(s, ...(g.decals || [[.215,.506,.422,13], [.16,.255,.58,11]]));
     fairSide(g,n,s,printAt);
     wing(g,s,upper);
     wing(g,s,lower,printAt);

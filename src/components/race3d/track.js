@@ -9,10 +9,22 @@ const HALF = TRACK_WIDTH / 2;
 
 // Imágenes locales con mipmaps. La escala grande permanece visible en el plano
 // general y la segunda capa aporta detalle cerca de la moto.
-export function loadTrackTextures() {
-  const loader = new THREE.TextureLoader();
-  function tile(url, repeat = 1) {
-    const map = loader.load(url.href);
+export function loadTrackTextures(whenReady) {
+  // El piloto de Jerez sincroniza el primer fotograma con estas seis imágenes.
+  // El resto de los circuitos mantiene la carga progresiva del juego.
+  const manager = whenReady ? new THREE.LoadingManager(whenReady) : undefined;
+  const loader = new THREE.TextureLoader(manager);
+  function tile(url, fallback, repeat = 1) {
+    const map = loader.load(url.href, undefined, undefined, whenReady && (() => {
+      // Si falla un recurso, el shader sigue recibiendo el tono medio de la superficie.
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = fallback;
+      ctx.fillRect(0, 0, 1, 1);
+      map.image = canvas;
+      map.needsUpdate = true;
+    }));
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     map.repeat.set(repeat, repeat);
@@ -20,12 +32,12 @@ export function loadTrackTextures() {
     return map;
   }
   return {
-    turf: tile(new URL("./textures/turf.webp", import.meta.url), 20),
-    detail: tile(new URL("./textures/meadow.webp", import.meta.url), 3200),
-    asphalt: tile(new URL("./textures/asphalt.webp", import.meta.url)),
-    canopy: tile(new URL("./textures/trees.webp", import.meta.url)),
-    shadeMap: tile(new URL("./textures/shade.webp", import.meta.url)),
-    mineral: tile(new URL("./textures/mineral.webp", import.meta.url)),
+    turf: tile(new URL("./textures/turf.webp", import.meta.url), "#527445", 20),
+    detail: tile(new URL("./textures/meadow.webp", import.meta.url), "#b9bda4", 3200),
+    asphalt: tile(new URL("./textures/asphalt.webp", import.meta.url), "#57585f"),
+    canopy: tile(new URL("./textures/trees.webp", import.meta.url), "#3755309e"),
+    shadeMap: tile(new URL("./textures/shade.webp", import.meta.url), "transparent"),
+    mineral: tile(new URL("./textures/mineral.webp", import.meta.url), "#cbcbcb"),
   };
 }
 

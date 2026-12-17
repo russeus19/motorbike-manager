@@ -6,7 +6,9 @@ const mix = (a, b, t) => a + (b - a) * t;
 const RAD = Math.PI / 180;
 
 // El límite de la grava y el muro se calcula igual para la malla y para las salidas.
-export function vergeAt({ n, signedCurvature: k }, i, sign) {
+export function vergeAt(model, i, sign) {
+  if (model.verge) return model.verge(i, sign);
+  const { n, signedCurvature: k } = model;
   const outside = sign * (k[i] + k[(i + 1) % n]) < 0 && sign * (k[i] + k[(i + n - 1) % n]) < 0;
   const runOff = outside ? Math.min(17, Math.max(0, Math.abs(k[i]) - .002) * 1500) : 0;
   return { runOff, offset: sign * (17 + runOff) };
@@ -158,6 +160,12 @@ export function incidentAt(model, site, age, tilt) {
   body.roll += roll * .09 * drag;
   body.yaw += roll * .42 * drag;
   bike.yaw -= sign * (high ? -1 : 1) * .32 * drag;
+  if (model.ground) {
+    for (const part of [bike, body]) {
+      part.elevation = model.ground(part.x, part.z);
+      part.floor += part.elevation;
+    }
+  }
   body.time = t;
   return { site, age, tilt, bike, body };
 }

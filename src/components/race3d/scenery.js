@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Dos planos cruzados para la vista lateral y una copa para el plano general.
 // Todos los árboles comparten una geometría, un atlas y una llamada de dibujo.
-function treeShape() {
+export function treeShape() {
   const side = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const top = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.69, 0);
   for (let i = 0; i < 4; i++) {

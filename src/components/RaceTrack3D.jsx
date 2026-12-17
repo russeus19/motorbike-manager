@@ -16,7 +16,9 @@ function disposeObjects(root, sharedMap = null) {
   const resources = new Set();
   root.traverse(object => {
     if (object.isInstancedMesh) resources.add(object);
+    if (object.shadow?.dispose) resources.add(object.shadow);
     if (object.geometry) resources.add(object.geometry);
+    if (object.customDepthMaterial) resources.add(object.customDepthMaterial);
     if (object.material) {
       resources.add(object.material);
       for (const map of [object.material.map, object.material.lightMap, object.material.bumpMap]) {
@@ -30,7 +32,7 @@ function disposeObjects(root, sharedMap = null) {
 
 /** Solo presentación. La simulación, el reloj del directo y el HUD viven en LiveRace. */
 export function RaceTrack3D(props) {
-  const { track, model, fill = false, header, category } = props;
+  const { track, model, fill = false, header, category, venue, lightweight } = props;
   const host = useRef(null);
   const latest = useRef(props);
   useLayoutEffect(() => { latest.current = props; });
@@ -38,7 +40,7 @@ export function RaceTrack3D(props) {
   useEffect(() => {
     const node = host.current;
     const canvas = document.createElement("canvas");
-    const options = { alpha: false, antialias: true, powerPreference: "high-performance" };
+    const options = { alpha: false, antialias: !lightweight, powerPreference: "high-performance" };
     let renderer;
     try {
       const context = canvas.getContext("webgl2", options);
@@ -52,20 +54,24 @@ export function RaceTrack3D(props) {
     node.appendChild(canvas);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera();
-    const textures = loadTrackTextures();
-    const road = addTrack(scene, model, textures, circuits?.[track.id]);
+    let ready = !venue;
+    const textures = loadTrackTextures(venue ? () => { ready = true; } : undefined);
+    const road = (venue?.addTrack || addTrack)(scene, model, textures, circuits?.[track.id], renderer);
     const weather = addWeather(scene, model, road);
-    const direct = createDirector(model, track, camera, road.updatePit);
+    const direct = (venue?.createDirector || createDirector)(model, track, camera, road.updatePit);
     const bikes = new THREE.Group();
     const signs = new THREE.Group();
     scene.add(bikes, signs);
     let roster = null, riders = null, ads = null;
     const size = { w: 0, h: 0 };
+    let lastProps;
     const resize = () => {
+      lastProps = null;
       const { width, height } = node.getBoundingClientRect();
       size.w = width;
       size.h = height;
-      if (width && height) {
+      if (road.resolution) road.resolution.size(width, height);
+      else if (width && height) {
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(width, height, false);
       }
@@ -75,10 +81,17 @@ export function RaceTrack3D(props) {
     window.addEventListener("resize", resize);
     resize();
 
-    let frame;
+    let frame, lastDraw = 0, changed = 0;
     function draw(now) {
       const current = latest.current;
-      if (size.w && size.h) {
+      if (current !== lastProps) changed = now;
+      // Una repetición pausada solo requiere repintar la llegada de texturas o un cambio de encuadre.
+      const idle = current.mode && current.paused && current.focusId != null && current.mode !== "tactical";
+      if (ready && size.w && size.h && (!idle || now - changed < 850 || now - lastDraw > 700)) {
+        const start = current.onFrame && performance.now();
+        road.resolution?.tick(now, current);
+        lastProps = current;
+        lastDraw = now;
         // Una misma parrilla puede cambiar de orden, de estado y de líder en cada fotograma.
         if (!roster || roster.size !== current.rows.length || current.rows.some(r => !roster.has(r.id))) {
           ads?.cancel();
@@ -90,12 +103,17 @@ export function RaceTrack3D(props) {
           riders = addRiders(bikes, model, current.rows, textures.shadeMap, category);
         }
         const incidents = riders.incidents(current);
-        const { pit, pose } = direct(current, size, now, incidents.get(current.focusId));
-        road.updateStandView?.(camera.position, pose);
+        // Durante la exportación, el paso de la lluvia y los indicadores se rige
+        // por el fotograma del vídeo aunque el equipo tarde más en dibujarlo.
+        const sceneTime = current.frameTimeMs ?? now;
+        const { pit, pose } = direct(current, size, sceneTime, incidents.get(current.focusId));
+        road.updateStandView?.(camera.position, pose, current);
         ads?.update(pit, camera);
-        weather.update(current, camera, size, pose, now);
-        riders.render(current, camera, size, pit, now, incidents);
+        weather.update(current, camera, size, pose, sceneTime);
+        road.light?.(camera, pose);
+        riders.render(current, camera, size, pit, sceneTime, incidents);
         renderer.render(scene, camera);
+        current.onFrame?.(now, renderer.info.render, canvas, performance.now() - start);
       }
       frame = requestAnimationFrame(draw);
     }
@@ -113,11 +131,12 @@ export function RaceTrack3D(props) {
       riders?.cancel();
       ads?.cancel();
       disposeObjects(scene);
+      if (venue) { textures.turf.dispose(); textures.detail.dispose(); textures.canopy.dispose(); }
       renderer.dispose();
       renderer.forceContextLoss();
       canvas.remove();
     };
-  }, [model, track, category]);
+  }, [model, track, category, venue, lightweight]);
 
   return (
     <div className={fill ? "absolute inset-0 overflow-hidden" : "relative w-full overflow-hidden"}
