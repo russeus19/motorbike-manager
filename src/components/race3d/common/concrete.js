@@ -2,7 +2,7 @@
 // dibujo agrupadas por sector. Las coordenadas de la cara están en metros
 // para mantener el grano y las juntas al cambiar el ancho de cada panel.
 export function finishConcrete(material,{mineral,detail},moisture){
-  material.customProgramCacheKey=()=>"valencia-muros";
+  material.customProgramCacheKey=()=>"circuito-muros";
   material.onBeforeCompile=shader=>{
     const params="varying vec3 panelUv;\n";
     shader.vertexShader=params+shader.vertexShader.replace("#include <begin_vertex>",`

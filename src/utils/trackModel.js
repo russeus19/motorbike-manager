@@ -266,7 +266,13 @@ export function pitLaneAtScale(model, ut) {
 /** Mantiene x e y de la simulación, incluidas parrilla, caída y vuelta de enfriamiento. */
 export function placeRider(model, r, pit) {
   if (!r.pitBlend || !pit) return r;
-  const [nx, ny] = smoothNormal(model, r.trackProgress ?? r.progress);
+  const f = r.trackProgress ?? r.progress;
+  if (pit.followRibbon) {
+    const [x0, y0] = pointAt(model, f);
+    const [x, y] = pointAt(model, f, pit.side * pit.off * model.metersPerUnit * r.pitBlend);
+    return { ...r, x: r.x + (x - x0), y: r.y + (y - y0) };
+  }
+  const [nx, ny] = smoothNormal(model, f);
   return { ...r, x: r.x + nx * pit.side * pit.off * r.pitBlend, y: r.y + ny * pit.side * pit.off * r.pitBlend };
 }
 

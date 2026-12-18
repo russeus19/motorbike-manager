@@ -1,0 +1,35 @@
+Motorbike Manager · Austin · Circuit of the Americas
+
+Geometría, terreno y recorrido
+Replanteo de la calzada y las instalaciones a partir del programa NAIP.
+Elevaciones de U.S. Geological Survey, 3D Elevation Program (3DEP).
+Datos transformados a un marco métrico local y suavizados para la conducción.
+La malla y la decoración se han modelado para el juego. No se distribuye
+la ortofoto. Es una interpretación visual, sin homologación del circuito.
+https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer
+https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer
+
+Referencias de pista
+Yamaha OnBoard, Austin 2015 · https://youtu.be/e2BUVl0k-aw
+https://circuitoftheamericas.com/blog/2024/2/20/all-about-the-cota-tower/
+https://www.motogp.com/en/calendar/2026/event/americas/8c83648e-8ec9-40f1-9ba0-b0f19883e7d7
+Las velocidades e inclinaciones se han estimado a partir del recorrido.
+La pintura Lone Star es original de Motorbike Manager.
+
+Recursos adaptados de Poly Haven (CC0)
+https://polyhaven.com/license
+Asphalt Track · Dimitrios Savva
+https://polyhaven.com/a/asphalt_track
+Stadium Limestone Gravel Floor · Dimitrios Savva
+https://polyhaven.com/a/stadium_limestone_gravel_floor
+Grass Ground · Charlotte Baglioni
+https://polyhaven.com/a/grass_ground
+Kloofendal 43d Clear (Pure Sky) · Greg Zaal
+https://polyhaven.com/a/kloofendal_43d_clear_puresky
+Kloppenheim 01 (Pure Sky) · Greg Zaal, Jarod Guest
+https://polyhaven.com/a/kloppenheim_01_puresky
+
+El material del asfalto, la grava y el césped combina canales de superficie derivados
+de los escaneos. El cielo emplea dos semiesferas reproyectadas y expuestas
+a partir de panorámicas HDR. Rótulos, estructuras y mobiliario modelados
+para Motorbike Manager. Las marcas pertenecen a sus titulares.

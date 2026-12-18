@@ -18,6 +18,7 @@ import { TyreDot } from "./TyreStrategy.jsx";
 
 const VIEW_KEY = "mbman-live-race-view";
 const Valencia3D = lazy(() => import("../components/race3d/valencia/Valencia3D.jsx").catch(() => ({ default: ViewUnavailable })));
+const Austin3D = lazy(() => import("../components/race3d/austin/Austin3D.jsx").catch(() => ({ default: ViewUnavailable })));
 const Goiania3D = lazy(() => import("../components/race3d/goiania/Goiania3D.jsx").catch(() => ({ default: ViewUnavailable })));
 const Buriram3D = lazy(() => import("../components/race3d/buriram/Buriram3D.jsx").catch(() => ({ default: ViewUnavailable })));
 const Jerez3D = lazy(() => import("../components/race3d/jerez/Jerez3D.jsx").catch(() => ({ default: ViewUnavailable })));
@@ -147,7 +148,7 @@ function kindTitle(kind) {
   return kind === "sprint" ? tx("Sprint en directo") : kind === "worldsbk-race1" ? tx("Race 1 en directo") : kind === "worldsbk-superpole" ? tx("Superpole Race en directo") : tx("Carrera en directo");
 }
 
-function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgress, track, showcase = false }) {
+function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgress, track, showcase = false, lightweight = false }) {
   const { kind, laps, frames: baseFrames, isWet, playerRiderIds = [], circuitName } = pendingLiveRace;
   const model = useMemo(() => buildTrackModel(track), [track]);
   const lapSeconds = pendingLiveRace.lapSeconds || model.lapTimeNatural;
@@ -513,7 +514,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
 
   const pitRiders = managed ? managedIds.map((id) => ({ id, info: timeline.riders.find((r) => r.id === id)?.info, data: managed.riders[id] })).filter((r) => r.info) : [];
   return (
-    <ImmersiveRace exitPreview={showcase ? onFinish : null} loadingView={loadingView} lapSeconds={lapSeconds}
+    <ImmersiveRace exitPreview={showcase ? onFinish : null} lightweight={lightweight} loadingView={loadingView} lapSeconds={lapSeconds}
       category={category} plansById={plans} projectionsById={projections}
       kind={kind} gpName={gpName} trackName={String(circuitName || "").split("—")[1]?.trim() || gpName}
       track={track} model={model} state={state} board={board} laps={laps} leaderId={leaderId}
@@ -589,7 +590,7 @@ function useViewport() {
   return vp;
 }
 
-function ImmersiveRace({ exitPreview, loadingView, lapSeconds, category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, raceRate, weather, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary, startLights = null, raceSeconds }) {
+function ImmersiveRace({ exitPreview, lightweight, loadingView, lapSeconds, category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, raceRate, weather, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary, startLights = null, raceSeconds }) {
   const vp = useViewport();
   const narrow = vp.w < 640;
   const wide = vp.w >= 1024;
@@ -603,7 +604,7 @@ function ImmersiveRace({ exitPreview, loadingView, lapSeconds, category, plansBy
   const [unavailable, setUnavailable] = useState(false);
   const is3D = view3D && !unavailable;
   useLayoutEffect(() => {
-    loadingView.current = is3D && track.id === "valencia";
+    loadingView.current = is3D && (track.id === "valencia" || track.id === "americas");
     return () => { loadingView.current = false; };
   }, [is3D, track.id, loadingView]);
   const toggleView = () => {
@@ -667,7 +668,8 @@ function ImmersiveRace({ exitPreview, loadingView, lapSeconds, category, plansBy
   };
 
   const View3D = track.id === "jerez" ? Jerez3D : track.id === "thailand" ? Buriram3D
-    : track.id === "brazil" ? Goiania3D : track.id === "valencia" ? Valencia3D : RaceTrack3D;
+    : track.id === "brazil" ? Goiania3D : track.id === "valencia" ? Valencia3D
+    : track.id === "americas" ? Austin3D : RaceTrack3D;
   const realtime = View3D !== RaceTrack3D ? 1 / raceRate : null;
   const mapProps = { fill: true, insets, track, model, rows: state.rows, leaderId, playerRiderIds, accent: color, isWet: wetNow, focusId };
   const map2D = <RaceTrackMap {...mapProps} />;
@@ -676,7 +678,7 @@ function ImmersiveRace({ exitPreview, loadingView, lapSeconds, category, plansBy
     <div className="fixed inset-0 overflow-hidden select-none" style={{ zIndex: 60, background: "#0C0F13", height: "100dvh" }}>
       {is3D ? (
         <Suspense fallback={map2D}>
-          <View3D {...mapProps} category={category} water={waterNow} rain={rainNow}
+          <View3D {...mapProps} lightweight={lightweight} category={category} water={waterNow} rain={rainNow}
             raceSeconds={raceSeconds} startLights={startLights} lapSeconds={lapSeconds}
             onFirstFrame={() => { loadingView.current = false; }}
             raceRate={speed === realtime ? 1 : raceRate}

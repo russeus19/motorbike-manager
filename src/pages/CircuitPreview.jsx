@@ -14,7 +14,7 @@ function Control({label,children,...rest}) {
 
 
 // Una pantalla de prueba, sin dependencias de las mallas del otro circuito.
-export function makePreview({name,subtitle,query,aliases=[],course,demo,Scene,Credit,mapView,mapRotation,historicKerbs=false}){
+export function makePreview({name,subtitle,query,aliases=[],course,demo,Scene,Credit,mapView,mapRotation,historicKerbs=false,surfaceMaps=historicKerbs}){
   const { LENGTH, SECTIONS, TURNS, sectionAt, createCourse }=course;
   const { exhibition, field, LAP, model, previewAt, timeAtStation, track }=demo;
   const initial=field.find(r=>r.number===Number(search.get("piloto"))) || field[4];
@@ -76,7 +76,7 @@ export function makePreview({name,subtitle,query,aliases=[],course,demo,Scene,Cr
       if((!playing || duration>650) && statsView.current){
         const focus=document.hidden?"Pestaña oculta":document.hasFocus()?"Activa":"En segundo plano";
         const fps=playing?(clock.frames*1000/duration).toFixed(1)+" FPS":"Pausa";
-        const quality=historicKerbs?(maps4k?" · "+maps4k+" mapas 4K":" · Texturas reducidas"):"";
+        const quality=surfaceMaps?(maps4k?" · "+maps4k+" mapas 4K":" · Texturas reducidas"):"";
         statsView.current.textContent=fps+quality+" · "+canvas.width+"×"+canvas.height+" · "+rendered.calls+" llamadas · "+Math.round(rendered.triangles/1000)+"k triángulos · CPU "+cpu.toFixed(1)+" ms · "+focus;
         clock.start=now;
         clock.frames=0;
@@ -132,7 +132,7 @@ export function makePreview({name,subtitle,query,aliases=[],course,demo,Scene,Cr
       return ()=>cancelAnimationFrame(frame);
     },[playing,speed,error,race,ready]);
 
-    if(race)return <LiveRaceScreen showcase category="motogp" accent={rider.teamColor}
+    if(race)return <LiveRaceScreen showcase lightweight={lightweight} category="motogp" accent={rider.teamColor}
       pendingLiveRace={raceData} onFinish={()=>{setReady(false);setRace(false);}}/>;
 
     if(error)return <main className="jz-view jz-error">
