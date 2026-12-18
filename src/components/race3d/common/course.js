@@ -19,7 +19,7 @@ export function sample(values, f) {
 // propias de cada recinto. Neumáticos, suspensiones y proyección son comunes.
 export function detailedCourse(source, {
   axis, datum=0, length:LENGTH, idealLine, terrain, margin, pitOffset, pitArea,
-  visualProgress, simulationProgress, referenceSpeed, levelPit=false,
+  visualProgress, simulationProgress, referenceSpeed, levelPit=false, pitSide=-1,
 }) {
   const heights = axis.map(a => a[2]-datum);
   const model = buildTrackModel({ points:axis.map(([x,z])=>[x,z]), lengthKm:LENGTH/1000 });
@@ -114,7 +114,7 @@ export function detailedCourse(source, {
   const crossfalls=[-1,1].map(s=>{
     const slopes=heights.map((y,i)=>{
       const m=i/n*LENGTH, width=margin(m,s);
-      if(width<23 || (levelPit && s<0 && pitArea(m)))return 0;
+      if(width<23 || (levelPit && s===pitSide && pitArea(m)))return 0;
       const [x,,z]=world(m,s*width);
       return Math.max(-.022,Math.min(.035,(terrain(x,z)-y)/width));
     });
@@ -128,8 +128,8 @@ export function detailedCourse(source, {
   function ground(x,z,p=nearest(x,z)) {
     if (!p) return terrain(x,z);
     const m=wrap(p.f)*LENGTH;
-    const pit=p.off<0 && pitArea(m);
-    const edge=pit?Math.max(27,margin(m,-1)):margin(m,p.off<0?-1:1);
+    const pit=p.off*pitSide>0 && pitArea(m);
+    const edge=pit?Math.max(27,margin(m,pitSide)):margin(m,p.off<0?-1:1);
     // Las calles de servicio y la base de las gradas nacen tras el muro.
     const level=surface(p.f,p.off), raw=terrain(x,z);
     const run=28+ease((Math.abs(raw-level)-6)/14)*26;
@@ -139,15 +139,15 @@ export function detailedCourse(source, {
     const width = margin(i/n*LENGTH,side);
     return {offset:side*width,runOff:width>23 ? width-10 : 0};
   }
-  // Se respeta la rampa temporal del simulador. Los boxes se mantienen
-  // físicamente a la izquierda, con independencia del zoom o del dispositivo.
-  const lane = {side:-1,off:pitOffset/scale,points:[],garages:[]};
+  // El cronómetro de boxes es común. El lado de la entrada, los garajes
+  // y la salida se define en el marco local de cada recinto.
+  const lane = {side:pitSide,off:pitOffset/scale,points:[],garages:[]};
   const { entry, exit } = source.pit;
   for (let i=0;i<=128;i++) {
     const u = mix(entry,exit,i/128);
     const b = u<0 ? ease((u-entry)/(-entry*.4)) : ease((exit-u)/(exit*.4));
     const f=visualProgress(u);
-    lane.points.push(pointAt(model,f,-pitOffset*b));
+    lane.points.push(pointAt(model,f,pitSide*pitOffset*b));
   }
   function heading(row,look=0) {
     const f=row.trackProgress+look/LENGTH;
@@ -161,7 +161,7 @@ export function detailedCourse(source, {
     const offset=u=>{
       const d=wrap(u+.5)-.5;
       const b=d<0 ? ease((d-entry)/(-entry*.4)) : ease((exit-d)/(exit*.4));
-      return sample(model.line,u)*(1-b)-b*pitOffset;
+      return sample(model.line,u)*(1-b)+b*pitSide*pitOffset;
     };
     return tangent(f)+Math.atan((offset(f+11/LENGTH)-offset(f-11/LENGTH))/22);
   }

@@ -60,8 +60,17 @@ export function closeUp(course,row,aspect,{angle=142,lift=.18,distance=3.45,fov=
   const center=.71-.43*(1-Math.cos(tilt));
   // En vertical, abrir la óptica sin retrasar la cámara hasta detrás del
   // muro de boxes. Compensar también el espacio que ocupan los mandos.
-  const room=course.margin(f*course.lengthM,-1)+(row.lateralM||0)+shift-.4;
-  const radius=row.pitBlend ? distance : Math.min(distance,Math.max(2.24,room));
+  const side=course.lane.side;
+  let room=course.margin(f*course.lengthM,side)-side*((row.lateralM||0)+shift)-.4;
+  if(row.pitBlend){
+    // Desde el carril, la distancia lateral disponible hacia el muro
+    // se reduce al pasar por los puestos de cronometraje.
+    const limit=course.lane.cameraRoom ?? distance;
+    const across=side*Math.sin(angle*Math.PI/180);
+    const clearance=distance+(limit-distance)*row.pitBlend;
+    room=across>0 ? clearance/across : distance;
+  }
+  const radius=Math.min(distance,Math.max(2.24,room));
   // De frente la rueda más próxima al objetivo ocupa algo más de altura.
   const pad=usableH<1 ? 1+.115*Math.abs(Math.cos(angle*Math.PI/180)) : 1;
   const fit=Math.max(pad/usableH,1.39/aspect)*distance/radius;
@@ -79,7 +88,8 @@ export function createDirector(course,track,camera,cameras,overviewYaw) {
     const next=[size.w,size.h,fill,insets?.left,insets?.right,insets?.bottom,insets?.top].join("/");
     if(next!==key){
       layout=trackLayout(track,size,fill,insets);
-      general=overview(course,layout,size.h,pit,overviewYaw);
+      const yaw=typeof overviewYaw==="function" ? overviewYaw(layout) : overviewYaw;
+      general=overview(course,layout,size.h,pit,yaw);
       general.y=4;
       general.distance*=1.04;
       key=next;

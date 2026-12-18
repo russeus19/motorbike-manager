@@ -8,7 +8,7 @@ function piece(source, first, end, label) {
   const base = source.geometry;
   for (const [name, attr] of Object.entries(base.attributes)) {
     if (attr.isInstancedBufferAttribute) {
-      geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(3), 3));
+      geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(attr.itemSize), attr.itemSize));
     } else {
       const slice = attr.array.slice(first * attr.itemSize, end * attr.itemSize);
       geo.setAttribute(name, new THREE.BufferAttribute(slice, attr.itemSize));

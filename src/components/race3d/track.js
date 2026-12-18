@@ -9,8 +9,8 @@ const HALF = TRACK_WIDTH / 2;
 
 // Imágenes locales con mipmaps. La escala grande permanece visible en el plano
 // general y la segunda capa aporta detalle cerca de la moto.
-export function loadTrackTextures(whenReady) {
-  // El piloto de Jerez sincroniza el primer fotograma con estas seis imágenes.
+export function loadTrackTextures(whenReady, venueTextures, options) {
+  // Los circuitos detallados esperan a las texturas comunes y a las propias.
   // El resto de los circuitos mantiene la carga progresiva del juego.
   const manager = whenReady ? new THREE.LoadingManager(whenReady) : undefined;
   const loader = new THREE.TextureLoader(manager);
@@ -32,6 +32,7 @@ export function loadTrackTextures(whenReady) {
     return map;
   }
   return {
+    ...venueTextures?.(tile, options),
     turf: tile(new URL("./textures/turf.webp", import.meta.url), "#527445", 20),
     detail: tile(new URL("./textures/meadow.webp", import.meta.url), "#b9bda4", 3200),
     asphalt: tile(new URL("./textures/asphalt.webp", import.meta.url), "#57585f"),

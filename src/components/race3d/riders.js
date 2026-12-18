@@ -101,7 +101,7 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
   const spinPeriod = 2 * Math.PI * 31;
   const shadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 3.4).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: shadeMap, color: 0x080e17, transparent: true, opacity: 0.84, depthWrite: false }), roster.length);
-  const contacts = kit ? new THREE.InstancedMesh(shadow.geometry,shadow.material,2*roster.length) : null;
+  const contacts = kit ? new THREE.InstancedMesh(shadow.geometry,shadow.material,(kit.gridPose?4:2)*roster.length) : null;
   if(contacts)contacts.name="Contactos de los neumáticos";
   const batches = [...levels, shadow];
   if(contacts)batches.push(contacts);
@@ -183,7 +183,10 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
       if (row.status === "finished" && entry.cooling) {
         entry.spin -= Math.hypot(x - entry.x, z - entry.z) / 0.33;
       } else {
-        entry.spin = -row.progress * model.lengthM / 0.33;
+        // En una salida desde parado la distancia recorrida en pista
+        // y la fracción del cronómetro divergen durante unos segundos.
+        const travelled = kit?.gridPose ? row.trackProgress ?? row.progress : row.progress;
+        entry.spin = -travelled * model.lengthM / 0.33;
       }
       entry.cooling = row.status === "finished";
       entry.x = x;
@@ -218,7 +221,8 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
         const spin = (event ? event.bike.spin : entry.spin) % spinPeriod;
         const attributes = batch.geometry.attributes;
         posture(row, tilt, riding);
-        attributes.riding.setXYZ(slot, riding.x, riding.y, entry.sponsor);
+        if (kit?.gridPose) attributes.riding.setXYZW(slot, riding.x, riding.y, entry.sponsor, event ? 0 : riding.z);
+        else attributes.riding.setXYZ(slot, riding.x, riding.y, entry.sponsor);
         attributes.motion.setXYZ(slot, spin, tilt / 0.85, i);
         // De cerca, el casco de MotoGP 26 si está instalado en local.
         const own = batch !== distant && !out && helmets.place(i, transform.matrix, tilt / 0.85, riding.x);
@@ -235,6 +239,19 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
             transform.scale.set(.195,1,k===0?.092:.074);
             transform.updateMatrix();
             contacts.setMatrixAt(contacts.count++,transform.matrix);
+          }
+          // En parrilla la punta de cada bota tiene su propia sombra corta.
+          // Se pierde al elevar el pie sin añadir materiales ni otras pasadas.
+          if (kit.gridPose && riding.z>.65 && !event) {
+            const size = THREE.MathUtils.smoothstep(riding.z,.65,1);
+            const along = -.214*Math.cos(grade);
+            for (const side of [-.339,.339]) {
+              transform.position.set(x+Math.cos(yaw)*along+Math.sin(yaw)*side,
+                y+.012+along*Math.tan(grade),z-Math.sin(yaw)*along+Math.cos(yaw)*side);
+              transform.scale.set(.088*size,1,.063*size);
+              transform.updateMatrix();
+              contacts.setMatrixAt(contacts.count++,transform.matrix);
+            }
           }
         }
       }

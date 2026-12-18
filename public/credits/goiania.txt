@@ -1,0 +1,28 @@
+Motorbike Manager · GP de Brasil · Goiânia
+
+Planta orientativa del circuito y del recinto.
+© OpenStreetMap contributors, ODbL 1.0.
+https://www.openstreetmap.org/copyright
+https://www.openstreetmap.org/relation/15921950
+
+Modelo de elevación adaptado y filtrado a la escala del circuito.
+Copernicus DEM GLO-30, S17 W050
+https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+
+Relief produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+Vegetación, edificación y red viaria de los alrededores, reinterpretadas para el juego.
+Contains modified Copernicus Sentinel data (2026).
+Sentinel-2 L2A · 22KFG · 26 de abril de 2026
+https://registry.opendata.aws/sentinel-2/
+
+Cielos adaptados de Poly Haven (CC0 1.0).
+Kloofendal 48d Partly Cloudy (Pure Sky) · Greg Zaal y Jarod Guest
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+Farm Field (Pure Sky) · Dimitrios Savva y Jarod Guest
+https://polyhaven.com/a/farm_field_puresky
+https://polyhaven.com/license
+
+Asphalt Track · Dimitrios Savva · Poly Haven (CC0 1.0).
+Altura, albedo, oclusión ambiental y rugosidad adaptados y empaquetados.
+https://polyhaven.com/a/asphalt_track

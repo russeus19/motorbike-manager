@@ -57,7 +57,7 @@ export function runOffMaterial({mineral,detail}){
   return mat;
 }
 
-export function paintMaterial({mineral}){
+export function paintMaterial({mineral},wear=.61){
   return surface("pintura",mineral,`
     vec2 p=vMapUv;
     float scratch=texture2D(map,p*vec2(.46,2.4)).r;
@@ -65,8 +65,8 @@ export function paintMaterial({mineral}){
     float mottle=texture2D(map,p*.324+.123).r;
     float old=smoothstep(.12,.43,.75-scratch)*smoothstep(.31,.59,.97-mottle);
     float scale=1.+.39*(chip-.58)+.59*(scratch-.58)+.48*(mottle-.58);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.078,.074,.069),old*.61)*scale;
-  `);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.078,.074,.069),old*wear)*scale;
+  `,{wear:{value:wear}},"uniform float wear;");
 }
 
 export function shoulderMaterial({mineral,detail,turf}){

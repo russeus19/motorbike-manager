@@ -1,6 +1,5 @@
 import { TRACKS } from "../../../data/circuitPaths/tracks.js";
-import { buildTrackModel } from "../../../utils/trackModel.js";
-import { wrap, mix } from "../common/course.js";
+import { lapReference } from "../common/pace.js";
 
 // Vuelta de referencia estimada en el vídeo a bordo, entre dos pasos bajo
 // el mismo pórtico. El velocímetro sigue la moto, la longitud oficial el eje.
@@ -19,49 +18,6 @@ const keys = [
   [77,274],[78,212],[79,164],[80,120],[81,84],[81.9,66],[82.4,69],[83,79],
   [84,112],[85,151],[86,184],[87,218],[88,248],[88.72,265],
 ];
-export const LAP = keys.at(-1)[0];
-const stations=[0];
-for(let i=1;i<keys.length;i++){
-  const [a,u]=keys[i-1],[b,v]=keys[i];
-  stations.push(stations[i-1]+(b-a)*(u+v)/7.2);
-}
-const total=stations.at(-1);
-function lower(values,target,get){
-  let a=0,b=values.length-1;
-  while(b-a>1){
-    const c=(a+b)>>1;
-    if(get(values[c])<=target)a=c;
-    else b=c;
-  }
-  return a;
-}
-const scalar=x=>x;
-const time=([t])=>t;
-function speedAndTime(f){
-  const d=wrap(f)*total,i=lower(stations,d,scalar);
-  const [a,u]=keys[i],[b,v]=keys[i+1];
-  // v² = v0² + 2as. La velocidad permanece continua en los cambios de tramo.
-  const k=(d-stations[i])/(stations[i+1]-stations[i]);
-  const speed=Math.sqrt(mix(u*u,v*v,k));
-  return {speed, t:a+(d-stations[i])*7.2/(u+speed)};
-}
-export const referenceSpeed=f=>speedAndTime(f).speed/3.6;
-const { F, n } = buildTrackModel(TRACKS.thailand);
-
-// El cronómetro de cada participante, las paradas y los adelantamientos son
-// los de la partida. Solo se proyecta la fase de una vuelta sobre la planta.
-export function visualProgress(p){
-  const u=wrap(p)*n,j=Math.floor(u)%n,t=mix(F[j],F[j+1],u-j)*LAP;
-  const i=lower(keys,t,time);
-  const [a,v0]=keys[i],[b,v1]=keys[i+1];
-  const d=stations[i]+(t-a)*(v0+mix(v0,v1,(t-a)/(b-a)))/7.2;
-  return Math.floor(p)+d/total;
-}
-
-export function simulationProgress(f){
-  const p=speedAndTime(f).t/LAP,j=lower(F,p,scalar);
-  return Math.floor(f)+(j+(p-F[j])/(F[j+1]-F[j]))/n;
-}
 
 // Balanceo de referencia, en grados. La aguja roja de la vuelta a bordo
 // permite estimar el apoyo antes del giro y cuánto se sostiene a la salida.
@@ -84,10 +40,6 @@ const bank=[
   -1,3,7,12,16,20,24,29,33,37,40,43,46,49,52,55,57,58,57,54,48,
   43,40,36,33,30,29,28,27,26,23,16,9,4,0,-4,-7,-9,-9,-10,-10,-9,
 ];
-export function referenceBank(f){
-  const n=bank.length,u=speedAndTime(f).t*n/LAP;
-  const i=Math.floor(u),t=u-i;
-  const a=bank[(i+n-1)%n],b=bank[i%n],c=bank[(i+1)%n],d=bank[(i+2)%n];
-  const deg=mix(b,c,t*t*(3-2*t))+.5*t*(1-t)*((1-t)*(c-a)-t*(d-b));
-  return deg*Math.PI/180;
-}
+
+export const { LAP, referenceSpeed, visualProgress, simulationProgress, referenceBank } =
+  lapReference(TRACKS.thailand,keys,bank);

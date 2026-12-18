@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Valencia · Exportar una vuelta</title>
+  <style>
+    body {background:#0b0f17; color:white; overflow:hidden}
+    .jz-render {position:absolute; top:0; left:0; width:1280px; height:720px}
+    .jz-export {position:fixed; inset:0; display:grid; place-content:center; gap:15px; padding:22px; background:#0b0f17}
+    .jz-export h1 {font:italic 700 25px "MGP Display",Arial,sans-serif}
+    .jz-export canvas {width:min(90vw,calc((100dvh - 200px) * 1.7778),1280px); aspect-ratio:16/9}
+    .jz-export nav {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    .jz-export button,.jz-export a {padding:9px 16px; background:#be3e0a; color:white; border-radius:6px; font:700 15px "MGP Text",Arial,sans-serif}
+    .jz-export a {color:#111823; background:white}
+    .jz-export select {color:white;background:#202632;padding:9px;border-radius:6px}
+    .jz-export input {width:clamp(120px,24vw,400px);accent-color:#ff802d}
+    .jz-export button:disabled {opacity:.55}
+    .jz-export output {font:500 14px "MGP Text",Arial,sans-serif; color:#d5d9e3}
+  </style>
+</head>
+<body><div id="root"></div><script type="module" src="./captura.jsx"></script></body>
+</html>

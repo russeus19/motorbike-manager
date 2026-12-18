@@ -16,9 +16,49 @@ function raisedElbow(origin) {
   return origin.clone().addScaledVector(d,along).addScaledVector(v(d.y,-d.x),down);
 }
 
-// Se calcula una sola vez por malla. La cuarta componente guarda el ángulo
-// de la normal, más ±4 para identificar qué pierna puede salir en frenada.
-export function addBrakePose(geometry) {
+// El tobillo baja a 171 mm, con la punta de la bota a 1–7 mm de la pista
+// en las tres mallas. La cinemática mantiene las longitudes de ambos huesos
+// y abre el apoyo para salvar las estriberas al levantar los pies.
+export const footAngles = { thigh:-.52743828, shin:.70675276, boot:-.30 };
+export const gridLeg = `
+      mat2 swing(float angle) {
+        float c = cos(angle), s = sin(angle);
+        return mat2(c,s,-s,c);
+      }
+      vec3 gridDelta(vec3 p, float part, float side, float t, out float angle) {
+        vec2 hip = vec2(-.375,.881);
+        vec2 knee = vec2(-.031,.641);
+        vec2 ankle = vec2(-.351,.481);
+        // Primero sube el pie del cambio. Las dos suelas están apoyadas
+        // mientras espera el piloto y las dos vuelven al estribo al rodar.
+        t = clamp(t + side * .53*t*(1.0-t), 0.0, 1.0);
+        float thigh = ${footAngles.thigh}*t, shin = ${footAngles.shin}*t;
+        float reach = .102*t + .054*sin(3.141593*t);
+        float spread = .055*t;
+        vec2 dst;
+        if (part < 1.5) {
+          angle = thigh;
+          dst = hip + swing(thigh)*(p.xy-hip);
+          spread *= 1.0-smoothstep(knee.y,hip.y,p.y);
+        } else {
+          vec2 bend = hip + swing(thigh)*(knee-hip);
+          if (part < 2.5) {
+            angle = shin;
+            dst = bend + swing(shin)*(p.xy-knee);
+            spread = mix(reach,spread,smoothstep(ankle.x,knee.x,p.x));
+          } else {
+            angle = ${footAngles.boot}*t;
+            dst = bend + swing(shin)*(ankle-knee) + swing(angle)*(p.xy-ankle);
+            spread = reach;
+          }
+        }
+        return vec3(dst-p.xy,side*spread);
+      }
+`;
+
+// La cuarta componente guarda el ángulo de la normal. El signo de la
+// etiqueta indica el lado y el múltiplo de cuatro identifica el segmento.
+export function addBrakePose(geometry,grid=false) {
   const { position } = geometry.attributes;
   const delta = new BufferAttribute(new Float32Array(position.count * 4),4);
   const lift = .424;
@@ -41,6 +81,7 @@ export function addBrakePose(geometry) {
   parts.forEach(({name,side,start},j) => {
     const end = parts[j+1]?.start ?? position.count;
     const [pivot,anchor,rotation,out] = bones[name];
+    const part = !grid ? 1 : name === "boot" ? 3 : name === "shin" ? 2 : 1;
     for (let i=start;i<end;i++) {
       const x=position.getX(i), y=position.getY(i);
       target.set(x,y).rotateAround(pivot,rotation).add(anchor).sub(pivot);
@@ -50,7 +91,7 @@ export function addBrakePose(geometry) {
       if (name === "thigh") weight = 1-smoothstep(y,.668,.904);
       if (name === "shin") spread += .126*(1-smoothstep(x,ankle.x,knee.x));
       delta.setXYZW(i,(target.x-x)*weight,(target.y-y)*weight,side*spread*weight,
-        rotation*weight + (out ? side*4 : 0));
+        rotation*weight + (out ? side*part*4 : 0));
     }
   });
   geometry.setAttribute("brakeDelta",delta);
@@ -79,6 +120,7 @@ export function ridingProfile({ n, lengthM, speeds, signedCurvature }) {
   ) / 16);
   const torso = blend(rise), inside = blend(foot);
   return (row,tilt,out) => {
+    if (row.tuck!=null) return out.set(.38*row.tuck,0,row.support);
     if (row.status !== "running" || row.pitBlend) {
       return out.set(row.status === "crashed" ? 0 : row.status === "grid" ? .2 : .52,0,0);
     }

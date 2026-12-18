@@ -42,7 +42,7 @@ export const teams=[0xc52227,0x182343,0x4777bf,0xe68c1c,0x232934,0x265cca,0x078a
 
 // Cuatro interiores y siete colores de muro. Los monitores, los soportes
 // y las marquesinas están en 3D. El interior del garaje va en un solo atlas.
-function interiors() {
+export function interiors() {
   const rand=randomFrom(78364);
   return paintTexture(2048,1792,c=>{
     const rect=(col,x,y,w,h)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};

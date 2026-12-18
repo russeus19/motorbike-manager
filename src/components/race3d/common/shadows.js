@@ -1,9 +1,8 @@
 import * as THREE from "three";
-import { terrain } from "./axis.js";
 
 // Una segunda escala de sombras conserva el contacto de las estructuras
 // lejanas, fuera del pequeño mapa dinámico que sigue a los neumáticos.
-export function bakeShadows(scene,texture,sunlight,moisture){
+export function bakeShadows(scene,texture,sunlight,moisture,terrain){
   const c=texture.image.getContext("2d");
   c.save();
   c.setTransform(1,0,0,1,-76,0);
@@ -43,7 +42,12 @@ export function bakeShadows(scene,texture,sunlight,moisture){
     }
     if(mesh.name?.startsWith("Cubierta · ")){
       const p=mesh.geometry.attributes.position;
-      footprint(corners.map((_,i)=>shade(p.getX(i),p.getY(i),p.getZ(i))),.87);
+      // Las cubiertas de dos aguas se reparten por paños. En un faldón
+      // plano con una sola base basta la primera cara de sombra.
+      const count=mesh.userData.panels ? p.count : 4;
+      for(let j=0;j<count;j+=mesh.userData.panels?8:4){
+        footprint(corners.map((_,i)=>shade(p.getX(i+j),p.getY(i+j),p.getZ(i+j))),.87);
+      }
     }
   }
   c.restore();
@@ -55,7 +59,7 @@ export function bakeShadows(scene,texture,sunlight,moisture){
   }
   for(const mat of materials){
     const original=mat.onBeforeCompile.bind(mat);
-    const key=mat.customProgramCacheKey()+"-sombras-buriram";
+    const key=mat.customProgramCacheKey()+"-sombras-gradas";
     mat.customProgramCacheKey=()=>key;
     mat.onBeforeCompile=shader=>{
       original(shader);

@@ -55,8 +55,13 @@ export function RaceTrack3D(props) {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera();
     let ready = !venue;
-    const textures = loadTrackTextures(venue ? () => { ready = true; } : undefined);
-    const road = (venue?.addTrack || addTrack)(scene, model, textures, circuits?.[track.id], renderer);
+    const quality = {
+      lightweight, maxTextureSize: renderer.capabilities.maxTextureSize,
+      smallDevice: (navigator.deviceMemory ?? 8) <= 4 ||
+        (navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 820),
+    };
+    const textures = loadTrackTextures(venue ? () => { ready = true; } : undefined, venue?.loadTextures, quality);
+    const road = (venue?.addTrack || addTrack)(scene, model, textures, circuits?.[track.id], renderer, quality);
     const weather = addWeather(scene, model, road);
     const direct = (venue?.createDirector || createDirector)(model, track, camera, road.updatePit);
     const bikes = new THREE.Group();
@@ -67,7 +72,12 @@ export function RaceTrack3D(props) {
     let lastProps;
     const resize = () => {
       lastProps = null;
-      const { width, height } = node.getBoundingClientRect();
+      const rect = node.getBoundingClientRect();
+      // Con el zoom del navegador, un píxel fraccionario cambia el tamaño de
+      // la foto o del vídeo aunque el lienzo tenga medidas CSS enteras.
+      const fixed = latest.current.frameTimeMs != null;
+      const width = fixed ? Math.round(rect.width) : rect.width;
+      const height = fixed ? Math.round(rect.height) : rect.height;
       size.w = width;
       size.h = height;
       if (road.resolution) road.resolution.size(width, height);
@@ -81,7 +91,10 @@ export function RaceTrack3D(props) {
     window.addEventListener("resize", resize);
     resize();
 
-    let frame, lastDraw = 0, changed = 0;
+    let frame, lastDraw = 0, changed = 0, textureReport, firstFrame = true;
+    function describeMaps(){
+      return Object.values(textures).map(t=>t.image?.width??0).filter(w=>w>=4096).length;
+    }
     function draw(now) {
       const current = latest.current;
       if (current !== lastProps) changed = now;
@@ -113,7 +126,11 @@ export function RaceTrack3D(props) {
         road.light?.(camera, pose);
         riders.render(current, camera, size, pit, sceneTime, incidents);
         renderer.render(scene, camera);
-        current.onFrame?.(now, renderer.info.render, canvas, performance.now() - start);
+        if (firstFrame) {
+          firstFrame = false;
+          current.onFirstFrame?.();
+        }
+        current.onFrame?.(now, renderer.info.render, canvas, performance.now() - start, textureReport ??= describeMaps());
       }
       frame = requestAnimationFrame(draw);
     }

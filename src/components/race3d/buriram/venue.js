@@ -5,7 +5,8 @@ import { buildRibbon } from "./ribbon.js";
 import { landscape } from "./landscape.js";
 import { paddock } from "./paddock.js";
 import { terraces } from "./grandstands.js";
-import { bakeShadows } from "./shadows.js";
+import { bakeShadows } from "../common/shadows.js";
+import { terrain } from "./axis.js";
 import { serviceRoads } from "./links.js";
 import { surroundings } from "./surroundings.js";
 import { equipment } from "./equipment.js";
@@ -22,7 +23,7 @@ export function addBuriram(scene,course,textures,layout,renderer){
   const timing=surroundings(scene,course,kit,signs,heightAt);
   kit.finish();
   signs.finish();
-  bakeShadows(scene,shadows.texture,sunlight,moisture);
+  bakeShadows(scene,shadows.texture,sunlight,moisture,terrain);
   const clip=clipSectors(scene);
   const crowds=scene.children.filter(m=>m.userData.spectators);
   return {

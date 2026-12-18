@@ -1,4 +1,12 @@
 import { tx } from "../i18n/index.js";
+
+// Solo en la ficha. La simulación y las partidas guardadas siguen leyendo el perfil base.
+export function displayCircuitProfile(profile) {
+  if (!profile?.eventLayout) return profile;
+  const { eventLayout, ...base } = profile;
+  return { ...base, ...eventLayout };
+}
+
 export const CIRCUITS = [
   "Gran Premio de Tailandia — Chang International Circuit",
   "Gran Premio de Brasil — Autódromo Internacional Ayrton Senna",
@@ -111,6 +119,8 @@ export const CIRCUIT_PROFILES = [
     tags: ["Muy rápido", "Favorable para adelantamientos", "Alta exigencia electrónica"],
   },
   { // Autódromo Internacional Ayrton Senna — Brazil
+    // Ficha del GP de motos. Se mantienen los parámetros de simulación de las partidas.
+    eventLayout: { lengthKm: 3.835, cornersLeft: 5, cornersRight: 9, mainStraightM: 994, direction: tx("horario") },
     country: tx("Brasil"), flag: "🇧🇷", built: 1974, lengthKm: 4.3, cornersLeft: 8, cornersRight: 7,
     mainStraightM: 900, direction: tx("antihorario"),
     blurb: tx("Histórico trazado de Goiânia, reformado para el regreso de MotoGP a Brasil, ondulado y de curvas de radio variable."),
@@ -311,6 +321,7 @@ export const CIRCUIT_PROFILES = [
     tags: ["Muy técnico", "Alto desgaste de neumáticos"],
   },
   { // Circuit Ricardo Tormo — Valencia, Spain
+    eventLayout: { cornersLeft: 9, cornersRight: 5 },
     country: tx("España"), flag: "🇪🇸", built: 1999, lengthKm: 4.005, cornersLeft: 8, cornersRight: 6,
     mainStraightM: 876, direction: tx("antihorario"),
     blurb: tx("Trazado corto y de ritmo lento, con muchas frenadas y curvas de baja velocidad que dificultan enormemente adelantar."),

@@ -3,7 +3,7 @@ import { randomFrom } from "./kit.js";
 
 // Una malla compartida de poca densidad por postura. Solo el tejido recibe
 // el color del equipo. Las botas, orejeras, piel y bandas siguen independientes.
-function uniform(radio,official) {
+function uniform(radio,official,far=false) {
   const pos=[],rgb=[],idx=[],fabric=[];
   const rubber=0x18202d,white=0xe5e8e7,skin=0xc88d66,trim=0x9ca7b4;
   const up=new THREE.Vector3(0,1,0),tint=new THREE.Color();
@@ -24,9 +24,9 @@ function uniform(radio,official) {
   function limb(a,b,r,s,color,thin=1){
     const v=new THREE.Vector3(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
     const d=v.length(),q=new THREE.Quaternion().setFromUnitVectors(up,v.normalize());
-    shape(new THREE.CylinderGeometry(s,r,d,7,1),a.map((x,i)=>(x+b[i])/2),[thin,1,1],color,q);
+    shape(new THREE.CylinderGeometry(s,r,d,far?4:7,1,far),a.map((x,i)=>(x+b[i])/2),[thin,1,1],color,q);
   }
-  const rounded=(p,scale,col)=>shape(new THREE.SphereGeometry(1,8,5),p,scale,col);
+  const rounded=(p,scale,col)=>shape(new THREE.SphereGeometry(1,far?5:8,far?3:5),p,scale,col);
   for(const s of [-1,1]){
     const x=s*.059,z=.132*s;
     rounded([x+.043,.074,z],[.164,.075,.091],rubber);
@@ -70,7 +70,7 @@ function uniform(radio,official) {
   return geo;
 }
 
-export function personnel(scene){
+export function personnel(scene,tileSize=0){
   const rand=randomFrom(85489);
   const groups=[[],[],[],[]];
   const mat=new THREE.MeshLambertMaterial({vertexColors:true});
@@ -84,20 +84,42 @@ export function personnel(scene){
   }
   function finish(){
     const t=new THREE.Object3D(),color=new THREE.Color();
-    groups.forEach((g,k)=>{
-      if(!g.length)return;
-      const crew=new THREE.InstancedMesh(uniform(k%2,k>=2),mat,g.length);
-      crew.name=k>=2?"Comisarios de pista":"Equipos de boxes";
-      g.forEach(({x,y,z,a,c},i)=>{
-        t.position.set(x,y,z);
-        t.rotation.y=-a+.41*(rand()-.5);
-        t.scale.setScalar(.925+rand()*.106);
-        t.updateMatrix();
-        crew.setMatrixAt(i,t.matrix);
-        crew.setColorAt(i,color.set(c));
-      });
-      crew.castShadow=crew.receiveShadow=true;
-      scene.add(crew);
+    groups.forEach((all,k)=>{
+      if(!all.length)return;
+      const high=uniform(k%2,k>=2),low=tileSize?uniform(k%2,k>=2,true):null;
+      const tiles=new Map();
+      for(const row of all){
+        const id=tileSize?Math.floor(row.x/tileSize)+100*Math.floor(row.z/tileSize):0;
+        if(!tiles.has(id))tiles.set(id,[]);
+        tiles.get(id).push(row);
+      }
+      for(const g of tiles.values()){
+        const crew=new THREE.InstancedMesh(high,mat,g.length);
+        crew.name=k>=2?"Comisarios de pista":"Equipos de boxes";
+        g.forEach(({x,y,z,a,c},i)=>{
+          t.position.set(x,y,z);
+          t.rotation.y=-a+.41*(rand()-.5);
+          t.scale.setScalar(.925+rand()*.106);
+          t.updateMatrix();
+          crew.setMatrixAt(i,t.matrix);
+          crew.setColorAt(i,color.set(c));
+        });
+        crew.castShadow=crew.receiveShadow=true;
+        scene.add(crew);
+        if(low){
+          // Mismo uniforme, pose y color. A distancia se reducen las caras
+          // que forman las botas, extremidades, cascos y auriculares.
+          crew.computeBoundingBox();
+          const far=new THREE.InstancedMesh(low,mat,g.length);
+          far.name=crew.name+" · fondo";
+          far.instanceMatrix=crew.instanceMatrix;
+          far.instanceColor=crew.instanceColor;
+          far.visible=false;far.receiveShadow=true;
+          crew.userData.sector={box:crew.boundingBox,range:1190};
+          crew.userData.alternate=far;
+          scene.add(far);
+        }
+      }
     });
   }
   return {add,finish};

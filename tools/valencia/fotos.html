@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Valencia · Estudio de fotografía</title>
+  <style>
+    body {background:#0d1119;color:#f8f6f0;margin:0;overflow:hidden}
+    .studio-render {position:fixed;left:0;top:0}
+    .photo {position:fixed;inset:0;overflow:auto;background:#111720;display:flex;flex-direction:column;align-items:center;padding:1.2rem;gap:.77rem}
+    .photo h1 {font:italic 600 26px 'MGP Display',sans-serif}
+    .photo canvas {width:min(calc((100dvh - 202px) * 1.7777),93vw);max-height:62vh;object-fit:contain}
+    .photo nav,.photo output {display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:.65rem}
+    .photo output,.photo nav {font:500 14px/1.5 'MGP Text',system-ui,sans-serif}
+    .photo nav :where(select,button,a) {padding:6px 12px;border-radius:6px;background:#282f3e;color:white;font:inherit;cursor:pointer}
+    .photo button:disabled {opacity:.55;cursor:default}
+    .photo a {background:#c7270f}
+    .photo small {color:#ced6e3;font:12px system-ui}
+  </style>
+</head>
+<body><main id="root"></main><script type="module" src="./fotos.jsx"></script></body>
+</html>

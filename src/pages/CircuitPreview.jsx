@@ -14,11 +14,12 @@ function Control({label,children,...rest}) {
 
 
 // Una pantalla de prueba, sin dependencias de las mallas del otro circuito.
-export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapView,mapRotation}){
+export function makePreview({name,subtitle,query,aliases=[],course,demo,Scene,Credit,mapView,mapRotation,historicKerbs=false}){
   const { LENGTH, SECTIONS, TURNS, sectionAt, createCourse }=course;
   const { exhibition, field, LAP, model, previewAt, timeAtStation, track }=demo;
   const initial=field.find(r=>r.number===Number(search.get("piloto"))) || field[4];
-  const turn=Math.min(TURNS.length,Math.max(0,Number.parseInt(search.get(query) ?? (query==="buriram"?search.get("thailand"):null),10)||0));
+  const key=[query,...aliases].find(k=>search.has(k)) || query;
+  const turn=Math.min(TURNS.length,Math.max(0,Number.parseInt(search.get(key),10)||0));
   const initialMode=modes.find(([k])=>k===search.get("cam"))?.[0] || "follow";
   const entry=turn ? SECTIONS.find(s=>s.turn===turn).station : SECTIONS[0].station;
   const station=Number(search.get("m") || entry);
@@ -52,6 +53,7 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
     const [rider,setRider]=useState(initial);
     const [mode,setMode]=useState(initialMode);
     const [angleView,setAngleView]=useState(Math.max(-180,Math.min(180,Number(search.get("angulo") ?? 142)||0)));
+    const [heritage,setHeritage]=useState(historicKerbs && search.get("pianos")==="2015");
     const [rain,setRain]=useState(search.has("lluvia"));
     const [solo,setSolo]=useState(search.has("solo"));
     const [speed,setSpeed]=useState(1);
@@ -61,7 +63,12 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
     const counters=useRef({start:0,frames:0});
     const [stats,setStats]=useState(search.has("stats"));
     const [lightweight,setLightweight]=useState(search.has("ligero"));
-    function measure(now, rendered, canvas, cpu) {
+    const [ready,setReady]=useState(false);
+    function changeQuality(){
+      setReady(false);
+      setLightweight(v=>!v);
+    }
+    function measure(now, rendered, canvas, cpu, maps4k) {
       const clock=counters.current;
       if(!clock.start || !playing){clock.start=now;clock.frames=0;}
       const duration=now-clock.start;
@@ -69,7 +76,8 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
       if((!playing || duration>650) && statsView.current){
         const focus=document.hidden?"Pestaña oculta":document.hasFocus()?"Activa":"En segundo plano";
         const fps=playing?(clock.frames*1000/duration).toFixed(1)+" FPS":"Pausa";
-        statsView.current.textContent=fps+" · "+canvas.width+"×"+canvas.height+" · "+rendered.calls+" llamadas · "+Math.round(rendered.triangles/1000)+"k triángulos · CPU "+cpu.toFixed(1)+" ms · "+focus;
+        const quality=historicKerbs?(maps4k?" · "+maps4k+" mapas 4K":" · Texturas reducidas"):"";
+        statsView.current.textContent=fps+quality+" · "+canvas.width+"×"+canvas.height+" · "+rendered.calls+" llamadas · "+Math.round(rendered.triangles/1000)+"k triángulos · CPU "+cpu.toFixed(1)+" ms · "+focus;
         clock.start=now;
         clock.frames=0;
       }
@@ -94,7 +102,8 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
         if(e.key===" " && !e.target.matches("button")){e.preventDefault();setPlaying(v=>!v);}
         if(e.key==="ArrowLeft")move(e.shiftKey?-5:-.5);
         if(e.key==="ArrowRight")move(e.shiftKey?5:.5);
-        if(e.key.toLowerCase()==="l")setLightweight(v=>!v);
+        if(e.key.toLowerCase()==="l" && !e.repeat)changeQuality();
+        if(historicKerbs && e.key.toLowerCase()==="b")setHeritage(v=>!v);
         if(e.key.toLowerCase()==="f")setStats(v=>!v);
         if(e.key.toLowerCase()==="h")setClean(v=>!v);
         if(e.key.toLowerCase()==="p")setPlaying(v=>!v);
@@ -109,7 +118,9 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
       };
     },[race]);
     useEffect(()=>{
-      if(!playing || error)return;
+      // El cronómetro de la demostración empieza al ver la pista. La carga de
+      // los mapas, la compilación y el cambio de calidad no consumen vuelta.
+      if(!playing || error || race || !ready)return;
       let frame,last=performance.now();
       const step=now=>{
         const delta=Math.min(.12,Math.max(0,now-last)/1000);
@@ -119,22 +130,23 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
       };
       frame=requestAnimationFrame(step);
       return ()=>cancelAnimationFrame(frame);
-    },[playing,speed,error]);
+    },[playing,speed,error,race,ready]);
 
     if(race)return <LiveRaceScreen showcase category="motogp" accent={rider.teamColor}
-      pendingLiveRace={raceData} onFinish={()=>setRace(false)}/>;
+      pendingLiveRace={raceData} onFinish={()=>{setReady(false);setRace(false);}}/>;
 
     if(error)return <main className="jz-view jz-error">
       <h1>{name} necesita WebGL 2</h1>
       <p>Comprueba la aceleración gráfica del navegador y vuelve a abrir la prueba.</p>
-      <button onClick={()=>setError(false)}>Reintentar</button>
+      <button onClick={()=>{setReady(false);setError(false);}}>Reintentar</button>
       <a href="./">Volver a Motorbike Manager</a>
     </main>;
 
     return <main data-track={query} className={"jz-view"+(clean?" jz-clean":"")}>
       <Scene fill track={track} model={model} mode={mode} orbit={{angle:angleView}} category="motogp" rows={rows}
         focusId={general?null:rider.id} playerRiderIds={[rider.id]} leaderId={state.leaderId}
-        paused={!playing} isWet={rain} instantWeather practice={solo} lightweight={lightweight} raceRate={1} onFrame={stats?measure:null} onUnavailable={()=>setError(true)}
+        raceSeconds={time} paused={!playing} isWet={rain} instantWeather practice={solo} heritage={heritage} lightweight={lightweight} raceRate={1}
+        onFirstFrame={()=>setReady(true)} onFrame={stats?measure:null} onUnavailable={()=>setError(true)}
         insets={general && !clean ? {top:94,bottom:112} : {}}/>
       <div className="jz-stage" onDoubleClick={()=>setClean(v=>!v)} />
       {!clean && <>
@@ -144,6 +156,10 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
             <h1>{name} <i>{subtitle}</i></h1>
           </div>
           <div className="jz-controls jz-tools">
+            {historicKerbs && <Control className="jz-kerbs" label={heritage?"Usar pianos actuales (B)":"Usar pianos de 2015 (B)"}
+              aria-pressed={heritage} onClick={()=>setHeritage(!heritage)}>
+              <i aria-hidden="true"/><span>Pianos</span> {heritage?"2015":"GP"}
+            </Control>}
             <Control label={solo?"Mostrar parrilla":"Rodar en solitario"} onClick={()=>setSolo(!solo)}>
               {solo?<User/>:<Users/>}<span>{solo?"Solo":field.length+" motos"}</span>
             </Control>
@@ -176,7 +192,8 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
             </select>
             {!solo && <em>P{position}</em>}
           </label>
-          <div className="jz-speed"><strong>{state.speed}</strong> km/h
+          <div className="jz-speed">{demo.gearAt && <b className="jz-gear" title="Marcha de referencia">{demo.gearAt(time)}</b>}
+            <strong>{state.speed}</strong> km/h
             <span>{Math.round(Math.abs(angle))}° {Math.abs(angle)>1?(angle>0?"D":"I"):""}</span>
           </div>
         </div>
@@ -202,7 +219,7 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
               <Control label="Siguiente curva" onClick={()=>jump(index+1)}><ChevronRight/></Control>
             </div>
             <div className="jz-spacer"/>
-            <Control className="jz-detail" label={lightweight?"Recuperar detalle (L)":"Reducir carga gráfica (L)"} onClick={()=>setLightweight(!lightweight)}>
+            <Control className="jz-detail" label={lightweight?"Recuperar detalle (L)":"Reducir carga gráfica (L)"} onClick={changeQuality}>
               {lightweight?"Ligero":"Auto"}
             </Control>
             <select aria-label="Velocidad de reproducción" value={speed} onChange={e=>setSpeed(Number(e.target.value))}>
@@ -217,7 +234,7 @@ export function makePreview({name,subtitle,query,course,demo,Scene,Credit,mapVie
       <Control className="jz-hide" label={clean?"Mostrar controles (H)":"Ocultar controles (H)"} onClick={()=>setClean(!clean)}>
         {clean?<Eye/>:<EyeOff/>}
       </Control>
-      {stats && <output ref={statsView} style={{position:"absolute",top:"22%",left:12,padding:7,font:"13px monospace",background:"#000c",pointerEvents:"none"}}>Midiendo…</output>}
+      {stats && <output ref={statsView} className="jz-stats">Midiendo…</output>}
       <Credit style={{position:"absolute",bottom:3,right:14,opacity:.88}}/>
     </main>;
   };

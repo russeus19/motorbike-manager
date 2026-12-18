@@ -65,8 +65,8 @@ export function atmosphere(scene,moisture,sunlight,humidity=0) {
   scene.add(dome);
 }
 
-export function illuminate(scene,moisture,renderer,sunlight,humidity=0){
-  atmosphere(scene,moisture,sunlight,humidity);
+export function illuminate(scene,moisture,renderer,sunlight,humidity=0,skyBuilder=atmosphere){
+  skyBuilder(scene,moisture,sunlight,humidity);
   scene.fog=new THREE.Fog(0xd0dfed,230,1640);
   const sky=new THREE.HemisphereLight(0xd8eaff,0xd7b690,1.34);
   const sun=new THREE.DirectionalLight(0xfff4e3,2.84);

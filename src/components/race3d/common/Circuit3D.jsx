@@ -12,10 +12,10 @@ export const ANGLES = [
 const raceAngles=[...ANGLES,["detail",en?"Detail":"Detalle"]];
 
 export default function Circuit3D({ venue, Credit, mode, onRealtime, ...props }) {
-  const {model,rows,insets,focusId}=props;
+  const {model,rows,insets,focusId,lapSeconds}=props;
   const [camera,setCamera]=useState("follow");
   const [angle,setAngle]=useState(-125);
-  const course=useMemo(()=>venue.createCourse(model),[venue,model]);
+  const course=useMemo(()=>venue.createCourse(model,lapSeconds),[venue,model,lapSeconds]);
   const projected=useMemo(()=>course.projectRows ? course.projectRows(rows) : rows.map(course.project),[course,rows]);
   const tools=useRef(null);
   const [toolsH,setToolsH]=useState(0);

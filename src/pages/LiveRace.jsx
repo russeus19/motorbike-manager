@@ -17,6 +17,8 @@ import { TYRE_KIND_LABEL } from "../data/tyres.js";
 import { TyreDot } from "./TyreStrategy.jsx";
 
 const VIEW_KEY = "mbman-live-race-view";
+const Valencia3D = lazy(() => import("../components/race3d/valencia/Valencia3D.jsx").catch(() => ({ default: ViewUnavailable })));
+const Goiania3D = lazy(() => import("../components/race3d/goiania/Goiania3D.jsx").catch(() => ({ default: ViewUnavailable })));
 const Buriram3D = lazy(() => import("../components/race3d/buriram/Buriram3D.jsx").catch(() => ({ default: ViewUnavailable })));
 const Jerez3D = lazy(() => import("../components/race3d/jerez/Jerez3D.jsx").catch(() => ({ default: ViewUnavailable })));
 const RaceTrack3D = lazy(() => import("../components/RaceTrack3D.jsx").catch(() => ({ default: ViewUnavailable })));
@@ -264,6 +266,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
   const lightsRef = useRef(holdRef.current > 0 ? 0 : null);
   const speedRef = useRef(1);
   const [paused, setPaused] = useState(false);
+  const loadingView = useRef(false);
   const lastBoardRef = useRef(0);
   const foldedRef = useRef(0);
   speedRef.current = paused ? 0 : speed;
@@ -411,6 +414,12 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
     const step = (now) => {
       const dtReal = Math.min(0.1, (now - last) / 1000);
       last = now;
+      // El tiempo de descarga y de compilación del primer fotograma no
+      // consume semáforos ni segundos de carrera al cambiar de vista.
+      if (loadingView.current && !stateRef.current.finished) {
+        raf = requestAnimationFrame(step);
+        return;
+      }
       if (holdRef.current > 0) {
         // Parrilla formada: se encienden los cinco semáforos y, al apagarse, salen
         if (speedRef.current > 0) holdRef.current = Math.max(0, holdRef.current - dtReal * Math.max(1, speedRef.current));
@@ -504,7 +513,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
 
   const pitRiders = managed ? managedIds.map((id) => ({ id, info: timeline.riders.find((r) => r.id === id)?.info, data: managed.riders[id] })).filter((r) => r.info) : [];
   return (
-    <ImmersiveRace exitPreview={showcase ? onFinish : null}
+    <ImmersiveRace exitPreview={showcase ? onFinish : null} loadingView={loadingView} lapSeconds={lapSeconds}
       category={category} plansById={plans} projectionsById={projections}
       kind={kind} gpName={gpName} trackName={String(circuitName || "").split("—")[1]?.trim() || gpName}
       track={track} model={model} state={state} board={board} laps={laps} leaderId={leaderId}
@@ -513,7 +522,7 @@ function LiveRace2DScreen({ pendingLiveRace, accent, category, onFinish, onProgr
       finished={finished} raceProgress={raceProgress} focusId={focusId} onFocus={setFocusId}
       cameraRiders={timeline.riders.filter((r) => playerRiderIds.includes(r.id))}
       speed={speed} onSpeed={setSpeed} paused={paused} onPause={setPaused}
-      onCta={finished ? finish : skipToEnd} ticker={ticker} startLights={startLights}
+      onCta={finished ? finish : skipToEnd} ticker={ticker} startLights={startLights} raceSeconds={timeRef.current}
       pitWall={managed && pitRiders.length ? (
         <PitWall riders={pitRiders}
           board={board} plans={plans} projections={projections} laps={laps} onMode={setMode} onPit={setPit} onLongLap={setLongLap}
@@ -580,7 +589,7 @@ function useViewport() {
   return vp;
 }
 
-function ImmersiveRace({ exitPreview, category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, raceRate, weather, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary, startLights = null }) {
+function ImmersiveRace({ exitPreview, loadingView, lapSeconds, category, plansById, projectionsById, kind, gpName, trackName, track, model, state, board, laps, leaderId, playerRiderIds, accent, wetNow, waterNow, rainNow, raceRate, weather, damp, finished, raceProgress, focusId, onFocus, cameraRiders, speed, onSpeed, paused, onPause, onCta, ticker, pitWall, pitSummary, startLights = null, raceSeconds }) {
   const vp = useViewport();
   const narrow = vp.w < 640;
   const wide = vp.w >= 1024;
@@ -593,6 +602,10 @@ function ImmersiveRace({ exitPreview, category, plansById, projectionsById, kind
   });
   const [unavailable, setUnavailable] = useState(false);
   const is3D = view3D && !unavailable;
+  useLayoutEffect(() => {
+    loadingView.current = is3D && track.id === "valencia";
+    return () => { loadingView.current = false; };
+  }, [is3D, track.id, loadingView]);
   const toggleView = () => {
     setView3D(!is3D);
     setUnavailable(false);
@@ -653,7 +666,8 @@ function ImmersiveRace({ exitPreview, category, plansById, projectionsById, kind
     bottom: pitBottomBar ? 64 : 16,
   };
 
-  const View3D = track.id === "jerez" ? Jerez3D : track.id === "thailand" ? Buriram3D : RaceTrack3D;
+  const View3D = track.id === "jerez" ? Jerez3D : track.id === "thailand" ? Buriram3D
+    : track.id === "brazil" ? Goiania3D : track.id === "valencia" ? Valencia3D : RaceTrack3D;
   const realtime = View3D !== RaceTrack3D ? 1 / raceRate : null;
   const mapProps = { fill: true, insets, track, model, rows: state.rows, leaderId, playerRiderIds, accent: color, isWet: wetNow, focusId };
   const map2D = <RaceTrackMap {...mapProps} />;
@@ -663,6 +677,8 @@ function ImmersiveRace({ exitPreview, category, plansById, projectionsById, kind
       {is3D ? (
         <Suspense fallback={map2D}>
           <View3D {...mapProps} category={category} water={waterNow} rain={rainNow}
+            raceSeconds={raceSeconds} startLights={startLights} lapSeconds={lapSeconds}
+            onFirstFrame={() => { loadingView.current = false; }}
             raceRate={speed === realtime ? 1 : raceRate}
             onRealtime={realtime != null && speed !== realtime ? () => onSpeed(realtime) : null}
             waterAtLap={lap => weather ? wetnessAt(weather, lap) : waterNow}

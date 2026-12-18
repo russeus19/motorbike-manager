@@ -8,7 +8,7 @@ import { Panel } from "./UIPrimitives.jsx";
 import { CategoryTabSelector } from "./CategoryTabSelector.jsx";
 import { ATTRS } from "../data/attributes.js";
 import { BIKE_AREA_KEYS, BIKE_LABELS } from "../data/bikeAreas.js";
-import { CIRCUITS, CIRCUIT_PROFILES, dateForRound } from "../data/circuits.js";
+import { CIRCUITS, CIRCUIT_PROFILES, dateForRound, displayCircuitProfile } from "../data/circuits.js";
 import { calendarKindOf, circuitListFor, circuitProfileListFor, dateForCategoryWeek, hasRace1Session, isSideCalendarCategory, raceMainRoundsFor } from "../data/categoryCalendar.js";
 import { COLORS } from "../data/colors.js";
 import { findGpHistoryEntry } from "../utils/raceHistory.js";
@@ -26,7 +26,7 @@ function formatShortDate(date) {
  * (Inicio tab), so both read from one single piece of markup instead
  * of two copies that could drift apart. */
 export function CircuitDetailContent({ circuitProfile, accent }) {
-  const c = circuitProfile;
+  const c = displayCircuitProfile(circuitProfile);
   const label = (k) => tx(k).replace(/:\s*$/, "");
   return (
     <div>
@@ -89,7 +89,7 @@ export function CircuitFitStrip({ circuitProfile, bike, accent }) {
 
 export function CircuitInfoPanel({ circuitProfile, accent, round, seasonNumber, daysUntilNextRace }) {
   const [expanded, setExpanded] = useState(false);
-  const c = circuitProfile;
+  const c = displayCircuitProfile(circuitProfile);
   const dateLabel = round != null && seasonNumber != null ? formatShortDate(dateForRound(round, seasonNumber)) : null;
   const daysLabel = daysUntilNextRace != null
     ? (daysUntilNextRace <= 0 ? tx("Esta semana") : daysUntilNextRace === 1 ? tx("Mañana") : tx("Quedan {0} días", daysUntilNextRace))

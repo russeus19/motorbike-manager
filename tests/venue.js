@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { placeRider } from "../src/utils/trackModel.js";
 
 export function testVenue({circuit,track,sample,build,director,sky,net}){
   // Construimos las mallas reales. Las texturas de los rótulos no hacen falta
@@ -32,9 +33,9 @@ export function testVenue({circuit,track,sample,build,director,sky,net}){
   });
   const camera=new THREE.PerspectiveCamera(), direct=director(circuit,track,camera);
   const ray=new THREE.Raycaster(), look=new THREE.Vector3(), hits=[];
-  function check(d,mode,size) {
-    const row=circuit.project(sample(d).ref);
-    direct({rows:[row],focusId:row.id,mode,fill:true},size,0);
+  function check(d,mode,size,{focus=circuit.project(sample(d).ref),orbit}={}) {
+    const {pit}=direct({rows:[focus],focusId:focus.id,mode,orbit,fill:true},size,0);
+    const row=placeRider(circuit,focus,pit);
     look.set(row.x*circuit.metersPerUnit,circuit.height(row.trackProgress)+.76,row.y*circuit.metersPerUnit);
     look.sub(camera.position);
     ray.far=look.length()-.25;

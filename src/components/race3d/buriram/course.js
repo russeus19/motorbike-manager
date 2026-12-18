@@ -1,7 +1,6 @@
-import { pointAt, placeTraffic } from "../../../utils/trackModel.js";
-import { detailedCourse, wrap, mix, ease } from "../common/course.js";
+import { racingLine, vergeLimits, filmedCourse } from "../common/filmedCourse.js";
+import { wrap, ease } from "../common/course.js";
 import { axis, terrain, LENGTH } from "./axis.js";
-import { MAX_TILT } from "../jerez/bikeSupport.js";
 import { visualProgress, simulationProgress, referenceSpeed, referenceBank } from "./pace.js";
 
 export { visualProgress, simulationProgress, referenceSpeed } from "./pace.js";
@@ -64,18 +63,7 @@ const path=[
   [4554,-3.453,-0.00096],
 ];
 
-export function idealLine(f){
-  const d=wrap(f)*LENGTH;
-  let i=0,j=path.length-1;
-  while(j-i>1){
-    const k=(i+j)>>1;
-    if(path[k][0]<=d)i=k;
-    else j=k;
-  }
-  const [a,u,du]=path[i],[b,v,dv]=path[j];
-  const t=(d-a)/(b-a);
-  return mix(u,v,ease(t))+(b-a)*t*(1-t)*((1-t)*du-t*dv);
-}
+export const idealLine=racingLine(path,LENGTH);
 
 // Sección utilizable desde el eje a cada protección. En los extremos de
 // las dos lagunas los muros se ciñen al margen interior.
@@ -93,20 +81,7 @@ const limits = [
   [3880,31,18],[3972,23,18],[4043,22,19],[4120,25,19],[4187,34,17],[4217,42,15],
   [4245,78,12.5],[4281,68,13],[4301,55,13.5],[4312,45,14],[4330,34,14],[4352,29.3,14],[4369,9.2,15],[LENGTH,9.2,15],
 ];
-// Pendientes armónicas. Suavizan los cambios de radio del muro sin
-// sobrepasar los anchos medidos en los extremos de cada tramo.
-const gradients=limits.map((b,i)=>[0,1,2].map(j=>{
-  if(i===0 || i===limits.length-1)return 0;
-  const a=limits[i-1],c=limits[i+1];
-  const l=(b[j]-a[j])/(b[0]-a[0]),r=(c[j]-b[j])/(c[0]-b[0]);
-  return l*r>0?2*l*r/(l+r):0;
-}));
-export function margin(m,side){
-  const d=wrap(m/LENGTH)*LENGTH,j=side<0 ? 1:2;
-  const i=limits.findIndex(a=>a[0]>d),a=limits[i-1],b=limits[i];
-  const step=b[0]-a[0],t=(d-a[0])/step;
-  return mix(a[j],b[j],ease(t))+step*t*(1-t)*((1-t)*gradients[i-1][j]-t*gradients[i][j]);
-}
+export const margin=vergeLimits(limits,LENGTH);
 export const halfWidth=m=>6.13+1.37*(1-ease((Math.abs((wrap(m/LENGTH+.5)-.5)*LENGTH)-127)/117));
 export const pitOffset=16.95;
 export const pitArea=m=>m>4034 || m<198;
@@ -118,77 +93,10 @@ export function pitPath(d){
   return {blend,off:blend*(pitOffset+wide)};
 }
 export function createCourse(source){
-  const course=detailedCourse(source,{
-    axis,length:LENGTH,terrain,margin,pitArea,pitOffset,idealLine,
-    visualProgress,simulationProgress,referenceSpeed,levelPit:true,
+  return filmedCourse(source,{
+    axis,length:LENGTH,terrain,margin,pitArea,pitOffset,idealLine,pitPath,
+    visualProgress,simulationProgress,referenceSpeed,referenceBank,
+    pitSide:-1,pitEntry:-497,pitExit:197,bankWeight:.76,
+    onboard:{pitch:.031,roll:.977,fov:57.5,height:1.0,arm:.839},
   });
-  // Distancia al suelo con la moto vertical y brazo desde el eje de
-  // balanceo de la cámara de carenado. Se acorta la altura al inclinar.
-  course.onboard={pitch:.031,roll:.977,fov:57.5,height:1.0,arm:.839};
-  const {project,heading,lean,lane}=course;
-  const at=d=>{
-    const {off,blend}=pitPath(d);
-    return pointAt(course,d/LENGTH,idealLine(d/LENGTH)*(1-blend)-off);
-  };
-  lane.points=Array.from({length:177},(_,i)=>at(-500+4*i));
-  course.project=row=>{
-    // En parrilla los metros son los de las casillas pintadas. La adaptación
-    // temporal comienza al cruzar el pórtico, con la carrera ya en marcha.
-    if(row.status==="grid"){
-      const f=row.trackProgress*source.lengthM/LENGTH;
-      const [x,y]=pointAt(course,f,row.lateralM||0);
-      return {...row,x,y,trackProgress:f};
-    }
-    const p=project(row);
-    if(row.status!=="running" || !row.stops?.[Math.round(row.progress)])return p;
-    const d=(wrap(p.trackProgress+.5)-.5)*LENGTH;
-    const {blend,off}=pitPath(d);
-    if(!blend && !p.pitBlend)return p;
-    // placeRider aplica el desplazamiento del carril normal. Solo añadimos
-    // aquí el sobreancho real del ramal, sin duplicar la deriva lateral.
-    const extra=off-pitOffset*blend;
-    const lateralM=p.lateralM*(1-blend);
-    const [x,y]=pointAt(course,p.trackProgress,lateralM-extra);
-    return {...p,x,y,lateralM,pitBlend:blend};
-  };
-  // En las horquillas el radio interior acorta el hueco longitudinal. Tras
-  // trasladar la trazada hay que repartir el carril disponible otra vez sin
-  // tocar las referencias de posición, tiempo u orden del simulador.
-  course.projectRows=rows=>{
-    const placed=rows.map(course.project);
-    if(placed.length>1){
-      placeTraffic(course,placed.filter(p=>!p.pitBlend),{
-        lineAt:(_,r)=>r.lateralM, limit:5.48, clearance:3.26,
-      });
-    }
-    return placed;
-  };
-  // El radio de la trazada da el equilibrio estacionario. El vídeo permite
-  // ajustar la anticipación en los cambios de lado sin adelantar la moto.
-  // Al salir de parrilla, al terminar o al tomar el ramal, enderezar sin salto.
-  course.lean=row=>{
-    if(row.status!=="running" || row.pitBlend)return 0;
-    const f=row.trackProgress;
-    const roll=mix(lean(row),referenceBank(f),.76);
-    const knee=.94, range=MAX_TILT-knee;
-    const limit=Math.abs(roll)<knee ? roll :
-      Math.sign(roll)*(knee+range*Math.tanh((Math.abs(roll)-knee)/range));
-    let weight=1;
-    if(row.progress!=null){
-      weight=ease(row.progress*LENGTH/105);
-      if(row.finishTime!=null && row.T)weight*=ease((row.T.length-1-row.progress)*LENGTH/88);
-      if(row.stops?.[Math.round(row.progress)]){
-        const d=(wrap(f+.5)-.5)*LENGTH;
-        weight*=ease(Math.max(-497-d,d-197)/56);
-      }
-    }
-    return limit*weight;
-  };
-  course.heading=(row,look=0)=>{
-    if(!row.pitBlend)return heading(row,look);
-    const d=(wrap(row.trackProgress+.5)-.5)*LENGTH+look;
-    const [x,z]=at(d-2),[u,v]=at(d+2);
-    return Math.atan2(v-z,u-x);
-  };
-  return course;
 }

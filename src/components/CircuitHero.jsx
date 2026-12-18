@@ -5,6 +5,7 @@ import { CountryFlag } from "./CountryFlag.jsx";
 import { RAJ, SlantTag } from "./Broadcast.jsx";
 import { CircuitDetailContent, CircuitFitStrip } from "./CircuitInfo.jsx";
 import { COLORS } from "../data/colors.js";
+import { displayCircuitProfile } from "../data/circuits.js";
 import { trackForCircuit } from "../data/circuitPaths/index.js";
 import { tx, txj } from "../i18n/index.js";
 
@@ -88,7 +89,7 @@ function CircuitOutlineOverlay({ fullCircuitName, accent }) {
  * optional since not every caller may have looked up the category's
  * lap count. */
 export function CircuitHero({ gpName, circuitName, fullCircuitName, circuitProfile, ladder, assetIndex, accent, laps, daysLabel, bike }) {
-  const c = circuitProfile;
+  const c = displayCircuitProfile(circuitProfile);
   const [showDetails, setShowDetails] = useState(false);
   return (
     <div className="rounded-2xl overflow-hidden mb-4" style={{ border: `1px solid ${COLORS.rule}`, boxShadow: "0 10px 28px rgba(0,0,0,0.35)" }}>

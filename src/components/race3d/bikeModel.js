@@ -5,7 +5,7 @@ import { bodywork } from "./bodywork.js";
 import { grandPrix, FRONT_RADIUS } from "./grandPrix.js";
 import { grandPrixRider } from "./gpRider.js";
 import { KIT_SIZE, paintLeathers } from "./riderKit.js";
-import { addBrakePose } from "./ridingPose.js";
+import { addBrakePose, gridLeg } from "./ridingPose.js";
 
 // Una textura para el dorsal de la espalda, el cuero y la tinta del frontal.
 // El último bloque conserva el alfa de la misma imagen utilizada por el HUD.
@@ -65,7 +65,12 @@ function plates(roster, columns) {
 // visible. De lo contrario el pie y el codo proyectan la pose en reposo.
 const rigAttributes=`
       attribute vec4 brakeDelta;
-      attribute vec3 riding;
+      #ifdef GRID_POSE
+        attribute vec4 riding;
+        ${gridLeg}
+      #else
+        attribute vec3 riding;
+      #endif
       uniform float frontRadius;
       attribute vec3 rig;
       attribute vec3 motion;
@@ -89,7 +94,16 @@ const prepareRider=`
         bool helmet = headWeight > 0.5;
         float leg = abs(brakeDelta.w) > 2.0 ? sign(brakeDelta.w) : 0.0;
         float weight = leg == 0.0 ? riding.x : max(0.0, leg * riding.y);
-        float a = (brakeDelta.w - 4.0 * leg) * weight;
+        #ifdef GRID_POSE
+          float part = floor(abs(brakeDelta.w)*.25 + .5);
+          float a = (brakeDelta.w - 4.0 * leg * part) * weight;
+          vec3 foot = vec3(0.0);
+          if (leg != 0.0 && riding.w > 0.0) {
+            foot = gridDelta(position,part,leg,riding.w,a);
+          }
+        #else
+          float a = (brakeDelta.w - 4.0 * leg) * weight;
+        #endif
       `;
 const positionRider=`
         #include <begin_vertex>
@@ -103,6 +117,9 @@ const positionRider=`
           if (helmetColor.r < -0.5) transformed = vec3(0.0);
         }
         transformed += brakeDelta.xyz * weight;
+        #ifdef GRID_POSE
+          transformed += foot;
+        #endif
         // En curva solo abre la rodilla interior.
         transformed.z += rig.x * motion.y + max(0.0, rig.y * motion.y) * sign(rig.y);
       `;
@@ -282,7 +299,7 @@ export function bikeGeometry(detail, edition=null, studio=!!edition && detail) {
   const helmetStart = grandPrixRider(g,{studio,edition:!!edition});
   const geometry = g.build();
   geometry.userData.parts = parts;
-  addBrakePose(geometry);
+  addBrakePose(geometry,edition?.gridPose);
   const mask = new Uint8Array(geometry.attributes.position.count);
   mask.fill(1, helmetStart);
   geometry.setAttribute("headWeight", new THREE.BufferAttribute(mask, 1));
@@ -293,10 +310,14 @@ export function createBikes(roster, category, edition=null) {
   const shape=edition?.fairing(roster);
   const { material, setNumber } = bikeMaterial(roster, category, edition, shape);
   const depth=shape?bikeDepth(shape):null;
+  if(edition?.gridPose) {
+    for(const paint of [material,depth])paint.defines={...paint.defines,GRID_POSE:1};
+  }
   const batch = (detail,top=false) => {
     const geometry = bikeGeometry(detail,edition,top);
     for (const name of ["motion", "helmetColor", "riding"]) {
-      geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(roster.length * 3), 3)
+      const width=name==="riding" && edition?.gridPose ? 4 : 3;
+      geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(roster.length * width), width)
         .setUsage(THREE.DynamicDrawUsage));
     }
     const mesh = new THREE.InstancedMesh(geometry, material, roster.length);
