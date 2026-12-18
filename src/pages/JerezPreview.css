@@ -15,12 +15,13 @@
 .jz-view button {display:inline-flex; align-items:center; justify-content:center; gap:7px; white-space:nowrap; transition:background .16s}
 .jz-view button:hover,.jz-view select:hover {background:#ffffff24}
 .jz-view :focus-visible {outline:2px solid #fff; outline-offset:2px}
-.jz-view svg:not([viewBox^="525"]) {width:17px;height:17px;flex-shrink:0}
+.jz-view button svg {width:17px;height:17px;flex-shrink:0}
 .jz-header {position:absolute; top:var(--edge); left:var(--edge);right:calc(var(--edge) + 52px); display:flex;align-items:flex-start;justify-content:space-between}
 .jz-name {text-shadow:0 2px 6px #00132f66; font-style:italic;line-height:1}
 .jz-kicker {display:flex;align-items:center;font-size:11px;letter-spacing:1.75px;font-weight:700;gap:6px}
 .jz-kicker span {height:10px;width:16px; background:var(--red);transform:skew(-22deg);border-right:4px solid white}
 .jz-name h1 {font:italic 700 clamp(26px,2.65vw,44px)/1.07 "MGP Display",sans-serif; margin-top:4px}
+.jz-dash[hidden] {display:none}
 .jz-name i {font-size:.53em; font-weight:500; margin-left:2px}
 .jz-controls {display:flex;align-items:center;gap:3px}
 .jz-cams,.jz-tools,.jz-hide,.jz-driver {background:var(--hud);box-shadow:0 4px 16px #0e162a29; border-radius:10px; padding:4px}
@@ -63,6 +64,9 @@
 .jz-error {display:flex;align-items:center;flex-direction:column;justify-content:center;gap:18px;padding:20px}
 .jz-error h1 {font-size:28px}
 .jz-error button {background:var(--red)}
+@media(min-width:971px){
+  .jz-view[data-track="buriram"] .jz-name i {display:block;margin:4px 0 0;font:700 12px/1.1 system-ui,sans-serif;letter-spacing:.28px}
+}
 @media(max-width:1120px){
   .jz-tools span,.jz-cams svg {display:none}
   .jz-controls button {padding:0 9px}
@@ -99,7 +103,7 @@
   .jz-cams {top:9px;font-size:12px}
   .jz-angle {top:62px;padding:4px 8px; font-size:12px}
   .jz-name h1 {font-size:22px}
-  .jz-name i,.jz-kicker,.jz-locator,.jz-time i,.jz-seek {display:none}
+  .jz-view[data-track="buriram"] .jz-name i,.jz-name i,.jz-kicker,.jz-locator,.jz-time i,.jz-seek {display:none}
   .jz-bar {padding:4px 8px 7px}
   .jz-dash {bottom:74px}
   .jz-speed strong {font-size:36px}

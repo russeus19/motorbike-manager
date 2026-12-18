@@ -488,15 +488,15 @@ function preferredLine(model, r) {
   return (r.gridLateralM + (racing - r.gridLateralM) * blend) * (1 - (r.pitBlend || 0));
 }
 
-function placeTraffic(model, rows) {
+export function placeTraffic(model, rows, { lineAt=preferredLine, limit=ROAD_LIMIT, clearance=2.95 }={}) {
   // El orden lateral es estable aunque se invierta el orden de carrera.
   // Los dos sentidos de propagación reparten el espacio entre los pilotos
   // y evitan que al esquivar a uno empujemos a un tercero fuera de pista.
   const bikes = rows.filter(r => r.status !== "crashed")
     .sort((a, b) => a.preference - b.preference || a.gridDistM - b.gridDistM)
     .map(row => {
-      const ideal = preferredLine(model, row);
-      const bound = ROAD_LIMIT - 2.35 * (row.pitBlend || 0);
+      const ideal = lineAt(model, row);
+      const bound = limit - 2.35 * (row.pitBlend || 0);
       return { row, bound, left: ideal, right: ideal, min: -bound, max: bound, before: [] };
     });
 
@@ -512,8 +512,8 @@ function placeTraffic(model, rows) {
       const pit = Math.abs((a.row.pitBlend || 0) - (b.row.pitBlend || 0));
       // Dejar el hueco completo antes de llegar a la rueda del rival y
       // cerrarlo progresivamente una vez rebasado, sin intercambiar lados.
-      const gap = PASS_GAP * (1 - (Math.max(0, d - 2.95) / 3.8) ** 2) - 25 * pit;
-      if (gap < -2 * ROAD_LIMIT) continue;
+      const gap = PASS_GAP * (1 - (Math.max(0, d - clearance) / 3.8) ** 2) - 25 * pit;
+      if (gap < -2 * limit) continue;
       b.before.push({ a, gap });
       b.left = Math.max(b.left, a.left + gap);
       b.min = Math.max(b.min, a.min + gap);

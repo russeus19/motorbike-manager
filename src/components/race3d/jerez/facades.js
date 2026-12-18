@@ -95,13 +95,13 @@ function interiors() {
   });
 }
 
-export function garages(scene,frame,glass,course){
+export function garages(scene,frame,glass,course,{count=42,first=-198.5,terrace=false}={}){
   const {box,bar,at}=frame;
   const rand=randomFrom(8317);
   const doors=faces(), floor=faces();
-  for(let i=0;i<42;i++){
-    const u=-198.5+7*i, team=Math.floor(i/2)%teams.length, c=teams[team];
-    const y=course.world(u)[1]-.02, j=i<2||i===41||i%11===6?3:i%3;
+  for(let i=0;i<count;i++){
+    const u=first+7*i, team=Math.floor(i/2)%teams.length, c=teams[team];
+    const y=course.world(u)[1]-.02, j=i<2||i===count-1||i%11===6?3:i%3;
     const a=at(u-3.24,y,-26.05),b=at(u+3.24,y,-26.05);
     const l=j*.25+.002,r=l+.246,lo=1-(team+1)/7+.002,hi=lo+1/7-.004;
     doors.quad(a,b,at(u+3.24,4.4,-26.05),at(u-3.24,4.4,-26.05),0xffffff,
@@ -128,14 +128,14 @@ export function garages(scene,frame,glass,course){
     floor.quad(h(u-3.25,-25.92,.048),h(u-3.17,-25.92,.048),h(u-3.17,-20.51,.048),h(u-3.25,-20.51,.048),0xe2dfd5);
     floor.quad(h(u-3.2,-21.15,.048),h(u+3.2,-21.15,.048),h(u+3.2,-20.68,.048),h(u-3.2,-20.68,.048),c);
     // Canales del techo y ventiladores del equipo de refrigeración.
-    for(const v of [-26,-56]){
+    if(!terrace)for(const v of [-26,-56]){
       box(u,12.42,v,7,.05,.06,steel,false);
       box(u,11.94,v,.06,.98,.061,steel,false);
     }
-    box(u-3.48,11.59,-41,.06,.068,31.8,steel,false);
+    if(!terrace)box(u-3.48,11.59,-41,.06,.068,31.8,steel,false);
     if(i%2!==0)continue;
-    box(u,12.76,-41,4.62,.12,5.02,aluminium,false);
-    for(const v of [-42.13,-39.87]){
+    if(!terrace)box(u,12.76,-41,4.62,.12,5.02,aluminium,false);
+    if(!terrace)for(const v of [-42.13,-39.87]){
       box(u,12.84,v,3.8,.11,1.84,0x47535f,false);
       for(let k=-3;k<=3;k++)box(u+k*.47,12.93,v,.12,.085,1.93,steel,false);
     }

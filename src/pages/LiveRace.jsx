@@ -17,6 +17,7 @@ import { TYRE_KIND_LABEL } from "../data/tyres.js";
 import { TyreDot } from "./TyreStrategy.jsx";
 
 const VIEW_KEY = "mbman-live-race-view";
+const Buriram3D = lazy(() => import("../components/race3d/buriram/Buriram3D.jsx").catch(() => ({ default: ViewUnavailable })));
 const Jerez3D = lazy(() => import("../components/race3d/jerez/Jerez3D.jsx").catch(() => ({ default: ViewUnavailable })));
 const RaceTrack3D = lazy(() => import("../components/RaceTrack3D.jsx").catch(() => ({ default: ViewUnavailable })));
 
@@ -652,9 +653,8 @@ function ImmersiveRace({ exitPreview, category, plansById, projectionsById, kind
     bottom: pitBottomBar ? 64 : 16,
   };
 
-  const jerez = track.id === "jerez";
-  const View3D = jerez ? Jerez3D : RaceTrack3D;
-  const realtime = jerez ? 1 / raceRate : null;
+  const View3D = track.id === "jerez" ? Jerez3D : track.id === "thailand" ? Buriram3D : RaceTrack3D;
+  const realtime = View3D !== RaceTrack3D ? 1 / raceRate : null;
   const mapProps = { fill: true, insets, track, model, rows: state.rows, leaderId, playerRiderIds, accent: color, isWet: wetNow, focusId };
   const map2D = <RaceTrackMap {...mapProps} />;
 
@@ -664,7 +664,7 @@ function ImmersiveRace({ exitPreview, category, plansById, projectionsById, kind
         <Suspense fallback={map2D}>
           <View3D {...mapProps} category={category} water={waterNow} rain={rainNow}
             raceRate={speed === realtime ? 1 : raceRate}
-            onRealtime={jerez && speed !== realtime ? () => onSpeed(realtime) : null}
+            onRealtime={realtime != null && speed !== realtime ? () => onSpeed(realtime) : null}
             waterAtLap={lap => weather ? wetnessAt(weather, lap) : waterNow}
             paused={paused || finished} onUnavailable={() => setUnavailable(true)} />
         </Suspense>
@@ -718,7 +718,7 @@ function ImmersiveRace({ exitPreview, category, plansById, projectionsById, kind
             {pitWall && wide && <HudButton onClick={() => setPitOpen((v) => !v)} active={pitOpen} title={tx("Muro de boxes")}><Wrench size={15} /></HudButton>}
             {fs.supported && (lvl < 4 || fs.on) && <HudButton onClick={fs.toggle} active={fs.on} title={fs.on ? tx("Salir de pantalla completa") : tx("Pantalla completa")}>{fs.on ? <Minimize size={15} /> : <Expand size={15} />}</HudButton>}
             <CtaButton preview={!!exitPreview} finished={finished} onClick={onCta} compact={lvl >= 2} iconOnly={lvl >= 5} />
-            {exitPreview && <HudButton onClick={exitPreview} title="Volver a la prueba de Jerez"><X size={16} /></HudButton>}
+            {exitPreview && <HudButton onClick={exitPreview} title="Volver a la prueba del circuito"><X size={16} /></HudButton>}
           </>
         )}
       </HudBar>

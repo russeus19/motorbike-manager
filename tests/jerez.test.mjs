@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { testVenue } from "./venue.js";
 import * as THREE from "three";
 import { buildRaceTimeline, placeRider, raceStateAt, timeAtProgress } from "../src/utils/trackModel.js";
 import { loadTrackTextures } from "../src/components/race3d/track.js";
@@ -114,33 +115,9 @@ test("Jerez · las 22 motos permanecen en la pista durante la vuelta de exhibici
 });
 
 test("Jerez · las cámaras ven al piloto bajo los cuatro pórticos, también en vertical",()=>{
-  // Construimos las mallas reales. Las texturas de los rótulos no hacen falta
-  // para cruzar un rayo entre el objetivo y el piloto en Node.
-  const scene=new THREE.Scene();
-  const maps=Object.fromEntries(["asphalt","mineral","canopy","shadeMap","turf","detail"].map(k=>[k,new THREE.Texture()]));
-  const gradient=()=>({addColorStop(){}});
-  const ink=new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},{
-    get:(object,key)=>object[key] ?? (()=>{}),
-  });
-  const doc=globalThis.document, width=globalThis.innerWidth;
-  try {
-    globalThis.document={
-      createElementNS:()=>({addEventListener(){}}),
-      createElement:()=>({getContext:()=>ink}),
-    };
-    globalThis.innerWidth=1024;
-    addJerez(scene,circuit,maps,null,{capabilities:{maxTextureSize:8192},shadowMap:{}});
-  } finally {
-    if(doc===undefined)delete globalThis.document;
-    else globalThis.document=doc;
-    if(width===undefined)delete globalThis.innerWidth;
-    else globalThis.innerWidth=width;
-  }
-  scene.updateMatrixWorld();
-  const blockers=[];
-  scene.traverse(o=>{
-    if(!o.isMesh || o.name==="Cielo de la campiña")return;
-    if(!o.material.transparent || o.name==="Malla de protección")blockers.push(o);
+  const {scene,check}=testVenue({
+    circuit,track,sample,build:addJerez,director:createJerezDirector,
+    sky:"Cielo de la campiña",net:"Malla de protección",
   });
   assert.equal(scene.getObjectByName("Pórtico de Michelin").isMesh,true);
   for(const [name,count] of [["Tribuna de meta",3146],["Álex Crivillé",6864]]){
@@ -167,20 +144,6 @@ test("Jerez · las cámaras ven al piloto bajo los cuatro pórticos, también en
     }
   });
   assert.ok(trees>1000);
-  const camera=new THREE.PerspectiveCamera(), direct=createJerezDirector(circuit,track,camera);
-  const ray=new THREE.Raycaster(), look=new THREE.Vector3(), hits=[];
-  function check(d,mode,size) {
-    const row=circuit.project(sample(d).ref);
-    direct({rows:[row],focusId:row.id,mode,fill:true},size,0);
-    look.set(row.x*circuit.metersPerUnit,circuit.height(row.trackProgress)+.76,row.y*circuit.metersPerUnit);
-    look.sub(camera.position);
-    ray.far=look.length()-.25;
-    ray.set(camera.position,look.normalize());
-    hits.length=0;
-    ray.intersectObjects(blockers,false,hits);
-    const obj=hits[0]?.object;
-    assert.ok(!obj,mode+" "+size.w+" px en "+d+" m, obstrucción de "+(obj?.name || obj?.parent.name));
-  }
   for(const size of [{w:1600,h:900},{w:390,h:844},{w:360,h:900}]){
     for(const mode of ["follow","tactical","tv"])for(const bridge of [86,506,1936,4194]){
       for(let d=bridge-2;d<=bridge+16;d+=2)check(d,mode,size);

@@ -7,7 +7,7 @@ const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 // Proyectar los extremos en los ejes de la cámara permite encajar el circuito
 // en el rectángulo libre, también cuando el muro de boxes ocupa el lado derecho.
-export function overview(model, layout, height, pit) {
+export function overview(model, layout, height, pit, yaw = -90 * RAD) {
   const { freeW, freeH } = layout;
   const scale = model.metersPerUnit;
   const pitch = (freeH > freeW ? 61 : 49) * RAD;
@@ -20,8 +20,7 @@ export function overview(model, layout, height, pit) {
     minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
   }
   const x = (minX + maxX) * scale / 2, z = (minZ + maxZ) * scale / 2;
-  // El norte del mapa (−Z) queda arriba incluso al abrir el muro de boxes.
-  const yaw = -90 * RAD;
+  // El eje de la vista cenital se mantiene al abrir el muro de boxes.
   const edgeM = layout.bigScreen ? 10 : 7;
   const marginPx = layout.bigScreen ? 17 : 8;
   const dx = Math.cos(yaw), dz = Math.sin(yaw);

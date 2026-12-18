@@ -57,7 +57,7 @@ export function clipSectors(scene){
     for(const mesh of tiles){
       const {box,range}=mesh.userData.sector;
       const d=box.distanceToPoint(camera.position);
-      mesh.visible=(mesh.castShadow && d<105) || ((pose.distance>450 || d<range) && frustum.intersectsBox(box));
+      mesh.visible=(mesh.castShadow && d<105) || ((pose.distance>450 && !mesh.userData.sector.closeOnly || d<range) && frustum.intersectsBox(box));
     }
   };
 }

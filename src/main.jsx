@@ -5,16 +5,18 @@ import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import { installStorageDriver } from "./services/storage.js";
 import "./styles/index.css";
 
-const preview = new URLSearchParams(location.search).has("jerez");
-const JerezPreview = preview ? React.lazy(() => import("./pages/JerezPreview.jsx")) : null;
-if (!preview) installStorageDriver();
+const search = new URLSearchParams(location.search);
+const buriram = search.has("buriram") || search.has("thailand");
+const Preview = buriram ? React.lazy(() => import("./pages/BuriramPreview.jsx"))
+  : search.has("jerez") ? React.lazy(() => import("./pages/JerezPreview.jsx")) : null;
+if (!Preview) installStorageDriver();
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <ErrorBoundary>
-      {preview ? (
-        <React.Suspense fallback={<div style={{padding:32,color:"white"}}>Jerez · Cargando circuito…</div>}>
-          <JerezPreview />
+      {Preview ? (
+        <React.Suspense fallback={<div style={{padding:32,color:"white"}}>{buriram ? "Buriram" : "Jerez"} · Cargando circuito…</div>}>
+          <Preview />
         </React.Suspense>
       ) : <App />}
     </ErrorBoundary>
