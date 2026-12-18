@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { helmetDesign, helmetBase, paintHelmetDesign } from "./helmetDesigns.js";
 
 // Colores de la moto, franja de contraste, acento, piloto. El marcador
 // mantiene el color de equipo original. No se altera la ficha del piloto.
@@ -25,7 +26,7 @@ const helmets = {
 const colors=info=>teams[info.teamLogoId] || [info.teamColor || "#888888","#101b2f","#e8e8ed",""];
 const helmet=info=>helmets[info.number] || [colors(info)[2],colors(info)[1],colors(info)[0]];
 export const bikeColor=info=>colors(info)[0];
-export const capColor=info=>helmet(info)[0];
+export const capColor=info=>helmetBase(info) || helmet(info)[0];
 
 const dark="#10141e", white="#fcfcfa";
 const tile=512;
@@ -110,11 +111,22 @@ function drawTile(c,info) {
 
   // Diseño envolvente del casco. Simetría en la nuca, visera y tomas
   // independientes. Se alternan el trazado y los colores entre pilotos.
+  const design=helmetDesign(info);
   for(const flip of [false,true]){
     c.save();
     c.translate(flip?384:256,280);c.scale(.5,1);
     region(0,0,256,232,night);
     const code=Number(info.number)||0;
+    if(design){
+      // Diseño propio inspirado en el casco real del piloto.
+      const ink=paintHelmetDesign(c,design);
+      shape("#040713","M0 216L138 193L256 135V232H0Z");
+      stamp(String(code),76,104,76,45,ink,-.27,true,flip);
+      stamp(String(code),203,161,39,23,ink,-.48,true,flip);
+      c.restore();
+      c.restore();
+      continue;
+    }
     shape(lid,"M0 0 H256 V28 L145 83 L99 158 L15 206 L49 139 L0 113Z");
     shape(flash,"M0 59 L96 101 L232 22 L256 45 L151 100 L112 168 L15 176 L109 148 L146 87 L103 111Z");
     shape(lid,"M0 92 L69 129 L38 170 L0 137Z M0 189 L135 161 L238 97 L256 120 L166 198 L0 218Z");
