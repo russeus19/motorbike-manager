@@ -70,6 +70,8 @@ const rigAttributes=`
       attribute vec3 rig;
       attribute vec3 motion;
       attribute float headWeight;
+      // Un rojo negativo oculta el casco de serie: lo sustituye un casco cargado aparte.
+      attribute vec3 helmetColor;
       // La cabeza compensa parte de la inclinación y mira hacia el interior.
       vec3 aimHelmet(vec3 v, float lean) {
         vec2 a = vec2(-0.35, -0.15) * lean;
@@ -98,6 +100,7 @@ const positionRider=`
         if (helmet) {
           vec3 pivot = vec3(0.225, 1.142, 0.0);
           transformed = pivot + aimHelmet(transformed - pivot, motion.y);
+          if (helmetColor.r < -0.5) transformed = vec3(0.0);
         }
         transformed += brakeDelta.xyz * weight;
         // En curva solo abre la rodilla interior.
@@ -148,7 +151,6 @@ function bikeMaterial(roster, category, edition, shape) {
       #ifdef TEAM_LOGOS
         varying vec3 sponsorUV;
       #endif
-      attribute vec3 helmetColor;
       varying float gloss;
     ` + shader.vertexShader
       .replace("#include <uv_vertex>", `

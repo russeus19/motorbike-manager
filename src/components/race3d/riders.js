@@ -4,6 +4,7 @@ import { incidentAt, prepareIncident } from "./incidents.js";
 import { fallingPair } from "./fallenRider.js";
 import { incidentEffects } from "./incidentEffects.js";
 import { createBikes } from "./bikeModel.js";
+import { localHelmets } from "./localHelmets.js";
 import { COLORS } from "../../data/colors.js";
 import { placeRider, riderAngle } from "../../utils/trackModel.js";
 
@@ -95,6 +96,7 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
     }
   }
   const posture = ridingProfile(model), riding = new THREE.Vector3();
+  const helmets = localHelmets(scene, roster, category, !!kit);
   // Con radios de 33 y 31 cm ambas ruedas repiten su fase cada 31 vueltas traseras.
   const spinPeriod = 2 * Math.PI * 31;
   const shadow = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 3.4).rotateX(-Math.PI / 2),
@@ -218,7 +220,9 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
         posture(row, tilt, riding);
         attributes.riding.setXYZ(slot, riding.x, riding.y, entry.sponsor);
         attributes.motion.setXYZ(slot, spin, tilt / 0.85, i);
-        attributes.helmetColor.setXYZ(slot, helmet.r, helmet.g, helmet.b);
+        // De cerca, el casco de MotoGP 26 si está instalado en local.
+        const own = batch !== distant && !out && helmets.place(i, transform.matrix, tilt / 0.85, riding.x);
+        attributes.helmetColor.setXYZ(slot, own ? -1 : helmet.r, helmet.g, helmet.b);
         if(contacts && contact && distance<80){
           // Huella de contacto en el hombro interior. Se mantiene pequeña
           // al tumbar y acompaña a las dos ruedas en cambios de rasante.
@@ -270,6 +274,7 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
       }
     }
     for (let i = active; i < halos.length; i++) halos[i].visible = false;
+    helmets.finish();
     for (const batch of batches) batch.instanceMatrix.needsUpdate = true;
     for(const lens of lenses)lens.count=lens.parent.count;
     for (const batch of levels) {
@@ -281,5 +286,8 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
       batch.geometry.attributes.helmetColor.needsUpdate = true;
     }
   }
-  return { render, incidents, cancel() { for (const entry of entries.values()) entry.cancel(); } };
+  return { render, incidents, cancel() {
+    for (const entry of entries.values()) entry.cancel();
+    helmets.dispose();
+  } };
 }
