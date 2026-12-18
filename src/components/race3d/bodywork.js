@@ -30,7 +30,7 @@ export function bodywork(detail) {
         colors.push(color.r * shade, color.g * shade, color.b * shade);
         // Reservar los dos componentes libres del acabado para la impresión.
         // Las coordenadas se calculan en reposo y viajan con cada vértice.
-        const ink = detail && printAt ? printAt(i/(cols-1), j/(rows.length-1), x, y, z) : null;
+        const ink = printAt ? printAt(i/(cols-1), j/(rows.length-1), x, y, z) : null;
         surface.push(gloss, tint, ink?.[0] ?? -1, ink?.[1] ?? -1);
         rig.push(typeof shift === "function" ? shift(x, y, z) : shift,
           typeof knee === "function" ? knee(x, y, z) : knee, wheel);

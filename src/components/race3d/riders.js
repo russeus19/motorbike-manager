@@ -195,9 +195,14 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
         pair.draw(event, entry);
         pairCount++;
       } else if (visible && !fallen) {
-        const detailLimit = !model.height ? .035 : row.id === focusId ? .027 : props.lightweight ? .008 : .0125;
+        // Anticipar el detalle incluso con poca altura de pantalla. Al alejarse
+        // exigimos un 20 % más de distancia para evitar alternancias en el límite.
+        const light = props.lightweight && row.id !== focusId;
+        const limit = !model.height ? .05 : light ? .017 : .027;
+        const range = Math.max(light ? 20 : 32, limit / px);
+        entry.detailed = focusId != null && distance > 0 && distance < range * (entry.detailed ? 1.2 : 1);
         const featured=hero && !props.lightweight && row.id===focusId && distance>0 && mpp<.0074;
-        const batch = featured ? hero : focusId != null && distance > 0 && mpp < detailLimit ? close : distant;
+        const batch = featured ? hero : entry.detailed ? close : distant;
         const slot = batch.count++;
         const tilt = event ? event.bike.roll : lean(model, row);
         const contact = !out && model.tyreContact?.(tilt, batch !== distant);
@@ -211,7 +216,7 @@ export function addRiders(scene, model, roster, shadeMap = null, category) {
         const spin = (event ? event.bike.spin : entry.spin) % spinPeriod;
         const attributes = batch.geometry.attributes;
         posture(row, tilt, riding);
-        attributes.riding.setXYZ(slot, riding.x, riding.y, batch !== distant ? entry.sponsor : 0);
+        attributes.riding.setXYZ(slot, riding.x, riding.y, entry.sponsor);
         attributes.motion.setXYZ(slot, spin, tilt / 0.85, i);
         attributes.helmetColor.setXYZ(slot, helmet.r, helmet.g, helmet.b);
         if(contacts && contact && distance<80){

@@ -162,7 +162,8 @@ test("La moto mantiene sus dimensiones y puntos de apoyo en ambos niveles de det
     }
     assert.ok(geometry.index.array.every(i => i < position.count));
     assert.ok(geometry.index.count / 3 <= (detail ? 20000 : 3000));
-    assert.equal(uv.array.some(v => v >= 0), detail);
+    assert.ok(uv.array.some((v,i) => i%2===0 && v>4 && v<9), "Dorsal del frontal");
+    assert.ok(uv.array.some((v,i) => i%2===0 && v>9), "Patrocinadores laterales");
     geometry.computeBoundingBox();
     const span = geometry.boundingBox.getSize(new THREE.Vector3());
     assert.ok(span.x > 2.06 && span.x < 2.1);
@@ -279,6 +280,20 @@ test("Al cambiar de plano se conservan el dorsal y la posición y solo giran las
   assert.deepEqual(close.material.userData.sponsorSlots, [1,2,1]);
   assert.equal(geometry.attributes.riding.getZ(slot), 2, "La marca sigue al piloto al invertir el orden");
   assert.equal(close.geometry, geometry);
+  // Cámara angular en móvil. Acercar y alejar al rival alrededor del umbral.
+  const wide = new THREE.PerspectiveCamera(90, 2, .1, 600);
+  wide.position.set(row.x * model.metersPerUnit, 1, row.y * model.metersPerUnit);
+  props.focusId = roster[0].id;
+  for (const [meters, detailed] of [[50,false],[31,true],[35,true],[40,false],[35,false]]) {
+    wide.position.z = row.y * model.metersPerUnit + meters;
+    wide.updateMatrixWorld();
+    bikes.render(props, wide, {w:720,h:360}, null, 1000);
+    const batch = detailed ? close : far;
+    const {motion, riding} = batch.geometry.attributes;
+    const index = Array.from({length:batch.count}, (_,i)=>motion.getZ(i)).indexOf(1);
+    assert.ok(index >= 0, `Nivel de detalle a ${meters} m`);
+    assert.equal(riding.getZ(index), 2, "La decoración se conserva en ambos niveles");
+  }
   bikes.cancel();
 });
 
@@ -322,7 +337,7 @@ test("El piloto de MotoGP mantiene los apoyos y desplaza el casco y la rodilla i
     const { position, rig, uv } = model.attributes;
     assert.ok(start > 0 && start < position.count);
     assert.ok(position.array.every(Number.isFinite));
-    assert.equal(uv.array.some(v => v >= 0), detail);
+    assert.ok(uv.array.some((v,i) => i%2===0 && v>=2 && v<=3), "Dorsal de la espalda");
     for (const side of [-1, 1]) {
       let hand = 0, foot = 0, knee = 0;
       for (let i = 0; i < position.count; i++) {
@@ -662,7 +677,7 @@ test("El mono usa ocho piezas y las frenadas articulan al piloto sin desplazar m
         tiles.add(Math.floor(2*u) + Math.floor(4*v)*2);
       }
     }
-    assert.equal(tiles.size,detail ? 8 : 0);
+    assert.equal(tiles.size,8);
     parts.forEach(({name,start,side},j) => {
       const end = parts[j+1]?.start ?? position.count;
       let contacts = 0;

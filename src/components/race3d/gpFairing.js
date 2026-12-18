@@ -75,6 +75,9 @@ function screen(g, n, front) {
   panel(g,[lip,lip.map(([x,y,z])=>[x-1.6,y-1.5,z])],silver,true);
 }
 
+const frontUV = (u,v,x,y,z) => [6.5-z/.319, (.942-y+.046*Math.abs(z))/.161];
+const sideUV = (g,s) => sidePrint(s, ...(g.decals || [[.215,.506,.422,13], [.16,.255,.58,11]]));
+
 function nose(g, n, numbers) {
   const full = smooth(brow.map(both),n);
   // Dejar libre la sección interior del ram-air. El conducto prolonga esa misma
@@ -83,7 +86,6 @@ function nose(g, n, numbers) {
   // El dorsal se imprime en la superficie original entre cúpula y admisión.
   // El eje horizontal visto de frente apunta a -Z. La ligera compensación
   // de altura sigue la pendiente de la ceja hacia los dos extremos.
-  const frontUV = (u,v,x,y,z) => [6.5-z/.319, (.942-y+.046*Math.abs(z))/.161];
   panel(g,full,paint,false,{omit,uvAt:numbers ? frontUV : null});
   screen(g,n,full);
 
@@ -275,7 +277,7 @@ function wing(g, s, path, printAt) {
 
 export function fairing(g, numbers) {
   if (!g.detail) {
-    distant(g);
+    distant(g,numbers);
     return;
   }
   const n = g.studio ? 4 : 2;
@@ -283,7 +285,7 @@ export function fairing(g, numbers) {
   for (const s of pair) {
     // Las aristas, paredes y fondos de las salidas comparten el dibujo
     // con el carenado. Los huecos conservan su geometría y profundidad.
-    const printAt = sidePrint(s, ...(g.decals || [[.215,.506,.422,13], [.16,.255,.58,11]]));
+    const printAt = sideUV(g,s);
     fairSide(g,n,s,printAt);
     wing(g,s,upper);
     wing(g,s,lower,printAt);
@@ -292,9 +294,9 @@ export function fairing(g, numbers) {
 
 
 // Proyección del mismo molde para las motos que ocupan pocos píxeles.
-function distant(g) {
+function distant(g,numbers) {
   const shape = [0,2,4,5,7,9,10].map(i=>both([0,3,6,8,10].map(k=>brow[i][k])));
-  panel(g,shape);
+  panel(g,shape,paint,false,{uvAt:numbers ? frontUV : null});
   const lens = both([[466,1116,0],[454,1101,71],[423,1051,121]]);
   const bottom = shape[0].slice(2,7);
   panel(g,[lens,bottom],glass);
@@ -306,7 +308,7 @@ function distant(g) {
   for (const s of pair) {
     const rows = [0,3,5,8,10,13,16,17,18].map(i=>[0,3,6,7].map(k=>
       s<0?flopped(flank[i][k]):flank[i][k]));
-    panel(g,rows,paint,s>0);
+    panel(g,rows,paint,s>0,{printAt:sideUV(g,s)});
     panel(g,[rows.at(-1),rows.at(-1).map(([x,y])=>[x,y,0])],paint,s>0);
     panel(g,[rows.map(row=>row[3]),rows.map(row=>[row[3][0]-44,row[3][1],0])],graphite,s<0);
     for(const points of [[upper[0],upper[5],upper[8],upper.at(-1)],

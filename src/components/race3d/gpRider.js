@@ -33,7 +33,7 @@ function pattern(g,studio,edition) {
     const count = detail?n*scale:6;
     const tile = panels.indexOf(name);
     const grid = rows.map(r=>arc(count,t=>mm(surface(r,(t-.5)*Math.PI*2,s,k))));
-    const textured=detail&&tile>=0;
+    const textured=tile>=0;
     g.skin(grid,textured?[0xffffff,mat[1]]:mat,{
       closed:false,reverse:s<0,uvAt:textured?(u,v)=>kitUV(tile,u,v):null,
       // Paño exterior del muslo, alineado con el eje de la pierna.
@@ -89,17 +89,20 @@ function torso({g,suit,detail,scale,edition},numbers) {
   g.pose(x=>.073+(edition?.104:.081)*clip((x+.355)/.41));
   // Una sola superficie de cuero desde la pelvis hasta la nuca. La joroba
   // sigue las mismas deformaciones de frenada e inclinación que los hombros.
-  const rows=detail ? curve(spine,scale) : spine.filter((_,i)=>i%2===0||i===13||i===17||i===spine.length-1);
+  // Las mismas estaciones longitudinales mantienen el dorsal y la rotulación
+  // en su sitio al reducir el número de vértices de cada sección.
+  const rows=curve(spine,scale);
   const grid=rows.map(row=>arc(detail?18*scale:10,t=>mm(backPoint(row,t))));
   // Entre la banda lumbar (corte 6) y el dorsal (corte 10).
   const printAt=(u,v)=>[.5+(u-.5)*2.06, (9.88-v*(spine.length-1))/3.70];
-  g.skin(grid,detail?[0xffffff,.16]:leather,{closed:false,uvAt:detail?backUV:null,printAt});
+  g.skin(grid,[0xffffff,.16],{closed:false,uvAt:backUV,printAt});
   suit(null,[[54,1064,0,55,108,0],[89,1064,0,80,111,6],[129,1070,0,76,96,7],
     [168,1078,0,62,81,8],[210,1094,0,48,72,8]],1,8,.91,hide);
-  if(detail && numbers) {
+  if(numbers) {
     // Reutilizar los vértices del lomo para que la tinta se adapte al relieve.
+    const left=detail?7*scale:4, right=detail?11*scale:6;
     const decal=grid.slice(10*scale,14*scale+1).map(row=>
-      row.slice(7*scale,11*scale+1).map(([x,y,z])=>[x-.0006,y+.0015,z]));
+      row.slice(left,right+1).map(([x,y,z])=>[x-.0006,y+.0015,z]));
     g.skin(decal,white,{closed:false,uvAt:(u,v)=>[u+2,1-v]});
   }
 }
