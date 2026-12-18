@@ -2,3 +2,6 @@ node_modules
 dist
 .DS_Store
 *.local
+
+# Cascos de MotoGP 26 instalados en local: no se publican
+public/cascos-locales/
