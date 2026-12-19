@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronRight, ChevronUp, Handshake, Users } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, ChevronDown, ChevronRight, ChevronUp, Handshake, Users } from "lucide-react";
 import { CountryFlag } from "../components/CountryFlag.jsx";
 import { BroadcastRiderCard, FreeAgentsPanel } from "../components/RiderMarket.jsx";
 import { ChampionshipLogo, hasChampionshipLogo } from "../components/ChampionshipLogo.jsx";
@@ -12,6 +12,7 @@ import { Panel } from "../components/UIPrimitives.jsx";
 import { CATEGORY_DATA, CATEGORY_ORDER } from "../data/categories.js";
 import { COLORS } from "../data/colors.js";
 import { rosterSize } from "../utils/riders.js";
+import { teamDisplayName } from "../utils/teamNaming.js";
 import { tx, txj } from "../i18n/index.js";
 
 /**
@@ -30,7 +31,7 @@ import { tx, txj } from "../i18n/index.js";
  */
 /* Pilotos con contrato cuya cláusula se puede pagar (el doble de su
    valor, solo si firman). Lista larga: filtro por categoría y de 20 en 20. */
-function ContractedPanel({ contracted, budget, accent, openProfile }) {
+function ContractedPanel({ contracted, budget, accent, openProfile, marketOpen = false }) {
   const [expanded, setExpanded] = useState(false);
   const [cat, setCat] = useState("all");
   const [shown, setShown] = useState(20);
@@ -46,7 +47,9 @@ function ContractedPanel({ contracted, budget, accent, openProfile }) {
       }>
       {expanded && (
         <>
-          <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{tx("Con el mercado cerrado, su equipo solo los deja salir pagando la cláusula: el doble de su valor. Se paga únicamente si el piloto acepta vuestra oferta, y su equipo cubrirá la baja.")}</p>
+          <p className="text-xs mb-3" style={{ color: COLORS.muted }}>{marketOpen
+            ? tx("El mercado sigue abierto: a quien le queda más de un año, primero hay que convencer a su equipo con una compensación; con un año o menos, se negocia directamente con él.")
+            : tx("Con el mercado cerrado, su equipo solo los deja salir pagando la cláusula: el doble de su valor. Se paga únicamente si el piloto acepta vuestra oferta, y su equipo cubrirá la baja.")}</p>
           {cats.length > 1 && (
             <div className="flex flex-wrap gap-1.5 mb-3">
               {["all", ...cats].map((k) => {
@@ -65,7 +68,7 @@ function ContractedPanel({ contracted, budget, accent, openProfile }) {
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {list.slice(0, shown).map(({ rider: r, team, teamName, categoryKey, clause }) => {
-              const affordable = clause <= (budget || 0);
+              const affordable = marketOpen || clause <= (budget || 0);
               return (
                 <BroadcastRiderCard key={r.id} rider={r} tint={team?.color || COLORS.muted} accent={accent} dim={!affordable}
                   onClick={() => openProfile(r, teamName, categoryKey)}
@@ -73,7 +76,9 @@ function ContractedPanel({ contracted, budget, accent, openProfile }) {
                     <>{r.nat && <span className="flex-shrink-0 flex"><CountryFlag nat={r.nat} width={17} /></span>}<span className="truncate">{txj("{0} años · {1}", r.age, teamName)}</span></>,
                     hasChampionshipLogo(categoryKey) ? <ChampionshipLogo categoryKey={categoryKey} area={420} maxHeight={14} maxWidth={52} className="flex-shrink-0" /> : <span>{CATEGORY_DATA[categoryKey].label}</span>,
                   ]}>
-                  <div className="mt-1.5 text-xs" style={{ color: COLORS.muted }}>{tx("Cláusula")} <b className="italic text-sm pr-0.5" style={{ fontFamily: RAJ, color: affordable ? COLORS.text : COLORS.danger }}>{compactMoney(clause)}</b></div>
+                  {marketOpen
+                    ? <div className="mt-1.5 text-xs" style={{ color: COLORS.muted }}>{(r.contractYears ?? 0) <= 1 ? tx("Acaba contrato") : txj("Contrato: {0} temporadas más", (r.contractYears ?? 0) - 1)}</div>
+                    : <div className="mt-1.5 text-xs" style={{ color: COLORS.muted }}>{tx("Cláusula")} <b className="italic text-sm pr-0.5" style={{ fontFamily: RAJ, color: affordable ? COLORS.text : COLORS.danger }}>{compactMoney(clause)}</b></div>}
                 </BroadcastRiderCard>
               );
             })}
@@ -120,6 +125,75 @@ export function RosterCompletionScreen({ playerTeam, freeAgents, contracted = []
       </div>
 
       <SlantButton disabled={!canContinue} onClick={onContinue} color={COLORS.gold}>{tx("Empezar la temporada")} <ChevronRight size={18} /></SlantButton>
+    </div>
+  );
+}
+
+/**
+ * Ventana de mercado al cambiar de equipo (Modo Carrera). Acabas de
+ * aceptar la oferta y el mercado aún no se ha cerrado: ves cómo queda tu
+ * nueva plantilla para la temporada que viene, renuevas a quien acaba
+ * contrato y fichas a quien quieras (libres o con contrato). Las
+ * respuestas llegan al momento. Al cerrar, se resuelve el mercado de
+ * todos: quien acaba contrato y no ha renovado se marcha.
+ */
+export function SwitchMarketScreen({ playerTeam, freeAgents, contracted = [], budget = 0, category, accent, seasonNumber, negotiations = [], openProfile, onClose }) {
+  const seats = rosterSize(playerTeam);
+  const teamName = teamDisplayName(playerTeam);
+  const outgoing = new Map((negotiations || []).filter((n) => n.fromTeamId === "player" && n.status === "confirmed" && n.kind !== "renewal").map((n) => [n.riderId, n]));
+  const incoming = (negotiations || []).filter((n) => n.toTeamId === "player" && n.kind === "signing" && n.status === "confirmed" && n.riderTerms?.role !== "probador");
+  const statusOf = (r) => {
+    const out = outgoing.get(r.id);
+    if (out) return { text: txj("Se marcha a {0}", out.toTeamName), color: COLORS.danger, stays: false };
+    if (r.retiring) return { text: tx("Se retira"), color: COLORS.danger, stays: false };
+    if (r.releasedAtSeasonEnd) return { text: tx("Sale del equipo"), color: COLORS.danger, stays: false };
+    if ((r.contractYears ?? 0) <= 1) return { text: tx("Acaba contrato: se marcha si no le renuevas"), color: COLORS.gold, stays: false };
+    return { text: txj("Contrato: {0} temporadas más", (r.contractYears ?? 0) - 1), color: "#4CAF7D", stays: true };
+  };
+  const staying = playerTeam.riders.filter((r) => statusOf(r).stays).length;
+  const covered = Math.min(seats, staying + incoming.length);
+  const narrow = useNarrow();
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
+      <TeamHeroBand team={playerTeam} category={category} kicker={<><ArrowRightLeft size={12} />{narrow ? tx("Mercado") : tx("Mercado de tu nuevo equipo")}</>} style={{ marginBottom: 16 }}>
+        <KpiStrip items={[
+          { label: tx("Presupuesto del equipo"), value: compactMoney(budget), color: (budget || 0) >= 0 ? COLORS.gold : COLORS.danger },
+          { label: txj("Plazas para la temporada {0}", (seasonNumber || 0) + 1), value: `${covered}/${seats}`, color: covered < seats ? COLORS.gold : "#4CAF7D" },
+        ]} />
+      </TeamHeroBand>
+
+      <p className="text-sm mb-4" style={{ color: COLORS.muted }}>{tx("El mercado sigue abierto hasta que lo cierres. Renueva a los pilotos que acaban contrato y ficha a quien quieras, también a pilotos con contrato; como ya no queda ningún GP, las respuestas llegan al momento. Al cerrar el mercado, quien no tenga contrato para la temporada que viene se marcha y el resto de equipos mueven ficha.")}</p>
+
+      <Panel title={teamName} icon={Users} accent={accent}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {playerTeam.riders.map((r) => {
+            const st = statusOf(r);
+            return (
+              <BroadcastRiderCard key={r.id} rider={r} tint={accent} accent={accent} onClick={() => openProfile(r, teamName, category)}
+                lines={[<span className="truncate" style={{ color: st.color }}>{st.text}</span>]} />
+            );
+          })}
+          {incoming.map((n) => (
+            <div key={n.id} className="rounded-xl px-4 py-3 text-sm" style={{ border: `1px solid ${COLORS.rule}`, background: COLORS.panel2 }}>
+              <div className="font-bold">{n.riderName}</div>
+              <div className="text-xs mt-0.5" style={{ color: "#4CAF7D" }}>{txj("Fichado: llega con {0} temporadas de contrato", n.riderTerms?.years ?? 1)}</div>
+            </div>
+          ))}
+        </div>
+      </Panel>
+
+      <div className="my-6 space-y-4">
+        <FreeAgentsPanel freeAgents={freeAgents} playerTeam={playerTeam} category={category} accent={accent} openProfile={openProfile} />
+        <ContractedPanel contracted={contracted} budget={budget} accent={accent} openProfile={openProfile} marketOpen />
+      </div>
+
+      {covered < seats && (
+        <div className="mb-4">
+          <BroadcastAlert Icon={AlertTriangle}>{tx("Aún te faltan pilotos para la temporada que viene. Si cierras el mercado así, tendrás que completar la plantilla con lo que quede libre.")}</BroadcastAlert>
+        </div>
+      )}
+      <SlantButton onClick={onClose} color={COLORS.gold}>{tx("Cerrar el mercado y seguir")} <ChevronRight size={18} /></SlantButton>
     </div>
   );
 }

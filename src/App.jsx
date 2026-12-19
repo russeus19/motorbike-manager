@@ -88,7 +88,7 @@ import { TestSessionScreen } from "./pages/TestSession.jsx";
 import { MOTOGP_TESTS, SHORTLIST_MAX, addReferenceToTally, addToTally, specOpen, teamDecidesParts, teamInSeasonTest, aiEnginesForGrid, aiOfficialTestEffects, applyEngineDelta, applyInSeasonTest, applyPreseasonTally, boxSlots, defaultChoices, defaultConfig, homologateSpec, itemByKey, makeSpec, makeNextBikePreview, mergeBestTimes, privateTestBlock, privateTestCost, recordMounted, runBoxRun, runWholeTest, runPrivateTest, sessionDone, setNextYearPlan, startTestSession, testAfterRace, testEntryTeams, testName, testParticipants, testableItems, withHiddenBalance, CONCEPT_FIX_COST } from "./utils/motogpTesting.js";
 import { LiveRaceScreen } from "./pages/LiveRace.jsx";
 import { SeasonEndScreen } from "./pages/SeasonEnd.jsx";
-import { RosterCompletionScreen } from "./pages/RosterCompletion.jsx";
+import { RosterCompletionScreen, SwitchMarketScreen } from "./pages/RosterCompletion.jsx";
 import { applyPlayerClauseSigning, contractedCandidates, preseasonClauseFor } from "./utils/preseasonClause.js";
 import { SeasonScreen } from "./pages/SeasonHub.jsx";
 import { MarketSummaryScreen } from "./pages/TransferSummary.jsx";
@@ -1092,6 +1092,7 @@ export default function MotorbikeManager() {
       restoredPhase = (data.round ?? 0) >= CIRCUITS.length ? "seasonend" : "season";
     }
     if (restoredPhase === "test" && !data.testSession) restoredPhase = (data.round ?? 0) >= CIRCUITS.length ? "seasonend" : "season";
+    if (restoredPhase === "switch-market" && !data.switchWindow) restoredPhase = "seasonend";
     if (restoredPhase === "season") {
       const riderNeeding = findRiderNeedingSubstitute(finalPlayerTeamLoaded);
       if (riderNeeding && testRiderAvailable(finalPlayerTeamLoaded)) {
@@ -1429,10 +1430,7 @@ export default function MotorbikeManager() {
       // siguen a cada equipo tras el cambio de id. El paso de temporada
       // ya deja la clasificación a cero para la siguiente.
       const ts = Object.fromEntries(Object.entries(teamStandings || {}).map(([id, v]) => [remapTeamId(id), v]));
-      goToMarketWith({ ...offer.team, id: "player" }, newRivals, ts, otherCategories, category, {
-        riderStandings, riderWins, riderPodiums, marketNegotiations: remappedNegs,
-        archivePlayer: { category, teamName: teamDisplayName(playerTeam) },
-      });
+      openSwitchWindow({ teamStandings: ts, extra: { riderStandings, riderWins, riderPodiums, archivePlayer: { category, teamName: teamDisplayName(playerTeam) } } });
       return;
     }
 
@@ -1484,11 +1482,51 @@ export default function MotorbikeManager() {
     setOtherCategories(nextOtherCats);
     setBudget(Math.round((newPlayerTeamRaw.budget || 1500000) * (game?.career ? repBudgetFactor(game.career.reputation) : 1)));
     setCareerOffers([]);
-    goToMarketWith(newPlayerTeam, newRivals, ts, nextOtherCats, newCategory, {
+    openSwitchWindow({ teamStandings: ts, extra: {
       riderStandings: newCatState.riderStandings || {}, riderWins: newCatState.riderWins || {}, riderPodiums: newCatState.riderPodiums || {},
-      marketNegotiations: remappedNegs,
       archivePlayer: { category, teamName: teamDisplayName(playerTeam) },
+    } });
+  }
+
+  /* Ventana de mercado al cambiar de equipo: ya eres el mánager del equipo
+     nuevo y el mercado sigue abierto. Puedes renovar a los que acaban
+     contrato y fichar (también a pilotos con contrato, negociando con su
+     equipo); las respuestas llegan al momento porque no queda ningún GP.
+     El paso de temporada (cierre del mercado) espera a que cierres la
+     ventana, con lo que había al aceptar la oferta. */
+  function openSwitchWindow(ctx) {
+    setGame((g) => (g ? { ...g, switchWindow: ctx } : g));
+    setPhase("switch-market");
+  }
+
+  function closeSwitchWindow() {
+    const sw = game?.switchWindow;
+    setGame((g) => (g ? { ...g, switchWindow: null } : g));
+    if (!sw) { runSeasonTransition(); return; }
+    goToMarketWith(playerTeam, rivalTeams, sw.teamStandings, otherCategories, category, { ...sw.extra, marketNegotiations });
+  }
+
+  /* En la ventana de mercado no hay un próximo GP: la respuesta del piloto a
+     una oferta tuya se decide ya (una pasada: puede aceptar, rechazar o
+     contraofertar, y la contraoferta la contestas tú). */
+  function resolveSwitchNegotiationsNow(g) {
+    const TERMINAL = ["confirmed", "failed", "withdrawn", "applied"];
+    const mine = (n) => n.toTeamId === "player" || n.fromTeamId === "player";
+    const forced = (g.marketNegotiations || []).map((n) => (TERMINAL.includes(n.status) || !mine(n) ? n : { ...n, resolveAtRound: g.round }));
+    const pass = resolvePendingNegotiations(forced, g.round, {
+      findTeam: (teamId, catKey) => findTeamInGame(g, teamId, catKey),
+      findRider: (riderId, catKey) => findRiderInGame(g, riderId, catKey),
+      riderStandings: g.riderStandings, scale, noHold: true,
+      destCategoryFor: (n) => (n.toTeamId === "player" ? g.category : n.categoryKey),
+      originCategoryFor: (n) => n.fromCategoryKey ?? (n.fromTeamId === "player" ? g.category : n.categoryKey),
     });
+    const renewals = (pass.justConfirmedRenewals || []).filter((r) => r.teamId === "player");
+    return {
+      ...g,
+      playerTeam: renewals.length ? applyRenewalsToTeam(g.playerTeam, renewals) : g.playerTeam,
+      marketNegotiations: pass.negotiations,
+      notifications: mergeNotificationItems(g.notifications, (pass.notifications || []).map((n) => ({ type: "market", category: n.categoryKey || g.category, text: n.text })), g.category),
+    };
   }
 
   /* Variant of runSeasonTransition that takes explicit context, used
@@ -1802,6 +1840,7 @@ export default function MotorbikeManager() {
       else if (phase === "result") continueAfterResult();
       else if (phase === "market-summary") goToSeasonPreseasonOrSubstitute(playerTeam);
       else if (phase === "complete-roster") autoCompleteRoster();
+      else if (phase === "switch-market") closeSwitchWindow();
       else if (phase === "substitute-select") skipSubstitute();
       else if (phase === "preseason" && preseasonState) decidePreseasonSession(true);
       else if (phase === "test" && game?.testSession) autoAdvanceTest();
@@ -2617,7 +2656,7 @@ export default function MotorbikeManager() {
       pushNotifications([{ type: "market", category: categoryKey, text: tx("No podéis ofertar por {0} como piloto probador: ya tenéis uno.", rider.name) }]);
       return "frio";
     }
-    const instant = phase === "complete-roster" || (riderTerms.role === "probador" && !fromTeam && !playerTeam.testRider);
+    const instant = phase === "complete-roster" || phase === "switch-market" || (riderTerms.role === "probador" && !fromTeam && !playerTeam.testRider);
     if (!instant) {
       let extra = null;
       if (precontract) {
@@ -2791,6 +2830,9 @@ export default function MotorbikeManager() {
           };
           return resolveRosterNegotiationsNow(g, [...(g.marketNegotiations || []), negotiation]);
         });
+      } else if (phase === "switch-market") {
+        // Ventana de mercado al cambiar de equipo: se lo piensa y contesta ya
+        if (createPlayerOffer(rider, categoryKey, teamOfferAmount, riderTerms)) setGame((g) => (g ? resolveSwitchNegotiationsNow(g) : g));
       } else {
         createPlayerOffer(rider, categoryKey, teamOfferAmount, riderTerms);
       }
@@ -2940,9 +2982,11 @@ export default function MotorbikeManager() {
         ...g,
         pendingReleaseClearances: [
           ...(g.pendingReleaseClearances || []),
-          { id: `rc_${rider.id}_${round}`, riderId: rider.id, riderName: rider.name, categoryKey, sellingTeamId: sellingTeam.id, offerAmount, resolveAtRound: round + 1 },
+          { id: `rc_${rider.id}_${round}`, riderId: rider.id, riderName: rider.name, categoryKey, sellingTeamId: sellingTeam.id, offerAmount, resolveAtRound: phase === "switch-market" ? round : round + 1 },
         ],
       } : g));
+      // En la ventana de mercado no hay GP que esperar: su equipo contesta ya
+      if (phase === "switch-market") resolvePendingReleaseClearancesNow();
     } else {
       startNegotiationCooldown(rider.id);
     }
@@ -6141,7 +6185,7 @@ export default function MotorbikeManager() {
         />
       )}
       {phase === "career-offers" && playerTeam && (
-        <CareerOffersScreen offers={careerOffers} category={category} onAccept={acceptCareerOffer} onDecline={declineCareerOffers}
+        <CareerOffersScreen offers={careerOffers} category={category} onAccept={acceptCareerOffer} onDecline={declineCareerOffers} negotiations={marketNegotiations}
           career={game?.career ?? null} teamName={teamDisplayName(playerTeam)} />
       )}
       {phase === "market-summary" && marketSummary && (
@@ -6175,6 +6219,13 @@ export default function MotorbikeManager() {
           onDecide={decidePreseasonSession}
         />
       )}
+      {phase === "switch-market" && playerTeam && (
+        <SwitchMarketScreen
+          playerTeam={playerTeam} freeAgents={freeAgents} category={category} accent={playerTeam.color}
+          contracted={contractedCandidates(game, category, null)} budget={budget} seasonNumber={seasonNumber}
+          negotiations={marketNegotiations} openProfile={openProfile} onClose={closeSwitchWindow}
+        />
+      )}
       {phase === "complete-roster" && playerTeam && (
         <RosterCompletionScreen
           playerTeam={playerTeam} freeAgents={freeAgents} category={category} accent={playerTeam.color}
@@ -6199,7 +6250,7 @@ export default function MotorbikeManager() {
       )}
       <RiderProfileModal
         marketForNextSeason={phase !== "complete-roster"}
-        liveSeason={inGame && !["market-summary", "market", "career-offers", "complete-roster", "preseason", "test"].includes(phase) ? {
+        liveSeason={inGame && !["market-summary", "market", "career-offers", "complete-roster", "switch-market", "preseason", "test"].includes(phase) ? {
           seasonNumber, finished: phase === "seasonend",
           standingsByCat: { [category]: riderStandings, ...Object.fromEntries(Object.entries(otherCategories || {}).map(([k, c]) => [k, c.riderStandings])) },
         } : null}
@@ -6207,18 +6258,18 @@ export default function MotorbikeManager() {
         standings={profileTarget ? ((profileTarget.categoryKey ?? category) === category ? riderStandings : otherCategories?.[profileTarget.categoryKey]?.riderStandings) || {} : {}}
         target={resolveLiveProfileTarget()}
         onClose={() => setProfileTarget(null)}
-        isOwnRider={!!(playerTeam && profileTarget && (playerTeam.riders.some((r) => r.id === profileTarget.rider.id) || playerTeam.testRider?.id === profileTarget.rider.id) && (phase === "season" || phase === "complete-roster"))}
+        isOwnRider={!!(playerTeam && profileTarget && (playerTeam.riders.some((r) => r.id === profileTarget.rider.id) || playerTeam.testRider?.id === profileTarget.rider.id) && (phase === "season" || phase === "complete-roster" || phase === "switch-market"))}
         budget={budget}
         onFireRider={fireRider}
         onTalkToRider={talkToRider}
         seasonNumber={seasonNumber}
         round={round}
-        playerTeam={(phase === "season" || phase === "complete-roster") ? playerTeam : null}
+        playerTeam={(phase === "season" || phase === "complete-roster" || phase === "switch-market") ? playerTeam : null}
         category={category}
         onSignFreeAgent={phase === "season" ? signFreeAgentNow : null}
         marketNegotiations={marketNegotiations}
         canStartNewOffer={
-          phase === "season"
+          phase === "season" || phase === "switch-market"
             ? nextSeasonPlayerRiderCount() < rosterSize(playerTeam) || (category === "motogp" && playerTeam && !testRiderSlotTaken() && !isRestrictedMotoGpSatellite(playerTeam, category, motogpSeatTiers))
             : phase === "complete-roster" && playerTeam && playerTeam.riders.length < rosterSize(playerTeam)
         }
