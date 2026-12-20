@@ -5201,13 +5201,31 @@ export default function MotorbikeManager() {
     // llegaba a tu plantilla. Si el acuerdo sigue en pie, pasa a ser lo que
     // era de verdad, un fichaje desde su equipo (o desde la bolsa)
     const subsById = Object.fromEntries(Object.values(ctxPlayerTeam.substitutes || {}).filter(Boolean).map((s) => [s.id, s]));
+    // Si el sustituto ya se fue (volvió el titular y quedó libre, o regresó
+    // a su equipo), el fichaje sale de donde esté ahora.
+    const ownerOf = (id) => {
+      for (const t of ctxRivalTeams) if (findInTeamRoster(t, id)) return { team: t, cat: ctxCategory };
+      for (const [ck, cs] of Object.entries(ctxOtherCategories || {})) {
+        for (const t of cs?.teams || []) if (findInTeamRoster(t, id)) return { team: t, cat: ck };
+      }
+      return null;
+    };
     const negotiationsForTransition = (ctxMarketNegotiations || []).map((n) => {
-      const sub = subsById[n.riderId];
-      if (!sub || n.toTeamId !== "player" || n.kind !== "renewal" || !["confirmed", "applied"].includes(n.status)) return n;
+      if (n.toTeamId !== "player" || n.kind !== "renewal" || !["confirmed", "applied"].includes(n.status)) return n;
       if (ctxPlayerTeam.riders.some((r) => r.id === n.riderId) || ctxPlayerTeam.testRider?.id === n.riderId) return n;
-      return sub.loan
-        ? { ...n, kind: "signing", status: "confirmed", fromTeamId: sub.loan.fromTeamId, fromTeamName: sub.loan.fromTeamName, categoryKey: sub.loan.fromCat, fromCategoryKey: sub.loan.fromCat }
-        : { ...n, kind: "signing", status: "confirmed", fromTeamId: null, fromTeamName: null, categoryKey: ctxCategory, fromCategoryKey: null };
+      const sub = subsById[n.riderId];
+      if (sub) {
+        return sub.loan
+          ? { ...n, kind: "signing", status: "confirmed", fromTeamId: sub.loan.fromTeamId, fromTeamName: sub.loan.fromTeamName, categoryKey: sub.loan.fromCat, fromCategoryKey: sub.loan.fromCat }
+          : { ...n, kind: "signing", status: "confirmed", fromTeamId: null, fromTeamName: null, categoryKey: ctxCategory, fromCategoryKey: null };
+      }
+      if ((freeAgents || []).some((r) => r.id === n.riderId)) {
+        return { ...n, kind: "signing", status: "confirmed", fromTeamId: null, fromTeamName: null, categoryKey: ctxCategory, fromCategoryKey: null };
+      }
+      const owner = ownerOf(n.riderId);
+      return owner
+        ? { ...n, kind: "signing", status: "confirmed", fromTeamId: owner.team.id, fromTeamName: owner.team.name, categoryKey: owner.cat, fromCategoryKey: owner.cat }
+        : n;
     });
     const incomingSignings = (negotiationsForTransition || []).filter((n) => n.toTeamId === "player" && n.kind !== "renewal" && n.status === "confirmed" && n.riderTerms?.role !== "probador").length;
     const outgoingIds = new Set((ctxMarketNegotiations || []).filter((n) => n.fromTeamId === "player" && n.status === "confirmed").map((n) => n.riderId));
